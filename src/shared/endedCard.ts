@@ -2,17 +2,27 @@ import { z } from "zod";
 import { type CardCornerWords, type NoteDone, noteDoneFrom } from "./cardLeave.ts";
 import { formatDateTime } from "./i18n/format.ts";
 import * as m from "./i18n/messages.generated.ts";
-import { englishOf, type Said, said, saidSchema, wordedLine } from "./i18n/said.ts";
+import {
+  englishOf,
+  type Said,
+  type SaidPart,
+  said,
+  saidPart,
+  saidSchema,
+  wordedLine,
+} from "./i18n/said.ts";
 import type { PutOffUntil } from "./putOff.ts";
 
 /**
  * A card its author ended while the captain had it in front of them
- * (INF-3071): the record ends it at once, as any withdrawal, but the stack
- * keeps drawing it, marked ended, until the captain closes it. Snapshot and
- * saved-row facts, never an author's: `CardService` is the one writer.
+ * (INF-3071), or a question the app took down there because its task closed
+ * unanswered (INF-18590, `host`): the record ends it at once, as any
+ * withdrawal, but the stack keeps drawing it, marked ended, until the captain
+ * closes it. Snapshot and saved-row facts, never an author's: `CardService`
+ * is the one writer.
  */
 export const cardEndedSchema = z.object({
-  by: z.enum(["crewmate", "firstmate"]),
+  by: z.enum(["crewmate", "firstmate", "host"]),
   /** The author's reason, written for the captain; absent when it gave none. */
   reason: z.string().optional(),
   at: z.number(),
@@ -23,6 +33,21 @@ export const cardEndedSchema = z.object({
    * language (`endedLineWords`); absent on a card ended before it was saved.
    */
   said: saidSchema.optional(),
+  /**
+   * The card stands in for its task's closing note, so it notifies once as
+   * that note would (`CardNotifier`).
+   */
+  note: z.literal(true).optional(),
+  /**
+   * The captain read that news, on any view. Saved on the row only: the stack
+   * the views draw says it as `Card.currentUpdateSeen`.
+   */
+  read: z.literal(true).optional(),
+  /**
+   * That note would have answered the captain's message, so the card's Close
+   * answers it. Saved on the row only: the stack the views draw leaves it out.
+   */
+  answers: z.literal(true).optional(),
 });
 export type CardEnded = z.infer<typeof cardEndedSchema>;
 
@@ -43,7 +68,7 @@ function savedLine(fact: Said): Pick<CardEnded, "line" | "said"> {
  * nothing on it waits on the captain, saved as its fact beside its English.
  */
 export function endedLineOf(
-  by: CardEnded["by"],
+  by: Exclude<CardEnded["by"], "host">,
   reason?: string,
 ): Pick<CardEnded, "line" | "said"> {
   const why = reason === undefined ? "" : reasonFill(reason);
@@ -54,6 +79,45 @@ export function endedLineOf(
   return savedLine(
     why ? said("cardEndedLineCrewmateReason", { reason: why }) : said("cardEndedLineCrewmate"),
   );
+}
+
+/** How a task closed, as the line on its unanswered question says it. */
+export type TaskEnding =
+  | { kind: "failed" | "dropped" | "finished" | "merged" | "released" | "closed" }
+  | { kind: "carried-on"; other: string };
+
+function taskEndedPart(task: string, ending: TaskEnding): SaidPart {
+  switch (ending.kind) {
+    case "failed":
+      return saidPart("cardEndedTaskFailed", { task });
+    case "dropped":
+      return saidPart("cardEndedTaskDropped", { task });
+    case "finished":
+      return saidPart("cardEndedTaskFinished", { task });
+    case "merged":
+      return saidPart("cardEndedTaskMerged", { task });
+    case "released":
+      return saidPart("cardEndedTaskReleased", { task });
+    case "carried-on":
+      return saidPart("cardEndedTaskCarriedOn", { task, other: ending.other });
+    case "closed":
+      return saidPart("cardEndedTaskClosed", { task });
+  }
+}
+
+/**
+ * The thread's app line on a question its task's close took down: which task
+ * ended and how, that nothing on the card was done, and the first mate's
+ * closing sentence when it gave one, saved as its fact beside its English.
+ */
+export function taskEndedLineOf(
+  task: string,
+  ending: TaskEnding,
+  sentence?: string,
+): Pick<CardEnded, "line" | "said"> {
+  const line = taskEndedPart(task, ending);
+  const words = sentence?.trim();
+  return savedLine(words ? said("cardEndedTaskSentence", { line, sentence: words }) : line);
 }
 
 /** The ended line in the process's language; a card ended before its fact was saved reads its line as saved. */

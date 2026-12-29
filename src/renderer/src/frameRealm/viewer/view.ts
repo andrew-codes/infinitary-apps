@@ -1,5 +1,7 @@
 import type { FileViewFromFrame } from "@shared/fileViewer";
 import { FILE_VIEW_COMMANDS, FILE_VIEW_KEYS, type FileViewCommand } from "@shared/fileViewerBridge";
+import { followScrollBars } from "@shared/scrollBars";
+import scrollbarsCss from "../../design/tokens/scrollbars.css?raw";
 
 /**
  * The file viewer's frame (docs/live-prototype-security.md, "The file
@@ -29,7 +31,9 @@ function tell(message: FileViewFromFrame): void {
 }
 
 const style = document.createElement("style");
-style.textContent = `
+style.textContent = `${scrollbarsCss}
+/* The frame has no theme of its own: one grey that reads on both of the viewer's grounds. */
+:root { --fg-3: #7f8595; --fg-2: #7f8595; }
 html, body { margin: 0; height: 100%; background: transparent; }
 body { overflow: auto; display: grid; place-items: center; }
 canvas { display: block; background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35); }
@@ -37,6 +41,7 @@ video, img { display: block; max-width: 100vw; max-height: 100vh; object-fit: co
 video { width: 100vw; height: 100vh; }
 `;
 document.head.append(style);
+followScrollBars();
 
 const keys: ReadonlySet<string> = new Set(FILE_VIEW_KEYS);
 

@@ -11,7 +11,7 @@ import org.junit.Test
  * underneath, in stack order, and nothing moves the deck while a throw holds it. The iPhone's `PhoneCardDeckOrderTests`.
  */
 class PhoneCardDeckOrderTest {
-    private fun version(id: String) = PhoneSwipeCardVersion(id, offerId = "offer-$id", body = "<p>$id</p>")
+    private fun version(id: String) = PhoneSwipeCardVersion(id, offerId = "offer-$id", face = "offer-$id")
 
     /**
      * Formal verification, bounded check: after a throw the card that comes up is the card the deck drew underneath while

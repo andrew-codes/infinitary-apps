@@ -16,6 +16,7 @@ class ResourceWords(private val resources: Resources, private val packageName: S
     private val ids = ConcurrentHashMap<String, Int>()
 
     override val rightToLeft get() = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+    override val language: String get() = resources.configuration.locales[0].toLanguageTag()
 
     private fun id(name: String, type: String): Int =
         ids.getOrPut("$type/$name") {

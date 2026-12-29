@@ -3,6 +3,7 @@ import type { AddressSignIn } from "@core/devices/addressSignIn";
 import type { JoinedHome } from "@core/devices/joinedHome";
 import type { Launcher } from "@core/helper/serviceLifecycle";
 import type { InBackground } from "@core/helper/words";
+import type { WorkForUpdate } from "@core/helper/workForUpdate";
 import type { HomeHandOver } from "@core/homeMove/outgoing";
 import type { HostCapabilities, HostNotifications } from "@core/host";
 import type { Core } from "@core/index";
@@ -86,6 +87,8 @@ export type ShellOptions = {
     }) => Promise<InBackground>;
     /** Where the app that runs now is (`process.execPath`), which the background starts. */
     appPath?: string;
+    /** Ends the work that runs from this app before the app's own update, and starts it again. */
+    forUpdate?: WorkForUpdate;
   };
   /**
    * Starts this Mac's own core. A process starts it at most once.

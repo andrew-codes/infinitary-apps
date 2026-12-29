@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "purge-stuck-first-mate-folder",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Purge task data finishes when a first mate folder cannot be deleted",
+      "body": "If one of the folders holding your first mate's conversations could not be deleted, Purge task data stopped there and left your messages, the activity feed and other saved data behind. It now deletes everything else first, then names what it could not delete.",
+      "noPicture": "The Settings row reads the same; what changed is how much is gone when it says a folder could not be deleted.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

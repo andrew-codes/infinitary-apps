@@ -35,13 +35,18 @@ export const themeChoiceValue = (c: unknown) => {
 };
 /**
  * A person's own color themes by id and name, from the one list every window
- * shows, each with the colors the app moved in it, so the answer to a save
- * names them. Each theme is read whole only on demand (the `theme.own-theme` read).
+ * shows, each with its look and what the app moved in it, so the answer to a
+ * save names them. Each theme is read whole only on demand (the `theme.own-theme` read).
  */
 export const ownColorThemesValue = (c: unknown) => ({
   saved: (c as OwnList).themes.map((own) => {
     const moved = themeOf(own.id, [own])?.moved ?? [];
-    return { id: own.id, name: own.name, ...(moved.length > 0 ? { moved } : {}) };
+    return {
+      id: own.id,
+      name: own.name,
+      ...(own.look ? { look: own.look } : {}),
+      ...(moved.length > 0 ? { moved } : {}),
+    };
   }),
 });
 export const fontsValue = (c: unknown) => ({ fonts: look(c).fonts ?? {} });

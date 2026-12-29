@@ -1,14 +1,17 @@
 /// <reference types="vite/client" />
 import { readFileSync } from "node:fs";
+import { hostPlatform } from "@core/platform";
 import type { DataRefusal } from "@core/storage/dataFolderRefusal";
 import {
   SAVED_DATA_REFUSAL_MESSAGE,
   SAVED_DATA_REFUSAL_TITLE,
 } from "@core/storage/savedDataCompatibility";
 import type { ResetAnswer } from "@shared/reset";
+import { BARS_TAKE_ROOM_ATTRIBUTE } from "@shared/scrollBars";
 import { app, BrowserWindow } from "electron";
 import colors from "../renderer/src/design/tokens/colors.css?raw";
 import effects from "../renderer/src/design/tokens/effects.css?raw";
+import scrollbars from "../renderer/src/design/tokens/scrollbars.css?raw";
 import spacing from "../renderer/src/design/tokens/spacing.css?raw";
 import typography from "../renderer/src/design/tokens/typography.css?raw";
 import { frameFontFiles } from "./frames/fontFiles";
@@ -111,9 +114,11 @@ export function standaloneDocument(input: {
     fontFace("spacegrotesk-latin.woff2", "Space Grotesk", "300 700"),
     fontFace("jetbrainsmono-normal-latin.woff2", "JetBrains Mono", "100 800"),
   ].join("\n");
-  return `<!doctype html><html${input.theme === "light" ? ' data-theme="light"' : ""}><head><meta charset="utf-8">
+  // The page runs no script to read the bars (@shared/scrollBars): only a Mac's may hide.
+  const bars = hostPlatform() === "darwin" ? "" : ` ${BARS_TAKE_ROOM_ATTRIBUTE}`;
+  return `<!doctype html><html${input.theme === "light" ? ' data-theme="light"' : ""}${bars}><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">
-    <title>${input.title}</title><style>${colors}${spacing}${typography}${effects}${fonts}
+    <title>${input.title}</title><style>${colors}${spacing}${typography}${effects}${scrollbars}${fonts}
     body { margin: 0; padding: var(--space-7); color: var(--fg-2); }
     h1 { font-size: var(--text-lg); font-weight: var(--weight-medium); color: var(--fg-1); margin: 0 0 var(--space-5); }
     p { margin: 0 0 var(--space-5); }

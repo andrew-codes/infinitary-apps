@@ -8,7 +8,7 @@ import { reachedByCaptainKey, runningComputerVersions } from "./computerFacts";
 // address now carries that address and this computer's connection to it; one
 // joined by a command carries none, and no address is guessed.
 describe("runningComputerVersions", () => {
-  const home = { name: "Kun's MacBook Pro", version: "0.8.14" };
+  const home = { name: "Kun's MacBook Pro", version: "0.8.14", update: null };
   const mini: DeviceView = {
     id: "dev-mini",
     kind: "work",
@@ -80,6 +80,43 @@ describe("runningComputerVersions", () => {
       ownKeyAt: () => false,
     });
     expect(before[1]?.ssh).toEqual({ address: "kun@mini.local" });
+  });
+
+  // Intent: the approved plan for outside request #679, "the first mate can say
+  // a newer version may have it": its own line names the channel the copy
+  // follows and the newer version offered there, and no other line does.
+  it("adds the home's update channel, and the newer version only while one is offered", () => {
+    const factsWith = (update: Parameters<typeof runningComputerVersions>[0]["home"]["update"]) =>
+      runningComputerVersions({
+        home: { ...home, update },
+        devices: [studio],
+        running: [{ deviceId: "dev-studio", role: "work", version: "0.8.14" }],
+        ownKeyAt: () => false,
+      });
+    const line = {
+      id: "this-mac",
+      name: "Kun's MacBook Pro",
+      role: "home",
+      connected: true,
+      version: "0.8.14",
+    };
+    const other = {
+      id: "dev-studio",
+      name: "Studio",
+      role: "work",
+      connected: true,
+      version: "0.8.14",
+    };
+    expect(factsWith({ channel: "stable", offered: "0.8.15" })).toEqual([
+      { ...line, channel: "stable", offered: "0.8.15" },
+      other,
+    ]);
+    expect(factsWith({ channel: "alpha", offered: null })).toEqual([
+      { ...line, channel: "alpha" },
+      other,
+    ]);
+    // A copy run from source follows no channel, so its line names none.
+    expect(factsWith(null)).toEqual([line, other]);
   });
 
   // The captain's pick on the review (mark-own-key): where the captain's key

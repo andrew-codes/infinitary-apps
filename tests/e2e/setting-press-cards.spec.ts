@@ -13,9 +13,10 @@ import { BUILDER } from "./deviceFixtures";
 import { askFirstmate } from "./lastTurn";
 import { type LaunchedApp, launchApp } from "./launch";
 import { APP_CATALOG_PROMPT_MARKER, SPAWN_PROMPT_MARKER } from "./mockProvider";
+import { failHomeReading } from "./placementMemory";
 import { taskKey } from "./rails";
 import { readSavedData } from "./savedData";
-import { homeSchedulerOn, LOAD_RUN_MARKER, LOAD_RUN_RELEASE, loadRun } from "./scenarios/loadRun";
+import { LOAD_RUN_MARKER, LOAD_RUN_RELEASE, loadRun } from "./scenarios/loadRun";
 import { showCard, shownCard, shownCardFrame } from "./stack";
 import { pressKey } from "./windowKeys";
 
@@ -53,13 +54,7 @@ test("the scheduler's card says a run waits, and the press turns it off and star
   let work: string | undefined;
   try {
     const { page } = run;
-    await homeSchedulerOn(page);
-    // With no memory reading, the line holds every run.
-    await run.app.evaluate(() => {
-      process.getSystemMemoryInfo = () => {
-        throw new Error("Isolated unavailable load reading");
-      };
-    });
+    await failHomeReading(run);
     await askFirstmate(page, `${SPAWN_PROMPT_MARKER} ${LOAD_RUN_MARKER}`);
     const key = await taskKey(page, LOAD_RUN_MARKER);
     const home = async () =>

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { FSWatcher } from "node:fs";
+import type { FolderWatcher } from "@core/folderWatch";
 import type { FreshAuthentication } from "@core/secrets/approvals";
 import { readStandbyHome, readStandbyState } from "@core/standby/keeper";
 import {
@@ -54,7 +54,7 @@ export function viewTakeOverWords(platform: NodeJS.Platform): typeof VIEW_TAKE_O
  */
 export class ViewTakeOver {
   private goodbye: "sleep" | null = null;
-  private watcher: FSWatcher | null = null;
+  private watcher: FolderWatcher | null = null;
   private timer: NodeJS.Timeout | null = null;
   /** Ends the wait for an answer still to come, with this outcome. */
   private waiting: ((answer: { state: "refused"; text: string }) => void) | null = null;

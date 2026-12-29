@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "held-choice-at-card-edge",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Holding a choice near a card's edge picks it on iPhone and iPad",
+      "body": "When you held a finger on a choice near the top or bottom edge of a card on your iPhone or iPad, the card could slide under your finger and leave the choice unpicked. The card now stays still, and the choice is picked when you lift your finger.",
+      "noPicture": "The fix is that the card no longer slides during a held press, which a still picture cannot show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

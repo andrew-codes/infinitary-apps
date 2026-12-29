@@ -55,6 +55,7 @@ En la pestaña de esa computadora en **Configuración → Inteligencia**, pulsa 
 Cada cuenta guarda su inicio de sesión en una carpeta propia ahí, así el inicio de sesión de Claude que usa una terminal ahí se queda como está.
 Para agregar otra suscripción de Claude ahí, pulsa **Agregar otra cuenta de Claude** e inicia sesión de la misma manera.
 El trabajo que se ejecuta en esa computadora usa sus propias cuentas de Claude: primero la cuenta marcada con **Preferir para el trabajo de la tripulación**, luego la que tenga más asignación por gastar.
+También allí, una cuenta preferida a la que le queda un 10 % o menos cede el paso a otra con más.
 El trabajo allí usa solo las cuentas de allí cuyo **Usar en** incluye su proyecto.
 Cuando una cuenta de allí se queda sin cuota a mitad de una tarea, las tareas que tiene pasan solas, entre turnos, a otra cuenta de Claude de allí con cuota restante que su proyecto puede usar, y el trabajo sigue en ese ordenador.
 **Desconectar** cierra la sesión de la carpeta de esa cuenta ahí.
@@ -145,6 +146,13 @@ Cada ventana necesita un `id` y un `left_percent` de 0 a 100; `resets_at`, `wind
 Los id `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet` y `monthly` conservan su significado habitual, y cualquier otro id cuenta para toda la cuenta.
 Cuando el comando falla o imprime otra cosa, la fila conserva su última lectura con su antigüedad, nunca un cero.
 
+### Claude Code detrás de un proxy de empresa {#claude-code-behind-a-company-proxy}
+
+Cuando tu propio archivo de configuración de Claude Code, `~/.claude/settings.json`, define un proxy o una autoridad de certificación en `env`, el trabajo que Infinitary ejecuta con Claude también los usa.
+Infinitary lee `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` y `NODE_EXTRA_CA_CERTS`, y un cambio se aplica la próxima vez que se inicia Claude.
+Cada computadora que ejecuta trabajo usa el archivo de configuración de esa computadora.
+Las solicitudes propias de Infinitary, como algunas lecturas de la asignación, no pasan por este proxy.
+
 ## Amazon Bedrock a través de tu organización {#amazon-bedrock-through-your-organization}
 
 Cuando agregas Amazon Bedrock, Infinitary pregunta adónde deben ir sus solicitudes: **Directo a AWS** o **La dirección de mi organización**.
@@ -162,6 +170,7 @@ Abre el menú de una cuenta, los tres puntos de su fila, para estas opciones.
 Sus ajustes van primero, cada uno con un interruptor que muestra si está activado; al elegir uno se activa o desactiva y el menú sigue abierto.
 
 - **Preferir para el trabajo de la tripulación** hace que tu tripulación use primero esta cuenta.
+  Cuando le queda un 10 % o menos y otra de las cuentas de tu tripulación con ese proveedor tiene más, el trabajo nuevo de la tripulación usa la otra, y Actividad lo dice una vez.
   Un ✱ la marca.
 - **En pausa** detiene todo el trabajo en esta cuenta mientras su interruptor está activado.
 - **Usar en** fija qué proyectos pueden usar esta cuenta: **Todos los proyectos**, la opción predeterminada, o **Proyectos elegidos**, que marcas en una lista que se abre bajo la fila.
@@ -189,6 +198,8 @@ En una cuenta de Codex o Grok, la fila también da la fecha de la lista de model
 En una cuenta de Codex, dice la versión de Codex con la que preguntó Infinitary, cualquier modelo que tu cuenta ofrece y que Infinitary aún no puede usar, y cualquiera que nunca funciona con una cuenta de ChatGPT, como GPT-5.5.
 En una cuenta de Claude, dice la versión de Claude Code que respondió.
 En cualquier cuenta, nombra cada modelo nuevo en el tablero de modelos y dónde está, o dice que no hay modelos nuevos.
+Una cuenta con sesión iniciada en otra de tus computadoras que ejecuta trabajo ofrece la misma opción bajo el nombre de esa computadora, y la comprobación se hace en esa computadora.
+Si el Infinitary de esa computadora es más antiguo, la opción dice que primero actualices Infinitary allí.
 
 ## Velocidad de la tripulación {#crew-speed}
 
@@ -197,10 +208,11 @@ En **Modelos**, elige un modelo de Codex o Grok y luego su **Velocidad de la tri
 También puedes pedirle a tu primer oficial que cambie la velocidad de una sola tarea.
 El trabajo de la tripulación y los resúmenes de sus conversaciones usan esa elección; tu primer oficial y Decisiones siguen en **Standard**.
 
-- **Codex** ofrece **Fast** y **Ultrafast**. Fast usa 2,5× la asignación de tu plan o 2× los créditos comprados, y Ultrafast 8× o 6×.
+- **Codex** ofrece **Fast** y **Ultrafast**. Fast usa 2× los créditos comprados, y 2× la asignación de tu plan en GPT-6.3 Astra y GPT-6.2 o 2,5× en modelos anteriores. Ultrafast usa 6× la asignación en GPT-6.2 u 8× en modelos anteriores, y 6× los créditos, o 3× en GPT-6.2 hasta el 28 de febrero de 2027.
 - **Grok** ofrece **Fast**, que pide a Grok servicio prioritario en el mismo modelo. Grok lo cobra al doble de su tarifa por token, y con una suscripción de Grok puede usar unas 6 veces los créditos semanales de **Standard** en Grok 4.5 a 4.7, y el doble en otros modelos.
 
 Cada respuesta de Grok indica la velocidad con la que se sirvió, y el panel del modelo dice qué velocidad sirvió Grok por última vez en el último día.
+Las respuestas de Codex no indican la velocidad que usaron, así que la actividad de la tarea solo dice que la velocidad se solicitó y se envió.
 Si la velocidad elegida no está disponible, la tarea usa **Standard** en el mismo modelo y cuenta, y explica el motivo en su Actividad.
 
 ## Razonamiento Persistent {#persistent-reasoning}
@@ -243,9 +255,12 @@ En la tarjeta puedes elegir **Volver a consultar la asignación**, pasar a tu pr
 Si la consulta no encuentra ningún cambio, la tarjeta también ofrece intentarlo de nuevo con tu proveedor, como **Try Claude again**, para cuando tu primer oficial llegue a él con otro inicio de sesión; si la asignación sigue agotada, se vuelve a pausar.
 
 Algunos proveedores pueden seguir respondiendo con créditos que configuras con ellos.
-Para una cuenta de Claude o de Codex, el menú tiene **Seguir con créditos**.
+Para una cuenta de Claude, Codex u OpenCode Go, el menú tiene **Seguir con créditos**.
 Tu tripulación solo gasta créditos después de toda asignación incluida.
 Infinitary nunca compra créditos ni fija su límite; lo hace el propio sitio del proveedor.
+OpenCode Go gasta tu saldo de OpenCode, una vez que **Use balance** está activado en opencode.ai.
+OpenCode no indica si está activado, así que Infinitary lo averigua por su respuesta: si está desactivado, o tu saldo o presupuesto se ha agotado, OpenCode rechaza la solicitud y tu tripulación deja de usar esa cuenta hasta que se restablezca su asignación.
+Cuando lo hayas cambiado en opencode.ai, pulsa **Actualizar** en Ajustes → **Inteligencia** para volver a intentarlo.
 
 ### Restablecimientos guardados de Codex {#saved-codex-resets}
 
@@ -306,7 +321,9 @@ Si tu servidor rechaza la configuración que envía el **Perfil de razonamiento*
 Pulsa ahí **Detectar al comprobar** para que Guardar busque en su lugar un ajuste que el servidor respete; la **Retención de caché** pasa entonces a **Ninguna**, porque la solicitud respondida no envió ningún ajuste de caché.
 
 **Retención de caché** ofrece solo las opciones que permiten el protocolo del modelo y su **Perfil de razonamiento**, y una línea debajo dice por qué las demás están desactivadas.
-En Chat Completions o Responses, **Corta** y **Larga** necesitan un perfil que use caché ahí, aunque el servidor puede usar caché por su cuenta; en Anthropic Messages, **Larga** necesita un perfil con caché de una hora; un perfil elegido al que le falta una opción lo dice.
+Cuando una puerta de enlace ofrece modelos de Claude por Chat Completions, elige **Corta**: Claude solo guarda en caché lo que una solicitud marca, y **Corta** envía esas marcas. Empieza en **Ninguna**.
+**Guardar** comprueba que tu servidor acepta las marcas; si las rechaza, **Guardar** lo dice debajo de **Retención de caché**, y **Cambiar a «Ninguna»** las desactiva.
+En Responses, **Corta** y **Larga** necesitan un perfil que use caché ahí, aunque el servidor puede usar caché por su cuenta; en Chat Completions y Anthropic Messages, **Larga** necesita un perfil con caché de una hora; un perfil elegido al que le falta una opción lo dice.
 
 ### La asignación de una API personalizada {#a-custom-apis-allowance}
 
@@ -401,6 +418,7 @@ Tab llega a cada interruptor, y la barra espaciadora lo activa o desactiva.
 Debajo de la lista, **Agregar servicio de búsqueda** ofrece **Brave Search** y **Exa con tu clave**, para un servicio de búsqueda que pagas con tu propia clave de API.
 Elige uno, pega su clave de API y elige **Agregar**; el campo nunca muestra la clave, y Escape cancela.
 Infinitary guarda la clave en [Secretos](/es/secrets/) y la envía solo a ese servicio, con cada búsqueda.
+Si la clave ya está en Secretos, pide en cambio a tu primer oficial que [se la dé al servicio](/es/secrets/#when-another-service-needs-one).
 El servicio aparece entonces en la lista después de tus planes y antes de Exa Free, con su propio interruptor.
 Si el servicio rechaza tu clave, su fila lo dice: quita el servicio y vuelve a agregarlo con una clave que funcione.
 Para quitar un servicio, elige **Quitar** en su fila y luego **Quitar servicio**; Infinitary olvida su clave.
@@ -421,6 +439,21 @@ Los planes Free de Codex no crean imágenes, y cuando se agota la asignación de
 Tu tripulación crea imágenes con Grok solo mientras el medidor de Grok muestre créditos compartidos disponibles.
 Desactiva un interruptor y tu tripulación no crea imágenes con él.
 Tab llega a cada interruptor y Espacio lo activa o desactiva.
+
+## Generación de vídeos {#video-generation}
+
+En **Inteligencia**, después de **Generación de imágenes**, **Generación de vídeos** permite que tu tripulación cree vídeos cortos con Grok Imagine de xAI a través de tu suscripción de Grok.
+Aparece mientras haya una suscripción de Grok conectada, en la computadora donde vive tu primer oficial o en una que ejecuta tu trabajo; una clave de API de Grok nunca crea vídeos.
+
+Empieza activada.
+Un tripulante crea un vídeo solo cuando su trabajo necesita uno, como un clip de lanzamiento o un fondo en movimiento, y lo guarda como un MP4 nuevo en su copia de trabajo o en la carpeta de su tarea, nunca encima de un archivo.
+Un vídeo dura de 1 a 15 segundos: 6 segundos a 720p sin sonido, salvo que el trabajo pida otra cosa.
+**Modelo** elige con qué se crea cada vídeo, y cada opción muestra el precio de xAI por segundo.
+Los vídeos cuentan para tu asignación de Grok y gastan mucho más que las imágenes.
+Tu tripulación empieza un vídeo solo mientras el medidor de Grok muestre al menos un 10 % disponible, y crea uno a la vez en cada suscripción.
+Un tripulante que trabaja en otra de tus computadoras crea sus vídeos allí, con la suscripción de Grok conectada en esa computadora.
+Desactiva el interruptor y tu tripulación no crea vídeos.
+Tab llega al interruptor y al modelo, y Espacio activa o desactiva el interruptor.
 
 ## Conversaciones largas {#long-conversations}
 

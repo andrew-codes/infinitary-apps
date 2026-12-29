@@ -1,7 +1,14 @@
 import { type CombineInput, combine, PRACTICE_REF_PREFIX } from "../../src/core/batches/combine";
-import { BatchPractice } from "../../src/core/batches/practice";
+import { enqueue } from "../../src/core/batches/line";
+import { BatchPractice, type PracticeOwner } from "../../src/core/batches/practice";
+import { BatchRebuilds, type RebuildOwner } from "../../src/core/batches/rebuild";
 import type { Forge } from "../../src/core/forge/forge";
-import { type BatchRebuild, type BatchRecord, EMPTY_BATCH_RECORD } from "../../src/shared/batches";
+import {
+  type BatchChange,
+  type BatchRebuild,
+  type BatchRecord,
+  EMPTY_BATCH_RECORD,
+} from "../../src/shared/batches";
 import type { Said } from "../../src/shared/i18n/said";
 import type { RepoView } from "../../src/shared/repos";
 import { AT, change, type Host, run } from "./combineHost";
@@ -24,7 +31,14 @@ export const report = (at: Host, taskId: string, rows: string, approvedAt: numbe
     ...(from ? { from } : {}),
   });
 
-export type Told = { taskId: string; reason: string; told: BatchRebuild; carries: string[] };
+export type Told = {
+  taskId: string;
+  reason: string;
+  told: BatchRebuild;
+  carries: string[];
+  /** Told while the change's own checks still ran. */
+  early?: true;
+};
 
 export function practiceAt(
   at: Host,
@@ -35,8 +49,14 @@ export function practiceAt(
   approved?: (taskId: string, head: string) => boolean,
   /** The open task whose own branch each branch is, where one is. */
   branchTask?: (branch: string) => string | undefined,
-  /** Called once each combine is made, where the rest of the app may change the record. */
-  meanwhile?: () => void,
+  /** Called once each combine is made and before its answer is read, which waits for this. */
+  meanwhile?: () => unknown,
+  /** Every version of the task a change was built on (`BatchesOptions.parentVersions`). */
+  parentVersions?: CombineInput["parentVersions"],
+  /** What landed the task a change was built on (`BatchesOptions.mergedBase`). */
+  mergedBase?: CombineInput["mergedBase"],
+  /** Whether a change's own checks still run at a version (`BatchesOptions.checksRunning`). */
+  checksRunning?: (taskId: string, head: string) => boolean,
 ) {
   let record: BatchRecord = { ...EMPTY_BATCH_RECORD, ...start };
   const told: Told[] = [];
@@ -44,38 +64,77 @@ export function practiceAt(
   const toldOpen: string[] = [];
   const forge = { defaultBranch: async () => "main" } as unknown as Forge;
   const repo = { id: "repo-meter", path: at.home, origin: null } as unknown as RepoView;
-  const practice = new BatchPractice({
-    options: {
-      combine: async (input) => {
-        combined.push(input);
-        const made = await combine(input);
-        meanwhile?.();
-        return made;
-      },
-      forgeFor: () => forge,
-      // A task closes once its work merged.
-      live: (taskId) => merged?.(taskId) === undefined,
-      ...(merged ? { merged } : {}),
-      ...(branchTask ? { branchTask: (_repo, branch) => branchTask(branch) } : {}),
-      now: () => AT,
-      rebuild: ({ change: c, reason, told: t, carries }) =>
-        told.push({ taskId: c.taskId, reason, told: t, carries: carries.map((x) => x.title) }),
-      taskNote: (taskId, text) => notes.push({ taskId, text }),
+  const options: PracticeOwner["options"] = {
+    combine: async (input) => {
+      combined.push(input);
+      const made = await combine(input);
+      await meanwhile?.();
+      return made;
     },
+    forgeFor: () => forge,
+    // A task closes once its work merged.
+    live: (taskId) => merged?.(taskId) === undefined,
+    ...(merged ? { merged } : {}),
+    ...(parentVersions ? { parentVersions } : {}),
+    ...(mergedBase ? { mergedBase } : {}),
+    ...(branchTask ? { branchTask: (_repo, branch) => branchTask(branch) } : {}),
+    ...(checksRunning ? { checksRunning } : {}),
+    now: () => AT,
+    rebuild: ({ change: c, reason, told: t, carries, early }) =>
+      told.push({
+        taskId: c.taskId,
+        reason,
+        told: t,
+        carries: carries.map((x) => x.title),
+        ...(early ? { early } : {}),
+      }),
+    taskNote: (taskId, text) => notes.push({ taskId, text }),
+  };
+  const save = (_id: string, next: BatchRecord) => {
+    record = next;
+    return next;
+  };
+  const rebuilds = new BatchRebuilds({
+    options: { ...options, settle: () => {} } as RebuildOwner["options"],
+    record: () => record,
+    save,
+    stillAt: () => true,
+  });
+  const practice = new BatchPractice({
+    options,
     ...(approved ? { approved: (taskId, head) => approved(taskId, head) } : {}),
     record: () => record,
-    save: (_id, next) => {
-      record = next;
-      return next;
-    },
+    save,
     stillAt: () => true,
-    tellOpen: (_id, c) => toldOpen.push(c.taskId),
+    tellOpen: (...tell) => {
+      toldOpen.push(tell[1].taskId);
+      rebuilds.tellRebuild(...tell);
+    },
   });
   return {
     told,
     notes,
     toldOpen,
     run: () => practice.run(repo),
+    tryEarly: (early: BatchChange) => practice.tryEarly(repo, early),
+    /** Its checks passed: it goes in line, as `Batches.enqueue` takes it. */
+    joins(passed: BatchChange) {
+      record = enqueue(record, passed);
+      practice.endEarly(repo.id, passed);
+      return practice.run(repo);
+    },
+    /** The next batch, as a due time or Start now forms it. */
+    form: () =>
+      practice.form(
+        repo,
+        {
+          repoDir: at.home,
+          defaultBranch: "main",
+          ...(record.ways ? { mergeCommits: record.ways.merge } : {}),
+        },
+        record.line,
+        AT + 60_000,
+      ),
     snapshot: () => practice.snapshot(repo.id, record),
     record: () => record,
     set: (next: Partial<BatchRecord>) => {

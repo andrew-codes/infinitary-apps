@@ -5,8 +5,15 @@
     "plural": "count",
     "other": "{project}의 작업 {count}개는 이제 끌어오기 요청 없이 로컬에서 진행됩니다."
   },
+  "projectsFolderCopyStranded": "{copy}에 있는 작업 사본의 프로젝트 폴더가 더 이상 {folder}에 없어서 그대로 두었어요. 폴더를 옮겼다면 설정 → 프로젝트에서 새 위치를 입력하세요.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "other": "{project}은(는) 이제 옮긴 폴더를 사용해요. 열린 작업 {count}개도 함께 옮겨졌어요."
+  },
   "projectsFolderHoldsSignIns": "{path}에는 앱 자체의 로그인이나 키가 있으며, 이는 절대 복사되지 않습니다. 이를 포함하지 않는 폴더를 지정하세요.",
   "projectsFolderIsFile": "{path}은(는) 폴더가 아니라 파일입니다. 프로젝트 폴더를 지정하세요.",
+  "projectsFolderLacksWork": "이 폴더에는 {tasks}의 작업 내용이 없어서 아무것도 바꾸지 않았어요. 프로젝트의 다른 사본이 아니라 옮긴 폴더를 선택하세요.",
+  "projectsFolderMoveFirst": "먼저 프로젝트 폴더를 옮기세요. 폴더 설정을 바꿔도 파일은 옮겨지지 않아요.",
   "projectsFolderNotBundled": "{path}을(를) 번들로 만들 수 없습니다: {reason}.",
   "projectsForgeAccountUpdate": "코드 호스트에서 여러 계정 중 하나를 쓰는 프로젝트에서 작업하려면 먼저 {name}을(를) 업데이트해야 해요.",
   "projectsHost": "프로젝트 호스트",

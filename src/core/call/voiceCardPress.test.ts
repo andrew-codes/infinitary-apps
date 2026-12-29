@@ -1,4 +1,5 @@
 import { DECLINE_ACTION_ID, NOTE_DONE_ACTION_ID } from "@shared/cardLeave";
+import { cardVersionOf } from "@shared/cardVersion";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeContext,
@@ -16,7 +17,6 @@ import { CardStore } from "../storage/cardStore";
 import { readConversation } from "../storage/conversationRead";
 import type { TaskDelivery } from "../storage/taskRecords";
 import { seedTask } from "../tasks/seedTask";
-import { cardVersionOf } from "./cardNote";
 import { homeVoiceCardHost } from "./homeCardActs";
 import { voiceCardAct } from "./voiceCardActs";
 

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-regenerates-any-size",
+      "reason": "This project's own merge batch check now writes its generated files' difference straight to a file, so a large one no longer stops the batch, and nobody using the app sees a difference."
+    }
+  ]
+}

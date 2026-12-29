@@ -15,7 +15,7 @@ import { SettingsStore } from "../../src/core/storage/settingsStore";
 import type { Card } from "../../src/shared/cards";
 import * as m from "../../src/shared/i18n/messages.generated";
 import { GROK_VOICE_MODEL, LIVE_VOICE_APPROVAL_VERSION } from "../../src/shared/liveVoice";
-import { seedGrokSubscription } from "../helpers/liveVoiceHome";
+import { cardInFront, seedGrokSubscription } from "../helpers/liveVoiceHome";
 import { scratchDir } from "../helpers/scratchDirs";
 import { seedAccountRegistry } from "./accountFixtures";
 import { voiceSettled } from "./dictation";
@@ -170,7 +170,8 @@ test("a call's voice picks, types and presses on the card in front, and presses 
     await focusOn(call);
     await pressKey(call, "Enter");
     await expect(box.locator("[data-call-row]")).toHaveAttribute("data-call-row", "live");
-    await expect.poll(() => voice.instructions()).toContain(`Title: "${RELEASE}". Version: `);
+    await expect.poll(() => voice.instructions()).toContain(cardInFront(RELEASE));
+    expect(versionTold(voice)).not.toBe("");
     expect(voice.instructions()).toContain(
       'Buttons: go "Ship it" (recommended); hold "Hold the release"',
     );
@@ -258,7 +259,7 @@ test("a call's voice picks, types and presses on the card in front, and presses 
         expect.objectContaining({ written: REPLY_FIELD }),
       ]),
     });
-    await expect.poll(() => voice.instructions()).toContain(`Title: "${FOOTER}"`);
+    await expect.poll(() => voice.instructions()).toContain(cardInFront(FOOTER));
     expect(voice.instructions()).toContain(`monday "Ask me Monday" (needs the captain's yes)`);
   });
 

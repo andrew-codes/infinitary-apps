@@ -17,6 +17,22 @@ struct PhoneLookTests {
         #expect(PhoneLook.saved(in: defaults) == .device)
     }
 
+    /// The approved plan's "cards and panels wear the look" on the phone: a computer sends looks only to a phone whose
+    /// greeting lists them.
+    @MainActor @Test func theGreetingSaysThePhoneReadsAnOwnThemesLook() async throws {
+        let computer = PhoneCallTests.Computer(.alpha)
+        let session = ReadOnlySession(mac: JoinedMac(addresses: [], pin: String(repeating: "a", count: 43), deviceID: "phone-1", name: "Studio"),
+                                      phone: nil, sampleHome: nil, dialer: { computer })
+        session.start()
+        defer { session.stop() }
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !computer.greeted {
+            try #require(ContinuousClock.now < deadline, "The phone never greeted the computer")
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(computer.phoneReads.contains("theme-looks"))
+    }
+
     @Test func keepsEachChoiceAcrossReads() {
         let (defaults, name) = scratch()
         defer { defaults.removePersistentDomain(forName: name) }
@@ -60,7 +76,8 @@ struct PhoneLookTests {
 
     /// Yours on the phone (INF-6888's part 3): a pick of the person's own theme is kept by the computer's `own-` id, and
     /// the last list the computer sent survives the next launch whole. Fixture: the plan trial's old green terminal, as
-    /// the computer's own-themes read answers it, cut to three of its tokens.
+    /// the computer's own-themes read answers it, cut to three of its tokens, with
+    /// a look, which the same launch keeps.
     @Test func keepsAnOwnThemePickAndTheLastListAcrossLaunches() {
         let (defaults, name) = scratch()
         defer { defaults.removePersistentDomain(forName: name) }
@@ -68,12 +85,12 @@ struct PhoneLookTests {
         #expect(defaults.string(forKey: PhoneLook.key) == "own-old-terminal")
         #expect(PhoneLook.saved(in: UserDefaults(suiteName: name)!) == .own("own-old-terminal"))
         #expect(PhoneOwnThemes.saved(in: defaults).isEmpty)
-        let answer = Data(##"{"themes":[{"id":"own-old-terminal","name":"Old terminal","base":"dark","tokens":{"--bg-0":"#020a03","--accent":"#8dff9c","--line-1":"rgba(131, 202, 141, 0.2)"}}]}"##.utf8)
+        let answer = Data(##"{"themes":[{"id":"own-old-terminal","name":"Old terminal","base":"dark","tokens":{"--bg-0":"#020a03","--accent":"#8dff9c","--line-1":"rgba(131, 202, 141, 0.2)"},"look":{"--corners":"0"}}]}"##.utf8)
         let themes = (try? JSONDecoder().decode(PhoneOwnThemes.Answer.self, from: answer).themes) ?? []
         PhoneOwnThemes.save(["home-a": themes], in: defaults)
         #expect(PhoneOwnThemes.saved(in: UserDefaults(suiteName: name)!) == ["home-a": [PhoneOwnTheme(
             id: "own-old-terminal", name: "Old terminal", base: "dark",
-            tokens: ["--bg-0": "#020a03", "--accent": "#8dff9c", "--line-1": "rgba(131, 202, 141, 0.2)"])]])
+            tokens: ["--bg-0": "#020a03", "--accent": "#8dff9c", "--line-1": "rgba(131, 202, 141, 0.2)"], look: ["--corners": "0"])]])
     }
 
     /// The captain's choice on the review of own themes on the phone: Yours lists every kept computer's themes, the

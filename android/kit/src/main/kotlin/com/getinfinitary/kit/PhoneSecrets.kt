@@ -231,6 +231,11 @@ class PhoneSecrets(
         Allow,
         /** The phone confirms the person and signs Allow for this task over the card's ticked rows. */
         AllowTask,
+        /**
+         * The phone confirms the person and signs the one Allow on a card that gives a secret to a connection for good
+         * (docs/secrets.md, "Handing a kept secret to a connection"), whose confirmation says so.
+         */
+        AllowGive,
         /** The phone refuses; a refusal needs no key. */
         Deny,
         /** An Only this time on a phone not enrolled: the press says where to set up, or to allow on the computer. */
@@ -240,7 +245,7 @@ class PhoneSecrets(
 
         /** What a press says instead of deciding, for a choice made elsewhere; `approvers` while the computer cannot confirm. */
         fun notice(computer: String, approvers: List<String>? = null): String? = when (this) {
-            Allow, AllowTask, Deny -> null
+            Allow, AllowTask, AllowGive, Deny -> null
             SetUpFirst -> when {
                 approvers == null -> PhoneMessages.`phoneCardsApprovalTurnOn`(`computer` = computer)
                 approvers.isEmpty() -> null
@@ -263,6 +268,7 @@ class PhoneSecrets(
         "deny" -> Choice.Deny
         "allow-once" -> if (allows(use)) Choice.Allow else Choice.SetUpFirst
         "allow-task" if _approvals.value?.formats?.contains(PhoneDecision.taskFormat) == true -> if (allows(use)) Choice.AllowTask else Choice.SetUpFirst
+        "allow-give" -> if (allows(use)) Choice.AllowGive else Choice.SetUpFirst
         else -> Choice.OnComputer
     }
 
@@ -375,14 +381,14 @@ class PhoneSecrets(
     }
 
     /** Allows one use: the person confirms now, and the signature covers this computer, request, digest, challenge and expiry. */
-    suspend fun allow(use: PhoneApprovals.Use): Outcome {
+    suspend fun allow(use: PhoneApprovals.Use, reason: String = use.giving): Outcome {
         val key = _key.value
         val enrolled = _approvals.value?.device
         val computer = _approvals.value?.home
         val nonce = use.nonce
         if (key == null || standing != Standing.Enrolled || enrolled == null || computer == null || nonce == null) throw PhoneError.Refused(PhoneMessages.`phoneSecretsTurnOnFirst`())
         val message = PhoneDecision.message(computer, key.device, enrolled.generation, use.request, use.digest, nonce, use.expires)
-        val signature = key.sign(message, use.giving)
+        val signature = key.sign(message, reason)
         return decide(PhoneJson.obj("kind" to JsonPrimitive("allow"), "request" to JsonPrimitive(use.request), "device" to JsonPrimitive(key.device),
             "generation" to JsonPrimitive(enrolled.generation), "nonce" to JsonPrimitive(nonce), "signature" to JsonPrimitive(signature)))
     }
@@ -429,9 +435,10 @@ class PhoneSecrets(
         return decide(choice, use)
     }
 
-    /** Decides one use by a choice the phone makes itself: Only this time signs and Not now refuses. */
+    /** Decides one use by a choice the phone makes itself: Only this time and a give's Allow sign and Not now refuses. */
     suspend fun decide(choice: Choice, use: PhoneApprovals.Use): Outcome = when (choice) {
         Choice.Allow -> allow(use)
+        Choice.AllowGive -> allow(use, PhoneMessages.`secretsGiveConfirm`())
         Choice.Deny -> deny(use)
         Choice.SetUpFirst, Choice.OnComputer, Choice.AllowTask -> throw PhoneError.Refused(PhoneMessages.`phoneSecretsTurnOnFirst`())
     }

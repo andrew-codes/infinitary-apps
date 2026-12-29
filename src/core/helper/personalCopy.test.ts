@@ -17,6 +17,7 @@ import {
 } from "../../../tests/helpers/claudePluginHome";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { readEnabledClaudePlugins } from "../claude/claudePlugins";
+import { createManagedPolicy } from "../policy/managedPolicy";
 import { personalResources } from "../session/personalResources";
 import {
   type PersonalFile,
@@ -24,7 +25,7 @@ import {
   personalFingerprintOf,
   personalSetFiles,
 } from "../session/personalSet";
-import { PersonalCopy, type PersonalKeep } from "./personalCopy";
+import { followPersonalPolicy, keepOrdered, PersonalCopy, type PersonalKeep } from "./personalCopy";
 
 /**
  * The home's set as a computer that runs work keeps it
@@ -204,5 +205,59 @@ describe("the personal set a computer keeps", () => {
     expect(listed.flatMap((each) => each.skills.map((skill) => skill.name))).toEqual([
       "claude-security",
     ]);
+  });
+});
+
+// A work computer's own disablePersonalResources keeps none of the home's
+// set on its disk, whatever the home sends (docs/managed-policy.md, "The
+// skill and personal-resource keys").
+describe("the personal set under the computer's own disablePersonalResources", () => {
+  it("removes the set kept before the key turned on, and refuses the next one", async () => {
+    const policyDir = scratchDir("infinitary-personal-policy-");
+    const policy = await createManagedPolicy({ standIns: { policyDir } });
+    const dir = scratchDir("infinitary-personal-copy-");
+    const copy = new PersonalCopy(dir);
+    const following = followPersonalPolicy(copy, policy, (line) => {
+      throw new Error(line);
+    });
+    try {
+      expect((await keepOrdered(copy, [set(skill("First."))])).personal.files).toBe(3);
+      expect(readFileSync(join(copy.root(), "AGENTS.md"), "utf8")).toBe("First.");
+
+      writeFileSync(
+        join(policyDir, "managed-policy.json"),
+        JSON.stringify({ disablePersonalResources: true }),
+      );
+      await policy.refresh();
+      await following.cleared();
+      expect(existsSync(dir)).toBe(false);
+      expect(copy.held()).toBeUndefined();
+
+      await expect(keepOrdered(copy, [set(skill("Second."))], true)).rejects.toThrow(
+        "This computer's administrator turned off personal instructions and skills.",
+      );
+      expect(existsSync(dir)).toBe(false);
+    } finally {
+      following.stop();
+      policy.stop();
+    }
+  });
+
+  it("removes a set already kept when it starts under the key", async () => {
+    const policyDir = scratchDir("infinitary-personal-policy-");
+    writeFileSync(
+      join(policyDir, "managed-policy.json"),
+      JSON.stringify({ disablePersonalResources: true }),
+    );
+    const dir = scratchDir("infinitary-personal-copy-");
+    new PersonalCopy(dir).keep(set(skill("Kept before.")));
+    const policy = await createManagedPolicy({ standIns: { policyDir } });
+    const following = followPersonalPolicy(new PersonalCopy(dir), policy, (line) => {
+      throw new Error(line);
+    });
+    await following.cleared();
+    following.stop();
+    policy.stop();
+    expect(existsSync(dir)).toBe(false);
   });
 });

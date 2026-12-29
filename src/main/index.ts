@@ -165,7 +165,7 @@ if (word) {
 } else if (status) {
   // Read before readiness: no screen, lock, core, migration or saved-data write.
   const { runStatusCommand } = await import("./runStatus");
-  const result = runStatusCommand(status, await commandDataDir());
+  const result = await runStatusCommand(status, await commandDataDir());
   const stream = result.error ? process.stderr : process.stdout;
   stream.write(result.error || result.out, () => process.exit(result.code));
 } else if (link) {
@@ -253,7 +253,8 @@ if (word) {
   // the data folder private on Windows - says why and ends with 1 (./startFailed.ts), instead of
   // staying up with no window and, past the folder's lock, taking every later launch.
   try {
-    if (await finishAskedReset()) {
+    const { leftForInstalledCopy } = await import("./installedCopy");
+    if (!(await leftForInstalledCopy()) && (await finishAskedReset())) {
       const { startApp } = await import("./app");
       await startApp(dirname(fileURLToPath(import.meta.url)));
     }

@@ -213,7 +213,8 @@ describe("answer ownership evaluation", () => {
       },
     });
     expect(sheet.cases.map((row) => row.id)).toEqual(ownershipCases.map((test) => test.id));
-    expect(sheet.maximumCalls).toBe(48);
+    // Six requests a case, and one help read for each of the first mate's five commands.
+    expect(sheet.maximumCalls).toBe(8 * (6 + 5));
     const repeated = await runEvaluation(options(scratchDir("ownership-sheet-repeat-")), {
       module: ownershipEvaluation,
       scratch: () => scratchDir("ownership-case-"),

@@ -149,7 +149,7 @@ struct PhoneCrewSummary: View {
             VStack(alignment: .leading, spacing: 0) {
                 factRow(PhoneMessages.crewSummaryParts()) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(PhoneMessages.crewPartsCount(finished: String(finished), running: String(running.count), waiting: String(waiting)))
+                        Text(PhoneMessages.crewPartsCount(finished: PhoneCardLinks.number(finished), running: PhoneCardLinks.number(running.count), waiting: PhoneCardLinks.number(waiting)))
                             .accessibilityIdentifier("crew-program-counts")
                         GeometryReader { geometry in
                             let shares = [("finished", finished), ("running", running.count), ("waiting", waiting)].filter { $0.1 > 0 }
@@ -197,8 +197,8 @@ struct PhoneCrewSummary: View {
     }
 
     @ViewBuilder private func rows(_ facts: PhoneTaskFacts, now: Double) -> some View {
-        let project = [session.board?.projects.first { $0.id == task.projectId }?.name, task.place?.wordedWhere].compactMap { $0 }.filter { !$0.isEmpty }
-            .joined(separator: " · ")
+        let project = PhoneWords.row([session.board?.projects.first { $0.id == task.projectId }?.name, task.place?.wordedWhere]
+            .compactMap { $0 }.filter { !$0.isEmpty }).joined()
         let plan = facts.status.mark == "done" || facts.status.mark == "dropped" ? nil : facts.plan.flatMap { $0.items.isEmpty ? nil : $0 }
         VStack(alignment: .leading, spacing: Self.rowGap) {
             factRow(PhoneMessages.uiTaskFactsTask()) {
@@ -226,7 +226,7 @@ struct PhoneCrewSummary: View {
                 let counts = PhoneTaskFacts.planCounts(plan.items)
                 factRow(PhoneMessages.uiTaskFactsProgress()) {
                     HStack(alignment: .firstTextBaseline, spacing: PhoneTheme.space2) {
-                        Text(PhoneMessages.uiTaskFactsPlanCount(done: String(counts.done), total: String(counts.total))).font(PhoneFont.micro).foregroundStyle(PhoneTheme.muted).fixedSize()
+                        Text(counts.countWords()).font(PhoneFont.micro).foregroundStyle(PhoneTheme.muted).fixedSize()
                         if counts.skipped > 0 { Text(PhoneMessages.uiTaskFactsPlanSkipped(count: counts.skipped)).font(PhoneFont.micro).foregroundStyle(PhoneTheme.muted).fixedSize() }
                         Text("·").foregroundStyle(PhoneTheme.muted)
                         Text(counts.current ?? (counts.done == counts.total ? PhoneMessages.uiTaskFactsAllDone() : PhoneMessages.uiTaskFactsBetweenItems())).lineLimit(1)
@@ -391,10 +391,12 @@ struct PhoneFactAge: View {
 struct PhoneFactRow<Value: View>: View {
     let label: String
     let among: [String]
+    /// The most of the row its labels may take.
+    var share: CGFloat = 1 / 3
     @ViewBuilder let value: Value
 
     var body: some View {
-        PhoneFactColumns {
+        PhoneFactColumns(share: share) {
             ZStack(alignment: .leading) {
                 ForEach(among.indices, id: \.self) { PhoneFactLabel(text: among[$0]).hidden().accessibilityHidden(true) }
                 PhoneFactLabel(text: label)
@@ -405,8 +407,9 @@ struct PhoneFactRow<Value: View>: View {
 }
 
 /// A fact's label and its value on one first baseline. The label's column keeps the desktop's 66 points where its labels
-/// are shorter, and gives them no more than a third of the row, where a longer one ends in an ellipsis.
+/// are shorter, and gives them no more than their share of the row, where a longer one ends in an ellipsis.
 private struct PhoneFactColumns: Layout {
+    let share: CGFloat
     private static let narrowest: CGFloat = 66, gap: CGFloat = 10
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -426,7 +429,7 @@ private struct PhoneFactColumns: Layout {
 
     private func columns(_ width: CGFloat?, _ subviews: Subviews) -> (label: ViewDimensions, value: ViewDimensions, column: CGFloat) {
         let widest = subviews[0].sizeThatFits(.unspecified).width
-        let column = max(Self.narrowest, min(widest, (width ?? .infinity) / 3))
+        let column = max(Self.narrowest, min(widest, (width ?? .infinity) * share))
         return (subviews[0].dimensions(in: ProposedViewSize(width: column, height: nil)),
                 subviews[1].dimensions(in: ProposedViewSize(width: width.map { max(0, $0 - column - Self.gap) }, height: nil)), column)
     }
@@ -556,19 +559,34 @@ struct PhoneSlotBadge: View {
     let slot: String
 
     var body: some View {
-        let (label, color, bars): (String, Color, Int) = switch slot {
-        case "premium": (PhoneMessages.uiSlotPremium(), PhoneTheme.slotPremium, 4)
-        case "high": (PhoneMessages.uiSlotHigh(), PhoneTheme.slotHigh, 3)
-        case "low": (PhoneMessages.uiSlotLow(), PhoneTheme.slotLow, 1)
-        default: (PhoneMessages.uiSlotMedium(), PhoneTheme.slotMedium, 2)
+        let (label, color): (String, Color) = switch slot {
+        case "premium": (PhoneMessages.uiSlotPremium(), PhoneTheme.slotPremium)
+        case "high": (PhoneMessages.uiSlotHigh(), PhoneTheme.slotHigh)
+        case "low": (PhoneMessages.uiSlotLow(), PhoneTheme.slotLow)
+        default: (PhoneMessages.uiSlotMedium(), PhoneTheme.slotMedium)
         }
         HStack(spacing: 6) {
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(0..<4, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 1).fill(i < bars ? color : PhoneTheme.raised).frame(width: 3, height: CGFloat(4 + i * 2))
-                }
-            }
+            PhoneSlotBars(slot: slot)
             Text(label).textCase(.uppercase).font(PhoneFont.micro).fontWeight(.medium).tracking(PhoneFont.labelTracking).foregroundStyle(color)
+        }
+    }
+}
+
+/// The badge's bars alone, in the level's color: a menu row names the level beside them.
+struct PhoneSlotBars: View {
+    let slot: String
+
+    var body: some View {
+        let (color, bars): (Color, Int) = switch slot {
+        case "premium": (PhoneTheme.slotPremium, 4)
+        case "high": (PhoneTheme.slotHigh, 3)
+        case "low": (PhoneTheme.slotLow, 1)
+        default: (PhoneTheme.slotMedium, 2)
+        }
+        HStack(alignment: .bottom, spacing: 2) {
+            ForEach(0..<4, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 1).fill(i < bars ? color : PhoneTheme.raised).frame(width: 3, height: CGFloat(4 + i * 2))
+            }
         }
     }
 }
@@ -596,20 +614,53 @@ struct PhonePlanDots: View {
                         }.stroke(nodes[index - 1].state == "done" ? PhoneTheme.muted : PhoneTheme.lineStrong, lineWidth: 1)
                     }
                     PhonePlanMark(state: node.state).position(x: center, y: markY + 6)
-                    let above = stagger && index % 2 == 0
-                    let room = stagger ? column * 2 - 6 : column - 4
-                    let align: Alignment = stagger && index == 0 ? .leading : stagger && index == nodes.count - 1 ? .trailing : .center
-                    Text(node.short).font(PhoneFont.label).lineLimit(1).truncationMode(.tail)
-                        .foregroundStyle(node.state == "current" ? PhoneTheme.text : node.state == "done" ? PhoneTheme.secondary : PhoneTheme.muted)
-                        .fontWeight(node.state == "current" ? .medium : .regular)
-                        .frame(width: room, height: labelRow, alignment: align)
-                        .position(x: align == .leading ? center - column / 2 + room / 2 : align == .trailing ? center + column / 2 - room / 2 : center,
-                                  y: above ? labelRow / 2 : markY + 12 + labelRow / 2)
+                }
+                PhonePlanLabels(stagger: stagger, row: labelRow) {
+                    ForEach(Array(nodes.enumerated()), id: \.offset) { _, node in
+                        Text(node.short).font(PhoneFont.label).lineLimit(1).truncationMode(.tail)
+                            .foregroundStyle(node.state == "current" ? PhoneTheme.text : node.state == "done" ? PhoneTheme.secondary : PhoneTheme.muted)
+                            .fontWeight(node.state == "current" ? .medium : .regular)
+                    }
                 }
             }
         }
         .frame(height: markY + 12 + labelRow)
         .accessibilityElement(children: .ignore).accessibilityIdentifier("crew-summary-plan-dots")
+    }
+}
+
+/// The plan's short labels, each under its dot in its column. Past eight dots every other one stands in a row over the
+/// dots and each has two columns of room. The first and last then begin and end with the line, half a column off their
+/// dots, so each ends its room where the words beside it in its row begin (INF-17316).
+private struct PhonePlanLabels: Layout {
+    let stagger: Bool
+    /// The height of one row of labels.
+    let row: CGFloat
+    /// The least room between two labels of a staggered row.
+    private static let apart: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let last = subviews.count - 1
+        let column = bounds.width / CGFloat(max(1, subviews.count))
+        let widest = stagger ? column * 2 - Self.apart : column - 4
+        for index in subviews.indices {
+            let above = stagger && index % 2 == 0
+            let y = bounds.minY + (above ? row / 2 : (stagger ? row : 0) + 12 + row / 2)
+            func place(_ x: CGFloat, _ anchor: UnitPoint, room: CGFloat) {
+                subviews[index].place(at: CGPoint(x: bounds.minX + x, y: y), anchor: anchor, proposal: ProposedViewSize(width: room, height: row))
+            }
+            func room(beside: Int) -> CGFloat {
+                let words = subviews[beside].sizeThatFits(ProposedViewSize(width: widest, height: row)).width
+                return min(widest, column * 2.5 - words / 2 - Self.apart)
+            }
+            if stagger && index == 0 { place(0, .leading, room: room(beside: 2)) }
+            else if stagger && index == last { place(bounds.width, .trailing, room: room(beside: last - 2)) }
+            else { place(column * (CGFloat(index) + 0.5), .center, room: widest) }
+        }
     }
 }
 

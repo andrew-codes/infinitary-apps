@@ -5,11 +5,11 @@
       "kind": "feature",
       "area": "other",
       "title": "Remove a panel of your own yourself",
-      "body": "A panel you asked for, or one you added, now has a Remove button on its row in Settings, Panels. You can also drag its header onto the Drop here to remove box above the message box, or press Delete on its header's arrow. Each way asks first, and Remove takes the panel away with its saved data. A panel whose task finished and waits on you is no longer refused as still being built. The app's own panels stay, and can only be hidden.",
+      "body": "A panel you asked for, or one you added, now has Remove in its row's ⋯ menu in Settings, Panels. You can also drag its header onto the Drop here to remove box above the message box, or press Delete on its header's arrow. Each way asks first, and Remove takes the panel away with its saved data. A panel whose task finished and waits on you is no longer refused as still being built. The app's own panels stay, and can only be hidden.",
       "picture": {
         "dark": "remove-a-panel-dark.webp",
         "light": "remove-a-panel-light.webp",
-        "alt": "Settings, Panels: the London row asks Remove London? Its saved data goes too, with Cancel and Remove, under the Tokyo row with its trash button"
+        "alt": "Settings, Panels: the London row asks Remove London? Its saved data goes too, with Cancel and Remove, under the Tokyo row with its ⋯ button"
       },
       "docsSite": ["panels", "settings"],
       "provenance": { "origin": "change" }

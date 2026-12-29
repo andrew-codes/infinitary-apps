@@ -6,6 +6,7 @@ import {
   setup,
   tick,
 } from "../../../tests/helpers/crewHarness";
+import type { GraphicsRunFacts } from "../placed/graphicsRunNotice";
 import type { OverAskFacts } from "../placed/overAskNotice";
 import { renderWake, type TypedWake } from "./wakes";
 
@@ -55,6 +56,24 @@ describe("a run past its ask reaches its crewmate", () => {
     const { h, taskId, did } = await working(async () => true);
     await h.supervisor.steer.heavyRunOverAsk(taskId, wake);
     expect(did).toEqual(["moved", renderWake({ facts: { ...facts, moved: true } })]);
+  });
+
+  // The plan's graphics piece: "with the same background step for a waiting crewmate".
+  it("moves the command first for a run that fills the graphics chip too", async () => {
+    const filling: GraphicsRunFacts = {
+      kind: "heavy-run-graphics",
+      label: "MacBook Pro",
+      hold,
+      busyFraction: 0.97,
+      runPart: 0.96,
+      overMs: 60_000,
+    };
+    const { h, taskId, did } = await working(async () => true);
+    await h.supervisor.steer.heavyRunOverAsk(taskId, {
+      once: `heavy-run-graphics:macbook:${hold}`,
+      facts: filling,
+    });
+    expect(did).toEqual(["moved", renderWake({ facts: { ...filling, moved: true } })]);
   });
 
   it.each<[string, (() => Promise<boolean>) | undefined]>([

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "shared-card-select-options-once",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A shared card in Firefox lists a question's choices once",
+      "body": "When someone opened a card you shared as a link in Firefox, a question asked as a drop-down list could show its choices twice, and only the upper set counted a vote. It now shows them once. On a slow connection the card may appear a moment later than before.",
+      "noPicture": "The card looks as it always should; the fix removes a second set of choices that showed only now and then.",
+      "noDocsSite": "Share a card already says people can vote on a card's options; this fix makes that hold in Firefox.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

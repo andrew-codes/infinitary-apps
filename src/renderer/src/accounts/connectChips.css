@@ -113,7 +113,7 @@
 .fm-connect-account-dot {
   width: 7px;
   height: 7px;
-  border-radius: var(--radius-pill);
+  border-radius: 50%;
   background: var(--ok);
   box-shadow: 0 0 8px var(--accent-glow);
 }
@@ -252,8 +252,12 @@
   color: var(--fg-3);
 }
 
-.fm-sign-in-url {
+/* This computer's own step is a plain block, with no gap between its lines. */
+.fm-sign-in-step-line > :is(.fm-code-step-error, .fm-sign-in-url) {
   margin-top: var(--space-2);
+}
+
+.fm-sign-in-url {
   padding: 6px 8px;
   font-family: var(--font-mono);
   font-size: var(--text-xs);

@@ -28,10 +28,7 @@ const card = (theme: "dark" | "light", colorTheme?: string) => ({
 beforeAll(async () => {
   window.webkit = {
     messageHandlers: {
-      // A body with no script has none to hash, the one ask of a mount that waits for an answer.
-      cardHost: {
-        postMessage: async (message) => ((message as { type: string }).type === "hash" ? [] : null),
-      },
+      cardHost: { postMessage: async () => null },
     },
   };
   await import("../../ios/Infinitary/CardRuntime/cardHost");

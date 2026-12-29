@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { presentationCommitMessage, presentationMarkdownText } from "../../src/core/forge";
+import { pipelineAttestationSection } from "../../src/core/forge/pipelineAttestation";
 import { CardStore } from "../../src/core/storage/cardStore";
 import { openDatabase } from "../../src/core/storage/db";
 import { TaskStore } from "../../src/core/storage/taskRecords";
@@ -10,8 +11,15 @@ import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
 import { SETTLE_FACTS_OPEN } from "../../src/shared/cards";
 import * as m from "../../src/shared/i18n/messages.generated";
+import { englishOf } from "../../src/shared/i18n/said";
 import { type MergeReview, mergeRuleWords } from "../../src/shared/mergeReview";
-import { MERGE_WORDS, skipRulesMergeWords } from "../../src/shared/vocabulary";
+import {
+  MERGE_WORDS,
+  REVIEW_CAREFULLY_WORDS,
+  REVIEW_WORDS,
+  rigorReferenceSaid,
+  skipRulesMergeWords,
+} from "../../src/shared/vocabulary";
 import { NEVER_SENT_AGAIN } from "../../src/shared/writeAsk";
 import { scratchDir } from "../helpers/scratchDirs";
 import { seedDelivery } from "../helpers/taskDelivery";
@@ -23,7 +31,13 @@ import {
 } from "./apiWriteCases";
 import { startDemo } from "./demo";
 import { cardBody } from "./frames";
-import { hostRepo, type StubReview, seedGitHubSignIn, startGitHubStub } from "./githubStub";
+import {
+  hostRepo,
+  STUB_USER_ID,
+  type StubReview,
+  seedGitHubSignIn,
+  startGitHubStub,
+} from "./githubStub";
 import { GITLAB_STUB_PROJECT, seedGitLabSignIn, startGitLabStub } from "./gitlabStub";
 import { launchApp, SHORT_TICK } from "./launch";
 import { resizeWindow } from "./layout";
@@ -48,7 +62,7 @@ import {
 } from "./scenarios/contributorStory";
 import { SKIP_RULES_ASKING_AGAIN, skipRules } from "./scenarios/skipRules";
 import { expectNoCard, factsStrip, showCard, shownCard } from "./stack";
-import { pressKey } from "./windowKeys";
+import { focusOn, pressKey } from "./windowKeys";
 
 /**
  * FI3-1543: one merge request covers the task's own pull request and one
@@ -1098,6 +1112,129 @@ test("a crewmate reads a fork and the captain's keyboard merge merges its review
       ),
       contentType: "application/json",
     });
+  } finally {
+    await launched.close();
+    await github.close();
+  }
+});
+
+// INF-16705's approved plan, part 1, from the captain: "I want to be able to
+// very easily tell this is someone else's PR, not mine, and then everything
+// else should render as if it's my PR", and on Review carefully: "if the PR
+// had already been carefully reviewed by the author, then this should display
+// a confirmation". A contributor's pull request whose description carries
+// their Infinitary Careful record for the version on offer reads with their
+// handle in the card's head, Review passed and Careful care, and Review
+// carefully asks before it acts. The sign-in names GitHub's number for the
+// captain's account, which is not the author's.
+test("someone else's pull request reads like the captain's own, and Review carefully asks before reviewing it again", async () => {
+  const userDataDir = scratchDir("infinitary-their-pull-");
+  const repo = seedRepo(userDataDir, "theirfixture");
+  execFileSync("git", ["-C", repo.repoDir, "branch", "contribution", repo.headSha]);
+  const github = await startGitHubStub();
+  const author = { login: "octo-crew", id: 9919 };
+  github.serveNumbered({
+    number: CONTRIBUTOR_PULL,
+    branch: "contribution",
+    title: "fix: read the meter on time",
+    body: `## Why\n\nThe meter read late.\n\n${pipelineAttestationSection(repo.headSha, {
+      label: "Passed live",
+      reason: "Six scenarios passed live; one ran as a stand-in.",
+      revision: 3,
+      verdict: "go",
+      live: 6,
+      total: 7,
+      rows: [],
+    })}`,
+    headSha: repo.headSha,
+    headRepo: "contributor/r",
+    headRepoId: 912,
+    author,
+  });
+  github.setChecks([{ name: "build", status: "completed", conclusion: "success" }]);
+  github.setMergeButtons({ squash: true, merge: false, rebase: true });
+  seedGitHubSignIn(userDataDir, undefined, undefined, STUB_USER_ID);
+  const db = openDatabase(userDataDir);
+  seedProject(db, {
+    id: "repo-forks",
+    path: repo.repoDir,
+    name: "r",
+    setupKind: "clone",
+    origin: "https://github.com/o/r.git",
+    runsOn: null,
+    delivery: "queue-pr",
+    rigor: "quick",
+  });
+  seedHostedOrigins(db, userDataDir);
+  db.close();
+  const launched = await launchApp({
+    userDataDir,
+    withMockProvider: true,
+    scenarios: [contributorReview],
+    env: github.env,
+  });
+  try {
+    const { page, app } = launched;
+    await resizeWindow(app, page, { width: 1280, height: 800 });
+    const input = promptInput(page);
+    await input.fill(`${SPAWN_PROMPT_MARKER} r ${CONTRIBUTOR_REVIEW_MARKER}`);
+    await input.press("Enter");
+    const card = shownCard(page, CONTRIBUTOR_REVIEW_TITLE);
+    await expect(card).toBeVisible({ timeout: 45_000 });
+
+    // One quiet mark in the head says whose; the keyboard's focus on it shows
+    // the author and host in the app's label (docs/keyboard.md, "Facts shown on rest").
+    const mark = card.locator("[data-card-theirs]");
+    await expect(mark).toHaveText(m.cardTheirPullRequest({ handle: author.login }));
+    await focusOn(mark);
+    const label = page.locator("[data-icon-label]");
+    await expect(label).toHaveText(m.cardTheirRest({ handle: author.login, host: "github.com" }));
+    await pressKey(mark, "Escape");
+    await expect(label).toBeHidden();
+    await expect(card).toBeVisible();
+
+    // The strip reads as for a Careful change of the captain's own.
+    const strip = factsStrip(cardBody(page, CONTRIBUTOR_REVIEW_TITLE));
+    await expect(strip.cell("review")).toHaveAttribute("data-review-source", "author");
+    await expect(strip.cell("review")).toHaveAttribute("data-level", "ok");
+    await expect(strip.review).toHaveText(REVIEW_WORDS.pass);
+    await expect(strip.care).toHaveText(englishOf(rigorReferenceSaid("reviewed")));
+    await regionShot(card, test.info().outputPath("their-pull-request.png"));
+    await heroShot(app, page, {
+      region: card,
+      name: "their-pull-request-reads-like-yours",
+      dir: test.info().outputPath("hero"),
+    });
+
+    // Review carefully asks first; Cancel takes focus and leaves the card as it was.
+    const reviewCarefully = card.getByRole("button", { name: REVIEW_CAREFULLY_WORDS, exact: true });
+    await reviewCarefully.click();
+    const question = card.locator("[data-card-careful-confirm]");
+    await expect(question).toHaveText(m.cardCarefulConfirm({ handle: author.login }));
+    const cancel = card.getByRole("button", { name: m.recordDropCancel(), exact: true });
+    await expect(cancel).toBeFocused();
+    await regionShot(card, test.info().outputPath("their-pull-request-confirm.png"));
+    await cancel.press("Enter");
+    await expect(question).toHaveCount(0);
+    await expect(reviewCarefully).toBeVisible();
+
+    // Review again does what Review carefully always did: the task turns Careful.
+    await reviewCarefully.click();
+    await card.getByRole("button", { name: m.cardCarefulConfirmYes(), exact: true }).click();
+    await expectNoCard(page, CONTRIBUTOR_REVIEW_TITLE);
+    const reviewer = (await page.evaluate(() => window.infinitary.tasks.board())).tasks.find(
+      (each) => each.title.includes(CONTRIBUTOR_REVIEW_MARKER),
+    );
+    if (!reviewer) throw new Error("The reviewing task is not on the board.");
+    await expect
+      .poll(
+        async () =>
+          (await page.evaluate((id) => window.infinitary.tasks.detail(id), reviewer.id)).policies
+            ?.rigor.value,
+        { timeout: 30_000 },
+      )
+      .toBe("reviewed");
+    expect(github.merges()).toEqual([]);
   } finally {
     await launched.close();
     await github.close();

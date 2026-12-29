@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -18,6 +18,11 @@ import { WorkspaceService } from "./workspaceService";
  * task's path as a task's own copy is and then started through
  * `WorkspaceService.createTaskWorktree`. The expected answer is worked out
  * from what the case made, never from the code's own reading.
+ * The same holds for a copy with no index (INF-19668): an app restart
+ * between a seed's clone and its `git reset` (`WorktreeSeeds.addDetached`)
+ * left one at a task's path, all its files read untracked, and every later
+ * start of that task refused it. Such a copy, its files possibly not all
+ * cloned yet, is taken back when the same rule holds against its commit.
  */
 
 // Integration budget (docs/test-cohorts.md): real git on every case, about
@@ -81,6 +86,8 @@ async function project(): Promise<string> {
   await git(dir, ["config", "maintenance.auto", "false"]);
   writeFileSync(join(dir, ".gitignore"), "node_modules/\nout/\n.env\n");
   writeFileSync(join(dir, "README.md"), "# project\n");
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, "src", "main.ts"), "export const main = 1;\n");
   await git(dir, ["add", "-A"]);
   await git(dir, ["commit", "--quiet", "-m", "init"]);
   return dir;
@@ -110,6 +117,62 @@ async function copyFor(repo: string, cwd: string, taskId: string, c: Case): Prom
   if (c.edited) writeFileSync(join(cwd, "README.md"), "# edited by the task\n");
   if (c.untracked) writeFileSync(join(cwd, "notes.txt"), "untracked\n");
   if (c.ignored) writeFileSync(join(cwd, ".env"), "SECRET=1\n");
+}
+
+/** A copy with no index: the restart's cut. */
+type UnindexedCase = {
+  committed: boolean;
+  edited: boolean;
+  untracked: boolean;
+  ignored: boolean;
+  /** A tracked file the clone had not reached yet. */
+  missing: boolean;
+  operation: "none" | "bisect";
+};
+
+function unindexedCases(): UnindexedCase[] {
+  const all: UnindexedCase[] = [];
+  for (const committed of [false, true])
+    for (const edited of [false, true])
+      for (const untracked of [false, true])
+        for (const ignored of [false, true])
+          for (const missing of [false, true])
+            for (const operation of ["none", "bisect"] as const)
+              all.push({ committed, edited, untracked, ignored, missing, operation });
+  return all;
+}
+
+function unindexedNamed(c: UnindexedCase): string {
+  return [
+    "no index",
+    c.committed ? "own commit" : "no commit",
+    c.edited ? "edit" : "no edit",
+    c.untracked ? "untracked file" : "no untracked file",
+    c.ignored ? "ignored file" : "no ignored file",
+    c.missing ? "a file not cloned yet" : "every file cloned",
+    `operation ${c.operation}`,
+  ].join(", ");
+}
+
+/** Makes the case's copy at `cwd` as the cut clone leaves it: detached, its files there and its index never written. */
+async function unindexedCopyFor(
+  repo: string,
+  cwd: string,
+  taskId: string,
+  c: UnindexedCase,
+): Promise<void> {
+  await copyFor(repo, cwd, taskId, {
+    onBranch: false,
+    committed: c.committed,
+    edited: false,
+    untracked: c.untracked,
+    ignored: c.ignored,
+    operation: c.operation,
+  });
+  rmSync(await gitPath(cwd, "index"));
+  if (c.missing) rmSync(join(cwd, "src", "main.ts"));
+  if (c.edited) writeFileSync(join(cwd, "README.md"), "# edited by the task\n");
+  expect(await git(cwd, ["status", "--porcelain"])).toContain("?? README.md");
 }
 
 async function gitPath(cwd: string, name: string): Promise<string> {
@@ -172,6 +235,47 @@ describe("a start takes back a copy at its task's path only when switching it lo
           } else {
             await expect(start, named(c)).rejects.toThrow("refuse to reuse it");
             expect(await stateOf(cwd), named(c)).toEqual(before);
+          }
+        }
+      }),
+    );
+  });
+
+  it("holds for a copy with no index, for every combination of own commit, edit, untracked, ignored and missing file, and operation under way", async () => {
+    const all = unindexedCases();
+    expect(all).toHaveLength(64);
+    const template = await project();
+    await Promise.all(
+      Array.from({ length: LANES }, async (_, lane) => {
+        const repo = scratchDir("infinitary-take-back-lane-");
+        cpSync(template, repo, { recursive: true });
+        const main = await git(repo, ["rev-parse", "main"]);
+        const paths = appPathsFor(scratchDir("infinitary-take-back-home-"));
+        const workspace = new WorkspaceService(paths, { pool: false });
+        const lanes = all.filter((_, at) => at % LANES === lane);
+        for (const [n, c] of lanes.entries()) {
+          const taskId = `ni${lane}x${String(n).padStart(3, "0")}`;
+          const cwd = join(paths.worktreesDir, taskId);
+          await unindexedCopyFor(repo, cwd, taskId, c);
+          const takesBack =
+            !c.committed && !c.edited && !c.untracked && !c.ignored && c.operation === "none";
+          const before = await stateOf(cwd);
+          const start = workspace.createTaskWorktree(taskId, repo);
+          if (takesBack) {
+            const ws = await start;
+            expect(ws.cwd, unindexedNamed(c)).toBe(cwd);
+            expect(ws.acquired?.source, unindexedNamed(c)).toBe("new");
+            expect(await git(cwd, ["symbolic-ref", "--short", "HEAD"]), unindexedNamed(c)).toBe(
+              `fm/task-${taskId}`,
+            );
+            expect(await git(cwd, ["rev-parse", "HEAD"]), unindexedNamed(c)).toBe(main);
+            expect(await git(cwd, ["status", "--porcelain", "--ignored"]), unindexedNamed(c)).toBe(
+              "!! node_modules/",
+            );
+          } else {
+            await expect(start, unindexedNamed(c)).rejects.toThrow("refuse to reuse it");
+            expect(await stateOf(cwd), unindexedNamed(c)).toEqual(before);
+            expect(existsSync(await gitPath(cwd, "index")), unindexedNamed(c)).toBe(false);
           }
         }
       }),

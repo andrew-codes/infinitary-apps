@@ -123,6 +123,33 @@ it("reads declared task ids without checking capacity or sampling resources", as
   }
 });
 
+// INF-18976's goal: a container's size is counted "once, at its start", and its line entry then
+// lasts as long as the container. Read as a running command, it would keep its task from ever
+// moving, resting or closing.
+it("counts an open container's room, and reads only a waiting one as its task's command", async () => {
+  const f = setup();
+  const open = () =>
+    held(
+      f.line.forTask("in-a-container").claim({
+        pid: rowAt(f.rows, 0).pid,
+        demand: { cpu: 4, memoryBytes: 1024 ** 3 },
+        container: true,
+      }),
+    );
+  expect(await open()).toMatchObject({ state: "waiting", container: true });
+  expect(f.line.taskIds()).toEqual(["in-a-container"]);
+  f.sample(0, 2000);
+  expect(await open()).toMatchObject({
+    state: "running",
+    demand: { cpu: 4, memoryBytes: 1024 ** 3 },
+    container: true,
+  });
+  expect(f.line.taskIds()).toEqual([]);
+  // A command of the same task still counts beside its container.
+  await f.claim(1);
+  expect(f.line.taskIds()).toEqual(["same-task"]);
+});
+
 // INF-1978: an unavailable OS reading is not evidence that a waiting group ended.
 // Recorded identities above drive the same public claim boundary as native wrappers.
 describe("queued identity checks", () => {
@@ -498,6 +525,7 @@ describe("verified processor startup coverage", () => {
     const saved = readFileSync(stateFile, "utf8");
     expect(JSON.parse(saved)[0].launch).toEqual({ pid: child.pid, started: child.started });
     line.dispose();
+    await line.written();
     now = 0; // deliberately a different monotonic origin
     line = new LoadLine(options);
     lines.push(line);
@@ -519,6 +547,7 @@ describe("verified processor startup coverage", () => {
     );
     expect(line.snapshot().runs[1]?.state).toBe("running");
     line.dispose();
+    await line.written();
     // Older saved shape deliberately has no launch field: never infer it from running state.
     const legacy = JSON.parse(saved);
     delete legacy[0].launch;
@@ -674,6 +703,7 @@ describe("verified processor startup coverage", () => {
     const beside = { pid: 4384, caller: 8804, demand: demand(12) };
     expect((await line.forTask("beside").claim(beside)).state).toBe("waiting");
     sample();
+    await line.written();
     expect(saved().find((row) => row.pid === 4160)?.launch).toEqual({
       pid: 6620,
       started: "win:134421042137890112",
@@ -722,6 +752,7 @@ describe("verified processor startup coverage", () => {
       start: 1_000,
       end: 3_000,
     });
+    await line.written();
     const [saved] = JSON.parse(readFileSync(join(dir, "holds.json"), "utf8")) as Held[];
     expect(saved?.launch).toEqual({ pid: 6620, started: "win:134421042137890112" });
   });
@@ -1154,6 +1185,7 @@ describe("how long a run has waited", () => {
     await first.forTask("INF-7904").claim(input);
     expect(JSON.parse(readFileSync(stateFile, "utf8"))[0].joined).toBe(joinedAt);
     first.dispose();
+    await first.written();
     wall.now = joinedAt + 76 * minute;
     const restarted = waiting(stateFile, wall);
     expect(restarted.snapshot().runs[0]?.ageMs).toBe(76 * minute);
@@ -1170,6 +1202,7 @@ describe("how long a run has waited", () => {
     const first = waiting(stateFile, wall);
     await first.forTask("INF-7904").claim(input);
     first.dispose();
+    await first.written();
     // The shape older code saved: no join time.
     const legacy = JSON.parse(readFileSync(stateFile, "utf8"));
     delete legacy[0].joined;
@@ -1180,6 +1213,7 @@ describe("how long a run has waited", () => {
     expect(upgraded.snapshot().runs[0]?.ageMs).toBe(0);
     expect(JSON.parse(readFileSync(stateFile, "utf8"))[0].joined).toBe(readAt);
     upgraded.dispose();
+    await upgraded.written();
     wall.now = readAt + 5 * minute;
     const again = waiting(stateFile, wall);
     expect(again.snapshot().runs[0]?.ageMs).toBe(5 * minute);
@@ -1192,6 +1226,7 @@ describe("how long a run has waited", () => {
     const first = waiting(stateFile, wall);
     await first.forTask("INF-7904").claim(input);
     first.dispose();
+    await first.written();
     const legacy = JSON.parse(readFileSync(stateFile, "utf8"));
     delete legacy[0].joined;
     writeFileSync(stateFile, JSON.stringify(legacy));
@@ -1352,6 +1387,7 @@ describe("a task that moves", () => {
     const f = movingLine();
     const front = await held(f.line.forTask("moving").claim(run));
     f.line.dispose();
+    await f.line.written();
     const again = movingLine(f.folder);
     again.moving.add("moving");
     again.line.reconsider();

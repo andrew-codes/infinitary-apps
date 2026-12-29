@@ -261,6 +261,26 @@ const CASES: WordsCases<CrewmateJobWakeKind> = {
         "Your heavy run 32bfca7f-d888-459c-89b7-fe6e0e183810 on Mac mini has used 8.0 processors on average over the last 5m. You declared 2. That is at least 4 times your ask, so other work there slows. If the run was not meant to spread this far, such as more workers than you planned, stop it with `infinitary-load-axi cancel 32bfca7f-d888-459c-89b7-fe6e0e183810` and start it again with a limit of its own. If the work needs this many, leave it running and declare that next time. Say which in your next report. The app stopped nothing.",
     },
   ],
+  // INF-17878's approved plan, "What the crewmate reads": the voice run that kept its Mac's
+  // chip 97% busy (SCR-3109).
+  "heavy-run-graphics": [
+    {
+      name: "a run whose crewmate waited on it",
+      wake: {
+        facts: {
+          kind: "heavy-run-graphics",
+          label: "MacBook Pro",
+          hold: "a6e8e1e1-dbb5-4011-91a1-3c13579224e0",
+          busyFraction: 0.968,
+          runPart: 0.96,
+          overMs: 61_000,
+          moved: true,
+        },
+      },
+      words:
+        "Your heavy run a6e8e1e1-dbb5-4011-91a1-3c13579224e0 on MacBook Pro has kept the graphics chip 97% busy for 1m while someone uses that computer, so its screen may lag for them. Its programs made up 96% of that use. If this work can wait, stop it with `infinitary-load-axi cancel a6e8e1e1-dbb5-4011-91a1-3c13579224e0` where it loses little, and set a check-back for a time they are likely away. If the person asked for it now, keep going. Say which in your next report. The app stopped nothing. To reach you now, the app moved the command you were waiting on to the background: it keeps running, and your client tells you when it ends.",
+    },
+  ],
   // #480 (INF-11789's plan, part 2): the lab VM's 2,960,756 kB of memory gives a
   // 1,421,201,408-byte ceiling (less the 1.5 GiB reserve); a 400 MiB holder was stopped.
   "crew-memory": [
@@ -342,6 +362,20 @@ const CASES: WordsCases<CrewmateJobWakeKind> = {
       words:
         "The app stopped your program `recorder` on Studio Mac because it opened the microphone or asked macOS for it. A person allowed the app itself to use the microphone, never a task's program, and macOS cannot tell the two apart. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the app stops it each time. Use a recorded file instead, or in Chromium its made-up microphone (`--use-fake-device-for-media-stream`), which the app lets go on, and if the work truly needs the microphone, say so in your report. Say what was stopped in your next report.",
     },
+    // INF-17695: the same for the camera.
+    {
+      name: "the app stops a program that opened the camera",
+      wake: {
+        facts: {
+          kind: "capture-stopped",
+          label: "Studio Mac",
+          device: "camera",
+          program: "recorder",
+        },
+      },
+      words:
+        "The app stopped your program `recorder` on Studio Mac because it opened the camera or asked macOS for it. A person allowed the app itself to use the camera, never a task's program, and macOS cannot tell the two apart. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the app stops it each time. Use a recorded file instead, or in Chromium its made-up camera (`--use-fake-device-for-media-stream`), which the app lets go on, and if the work truly needs the camera, say so in your report. Say what was stopped in your next report.",
+    },
     {
       name: "macOS named no program",
       wake: {
@@ -354,6 +388,31 @@ const CASES: WordsCases<CrewmateJobWakeKind> = {
       },
       words:
         "The app stopped one of your programs on Studio Mac because it opened the microphone or asked macOS for it. A person allowed the app itself to use the microphone, never a task's program, and macOS cannot tell the two apart. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the app stops it each time. Use a recorded file instead, or in Chromium its made-up microphone (`--use-fake-device-for-media-stream`), which the app lets go on, and if the work truly needs the microphone, say so in your report. Say what was stopped in your next report.",
+    },
+  ],
+  // #922, by INF-18541's approved plan ("Stop and tell"): a Mac nobody is using
+  // ends a command macOS holds, and its crewmate hears why and what to do instead.
+  "question-ended": [
+    {
+      name: "a listed folder",
+      wake: {
+        facts: {
+          kind: "question-ended",
+          label: "Studio Mac",
+          question: "documents",
+          program: "ls",
+        },
+      },
+      words:
+        "The app ended your program `ls` on Studio Mac: macOS asked on that Mac's own screen whether Infinitary may read Documents, held the program until someone answers, and got no answer for 2 minutes with nobody seen using that Mac. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the question still stands there, and a program that meets it is held and ended again. A wide search is what usually meets it, so read a folder you can name instead. If the work needs Documents, put up one card that names Studio Mac and Documents and asks for macOS's question to be answered on that Mac, and run the program again once macOS has its answer there. Say what was ended in your next report.",
+    },
+    {
+      name: "macOS named neither a listed folder nor a program",
+      wake: {
+        facts: { kind: "question-ended", label: "Studio Mac", question: "any", program: "" },
+      },
+      words:
+        "The app ended one of your programs on Studio Mac: macOS asked on that Mac's own screen whether Infinitary may have a permission that program needs, held the program until someone answers, and got no answer for 2 minutes with nobody seen using that Mac. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the question still stands there, and a program that meets it is held and ended again. A wide search is what usually meets it, so read a folder you can name instead. If the work needs that permission, put up one card that names Studio Mac and the permission and asks for macOS's question to be answered on that Mac, and run the program again once macOS has its answer there. Say what was ended in your next report.",
     },
   ],
 };

@@ -8,7 +8,7 @@ import { DISCORD_STAND_IN as S, serveDiscord } from "../../../../../tests/helper
 import { integrationKeys } from "../../../../../tests/helpers/integrationKeys";
 import { scratchDir } from "../../../../../tests/helpers/scratchDirs";
 import { integrationApprovalCard } from "../../../orchestrator/integrationApprovalCard";
-import { lastingYes, scopeOf } from "../../../yeses/integrationYeses";
+import { actionSignature, lastingYes, scopeOf } from "../../../yeses/integrationYeses";
 import { IntegrationSettingsStore, IntegrationsService } from "../..";
 import { DISCORD_ACTIONS, discordChannelScope } from "./discordActions";
 import { discordIntegration } from "./discordIntegration";
@@ -16,8 +16,8 @@ import { discordIntegration } from "./discordIntegration";
 /**
  * Discord through a bot of the person's own (docs/integrations.md,
  * "Discord"; part 1 of the approved plan for a built-in Discord
- * integration): the fixed action table, a send's yes covering one channel,
- * Discord's links, its 429, 401 and 403 answers, the ping rule, and the
+ * integration): the fixed action table, a send's yes covering one channel
+ * or the one forum it names, Discord's links, its 429, 401 and 403 answers, the ping rule, and the
  * token kept in Secrets alone and forgotten with the row. The stand-in
  * Discord (`tests/helpers/discordStandIn.ts`) stands at Discord's address,
  * as `INFINITARY_DISCORD_URL` puts it in a run.
@@ -138,8 +138,9 @@ describe("Discord's links", () => {
 describe("a send's yes", () => {
   // Formal verification, bounded check: every pair of send inputs built from these
   // forms shares a scope exactly when both name the same channel, or both the
-  // person's direct messages (the plan: "A send's yes covers one channel").
-  it("covers one channel, read the same from its id or any link to it, and nothing else", () => {
+  // person's direct messages (the plan: "A send's yes covers one channel"), or
+  // both the same forum beside a post (the ask: one yes covers a forum's posts).
+  it("covers one channel, or the forum a post is named with, read the same from its id or any link to it, and nothing else", () => {
     const channels = [S.general, S.releases, "1300000000000000001"];
     const forms = (channel: string) => [
       channel,
@@ -166,6 +167,14 @@ describe("a send's yes", () => {
           { input: { channel: form, name: "1.4 rollout" }, place: channel },
         ]),
       ),
+      ...[S.ideas, S.crashes, S.general].flatMap((forum) =>
+        forms(forum).flatMap((form) =>
+          channels.map((channel) => ({
+            input: { channel, forum: form, content: "Which page do you mean?" },
+            place: `forum ${forum}`,
+          })),
+        ),
+      ),
       { input: { direct: true, content: "Your report is ready." }, place: "direct" },
       { input: { direct: true, content: "Second note.", ping: [S.owner.id] }, place: "direct" },
     ];
@@ -186,6 +195,10 @@ describe("a send's yes", () => {
       { channel: "general", content: "Hi" },
       { channel: "https://example.com/channels/1/2", content: "Hi" },
       { channel: S.general, direct: true, content: "Hi" },
+      { channel: S.general, forum: "ideas", content: "Hi" },
+      { channel: "ideas", forum: S.ideas, content: "Hi" },
+      { channel: S.general, forum: S.ideas, direct: true, content: "Hi" },
+      { forum: S.ideas, content: "Hi" },
     ];
     for (const input of odd) {
       const key = discordChannelScope(input).key;
@@ -210,9 +223,11 @@ async function discordService() {
   await world.binding.add({ token: world.discord.token });
   const kept = new Map<string, IntegrationAsk>();
   const allowances = new Map<string, IntegrationAllowance[]>();
+  const settings = new IntegrationSettingsStore(scratchDir("discord-settings-"));
   const service = new IntegrationsService({
     bindings: [world.binding],
-    store: new IntegrationSettingsStore(scratchDir("discord-settings-")),
+    store: settings,
+    readers: { is: (taskId) => taskId === "reader", holds: () => {} },
     asks: {
       keep: (_taskId, ask) => {
         kept.set(ask.id, ask);
@@ -252,7 +267,7 @@ async function discordService() {
     world.discord.requests
       .filter((request) => request.method !== "GET")
       .map((r) => `${r.method} ${r.path}`);
-  return { ...world, service, call, latest, kept, sent };
+  return { ...world, service, settings, call, latest, kept, sent };
 }
 
 describe("Discord through the integrations service", () => {
@@ -340,6 +355,185 @@ describe("Discord through the integrations service", () => {
   });
 });
 
+/**
+ * The ask: one yes on a send to a forum's post can cover the posts of that
+ * forum and nothing else, on a card that says so by the forum's name, and
+ * yeses kept before keep their meaning (docs/integrations.md, "Discord").
+ */
+describe("a yes for a Discord forum", () => {
+  const COVERS = `messages in any post of the Discord forum "ideas" (${S.ideas})`;
+  const link = (id: string) => `https://discord.com/channels/${S.server.id}/${id}`;
+
+  async function forums() {
+    const f = await discordService();
+    const open = (channel: string, name: string, n: number) =>
+      f.discord.openThread({
+        channel,
+        by: S.teammate.id,
+        name,
+        words: "A post.",
+        at: Date.parse("2026-12-22T09:00:00Z") + n * 60_000,
+      });
+    const posts = {
+      theme: open(S.ideas, "Dark theme", 1),
+      text: open(S.ideas, "Bigger text", 2),
+      crash: open(S.crashes, "Closes on export", 3),
+      thread: open(S.general, "1.4 rollout", 4),
+    };
+    f.discord.archiveThread(posts.text, Date.parse("2026-12-22T12:00:00Z"));
+    const send = (task: string, channel: string, forum?: string) =>
+      f.call(task, "send_message", {
+        channel,
+        ...(forum ? { forum } : {}),
+        content: "Which page do you mean?",
+      });
+    return { ...f, posts, send };
+  }
+
+  it("is offered on a card that names the forum, for the task or always, and lets any post of it be answered", async () => {
+    for (const choice of ["task", "always"] as const) {
+      const f = await forums();
+      expect((await f.send("task-1", f.posts.theme, link(S.ideas))).refused).toBe("refused");
+      expect(f.sent()).toEqual([]);
+      const card = integrationApprovalCard(f.latest(), { id: "task-1", title: "Answer ideas" });
+      expect(card.body.replaceAll("&quot;", '"')).toContain(`This action for ${COVERS}`);
+      expect((await f.service.sendAsk("task-1", f.latest().id, choice)).outcome).toEqual({
+        kind: "ran",
+      });
+      const asker = choice === "task" ? "task-1" : "task-2";
+      expect(await f.send(asker, link(f.posts.text), S.ideas)).not.toHaveProperty("refused");
+      expect(f.kept.size).toBe(1);
+      expect(f.sent()).toEqual([
+        `POST channels/${f.posts.theme}/messages`,
+        `POST channels/${f.posts.text}/messages`,
+      ]);
+      // The other choice's reach: a task's yes stays in its task.
+      await f.send("task-2", f.posts.theme, S.ideas);
+      expect(f.kept.size).toBe(choice === "task" ? 2 : 1);
+      const { places } = f.service.places();
+      expect(places.map((place) => place.words)).toEqual(choice === "always" ? [COVERS] : []);
+    }
+  });
+
+  // Formal verification, bounded check: with a yes for one forum held, for the
+  // task and always, every channel below in every form, beside every forum
+  // below and none, sent once each. The rule, from the ask: a yes for one
+  // forum never covers a message outside it.
+  it("sends nothing outside its forum without another card, whatever forum the send names", async () => {
+    const holding = async (choice: "task" | "always") => {
+      const f = await forums();
+      await f.send("task-1", f.posts.theme, S.ideas);
+      await f.service.sendAsk("task-1", f.latest().id, choice);
+      const inside = [f.posts.theme, f.posts.text];
+      const channels = [
+        ...inside,
+        f.posts.crash,
+        f.posts.thread,
+        S.general,
+        S.ideas,
+        S.staff,
+        "1300000000000000001",
+      ];
+      const named = [undefined, S.ideas, link(S.ideas), S.crashes, S.general, "ideas"];
+      let covered = 0;
+      for (const channel of channels)
+        for (const form of [channel, link(channel)])
+          for (const forum of [...named, channel]) {
+            const [asks, sends] = [f.kept.size, f.sent().length];
+            const answer = await f.send("task-1", form, forum);
+            const what = `${choice}: ${form} beside ${forum}`;
+            const covers =
+              inside.includes(channel) && (forum === S.ideas || forum === link(S.ideas));
+            expect(f.sent().length - sends, what).toBe(covers ? 1 : 0);
+            expect(answer.refused === undefined, what).toBe(covers);
+            if (covers) covered += 1;
+            // Outside it, a send that names no forum asks for its channel; one that
+            // names a forum asks only where Discord says the post is in it.
+            const asksAgain =
+              forum === undefined || (channel === f.posts.crash && forum === S.crashes);
+            expect(f.kept.size - asks, what).toBe(asksAgain ? 1 : 0);
+          }
+      expect(covered).toBe(2 * 2 * 2);
+    };
+    await Promise.all([holding("task"), holding("always")]);
+  });
+
+  it("is named on one line inside quotes a forum's name cannot close", async () => {
+    const f = await forums();
+    f.discord.nameForum('x" (1)\n<b>all\u202e channels</b>');
+    await f.send("task-1", f.posts.theme, S.ideas);
+    expect(f.latest().scope?.words).toBe(
+      `messages in any post of the Discord forum "x' (1) 'b'all channels'/b'" (${S.ideas})`,
+    );
+  });
+
+  it("is never offered to a reader of outside words, whose every send asks", async () => {
+    const f = await forums();
+    await f.send("task-1", f.posts.theme, S.ideas);
+    await f.service.sendAsk("task-1", f.latest().id, "always");
+    for (let n = 1; n < 3; n += 1) {
+      await f.send("reader", f.posts.text, S.ideas);
+      expect(f.kept.size).toBe(1 + n);
+      expect(f.latest().scope).toBeUndefined();
+    }
+    expect(f.sent()).toHaveLength(1);
+  });
+
+  it("asked ahead covers the forum's posts by its name, and is not asked for a post outside it", async () => {
+    const f = await forums();
+    const row = (channel: string) => ({
+      name: "Discord",
+      action: "send_message",
+      input: { channel, forum: S.ideas, content: "Which page do you mean?" },
+      reason: "Answer the ideas people posted.",
+    });
+    const outside = await f.service.forTask("task-1").ahead?.([row(f.posts.crash)]);
+    expect(JSON.stringify(outside?.data)).toContain(`not a post of the Discord forum ${S.ideas}`);
+    expect(f.kept.size).toBe(0);
+    await f.service.forTask("task-1").ahead?.([row(f.posts.theme)]);
+    expect(f.latest().scope?.words).toBe(COVERS);
+    expect((await f.service.sendAsk("task-1", f.latest().id, "task")).outcome).toEqual({
+      kind: "allowed",
+    });
+    expect(await f.send("task-1", f.posts.text, S.ideas)).not.toHaveProperty("refused");
+  });
+
+  it("posts nothing and asks nothing while Discord cannot say where the post is", async () => {
+    const f = await forums();
+    await f.send("task-1", f.posts.theme, S.ideas);
+    await f.service.sendAsk("task-1", f.latest().id, "always");
+    f.discord.failChannelReads();
+    for (const forum of [S.ideas, S.crashes])
+      expect((await f.send("task-1", f.posts.text, forum)).refused).toBe("refused");
+    expect(f.kept.size).toBe(1);
+    expect(f.sent()).toHaveLength(1);
+  });
+
+  it("leaves a channel's yes kept before it covering that channel alone", async () => {
+    const f = await forums();
+    const spec = DISCORD_ACTIONS.find((each) => each.name === "send_message");
+    if (!spec) throw new Error("no send_message");
+    // The description builds before forums gave, which a yes kept there is signed with.
+    const before = actionSignature({
+      ...spec,
+      description:
+        "Posts a message under the bot's name to a channel or thread, or with direct: true to the person's direct messages with the bot; optionally as a reply. It pings only the members named in ping. A yes covers that one channel.",
+    });
+    await f.send("task-1", f.posts.theme);
+    await f.service.sendAsk("task-1", f.latest().id, "always");
+    const saved = f.settings.places();
+    for (const actions of Object.values(saved))
+      for (const grants of Object.values(actions))
+        for (const grant of grants) grant.signature = before;
+    f.settings.writePlaces(saved);
+    expect(await f.send("task-2", f.posts.theme)).not.toHaveProperty("refused");
+    expect(f.kept.size).toBe(1);
+    await f.send("task-2", f.posts.text);
+    await f.send("task-2", f.posts.theme, S.ideas);
+    expect(f.kept.size).toBe(3);
+  });
+});
+
 describe("a Discord row", () => {
   it("checks the token with Discord, keeps it in Secrets alone, and spends it only toward Discord", async () => {
     const world = await discordWorld();
@@ -395,6 +589,7 @@ describe("a Discord row", () => {
       { id: S.general, name: "general", kind: "text", group: "Text Channels" },
       { id: S.releases, name: "releases", kind: "announcement", group: "Text Channels" },
       { id: S.ideas, name: "ideas", kind: "forum" },
+      { id: S.crashes, name: "crash-reports", kind: "forum" },
     ]);
     world.discord.forbidNext();
     const refused = await world.call("send_message", { channel: S.general, content: "Hello" });

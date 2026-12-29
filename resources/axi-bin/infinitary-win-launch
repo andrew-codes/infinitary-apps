@@ -18,7 +18,7 @@ win_cmdline=${INFINITARY_WIN_CMDLINE:-}
 unset INFINITARY_WIN_TOOL INFINITARY_WIN_DIR INFINITARY_WIN_SELF INFINITARY_WIN_CMDLINE
 
 case $tool in
-  infinitary-browser-axi | infinitary-card-axi | infinitary-change-axi | infinitary-feedback-axi | infinitary-files-axi | infinitary-forge-axi | infinitary-integrations-axi | infinitary-knowledge-axi | infinitary-load-axi | infinitary-panel-axi | infinitary-secrets-axi | infinitary-stops-axi | infinitary-task-axi) ;;
+  infinitary-browser-axi | infinitary-card-axi | infinitary-change-axi | infinitary-feedback-axi | infinitary-files-axi | infinitary-forge-axi | infinitary-integrations-axi | infinitary-knowledge-axi | infinitary-load-axi | infinitary-panel-axi | infinitary-secrets-axi | infinitary-share-axi | infinitary-stops-axi | infinitary-task-axi) ;;
   *)
     printf 'error: %s is not a Windows crew task command\ncode: REFUSED\n' "${tool:-unknown}" >&2
     exit 1

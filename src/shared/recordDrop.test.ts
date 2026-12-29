@@ -47,6 +47,22 @@ describe("Drop task's question on the record", () => {
     );
   });
 
+  it("names each card still asking right after the lead, on work started or not", () => {
+    // An outside report: a dropped task took down a card still holding the action asked for.
+    const cards = [{ title: "Make the charts public?" }, { title: "Which harbour first?" }];
+    const named =
+      ' Its card "Make the charts public?" still waits for your answer and goes away with it.' +
+      ' Its card "Which harbour first?" still waits for your answer and goes away with it.';
+    expect(dropQuestionOf("FI3-12", "stop-task", effects, cards)).toBe(
+      `Drop FI3-12? It ends the task and keeps a copy of its unfinished work.${named}`,
+    );
+    const waiting = { parts: [], waiting: effects.waiting, underway: [] };
+    expect(dropQuestionOf("FI3-12", "drop-task", waiting, cards)).toBe(
+      `Drop FI3-12? It won't start, and there is no unfinished work to keep. Its record stays.${named}` +
+        " FI3-20 is still waiting on this work. Dropping this task will not start it.",
+    );
+  });
+
   it("says a copy of unfinished work is kept on started work, and names no effects there", () => {
     expect(dropQuestionOf("FI3-12", "stop-task", effects)).toBe(
       "Drop FI3-12? It ends the task and keeps a copy of its unfinished work.",

@@ -14,6 +14,7 @@ const EVERY_CHANGE = [
   "tasks-tag",
   "tasks-side-effect",
   "task-markers",
+  "check-list-card",
 ];
 
 /**
@@ -111,6 +112,30 @@ describe("a crewmate tool on a computer that runs work", () => {
     expect(heard).toEqual([followup, program]);
   });
 
+  // INF-17646's plan, part followup-priority: a crewmate on a computer that
+  // runs work sets its filing's priority as one at home does.
+  it("brings a follow-up's priority to the home", async () => {
+    const heard: unknown[] = [];
+    const { computer } = crossing(
+      {
+        onFollowup: (input) => {
+          heard.push(input);
+          return "Filed INF-9123.";
+        },
+      },
+      EVERY_CHANGE,
+    );
+    const followup = {
+      title: "Keep the export when the disk fills",
+      goal: "A full disk stops the export with its pages kept.",
+      why: "The person loses the whole export.",
+      priority: "high" as const,
+    };
+
+    expect(await computer.onFollowup?.(followup)).toBe("Filed INF-9123.");
+    expect(heard).toEqual([followup]);
+  });
+
   // The coverage check (`PlacedToolFieldCoverage`) found report's waits_on
   // dropped the same way: the home took the report with no wait recorded.
   it("brings a report's waits_on to the home's report", async () => {
@@ -153,6 +178,32 @@ describe("a crewmate tool on a computer that runs work", () => {
       total: 0,
     });
     expect(heard).toEqual([{ key: "INF-8730", tag: "^desktop-v" }]);
+  });
+
+  // INF-18616: a home that dropped the list would ask about its first check
+  // alone, under a body that names them all, which is #1331 again.
+  it("brings a card's list of checks to the home, and refuses it to a home that would drop it", async () => {
+    const card = {
+      title: "May I run these two checks?",
+      body: "<p>Each reaches your own account.</p>",
+      actions: [{ id: "approve", label: "Approve", default: true }],
+      validationDecision: { request: "ask-claude", action: "approve", checks: ["ask-codex"] },
+    };
+    const heard: unknown[] = [];
+    const takesCard = {
+      onCard: (shown: { validationDecision?: unknown }) => {
+        heard.push(shown.validationDecision);
+        return "card-1";
+      },
+    };
+    await crossing(takesCard, EVERY_CHANGE).computer.onCard?.(card);
+    expect(heard).toEqual([card.validationDecision]);
+
+    const older = crossing(takesCard, []);
+    await expect(Promise.resolve().then(() => older.computer.onCard?.(card))).rejects.toThrow(
+      "asks about one check on a card",
+    );
+    expect(older.asked).toEqual([]);
   });
 
   // INF-9156: the side_effect filter crosses whole, so the home lists only waiting tasks.
@@ -336,7 +387,7 @@ describe("a crewmate tool on a computer that runs work", () => {
       "Refused: the computer where your first mate lives runs an older Infinitary that does not take this follow-up's issue or offer. Nothing was filed.",
     );
     expect(await computer.onReport?.("Blocked.", undefined, { waitsOn: ["INF-8802"] })).toBe(
-      "Refused: the computer where your first mate lives runs an older Infinitary that cannot keep a report's waits_on. Nothing was reported; report again without waits_on and name the tasks in your text.",
+      "Refused: the computer where your first mate lives runs an older Infinitary that cannot keep a infinitary-task-axi report's waits_on. Nothing was reported; infinitary-task-axi report again without waits_on and name the tasks in your text.",
     );
     await expect(
       Promise.resolve().then(() => computer.onQueryTasks?.({ key: "INF-8730", tag: "^desktop-v" })),

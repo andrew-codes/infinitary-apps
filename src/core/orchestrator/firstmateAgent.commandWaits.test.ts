@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import { fakeClockEachTest, setup, tick, toolsOf } from "../../../tests/helpers/firstmateHarness";
 import { turnTimeoutErrorMessage } from "../session/bounds";
 import { COMMAND_WAIT_MS } from "../session/stillRunning";
@@ -41,7 +42,7 @@ function withSlowStart(options: Parameters<typeof setup>[0] = {}) {
     return started;
   });
   const run = (params: Record<string, unknown> = START, signal?: AbortSignal) => {
-    const tool = f.specs[0]?.tools.find(({ name }) => name === "app_change");
+    const tool = heldTools(f.specs[0]).find(({ name }) => name === "app_change");
     if (!tool) throw new Error("Missing app_change");
     return tool.run(params, signal);
   };
@@ -145,6 +146,28 @@ describe("a command that does not answer", () => {
     expect(next.session.prompts).toHaveLength(1);
     expect(next.settings.getFirstmateLeftCommands()).toEqual([]);
     next.agent.dispose();
+  });
+});
+
+describe("a command that still runs as the captain purges task data", () => {
+  // INF-18694: its answer opened a turn of the conversation that started next.
+  it("answers no one, and the next conversation is handed its own message only", async () => {
+    const f = withSlowStart();
+    await f.agent.converse(ASKED);
+    await f.leave();
+    await f.finish();
+    await f.agent.reset();
+    const before = f.session.prompts.length;
+    f.starts[0]?.answer();
+    await tick();
+    expect(f.session.prompts.slice(before)).toEqual([]);
+    await f.agent.converse("what is the weather like?");
+    await tick();
+    const [handed, ...more] = f.session.prompts.slice(before);
+    expect(handed).toContain("what is the weather like?");
+    expect(handed).not.toContain("told to wait for");
+    expect(more).toEqual([]);
+    f.agent.dispose();
   });
 });
 

@@ -1,8 +1,19 @@
 import type { Card } from "@shared/cards";
+import { capWithOverflow } from "../overflow";
 import type { InboxStore } from "../storage/inboxStore";
 import type { TaskGate, TaskRecord } from "../storage/taskRecords";
+import { liveGates } from "../tasks/taskHolds";
 import type { TaskService } from "../tasks/taskService";
-import { type CrewJob, checkBackOnce, type RunningJob, timedWaitOver } from "./jobWakes";
+import { JOB_ASK_MS, JOB_BOUND_MS } from "./jobBound";
+import {
+  type CrewJob,
+  checkBackAsk,
+  checkBackAskOnce,
+  checkBackOnce,
+  type RunningJob,
+  timedWaitOver,
+} from "./jobWakes";
+import type { Witnesses } from "./reportSort";
 import type { TypedWake } from "./wakes";
 
 /** What the timed waits need of the ladder's host. */
@@ -28,6 +39,9 @@ export class TimedWaits {
    * trying it again every tick (`DependencySteers.resumesTried`).
    */
   private readonly checkBacksTried = new Set<string>();
+
+  /** The job questions this process already tried, each by its name and the turn's end it counts from. */
+  private readonly jobAsksTried = new Set<string>();
 
   constructor(
     private readonly host: TimedWaitsHost,
@@ -79,6 +93,46 @@ export class TimedWaits {
       back,
       captainCard: card ? { title: card.title } : {},
     });
+  }
+
+  /**
+   * The one question about a job a turn left running without saying when its
+   * crewmate looks again (INF-1244), so a silent stall is read long before
+   * the job's bound. It waits `JOB_ASK_MS` from the turn's end, since
+   * something else, the job's own end most often, starts a turn by then
+   * most times (INF-19783). Any turn's start clears `jobLeftAt`, and with it
+   * the question. Whatever else will wake the crewmate or keeps its lane
+   * holds the question back rather than dropping it. True when it was sent.
+   */
+  askAboutJob(record: TaskRecord, witnesses: Witnesses, now: number): boolean {
+    const { jobLeftAt, captainWait, finishedAt } = record.delivery ?? {};
+    if (jobLeftAt === undefined || now - jobLeftAt < JOB_ASK_MS) return false;
+    if (captainWait || finishedAt !== undefined || liveGates(record).continuation) return false;
+    if (
+      witnesses.deliverable ||
+      witnesses.inBacklog ||
+      witnesses.putOff ||
+      witnesses.pendingSettle ||
+      witnesses.browserWithCaptain ||
+      witnesses.accountHeld ||
+      witnesses.outOfReach
+    )
+      return false;
+    const job = this.host.hasRunningJobs?.(record.id)
+      ? this.host.crewJob?.(record.id, now)
+      : undefined;
+    if (!job) return false;
+    const once = checkBackAskOnce(job);
+    const tried = `${once}:${jobLeftAt}`;
+    if (this.jobAsksTried.has(tried) || this.host.inbox.woken(record.id, once)) return false;
+    this.jobAsksTried.add(tried);
+    this.host.tasks.turns.endIdle(record.id);
+    const command = capWithOverflow(job.command, "check-back-command");
+    const ask = checkBackAsk({ ...job, command }, now, JOB_BOUND_MS);
+    void this.host.steer(record.id, ask).catch((caught: unknown) => {
+      console.warn("[crew] the check-back ask was not delivered:", caught);
+    });
+    return true;
   }
 
   /**

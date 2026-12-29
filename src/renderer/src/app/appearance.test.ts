@@ -139,4 +139,20 @@ describe("appearance saves", () => {
     await settle();
     expect(sent).toEqual([expect.objectContaining({ theme: "dark", size: 100, cardView: "list" })]);
   });
+
+  // The approved plan for opening the first mate in a browser, part 4: a phone's browser has the
+  // iPhone app's one card at a time, and a wider window keeps the person's own view.
+  it("draws the stack alone on the phone layout and leaves the saved list for a wider window", async () => {
+    const { sent } = arrange(async (appearance) => appearance);
+    const { applyAppearance, setStackOnly, setTheme } = useShellStore.getState();
+    applyAppearance({ ...SAVED, cardView: "list" });
+    setStackOnly(true);
+    expect(useShellStore.getState().cardView).toBe("stack");
+    setTheme("light");
+    await settle();
+    expect(sent).toEqual([expect.objectContaining({ theme: "light", cardView: "list" })]);
+    expect(useShellStore.getState().cardView).toBe("stack");
+    setStackOnly(false);
+    expect(useShellStore.getState().cardView).toBe("list");
+  });
 });

@@ -17,6 +17,7 @@ import { readSavedData } from "./savedData";
 import {
   ownBatch,
   ownBatchChanged,
+  ownBatchFitted,
   ownBatchPrompt,
   ownBatchTask,
   ownBatchTitle,
@@ -163,6 +164,9 @@ test("approved changes of a GitLab project merge in batches of the captain's own
       .poll(async () => (await notes())?.batch?.line.map((change) => change.title), {
         timeout: 20_000,
       })
+      .toEqual(pair);
+    await expect
+      .poll(async () => ownBatchFitted((await notes())?.batch), { timeout: 30_000 })
       .toEqual(pair);
     expect(gitlab.merges()).toEqual([]);
 

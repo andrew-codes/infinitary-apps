@@ -7,7 +7,7 @@ import {
   personalInstructionsText,
   personalResources,
 } from "../session/personalResources";
-import { projectInstructions, projectSkillFolders } from "../session/projectResources";
+import { projectResources, skippedProjectFilesText } from "../session/projectResources";
 import type { SessionSpec } from "../session/session";
 
 /** What the instructions read from the session they head. */
@@ -37,21 +37,25 @@ export const ANTIGRAVITY_WINDOWS_SHELL =
  * the working copy's, the person's under the opt-in, then the runbook
  * skills none of them names (FI3-789, as Pi and Claude serve them).
  */
-export function antigravityInstructionsText(c: InstructionsContext): string | undefined {
+export async function antigravityInstructionsText(
+  c: InstructionsContext,
+): Promise<string | undefined> {
   const parts = [c.spec.instructions.base];
   if (c.instructions?.text) parts.push(c.instructions.text);
   if (c.fieldGuide) parts.push(c.fieldGuide);
   if ((c.platform ?? hostPlatform()) === "win32") {
     parts.push(ANTIGRAVITY_WINDOWS_SHELL);
   }
-  const project = projectInstructions(c.spec.cwd);
+  const { instructions: project, skills: projectSkills, skipped } = await projectResources(c.spec);
   if (project) {
     parts.push(
       // i18n-exempt: served to the crewmate's model, never shown
       `The working copy's own instructions, from ${project.path}:\n<project_instructions>\n${project.content}\n</project_instructions>`,
     );
   }
-  const projectSkills = projectSkillFolders(c.spec);
+  const skippedText = skippedProjectFilesText(skipped);
+  if (skippedText) parts.push(skippedText);
+  if (skipped.length > 0) c.spec.projectFilesSkipped?.(skipped);
   const personal = c.spec.personalResources
     ? personalResources(
         c.spec.personalRoot ?? c.home,
@@ -86,13 +90,15 @@ export function antigravityInstructionsText(c: InstructionsContext): string | un
 }
 
 /** A skill as its model reads it: its name, where its SKILL.md is, and its description. */
-function skillLine(skill: { name: string; dir: string }): string {
+function skillLine(skill: { name: string; dir: string; text?: string }): string {
   const file = join(skill.dir, "SKILL.md");
-  let head = "";
-  try {
-    head = readFileSync(file, "utf8");
-  } catch {
-    // Unreadable: listed by its name and file alone.
+  let head = skill.text ?? "";
+  if (skill.text === undefined) {
+    try {
+      head = readFileSync(file, "utf8");
+    } catch {
+      // Unreadable: listed by its name and file alone.
+    }
   }
   const description = /^description:\s*(.+)$/m.exec(head)?.[1]?.trim();
   return `- ${skill.name} (${file})${description ? `: ${description}` : ""}`;

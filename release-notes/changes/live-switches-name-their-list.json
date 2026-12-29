@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "live-switches-name-their-list",
+      "reason": "Test-only: the quiet look's live test may reach its real service under its own switch, and a live test whose switch is missing from the list of live lanes now fails naming that list instead of being refused every request."
+    }
+  ]
+}

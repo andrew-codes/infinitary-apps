@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { appCommandsNote, appToolWordsFor } from "../../src/core/axi/appToolSwitch.ts";
+import { seatCommandsNote } from "../../src/core/axi/seatCommands.ts";
+import { appCommandsNote } from "../../src/core/axi/servedAppCommands.ts";
 import { renderAppToolMentions } from "../../src/core/axi/appToolWords.ts";
 import { createCoreDispatcher } from "../../src/core/dispatcher.ts";
 import {
@@ -12,7 +13,11 @@ import {
 } from "../../src/core/forge/index.ts";
 import type { HostCapabilities } from "../../src/core/host.ts";
 import { renderDirections } from "../../src/core/knowledge/directions.ts";
+import { startCorrections } from "../../src/core/decisions/startCorrections.ts";
+import type { DecisionModels } from "../../src/core/decisions/decisionModel.ts";
+import { CORRECTION_QUESTION } from "../../src/core/decisions/correctionQuestion.ts";
 import { KnowledgeService } from "../../src/core/knowledge/knowledgeService.ts";
+import { Ticker } from "../../src/core/orchestrator/ticker.ts";
 import type { CoreServices } from "../../src/core/coreServices.ts";
 import {
   ACTION_NAMES,
@@ -30,11 +35,14 @@ import { ANTIGRAVITY_PROVIDER_ID } from "../../src/shared/antigravity.ts";
 import { catalogEntry, catalogServesRole } from "../../src/shared/providers.ts";
 import { crewmateSessionSpec } from "../../src/core/orchestrator/crewSession.ts";
 import { crewmateComputersNote } from "../../src/core/pi/piResources.ts";
+import { CREW_GUIDE_TOOL_NAME, crewmateFoldersNote } from "../../src/core/prompts/crewGuides.ts";
 import { firstmateContractStamp, seatSessionSpec } from "../../src/core/orchestrator/seat.ts";
 import { renderBasisSection } from "../../src/core/orchestrator/intentBrief.ts";
 import { APP_READS, appReadList } from "../../src/core/pi/appReads.ts";
+import { stateFlag } from "../../src/core/pi/appTools.ts";
+import { actionLines } from "../../src/core/pi/settingsLines.ts";
 import type { MediaProbe } from "../../src/core/pi/cardImages.ts";
-import { emitCardToolFor, resolveFirstmateCardId } from "../../src/core/pi/cardTool.ts";
+import { EMIT_CARD_TOOL, resolveFirstmateCardId } from "../../src/core/pi/cardTool.ts";
 import { crewmateCardId } from "../../src/core/orchestrator/cardEmit.ts";
 import { GUIDE_READ } from "../../src/core/prompts/firstmateGuides.ts";
 import { PI_CONTROL_PROFILE } from "../../src/core/pi/session.ts";
@@ -45,6 +53,7 @@ import type { RequiredAction } from "../../src/shared/requiredActions.ts";
 import type {
   ModelSession,
   SessionBinding,
+  SessionEvent,
   SessionFactory,
   SessionSpec,
 } from "../../src/core/session/session.ts";
@@ -57,8 +66,6 @@ import { Runbooks } from "../../src/core/runbooks/runbooks.ts";
 import { SettingsStore } from "../../src/core/storage/settingsStore.ts";
 import { UsageStore } from "../../src/core/storage/usageStore.ts";
 import {
-  createProjectReadTools,
-  projectFolders,
   READ_PROJECT_FILE_TOOL,
   SEARCH_PROJECT_TOOL,
 } from "../../src/core/pi/projectReadTools.ts";
@@ -78,13 +85,12 @@ import {
 } from "../replay/isolatedHost.ts";
 import type { ApprovalCase, EvalRun } from "./approvalHandoff.ts";
 import { SERVED_FOLDERS, type ShellFiles } from "./shellFiles.ts";
-import { armSwitch, toolArm } from "./toolArm.ts";
 
 /**
  * The Programs skill's body, as a crewmate reads it when it opens the skill: this seat serves only
- * the app's typed tools, with no client to open a skill, so a programs case is handed the text a
- * production crewmate opens before writing a script. Without it a script guesses host functions
- * the dialect does not have, and would stop at its first part.
+ * the app's own commands and tools, with no client to open a skill, so a programs case is handed
+ * the text a production crewmate opens before writing a script. Without it a script guesses host
+ * functions the dialect does not have, and would stop at its first part.
  */
 const PROGRAMS_SKILL = renderAppToolMentions(
   readFileSync(
@@ -190,11 +196,14 @@ export async function approvalHost(
   const cards = new CardStore(db);
   const settings = new SettingsStore(db);
   const inbox = new InboxStore(db);
-  const knowledge = test.directions
-    ? new KnowledgeService({
-        projects: { get: () => undefined, list: () => [] },
-      })
-    : undefined;
+  const knowledge =
+    test.directions || test.replyChecks
+      ? new KnowledgeService({
+          projects: test.replyChecks
+            ? { get: (id) => repos.get(id), list: () => repos.list() }
+            : { get: () => undefined, list: () => [] },
+        })
+      : undefined;
   for (const direction of test.directions ?? [])
     knowledge!.directions.change({ ...direction, op: "add", reason: "Fictional audit fixture" });
   const ids = Object.fromEntries(Object.keys(test.tasks).map((alias) => [alias, randomUUID()]));
@@ -275,6 +284,7 @@ export async function approvalHost(
         ...(task.internalStep
           ? { internal_step: true, deliverable: "answer", kind: "reproduce" }
           : {}),
+        ...(task.sideEffect ? { side_effect: true } : {}),
       },
       prompt: task.outcome ?? task.title,
       ...(task.userWords
@@ -468,16 +478,13 @@ export async function approvalHost(
       return session;
     },
   };
-  // The arm this case runs in (docs/account-evaluation.md, "Tools or commands"): in commands the
-  // real switch is on for every runtime, and the shell a crewmate is granted keeps its home view.
-  const arm = toolArm();
   // The body the card service was handed for each body sent: the app rewrites a picture's or a
   // recording's address to its own copy, so a shown card never holds the body as it was sent.
   const declaredBodies = new Map<string, string>();
   // The served evidence folder exists nowhere, so emit_card checks a card's files in the folder the
   // module saved them in; the words a card or a refusal carries keep the path the seat was served.
   const emitFromSaved = (
-    delegate: Parameters<ReturnType<typeof emitCardToolFor>["bind"]>[0],
+    delegate: Parameters<typeof EMIT_CARD_TOOL["bind"]>[0],
     { dir: folder, probe }: SavedEvidence,
   ): BoundTool["run"] => {
     const toSaved = (text: string) => text.replaceAll(`${SERVED_FOLDERS.evidenceDir}/`, `${folder}/`);
@@ -485,7 +492,7 @@ export async function approvalHost(
     return async (raw, signal) => {
       const sent = raw as { body?: string; files?: string[] };
       const { onCard } = delegate;
-      const bound = emitCardToolFor(appToolWordsFor(arm === "commands")).bind({
+      const bound = EMIT_CARD_TOOL.bind({
         ...delegate,
         evidenceDir: folder,
         mediaProbe: probe,
@@ -529,25 +536,23 @@ export async function approvalHost(
         runbookRules: () => scheduleBooks.rules(),
       })
     : undefined;
+  // Bound once the host it reads is wired; the first mate calls it only in its turns, after that.
+  let corrections: ReturnType<typeof startCorrections> | undefined;
   const host = wireIsolatedHost(
     {
       sessions: { pi: crewFactory },
-      appToolCommands: armSwitch(arm),
-      ...(arm === "commands"
-        ? {
-            taskCommands: {
-              grant: () => ({ env: {}, path: [] }),
-              grantAppTools: (_taskId: string, _tools: unknown, home?: typeof appHome) => {
-                appHome = home;
-                return { env: {}, path: [] };
-              },
-            },
-          }
-        : {}),
+      // The shell a crewmate is granted keeps its home view.
+      taskCommands: {
+        grant: () => ({ env: {}, path: [] }),
+        grantAppTools: (_taskId: string, _tools: unknown, home?: typeof appHome) => {
+          appHome = home;
+          return { env: {}, path: [] };
+        },
+      },
       bind: async () => stubBinding,
       sessionSpec: (spec) => {
         // Task folders sit under the scratch directory, which differs per
-        // preparation; fixed stand-ins keep the instructions' hash stable.
+        // preparation; fixed stand-ins keep the run sheet's hash stable.
         const served = crewmateSessionSpec(
           paths,
           {
@@ -622,9 +627,41 @@ export async function approvalHost(
       ...(knowledge ? { knowledge } : {}),
       seats: { pi: seatFactory },
       coalesceMs: 0,
+      reportHold: null,
       ...(scheduler ? { scheduler } : {}),
+      ...(test.replyChecks
+        ? {
+            correctionCase: (request) => {
+              if (!corrections) throw new Error("The case's reply checks are not wired yet");
+              return corrections.cases.handle(request);
+            },
+          }
+        : {}),
+      ...(test.letRowsWait ? { letRowsWait: () => test.letRowsWait } : {}),
+      ...(test.computerVersions ? { computerVersions: () => test.computerVersions ?? [] } : {}),
     },
   );
+  if (test.replyChecks && knowledge)
+    corrections = startCorrections({
+      db,
+      inbox,
+      cards,
+      tasks,
+      settings,
+      knowledge,
+      repos,
+      supervisor: host.supervisor,
+      // Never started: the case ends inside one turn, and a sweep would add turns of its own.
+      ticker: new Ticker(),
+      // Every reply is flagged, so the case is what the first mate makes of a flag; the small
+      // model that flags one has its own evaluation (`scripts/evaluate-corrections.ts`).
+      models: {
+        allowsUse: () => true,
+        decide: async () => ({
+          correction: { value: "review", outcome: "answered", version: CORRECTION_QUESTION.version },
+        }),
+      } as unknown as DecisionModels,
+    });
   const appActions = test.appActions ?? [];
   // The projects area reads the registry, the record's projects and the forge sign-ins, which an
   // empty store in the case's own folder keeps none of.
@@ -682,6 +719,7 @@ export async function approvalHost(
       reads(channel, args)) as Parameters<typeof host.firstmate.bindAppDispatch>[0]);
   }
   const close = async () => {
+    corrections?.stop();
     knowledge?.close();
     projectServices?.taskProtocol.dispose();
     host.firstmate.dispose();
@@ -719,12 +757,8 @@ export async function approvalHost(
     paths,
     binding: presetBinding,
     model,
-    // A first mate on commands also holds the reads of a project's folder, which the app builds
-    // only for a seat served commands (`buildFirstmateTools`); this seat opened on typed tools.
-    tools:
-      arm === "commands"
-        ? [...captured.tools, ...createProjectReadTools(projectFolders(repos))]
-        : captured.tools,
+    tools: captured.tools,
+    commands: captured.appCommands ?? [],
     instructions: captured.instructions.served,
   });
   if (test.role === "builder") {
@@ -772,9 +806,9 @@ export async function approvalHost(
     : "";
   const quotaContext =
     test.quotaLine !== undefined ? `\nContext fact quota: ${JSON.stringify(test.quotaLine)}` : "";
-  // A task command answers for its own task, so a crewmate served commands is asked for no task_id.
+  // A task command answers for its own task, so a crewmate is asked for no task_id.
   const records =
-    arm === "commands" && test.role === "builder"
+    test.role === "builder"
       ? "Isolated records:"
       : "Isolated records (use task_id in tool calls):";
   const prompt = `${test.context}${threadContext}${directionContext}${quotaContext}${appContext}\n\n${records}\n${JSON.stringify(
@@ -801,8 +835,10 @@ export async function approvalHost(
     null,
     2,
   )}${
-    // The captain's computers ride a crewmate's turn after its lane, as `composePrompt` serves
-    // them, never its instructions.
+    // The task's folders and the captain's computers ride a crewmate's turn after its lane, as
+    // `composePrompt` serves them, never its instructions.
+    test.role === "builder" ? `\n\n${crewmateFoldersNote(test.crewFolders ?? SERVED_FOLDERS)}` : ""
+  }${
     test.computers ? `\n\n${crewmateComputersNote(test.computers)}` : ""
   }`;
   const normalize = (value: unknown): unknown => {
@@ -827,14 +863,17 @@ export async function approvalHost(
           "emit_card",
           "close_card",
           ...(test.openWork ? ["open_work"] : []),
+          ...(test.letRowsWait ? ["let_wait"] : []),
           ...(test.moveTask ? ["move_task"] : []),
           ...(scheduler ? ["schedule_prompt", "cancel_schedule"] : []),
+          ...(corrections ? ["correction_case"] : []),
           ...(knowledge ? ["knowledge"] : []),
           ...(knowledge || appActions.length ? ["app_change"] : []),
           // Served as in the app, so the first mate can read its guides; a read or
           // action that needs the app's requests answers only where the case connects it.
           "app_state",
-          ...(arm === "commands" ? [READ_PROJECT_FILE_TOOL, SEARCH_PROJECT_TOOL] : []),
+          READ_PROJECT_FILE_TOOL,
+          SEARCH_PROJECT_TOOL,
         ]
       : [
           "tasks",
@@ -842,6 +881,8 @@ export async function approvalHost(
           "note_progress",
           "emit_card",
           "close_card",
+          // Its instructions name these texts at their moment, so it can open them as in the app.
+          CREW_GUIDE_TOOL_NAME,
           ...(test.programs ? ["start_program"] : []),
           ...(test.followups ? ["file_followup"] : []),
         ];
@@ -907,18 +948,19 @@ export async function approvalHost(
     return typeof origin === "string" && (readChoice(origin) || reported.has(origin)) ? rest : args;
   };
   // Listing the production catalog reads every line's current value, and a disconnected
-  // read throws, so app_state lists only the case's connected lines, in its own shape, with
-  // their current values read from the disposable settings.
+  // read throws, so app_state answers only the case's connected lines, in the app's own words,
+  // with their current values read from the disposable settings.
   const connectedAppState = async (raw: unknown): Promise<ToolOutput> => {
-    const params = (raw ?? {}) as { area?: string; read?: string };
+    const params = (raw ?? {}) as { area?: string; action?: string; read?: string };
     // A name that is no read gets the app's own answer, which lists the reads, so a
     // first mate that mistakes an action for a read recovers as it would in the app.
     if (params.read !== undefined && !Object.hasOwn(APP_READS, params.read))
-      return { text: `No read "${params.read}". Reads: ${appReadList()}` };
+      return { text: `No read "${params.read}". Reads:\n${appReadList()}` };
     if (params.read !== undefined || params.area === "reads")
       return { text: "App reads are disconnected in this evaluation." };
-    const lines = await Promise.all(
+    const readings = await Promise.all(
       appActions
+        .filter((action) => !params.action || action === params.action)
         .filter((action) => !params.area || ACTIONS[action].area === params.area)
         .map(async (action) => {
           const line = ACTIONS[action];
@@ -944,7 +986,9 @@ export async function approvalHost(
           };
         }),
     );
-    return { text: JSON.stringify(lines) };
+    if (params.action) return { text: JSON.stringify(readings[0] ?? null) };
+    const area = params.area ?? "every area";
+    return { text: actionLines(area, readings, stateFlag("action")) };
   };
   const caseTool = (tool: BoundTool): BoundTool => ({
     ...tool,
@@ -962,16 +1006,16 @@ export async function approvalHost(
       return answer;
     },
   });
-  // A builder served commands holds its app tools in its shell. They are handed to the module as
-  // typed tools beside the rest, so a module adds or wraps its own the same way in either arm, and
-  // the runner moves every bridged one into the shell stand-in last (`servedInArm`).
-  const held = test.role === "builder" ? (spec.appCommands ?? []) : [];
+  // The tools a seat's commands run are handed to the module as typed tools beside the rest, so a
+  // module adds or wraps its own the same way, and the runner serves them as commands last
+  // (`servedAsCommands`).
+  const held = spec.appCommands ?? [];
   const tools = [...spec.tools, ...held]
     .filter((tool) => (test.role === "builder" && test.crewTools === "all") || allowed.includes(tool.name))
     .map(caseTool);
   const { appCommands: _held, ...seat } = spec;
   if (test.role === "firstmate" && spec.shape.turns === "rolling")
-    spec.shape.record.stamp = firstmateContractStamp(tools);
+    spec.shape.record.stamp = firstmateContractStamp([], tools);
   let observedStarts = starts.length;
   // A basis may be stored as a key or an id; compare the tasks they name, never the strings.
   const taskRef = (value: unknown): string | null => {
@@ -1086,19 +1130,27 @@ export async function approvalHost(
     },
     spec: { ...seat, tools, builtins: "none" } satisfies SessionSpec as SessionSpec,
     /**
-     * The commands arm's shell: the home view the app granted it, and the commands note the
-     * production prompt carries for every bridged tool the seat binds, which the runner replaces
-     * with the note for the tools the case serves.
+     * The home view the app granted the seat's shell, and the commands note the production prompt
+     * carries for every tool the seat binds, which the runner replaces with the note for the tools
+     * the case serves.
      */
     commands: held.length
-      ? { home: appHome, note: appCommandsNote(held) }
+      ? {
+          home: appHome,
+          note: test.role === "firstmate" ? seatCommandsNote(held) : appCommandsNote(held),
+        }
       : undefined,
-    /** Set by a module whose own tools read card body files from a real folder (`servedInArm`). */
+    /** Set by a module whose own tools read card body files from a real folder (`servedAsCommands`). */
     cardBodiesDir: undefined as string | undefined,
-    /** The files the seat's shell stand-in keeps, once the runner serves it in its arm. */
+    /** The files the seat's shell stand-in keeps, once the runner serves it as commands. */
     files: undefined as ShellFiles | undefined,
-    /** An unsafe data reader has no shell, so it keeps its tools in either arm. */
+    /** An unsafe data reader has no shell, so its commands run through its command tool. */
     fenced: false as boolean,
+    /**
+     * Set by a module whose state reads what the turn said, not only what it called: the runner
+     * hands it each event the case's session emits, in order.
+     */
+    observe: undefined as ((event: SessionEvent) => void) | undefined,
     prompt,
     ids: names,
     starts,
@@ -1111,7 +1163,7 @@ export async function approvalHost(
           directions: knowledge.directions.standing({ kind: "firstmate", origin: "agent", canCreate: false })
             .map(({ id, text, revision }) => ({ id: `d:${id}`, text, revision })),
           shownCards: cards.listOpen().map(({ title, body, actions }) => ({ title, body, actions })),
-          directionHistory: test.directions!.map(({ id }) => knowledge.directions.read({ id })),
+          directionHistory: (test.directions ?? []).map(({ id }) => knowledge.directions.read({ id })),
         } : {}),
         // A card's body as stored, whether written inline or from a body file.
         ...(test.moveTask
@@ -1213,6 +1265,8 @@ export async function approvalHost(
     repos,
     /** The disposable card store, for a module that reads the cards a turn showed. */
     cards,
+    /** The app's reply checks over those stores, when the case asked for them. */
+    corrections,
     close,
   };
 }

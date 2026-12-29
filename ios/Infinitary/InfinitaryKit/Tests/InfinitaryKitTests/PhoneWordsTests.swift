@@ -31,7 +31,7 @@ struct PhoneWordsTests {
             ["kind": "task_event", "at": 3, "taskKey": "INF-61", "text": "Merged PR #61", "said": ["m": "noSuchMessage"]],
         ]
         let frame = try JSONSerialization.data(withJSONObject: ["t": "result", "id": 4, "ok": true, "value": lines])
-        let decoded = try await PhoneFrame.decode(String(decoding: frame, as: UTF8.self), reads: [4: PhoneContract.feed], home: "Studio Mac")
+        let decoded = try await PhoneFrame.decode([String(decoding: frame, as: UTF8.self)], reads: [4: PhoneContract.feed], home: "Studio Mac")
         #expect(try decoded.feed().map(\.text) == [
             "notes-app runs on Studio Mac now. Its next task starts on Studio Mac.",
             "Paused Studio Mac's crew.",
@@ -55,6 +55,42 @@ struct PhoneWordsTests {
         #expect(decoded[1].line.hasPrefix("\(english) · since "))
         #expect(decoded[1].since == 1_795_975_200_000)
         #expect(decoded[2].line == "Waiting for a computer to start it · start of wait not recorded")
+    }
+
+    /// A start wait that began today keeps its date, as the desktop's line does, so the phone and the desktop read alike
+    /// (docs/i18n/start-waits.md).
+    @Test func keepsTheDateOnAWaitThatBeganToday() throws {
+        let began = try #require(Calendar.current.date(bySettingHour: 22, minute: 35, second: 0, of: Date()))
+        let today = Calendar.current.dateComponents([.month, .day], from: began)
+        let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][try #require(today.month) - 1]
+        let wait: [String: Any] = ["line": "Wartet auf ihre Teile · seit heute", "since": began.timeIntervalSince1970 * 1000, "said": ["m": "taskQueueWaitParts"]]
+        let decoded = try JSONDecoder().decode(PhoneTask.QueueWait.self, from: JSONSerialization.data(withJSONObject: wait))
+        #expect(decoded.line == "Waiting for its parts · since \(month) \(try #require(today.day)), 10:35 PM")
+    }
+
+    /// The same rule in the three languages whose Apple form joins a date to its time with a word, and in two that put
+    /// letters beside the time: the words are the desktop's own Intl ones for 27 December 2026 at 22:35.
+    @Test(arguments: ["en-US": "Dec 27, 10:35 PM", "fr-FR": "27 déc., 22:35", "pl-PL": "27 gru, 22:35",
+                      "ko-KR": "12월 27일 오후 10:35", "vi-VN": "22:35 27 thg 12"])
+    func joinsADateToItsTimeAsTheDesktopDoes(language: String, words: String) throws {
+        let date = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 22, minute: 35)))
+        #expect(PhoneFormats.monthDayTime(date, locale: Locale(identifier: language)) == words)
+    }
+
+    /// The record's wait clock (`waitClock` in src/shared/taskWaits.ts) names its zone too, and joins the date the same way.
+    @Test func joinsADateToAZonedTimeAsTheDesktopDoes() throws {
+        let zone = try #require(TimeZone(identifier: "America/Los_Angeles")), at = 1_798_439_700_000.0
+        let words = PhoneFormats.clock(at, now: at + 2 * 86_400_000, zone: zone, locale: Locale(identifier: "en-US"))
+        #expect(words == "Dec 27, 10:35 PM PST")
+    }
+
+    /// The captain's pick of a queued row's words: a wait for a set time says when it starts and nothing else, in the
+    /// phone's own language and time zone from the time the Mac sends, whatever language the Mac wrote its line in.
+    @Test func wordsAStartTimeFromItsTime() throws {
+        let wait: [String: Any] = ["line": "Startet 15. Nov., 10:00", "since": 1_793_000_000_000, "starts": 1_794_765_600_000]
+        let decoded = try JSONDecoder().decode(PhoneTask.QueueWait.self, from: JSONSerialization.data(withJSONObject: wait))
+        #expect(decoded.line.hasPrefix("Starts Nov 1"))
+        #expect(!decoded.line.contains("since"))
     }
 
     /// INF-6917's goal: the phone's Tasks and crew summary read where a task runs in the phone's language, from the
@@ -128,6 +164,24 @@ struct PhoneWordsTests {
         #expect(decoded.map(\.title) == ["Move the harbour charts", "How to chart the harbour", "Which tide table", "Soundings are in", "Which berth"])
     }
 
+    /// INF-17311's goal: a closed task's line reads in the phone's language, the app's own note from the fact the Mac
+    /// sends beside it (`closing.noteSaid`), and a note a person wrote, an older Mac's, or one with a fact this catalog
+    /// cannot word, as the Mac wrote it. The words beside the facts are German, as `readsHowACardEndedFromItsFact`
+    /// does, to see which of the two it read.
+    @Test func readsHowATaskClosedFromItsFact() throws {
+        let german = "ihr Crewmitglied hat die Antwort berichtet"
+        let closings: [[String: Any]] = [
+            ["at": 4, "note": german, "noteSaid": ["m": "recordClosedNoteAnswerReported"]],
+            ["at": 3, "note": "Erledigt durch INF-3020", "noteSaid": ["m": "recordClosedCarriedDone", "a": ["key": "INF-3020"]]],
+            ["at": 2, "note": german],
+            ["at": 1, "note": german, "noteSaid": ["m": "noSuchMessage"]],
+            ["at": 0, "note": NSNull()],
+        ]
+        let decoded = try JSONDecoder().decode([PhoneTask.Closing].self, from: JSONSerialization.data(withJSONObject: closings))
+        #expect(decoded.map(\.note) == ["its crewmate reported the answer", "Done through INF-3020", german, german, nil])
+        #expect(decoded.map(\.at) == [4, 3, 2, 1, 0])
+    }
+
     /// INF-15156: an ended card's line reads in the phone's language from the fact the Mac saves beside its English,
     /// whatever language the words beside it are in, and as saved on a card ended before that fact. The words beside the
     /// fact are French, as `wordsANotesButtonFromItsFacts` does, to see which of the two it read.
@@ -150,5 +204,12 @@ struct PhoneWordsTests {
         #expect(try card(withFact).endedLine == "Your first mate ended this card: The crewmate answered it under its own card. Nothing on it waits on you.")
         #expect(try card(french).endedLine == "Votre second a terminé cette carte : The crewmate answered it under its own card. Rien n’y attend plus de vous.")
         #expect(try card(nil).endedLine == nil)
+        // INF-18590: a question its task's close took down, the first mate's sentence after the line.
+        let dropped: [String: PhoneJSON] = ["m": .string("cardEndedTaskDropped"), "a": .object(["task": .string("INF-12")])]
+        let host: [String: PhoneJSON] = [
+            "by": .string("host"), "at": .number(1_793_000_003_000), "line": .string("La ligne enregistrée"),
+            "said": .object(["m": .string("cardEndedTaskSentence"), "a": .object(["line": .object(dropped), "sentence": .string("You no longer want it.")])]),
+        ]
+        #expect(try card(host).endedLine == "INF-12 was dropped before you answered, so nothing here was done. Your first mate: “You no longer want it.”")
     }
 }

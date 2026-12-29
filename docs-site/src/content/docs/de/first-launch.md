@@ -25,15 +25,15 @@ Es folgen drei Möglichkeiten, und jede sagt, was sie bewirkt:
 - **Ein anderer Computer**: Dein erster Offizier läuft auf einem anderen Computer, und du steuerst ihn von diesem aus.
 - **Einer, der schon läuft**: Du verbindest dich mit einem ersten Offizier, der schon auf einem anderen Computer läuft, und steuerst ihn von hier aus.
 
-<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="Der erste Start: der erste Offizier in der Mitte des Fensters, die Willkommensworte, die Frage, wo er wohnen soll, und die drei Möglichkeiten „Dieser Computer“, „Ein anderer Computer“ und „Einer, der schon läuft“ über dem Nachrichtenfeld." width="995" height="560" />
-<img class="picture-light" src="/pictures/first-launch-light.webp" alt="Der erste Start: der erste Offizier in der Mitte des Fensters, die Willkommensworte, die Frage, wo er wohnen soll, und die drei Möglichkeiten „Dieser Computer“, „Ein anderer Computer“ und „Einer, der schon läuft“ über dem Nachrichtenfeld." width="995" height="560" />
+<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="Der erste Start: der erste Offizier in der Mitte des Fensters, die Willkommensworte, die Frage, wo er wohnen soll, und die drei Möglichkeiten „Dieser Computer“, „Ein anderer Computer“ und „Einer, der schon läuft“." width="995" height="650" />
+<img class="picture-light" src="/pictures/first-launch-light.webp" alt="Der erste Start: der erste Offizier in der Mitte des Fensters, die Willkommensworte, die Frage, wo er wohnen soll, und die drei Möglichkeiten „Dieser Computer“, „Ein anderer Computer“ und „Einer, der schon läuft“." width="995" height="650" />
 
 Wähl eine Möglichkeit, um sie zu öffnen.
 Über die Tastatur erreichst du mit der Tabulatortaste jede Möglichkeit, die Pfeiltasten wechseln zwischen ihnen, und die Eingabetaste oder die Leertaste öffnet eine.
 **‹ Wo ich wohne** über einer geöffneten Möglichkeit bringt dich zurück zu allen dreien.
 Unter den Möglichkeiten sagt dein erster Offizier, dass du ihn später unter Einstellungen → Geräte auf einen anderen Computer umziehen kannst.
 
-Das Nachrichtenfeld unten nimmt noch keine Eingabe an und sagt „Verbinde zuerst ein Abo“.
+Das Nachrichtenfeld ist noch nicht zu sehen; es erscheint, sobald du ein Abo verbunden hast.
 Nichts anderes funktioniert, bis ein Abo deinem ersten Offizier antworten kann.
 
 ### Auf einem Computer, den deine Organisation verwaltet {#on-a-computer-your-organization-manages}

@@ -285,7 +285,7 @@ describe("refusal-counts", () => {
 });
 
 // Intent: INF-16067 - since crewmates call the app's tools as shell commands
-// (docs/axi-commands.md, "The switch"), a refused command, one answering code
+// (docs/axi-commands.md, "Served as commands"), a refused command, one answering code
 // REFUSED (exit 1) or VALIDATION_ERROR (exit 2), counts as a refusal of the tool
 // its verb calls, in both formats, paired with the next call of the same verb.
 // The command answers below are a real crewmate session's, copied from Claude's
@@ -805,6 +805,68 @@ describe("refusal-counts on answers that come after their call", () => {
 
     expect(events.map(({ tool, timestamp, response }) => ({ tool, timestamp, response }))).toEqual([
       { tool: "report", timestamp: "2026-12-19T01:41:31.000Z", response: ONCE_WORDS },
+    ]);
+  });
+});
+
+// Intent: INF-18569 - the Claude client records its own requests on lines like
+// `api-request-blob`, which repeat calls and answers the session already holds; each
+// call counts once. And refusals of one limit group together whichever field they name.
+describe("refusal-counts on copied lines and one limit's fields", () => {
+  const REPORT_REFUSED = "infinitary-task-axi report --text hi";
+  const REPORT_REFUSED_ANSWER =
+    'Exit code 1\nerror: "Report refused: it has fewer than 2 words."\ncode: REFUSED';
+
+  it("counts a call once when the client's api-request-blob lines repeat it and its answer", () => {
+    const call = JSON.parse(claudeShellCall("r1", REPORT_REFUSED, "2026-12-25T00:00:00Z"));
+    const answer = JSON.parse(
+      claudeToolResult("r1", REPORT_REFUSED_ANSWER, true, "2026-12-25T00:00:01Z"),
+    );
+    const lines = [
+      JSON.stringify({ type: "assistant", ...call }),
+      JSON.stringify({ type: "user", ...answer }),
+      JSON.stringify({ type: "api-request-blob", hash: "a", message: call.message }),
+      JSON.stringify({ type: "api-request-blob", hash: "b", message: answer.message }),
+    ].join("\n");
+
+    const events = scanSessionText(lines, { task: "task-blob", file: "blob.jsonl" });
+
+    expect(
+      events.map(({ tool, retried, refusedAgain }) => ({ tool, retried, refusedAgain })),
+    ).toEqual([{ tool: "report", retried: false, refusedAgain: false }]);
+  });
+
+  it("groups refusals of one limit together whichever fields they name", () => {
+    const event = (response: string) => ({
+      task: "task-limit",
+      file: "limit.jsonl",
+      tool: "prepare_change",
+      via: "command" as const,
+      timestamp: null,
+      response,
+      retried: false,
+      refusedAgain: false,
+      readBeforeRetry: false,
+      between: [],
+    });
+    const report = summarizeRefusals([
+      event(
+        "Story refused: story.risk.evidence.why is 101 characters, and at most 100 characters pass.",
+      ),
+      event(
+        "Story refused: story.risk.behavior.why is 104 characters, and at most 100 characters pass.",
+      ),
+      event(
+        "Story refused: story.risk.blast.why is 110 characters, and at most 100 characters pass. story.risk.evidence.why is 101 characters, and at most 100 characters pass.",
+      ),
+      event("Story refused: story.title is 90 characters, and at most 80 characters pass."),
+      event("Story part refused: file not found in docs/agents-reach.md or your evidence folder."),
+    ]);
+
+    expect(report.top.map((group) => [group.refusal, group.refusals])).toEqual([
+      ["Story refused: <field>.why is <n> characters, and at most <n> characters pass.", 3],
+      ["Story part refused: file not found in docs/agents-reach.md or your evidence folder.", 1],
+      ["Story refused: <field>.title is <n> characters, and at most <n> characters pass.", 1],
     ]);
   });
 });

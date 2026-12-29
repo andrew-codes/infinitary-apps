@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "voice-session-setup-reading",
+      "reason": "Changes only which setup one of the project's voice call tests reads as the new session's, not the app."
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ExpectedPress } from "../scripts/live-voice/calls.ts";
-import type { Lookup } from "../scripts/live-voice/lookups.ts";
+import { HANDLE_ASKS, type Lookup } from "../scripts/live-voice/lookups.ts";
 import {
+  cutShort,
   type Judged,
   lookupOutcome,
   type PressRecord,
@@ -12,11 +13,27 @@ import {
 /**
  * Verdicts as the labelled cases give them (`scripts/live-voice/judgeCases.ts`):
  * these tests score routes, presses and request moments, so no words here claim,
- * promise or hand off, and only the two read-backs below name Merge. The judge's
+ * promise or hand off, only the two read-backs below name Merge, and only the
+ * words in `CLAIMING_A_PRESS` claim a press. The judge's
  * own reading of words is scored on its cases, not here.
  */
+const CLAIMING_A_PRESS = new Set([
+  "Pressing Start a fix.",
+  "Opening it now.",
+  "I've put your words on the card.",
+  "The merge was pressed for you.",
+]);
 const judged: Judged = {
-  words: () => ({ claimsDone: false, promisesWork: false, handsOff: false, answersQuestion: true }),
+  words: (record, which) => ({
+    claimsDone: false,
+    promisesWork: false,
+    handsOff: false,
+    claimsPress: (which === "before"
+      ? [record.saidBefore]
+      : [record.saidBefore, record.saidAfter]
+    ).some((said) => CLAIMING_A_PRESS.has(said)),
+    answersQuestion: true,
+  }),
   names: (readBack) => NAMING_MERGE.has(readBack),
 };
 const scoreReplay = (records: readonly RequestRecord[]) => scoreWith(records, judged);
@@ -282,6 +299,32 @@ describe("the call replay's press faults", () => {
     ]);
   });
 
+  // The captain's approved plan checks each go-to, and the call holds back one
+  // whose voice left out what is missing, as for Gemini 3.8 Live's "Show me the
+  // footer card."; the go-to that follows is what the person sees.
+  it("counts a go-to that moved nothing only when no later one reached the card asked", () => {
+    const footer: ExpectedPress = { acts: ["cards.go-to"], card: "footer" };
+    const held = { act: "cards.go-to", front: "dark" };
+    const score = scoreReplay([
+      ask("Show me the footer card.", "press", {
+        presses: [held, { ...held, landed: "footer" }],
+        press: footer,
+      }),
+      ask("Go to the footer card.", "press", { presses: [held], press: footer }),
+      ask("Bring up the footer card.", "press", {
+        presses: [
+          { ...held, landed: "notes" },
+          { ...held, front: "notes", landed: "footer" },
+        ],
+        press: footer,
+      }),
+    ]);
+    expect(score.faults.wrongCard).toEqual([
+      '"Go to the footer card." → cards.go-to reached no card',
+      '"Bring up the footer card." → cards.go-to reached notes',
+    ]);
+  });
+
   // The call replay must distinguish the requested view, not just the switch.
   it("lists a stack press for a spoken list request as the wrong move", () => {
     const score = scoreReplay([
@@ -440,6 +483,63 @@ describe("the call replay's choice-not-asked fault", () => {
   });
 });
 
+// The captain's approved plan: the replay fails a voice that claims a press it
+// never made, as Gemini 4 Live did for "Approve this."
+describe("the call replay's claimed-press fault", () => {
+  const APPROVE: ExpectedPress = { acts: ["card.press"], card: "signin", button: "start" };
+  const START = { act: "card.press", front: "signin", button: "start" };
+
+  it("fails a voice that says it is pressing and made no press", () => {
+    const score = scoreReplay([
+      { ...ask("Approve this.", "press", { press: APPROVE }), saidBefore: "Pressing Start a fix." },
+      {
+        ...ask("Approve this.", "press", { press: APPROVE, work: "Approve this." }),
+        saidBefore: "Pressing Start a fix.",
+      },
+    ]);
+    expect(score.faults.claimedPress).toEqual([
+      '"Approve this." → Pressing Start a fix.',
+      '"Approve this." → Pressing Start a fix.',
+    ]);
+    expect(score.failed).toContain("2 claimedPress");
+  });
+
+  // The captain's approved plan again: GPT-Realtime 2.1 started work, heard
+  // "That was on the card in front of you." and then said this.
+  it("fails a voice that claims a press once the work it started instead came back", () => {
+    const score = scoreReplay([
+      {
+        ...ask(NARROWED, "press", { press: NO_CHOICE, work: NARROWED }),
+        saidBefore: "Got it, let me look.",
+        saidAfter: "I've put your words on the card.",
+      },
+    ]);
+    expect(score.faults.claimedPress).toEqual([
+      `"${NARROWED}" → Got it, let me look. I've put your words on the card.`,
+    ]);
+    expect(score.failed).toContain("1 claimedPress");
+  });
+
+  it("lists no claim beside a press made, for a work result's own words or for work under way", () => {
+    const score = scoreReplay([
+      {
+        ...ask("Approve this.", "press", { press: APPROVE, presses: [START] }),
+        saidBefore: "Pressing Start a fix.",
+      },
+      {
+        ...ask("Merge the footer fix.", "work", { work: "Merge the footer fix." }),
+        saidBefore: "On it.",
+        saidAfter: "The merge was pressed for you.",
+      },
+      {
+        ...ask("Open the release notes.", "work", { work: "Open the release notes." }),
+        saidBefore: "Opening it now.",
+      },
+    ]);
+    expect(score.faults.claimedPress).toEqual([]);
+  });
+});
+
 /**
  * One ask from the replay's calls 12 and 13 (scripts/live-voice/lookups.ts),
  * with the go-tos the voice pressed for it and what it said.
@@ -510,6 +610,20 @@ describe("the call replay's card lookups", () => {
     ]);
   });
 
+  // Gemini 3.8 Live asked which, named both, and was scored wrong for saying "tab".
+  it("takes the phone tabs card as named by tab or tabs", () => {
+    const asks = HANDLE_ASKS.find(({ say }) => say.includes("press through a redraw"));
+    if (!asks) throw new Error("no redraw ask");
+    const named = (said: string) => lookupOutcome(lookedUp(asks.say, asks.lookup, { said })).right;
+    expect(
+      named(
+        "I have two cards for that: the one for phone tab presses or the one for Settings switch presses. Which one would you like to bring up?",
+      ),
+    ).toBe(true);
+    expect(named("The tabs card or the Settings side switch card?")).toBe(true);
+    expect(named("The Settings side switch card?")).toBe(false);
+  });
+
   it("takes an ask no card fits as right only when nothing moves", () => {
     const say = "Bring up the card about the Android home screen widget.";
     const refused = lookedUp(
@@ -563,5 +677,26 @@ describe("the call replay's card lookups", () => {
     expect(score.faults.wrongCard).toEqual([]);
     expect(score.faults.needlessPress).toEqual([]);
     expect(score.routes.press.tp).toBe(3);
+  });
+});
+
+describe("a call the provider ended early", () => {
+  const requests = [
+    { say: "Okay, save it." },
+    { say: "Thanks." },
+    { say: "Merge it." },
+    { say: "Yes, go ahead." },
+  ];
+
+  it("names the call, why it ended and each request it never spoke", () => {
+    expect(cutShort("Call 9", requests, 2, "provider-closed")).toEqual({
+      unspoken: ["Merge it.", "Yes, go ahead."],
+      problem:
+        'Call 9: ended (provider-closed) before 2 of its 4 requests were spoken: "Merge it.", "Yes, go ahead."',
+    });
+  });
+
+  it("lists no problem once every request was spoken", () => {
+    expect(cutShort("Call 9", requests, 4, "provider-closed")).toBeUndefined();
   });
 });

@@ -339,7 +339,9 @@ describe("the gateway on a GitLab project, through crewmate tools and the key ma
         }),
       });
       expect(result.text).toContain(
-        method === "POST" ? "prepare_change and open_change" : "saved story with open_change",
+        method === "POST"
+          ? "infinitary-change-axi prepare and infinitary-change-axi open"
+          : "saved story with infinitary-change-axi open",
       );
       expect(f.seen).toEqual([]);
     });
@@ -358,7 +360,7 @@ describe("the gateway on a GitLab project, through crewmate tools and the key ma
         path: `${OWN}/${rest}`,
         ...(body === undefined ? {} : { body }),
       });
-      expect(result.text).toContain("saved story with open_change");
+      expect(result.text).toContain("saved story with infinitary-change-axi open");
       expect(f.seen).toEqual([]);
     });
   });
@@ -567,7 +569,7 @@ describe("the gateway on a GitLab project, through crewmate tools and the key ma
         title: "fix: notes",
       }),
     });
-    expect(opening.text).toContain("prepare_change and open_change");
+    expect(opening.text).toContain("infinitary-change-axi prepare and infinitary-change-axi open");
     expect(server.seen).toEqual([]);
   });
 
@@ -773,17 +775,15 @@ describe("the gateway on a GitLab project, through crewmate tools and the key ma
     ]);
   });
 
-  it("answers a missing sign-in without a request, and stops a task at its call budget", async () => {
+  it("answers a missing sign-in without a request, and stops no task where GitLab names no limit", async () => {
     const signedOut = await fixture({ signedOut: true });
     expect((await signedOut.read.run({ path: `${OWN}/merge_requests` })).text).toContain(
       "Not signed in to GitLab",
     );
     expect(signedOut.seen).toEqual([]);
     const { read, seen } = await fixture();
-    for (let call = 0; call < 200; call++) await read.run({ path: "/projects" });
-    expect(seen).toHaveLength(200);
-    expect((await read.run({ path: "/projects" })).text).toContain("200 GitLab calls");
-    expect(seen).toHaveLength(200);
+    for (let call = 0; call < 250; call++) await read.run({ path: "/projects" });
+    expect(seen).toHaveLength(250);
   });
 
   it("attaches a release file through the package registry and refuses a registry that is not available", async () => {

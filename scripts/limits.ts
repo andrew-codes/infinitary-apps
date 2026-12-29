@@ -3,8 +3,9 @@
  * ledger"). Every named limit in the host's code - a `const` whose name
  * carries a limit word (`MAX`, `MIN`, `CAP`, `LIMIT`, `BUDGET`, `CEILING`,
  * `FLOOR`) in `src/core`, `src/shared`, `src/main` or `src/preload` - is in
- * this ledger once (`limits-ledger.ts` holds LIMITS, `limits-baseline.ts`
- * BASELINE), so a new one cannot slip in unclassified:
+ * this ledger once (`limits-ledger.ts` and `limits-ledger-core.ts` hold
+ * LIMITS, `limits-baseline.ts` BASELINE), so a new one cannot slip in
+ * unclassified:
  *
  *   LIMITS    a limit that rests on a fact (one the app holds, or one
  *             outside it), on consent, or on a physical limit of the
@@ -30,14 +31,29 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BASELINE } from "./limits-baseline.ts";
-import { LIMITS } from "./limits-ledger.ts";
-
-export { BASELINE, LIMITS };
+import { LIMITS as OTHER_LIMITS } from "./limits-ledger.ts";
+import { CORE_LIMITS } from "./limits-ledger-core.ts";
 
 /** What a classified limit rests on: the hold registry's words, less a made-up number. */
 export type LimitRests = "record" | "outside fact" | "consent" | "physical limit";
 
 export type LimitEntry = { rests: LimitRests; way: string };
+
+/** The ledger's files as one. A path in two of them is refused: a spread would silently drop the first file's entries. */
+export function joinedLedger(
+  ...files: readonly Record<string, Record<string, LimitEntry>>[]
+): Record<string, Record<string, LimitEntry>> {
+  const joined: Record<string, Record<string, LimitEntry>> = {};
+  for (const [path, names] of files.flatMap((file) => Object.entries(file))) {
+    if (joined[path]) throw new Error(`limits: two ledger files hold ${path}; keep its entries in one`);
+    joined[path] = names;
+  }
+  return joined;
+}
+
+const LIMITS = joinedLedger(OTHER_LIMITS, CORE_LIMITS);
+
+export { BASELINE, LIMITS };
 
 /** The code the ledger reads: the host's, never the window's drawing or a test, and the phone check's command
  * deadlines (INF-5387's plan, piece 1), each of which rests on recorded times, and the size check's two lines
@@ -96,7 +112,7 @@ export function limitProblems(
       );
     else if (!classified && made === undefined)
       problems.push(
-        `${limit.path}:${limit.line}: ${limit.name} is a named limit the ledger does not hold; add it to LIMITS in scripts/limits-ledger.ts with what it rests on and its way out, or, if it rests on a number the app made up, give that judgment to the agent instead (docs/agents-reach.md)`,
+        `${limit.path}:${limit.line}: ${limit.name} is a named limit the ledger does not hold; add it to ${limit.path.startsWith("src/core/") ? "CORE_LIMITS in scripts/limits-ledger-core.ts" : "LIMITS in scripts/limits-ledger.ts"} with what it rests on and its way out, or, if it rests on a number the app made up, give that judgment to the agent instead (docs/agents-reach.md)`,
       );
     else if (classified && !classified.way.trim())
       problems.push(`${limit.path}:${limit.line}: ${limit.name} names no way out; say what work does when it meets the limit`);

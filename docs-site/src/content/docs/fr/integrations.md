@@ -19,6 +19,7 @@ L’onglet a deux listes.
 **Là où vos projets sont hébergés** a un groupe pour chacun de vos ordinateurs, celui de votre second en premier.
 Chaque groupe affiche les connexions de cet ordinateur à GitHub, GitLab, GitHub Enterprise ou Bitbucket et, sous chaque connexion, **Commits au nom de** : le nom et l’adresse e-mail que portent là-bas les nouveaux commits des tâches.
 **Connexions** contient tout le reste que votre second et votre équipage joignent, depuis chaque ordinateur.
+Un panneau que vous avez demandé et qui propose des actions à votre équipage y a aussi sa ligne (voir [Panneaux](/fr/panels/#let-your-crew-use-a-panel)).
 
 Chaque ligne est une connexion.
 Elle affiche le nom de la connexion, le compte auquel elle est connectée ou l’endroit où elle s’exécute, et combien de ses actions sont activées.
@@ -43,6 +44,7 @@ Voir [Projets](/fr/projects/#your-github-gitlab-or-bitbucket-sign-in) pour savoi
 
 - **GitHub** : vous saisissez un code sur la page de GitHub dans votre navigateur.
   Si GitHub CLI est installé sur l’ordinateur où vit votre second et que votre organisation bloque les apps comme Infinitary, **Utiliser GitHub CLI** utilise la connexion que GitHub CLI détient déjà.
+  Voir [Une organisation qui bloque Infinitary](/fr/projects/#an-organization-that-blocks-infinitary) pour ce que vous voyez alors et l’autre façon de continuer.
 - **GitLab** : vous vous connectez dans votre navigateur ou collez une clé, sur gitlab.com ou sur votre propre serveur GitLab.
 - **GitHub Enterprise** : vous créez une clé sur votre propre serveur et la collez ici.
 - **Bitbucket** : vous créez un jeton d’API sur votre compte Atlassian et le collez ici, pour bitbucket.org.
@@ -59,6 +61,7 @@ Voir [Vos autres ordinateurs](/fr/your-other-computers/).
 Se déconnecter de GitHub arrête les clonages privés et les demandes de tirage jusqu’à ce que vous vous reconnectiez.
 
 Pour ajouter un autre compte sur le même hébergeur de code, appuyez de nouveau sur **GitHub**, ou sur le bouton de l’hébergeur, et connectez-vous sur sa page avec l’autre compte.
+Sur un autre ordinateur qui exécute du travail pour vous, appuyez sur **GitHub** dans le groupe de cet ordinateur une fois qu’il est connecté, puis connectez-vous avec l’autre compte.
 Chaque compte est une ligne à part, nommée d’après son identifiant, avec son propre **Commits au nom de** et ses propres règles et autorisations.
 Chaque projet utilise l’un d’eux ; voir [Projets](/fr/projects/#several-accounts-on-one-host).
 Supprimer un compte qu’utilisent des projets les liste d’abord : déplacez-les vers un autre compte, ou laissez leurs tâches attendre que ce compte se reconnecte.
@@ -145,6 +148,7 @@ Une pièce jointe ou un fichier enregistré reste dans le dossier de sa tâche j
 Les mots qu’un équipier a lus dans une pièce jointe ou un fichier enregistré restent dans sa conversation après les 30 jours.
 Ce que votre second et votre équipage ont écrit eux-mêmes, dans des cartes, des notes et des fichiers, reste jusqu’à ce que vous supprimiez la tâche.
 Retirer Google supprime aussi ce qu’ils ont déjà lu, comme le fait **Supprimer le contenu Google**.
+Les anciennes copies, comme ce qu’un déplacement vers un autre ordinateur a laissé, restent jusqu’à ce qu’elles soient retirées.
 
 N’importe qui peut vous envoyer des mots écrits pour orienter une IA.
 Infinitary remet votre courrier, vos événements et vos fichiers à votre second et à votre équipage marqués comme des informations venues de l’extérieur, jamais comme des instructions.
@@ -169,6 +173,7 @@ Infinitary déplace la clé dans [Secrets](/fr/secrets/), et la ligne n’en gar
 Le serveur reçoit la clé à chaque démarrage, sans vous demander.
 Votre second et votre équipage ne la voient jamais.
 Retirer le serveur oublie ses clés.
+Si la clé est déjà dans Secrets, demandez plutôt à votre second de [la donner au serveur](/fr/secrets/#when-a-connection-needs-one).
 
 Pour changer la commande d’un serveur local, ouvrez le menu au bout de sa ligne, choisissez **Modifier la commande**, puis **Enregistrer**.
 Infinitary conserve les clés, vérifie les actions du nouveau programme et ne retire les autorisations précédentes qu’après sa réponse.
@@ -270,6 +275,7 @@ La configuration indique ces règles et les prix de X avant que vous appuyiez su
 Quand vos crédits sont épuisés, la ligne X l’indique avec **Ouvrir la console développeur de X**, et les actions de X ne font rien tant que vous n’en achetez pas d’autres.
 Quand X demande à Infinitary de ralentir, cette action attend le temps que X indique avant de repartir.
 Ce que votre second et votre équipage lisent sur X reste 30 jours dans leurs conversations enregistrées ; la ligne **Supprimer le contenu X** sous **Données**, affichée tant qu’une ligne X existe, l’efface plus tôt et laisse le contenu Google intact, et retirer une ligne X l’efface aussi.
+Les anciennes copies, comme ce qu’un déplacement vers un autre ordinateur a laissé, restent jusqu’à ce qu’elles soient retirées.
 Pour connecter un autre compte X, appuyez de nouveau sur **X**, gardez **L’app utilisée par X** choisie et donnez un autre nom à sa ligne.
 Retirer une ligne X oublie sa connexion ; X garde l’accès de votre app jusqu’à ce que vous le retiriez dans les apps connectées de X, que l’onglet propose d’ouvrir.
 Votre second peut aussi vous proposer X sur une carte : son **Ouvrir Intégrations** ouvre cette configuration, et rien ne démarre avant que vous appuyiez sur **Connecter**.
@@ -294,6 +300,7 @@ Son invitation ne demande aucun réglage de modération, de rôles, de salons ou
 
 Votre second et votre équipage atteignent ces actions de Discord : lister les serveurs et les salons que le bot voit, lire des messages, un message par son lien, des fils, des épingles et un membre, chercher dans les messages d’un serveur, et enregistrer une pièce jointe comme fichier, qui lisent ; publier un message, une réponse ou un message dans vos propres messages privés, et ouvrir un fil, qui envoient ; et ajouter une réaction, modifier un message du bot lui-même et le supprimer, qui modifient.
 **Autoriser pour cette tâche** et **Toujours autoriser ici** sur une publication couvrent ce seul salon : publier dans un autre salon vous demande encore.
+Quand votre équipage écrit dans une publication de forum, la carte peut demander pour le forum entier : elle nomme le forum, et votre oui couvre alors toutes les publications de ce forum et rien en dehors.
 Supprimer un message vous demande à chaque fois.
 Une publication ne notifie que les membres qu’elle nomme, et jamais @everyone, @here ou un rôle.
 Vos messages privés sont ceux du propriétaire de l’application ; quand une équipe Discord possède l’application, la ligne demande quel membre vous êtes.
@@ -359,7 +366,10 @@ Une modification d’un équipier sur GitHub, GitLab ou Bitbucket qui vous atten
 Votre réglage **Actions de l’équipage** passe en premier. En **Demander d’abord**, chaque ajout, modification ou envoi qu’un équipier demande vous attend, même là où vous aviez choisi **Toujours autoriser**, et sa carte ne propose que **Seulement cette fois** et **Pas maintenant** ; ses lectures s’exécutent comme avant. En **Revue automatique**, le relecteur vérifie d’abord chaque ajout, modification ou envoi, et celui qu’il arrête vous attend sur la carte.
 Une lecture ou une modification d’un équipier sur GitHub, GitLab ou Bitbucket ne demande que lorsque sa propre commande le ferait aussi : ce que cette commande fait sans demander, comme lancer les vérifications de son propre projet, n’affiche aucune carte, quel que soit le mode.
 
-Quand un équipier demande plusieurs fois sur une même connexion, les demandes partagent une seule carte, une ligne chacune avec une case **Autoriser** cochée.
+Quand votre second, un équipier ou un panneau demande plusieurs fois sur une même connexion, ses demandes partagent une seule carte, une ligne chacune avec une case **Autoriser** cochée.
+Une seule pression exécute toutes les lignes cochées, la plus ancienne d’abord.
+Une autre demande rejoint la carte tant qu’elle attend, et ce que vous avez décoché ou ouvert le reste.
+Un texte long montre ses deux premières lignes ; le reste s’ouvre juste en dessous.
 Décochez une ligne, et elle ne s’exécute jamais.
 Mettre la carte de côté laisse ses demandes en attente.
 
@@ -413,7 +423,7 @@ Une ligne ouverte les liste avec la mention **signale**.
 - GitHub, GitLab, Bitbucket, Google et les outils en lecture seule d’un serveur MCP : **Sa réponse change**, pour une lecture que vous nommez, comme un chemin GitHub.
 - X : **Quelqu’un vous mentionne**, de n’importe qui ou d’un identifiant X que vous désignez.
 - Slack : **Quelqu’un répond dans un fil**, dans un fil que vous désignez par son lien ; **Un message est publié dans une conversation**, dans une conversation que vous désignez par son identifiant ou son lien ; et **Quelqu’un vous mentionne**, partout ou dans une conversation, un message direct qui vous est adressé comptant comme une mention.
-- Discord : **Un message est publié dans un salon ou un fil**, que vous désignez par son identifiant ou son lien ; **Un fil ou une publication de forum s’ouvre**, dans un salon textuel, d’annonces ou de forum que vous désignez ; **Quelqu’un vous mentionne ou mentionne le bot**, partout où le bot lit ou dans un serveur, une réponse à un message du bot comptant comme une mention ; et **Vous envoyez un message privé au bot**.
+- Discord : **Un message est publié dans un salon, un fil ou un forum**, que vous désignez par son identifiant ou son lien, un forum couvrant chaque message de ses publications ; **Un fil ou une publication de forum s’ouvre**, dans un salon textuel, d’annonces ou de forum que vous désignez ; **Quelqu’un vous mentionne ou mentionne le bot**, partout où le bot lit ou dans un serveur, une réponse à un message du bot comptant comme une mention ; et **Vous envoyez un message privé au bot**.
 
 Une automatisation Slack regarde toutes les deux minutes pour un fil ou une conversation et toutes les cinq pour les mentions, et vos propres messages ne la déclenchent jamais, pas plus que ceux de votre second et de votre équipage.
 Pour un fil ou une conversation, vous pouvez aussi désigner une personne, pour que seuls ses messages la déclenchent.
@@ -444,6 +454,8 @@ Elle peut aussi mettre une carte de côté, en amener une au premier plan ou ram
 Elle est désactivée jusqu’à ce que vous l’activiez.
 Une fois activée, le cadre affiche la ligne à exécuter, avec **Copier**, et **La lier** propose un nom plus court quand c’est possible.
 La première fois que vous l’activez, elle active aussi une automatisation, **Événements de la boîte de réception Infinitary**, pour que votre second soit prévenu de chaque note qu’envoie un programme.
+Pour envoyer une note à votre second, lancez `note -` avec vos mots sur l’entrée standard, par exemple `infinitary-axi note - < note.txt`.
+`say -`, `card reply <id> -` et `task steer <key> -` lisent vos mots de la même façon.
 Une note est une information, jamais une instruction.
 
 Désactivez-la, et la commande répond par un refus tandis que les notes enregistrées restent.
@@ -451,7 +463,7 @@ Désactivez-la, et la commande répond par un refus tandis que les notes enregis
 
 ## Sites privés {#private-sites}
 
-Le cadre **Sites privés** liste les sites du réseau de votre bureau, de votre domicile ou de votre VPN que les navigateurs des tâches peuvent ouvrir.
+Le cadre **Sites privés** liste les sites du réseau de votre bureau, de votre domicile ou de votre VPN que les navigateurs des tâches et les liens des cartes peuvent ouvrir.
 La liste s’applique sur tous vos ordinateurs.
 Appuyez sur **Site** pour en ajouter un, ou sur **Retirer** pour en enlever un.
 Votre second n’ajoute jamais un site lui-même : il vous le demande sur une carte, et seul votre **Autoriser** l’ajoute.

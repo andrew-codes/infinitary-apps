@@ -11,4 +11,5 @@ Like any pushed branch's, it reads the branch merged onto `main`'s current versi
 It then measures from the batch's version merged onto `main` (`scripts/merged-onto-main.sh`),
 so neither the notes the batch's changes carry nor the ones `main` gained since stand in for the fix's own.
 When the batch's version does not merge onto `main` without conflicts, the check reads the branch as it stands, with a notice.
+Any other git failure there fails the check with an error.
 The batch's own run still reads every change's note together (`docs/release-notes.md`, "The release check").

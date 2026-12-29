@@ -44,6 +44,7 @@ export const secretConsumerSchema = z.enum([
   "web-search",
   "decision-models",
   "live-voice",
+  "custom-api",
 ]);
 export type SecretConsumer = z.infer<typeof secretConsumerSchema>;
 

@@ -15,7 +15,7 @@ import { type LeavesFocusTo, useLeavesFocusTo } from "../focus";
  * view covers the box. The host wires the presses and the keys.
  */
 
-function Glyph({ d, size = 16 }: { d: string; size?: number }) {
+export function Glyph({ d, size = 16 }: { d: string; size?: number }) {
   return (
     <svg
       width={size}
@@ -40,7 +40,7 @@ const PHONE =
   "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z";
 const PHONE_OFF =
   "M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91M22 2 2 22";
-const MIC =
+export const MIC =
   "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3";
 const MIC_OFF =
   "m2 2 20 20M18.89 13.23A7.12 7.12 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v3a3 3 0 0 0 5.12 2.12M12 19v3";
@@ -199,24 +199,28 @@ export function callLength(ms: number): string {
     : `${Math.floor(minutes / 60)}:${pad(minutes % 60)}:${pad(seconds % 60)}`;
 }
 
-function CallTimer({ liveAt }: { liveAt: number | null }) {
+/** Time since a moment on `performance.now()`'s clock, a second at a time; nothing before there is one. */
+export function Elapsed({
+  since,
+  ...marks
+}: { since: number | null } & { [mark: `data-${string}`]: string }) {
   const [now, setNow] = useState(() => performance.now());
   useEffect(() => {
-    if (liveAt === null) return;
+    if (since === null) return;
     let timer = 0;
-    // Each tick is set for the next whole second of the call, so none is skipped or shown late.
+    // Each tick is set for the next whole second, so none is skipped or shown late.
     const tick = () => {
       const at = performance.now();
       setNow(at);
-      timer = window.setTimeout(tick, 1000 - ((at - liveAt) % 1000) + 5);
+      timer = window.setTimeout(tick, 1000 - ((at - since) % 1000) + 5);
     };
     tick();
     return () => window.clearTimeout(timer);
-  }, [liveAt]);
-  if (liveAt === null) return null;
+  }, [since]);
+  if (since === null) return null;
   return (
-    <span className="call-timer" data-call-timer="" role="timer">
-      {callLength(now - liveAt)}
+    <span className="call-timer" role="timer" {...marks}>
+      {callLength(now - since)}
     </span>
   );
 }
@@ -374,23 +378,22 @@ export function CallRow({
           <CallWave working={call.working} />
         )}
       </div>
-      <CallTimer liveAt={call.liveAt} />
+      <Elapsed since={call.liveAt} data-call-timer="" />
       <MuteButton call={call} size={CALL_BUTTON} />
     </div>
   );
 }
 
-/** Four bars that follow whoever speaks, on the chip. */
+/** Four bars that follow a sound level. */
 const BARS = [0.55, 1, 0.8, 0.45];
 
-function ChipBars() {
+export function LevelBars({ read }: { read: () => number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const level = useRef(0);
   useAnimationLoop(() => {
     const bars = ref.current?.children;
     if (!bars) return;
-    const heard = readCallLevels();
-    level.current = ease(level.current, Math.max(heard.captain, heard.firstMate));
+    level.current = ease(level.current, read());
     const still = prefersReducedMotion();
     for (const [i, weight] of BARS.entries()) {
       const bar = bars[i] as HTMLElement | undefined;
@@ -405,6 +408,11 @@ function ChipBars() {
       ))}
     </span>
   );
+}
+
+function whoeverSpeaks(): number {
+  const heard = readCallLevels();
+  return Math.max(heard.captain, heard.firstMate);
 }
 
 /**
@@ -448,7 +456,7 @@ export function CallChip({
         style={style}
       >
         <span className="call-dot" aria-hidden="true" />
-        <CallTimer liveAt={call.liveAt} />
+        <Elapsed since={call.liveAt} data-call-timer="" />
         {word !== null && <span className="call-words">{word}</span>}
       </div>
     );
@@ -463,8 +471,12 @@ export function CallChip({
       style={style}
     >
       <span className="call-dot" aria-hidden="true" />
-      <CallTimer liveAt={call.liveAt} />
-      {word === null ? <ChipBars /> : <span className="call-words">{word}</span>}
+      <Elapsed since={call.liveAt} data-call-timer="" />
+      {word === null ? (
+        <LevelBars read={whoeverSpeaks} />
+      ) : (
+        <span className="call-words">{word}</span>
+      )}
       <span className="call-chip-buttons">
         <MuteButton call={call} size={CHIP_BUTTON} />
         <EndButton call={call} size={CHIP_BUTTON} />

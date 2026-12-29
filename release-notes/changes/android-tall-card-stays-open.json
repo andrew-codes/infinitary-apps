@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "android-tall-card-stays-open",
+      "kind": "fix",
+      "area": "cards",
+      "title": "On Android the app no longer closes on a card that keeps growing",
+      "body": "On an Android phone, a card with a part as tall as the screen beside other words could grow without end. The app then closed, and closed again each time you opened it while that card was on Home. The app now stays open.",
+      "noPicture": "Ordinary cards look the same before and after; the fix only stops the app from closing on a card far taller than any screen, which a still picture does not show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

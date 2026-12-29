@@ -21,10 +21,17 @@ Whatever the switches say, the update check an installed copy already makes carr
 Two other things reach a service of ours.
 One is a card notification for a paired phone that turned them on, sealed under that phone's key so we cannot read it, through the push relay (`docs/phone-push.md`, and the draft terms' section 2).
 The other is a card the person shares as a link, which leaves only on their press of Create link or Update link, sealed under the link's own key so we cannot read it, to the share service, and ending the link deletes it (`docs/card-links.md`, "Sharing from the app").
+With it goes the link's preview,
+unless the person turns it off:
+the picture and title they saw in the panel,
+which name them and the kind of card,
+and which the share service can open only while it answers a request for the link (`docs/card-links.md`,
+"Preview in posts and chats").
 Before that press, a card's menu asks the share service only whether it takes links, carrying nothing of the card, and only as the menu opens.
-Those two are the services of ours a person's work passes through, and neither can open what it keeps or forwards.
+Those two are the services of ours a person's work passes through, and neither can open what it keeps or forwards, except that preview.
 When built-in Tailscale is turned on in Settings → Devices (off by default), Tailscale's log upload stays off (`ts_omit_logtail`), while Tailscale's coordination server learns the device's name, addresses and online times.
 A `/feedback` report is not a switch: the person reads it whole and publishes it themselves, as a public issue on Infinitary's own project (`docs/feedback.md`).
+Sharing a panel or runbook is not a switch either: the person reads every file and the listing on a card and publishes them with their click, under their own GitHub account (`docs/listing-share.md`).
 A phone's Report is not a switch either: the person sends one report of a model's words, as typed facts and never the words ("A report of a model's words" below).
 
 ### The policy: no personal data, no user content
@@ -67,6 +74,17 @@ Days and months are Pacific, the stats page's own day, so a copy counts at most 
 - `src/core/update/activeMark.test.ts`, `src/core/update/updateChecker.test.ts` and `src/main/host/macUpdateFeed.test.ts` hold the days, the months, the read it rides and the reads it never rides.
 
 Settings → General → Sharing says it in a line under the switches, and the alpha notice and the privacy policy say it too.
+
+### An update from GitHub's copy
+
+A direct Mac copy,
+a .deb,
+.rpm or AppImage copy and a Windows copy fetch an update's file from GitHub when our download host crawls,
+breaks off or cannot be reached (`docs/alpha.md`,
+"An update that crawls").
+GitHub then sees the network address the request comes from, as our download host otherwise does, and the file asked for, which names the version and the kind of computer.
+It happens only inside an update the person started, or one that follows the version of the computer they control, and it covers the test of GitHub's speed, which reads the start of the file.
+The request carries no ID, no active mark and no content; no switch covers it, since it is part of the update.
 
 ### The events
 
@@ -145,7 +163,7 @@ Each Claude sign-in renewal leaves one line in `logs/claude-renewals.jsonl` in t
 Each failed try at a direct Mac copy's update leaves one line in `logs/update-failures.jsonl` in the app's data folder on that computer, newest 200 kept and never sent: typed facts, both versions and the error's own words with the updater's loopback address, any address's sign-in and query, the home folder, secrets and email addresses removed; a followed version's report to its home carries only the typed words (`docs/mac-installation.md`, "When an update does not go through").
 The voice log,
 `logs/voice.log` in the app's data folder on the computer that dictates,
-keeps where speech runs and the adapters and speech library providers that decided it,
+keeps where speech runs and the adapters, speech library providers and graphics card check that decided it,
 and each failure of the speech library,
 the voice helper's move to another graphics card,
 the voice helper or a transcription with its error's own words,
@@ -160,9 +178,10 @@ The published privacy policy should say this in the person's words (a gap those 
 ### The shared list
 
 The public list of shared panels and runbooks is one static file GitHub serves from this project's `registry` branch (`docs/public-ci.md`, "The registry").
-The first mate's computer asks for it once a day, and when a person adds from it or opens it (`docs/personal-panels.md`, "Adding a listed one").
-The request is a plain GET, the same from every install: no account, no sign-in, no identifier, no count and nothing of the search, whose words are matched on this computer.
-Its one header of the app's own is `User-Agent: infinitary`.
+The first mate's computer asks for it once a day, and when a person opens it in Settings, Community, looks at an item there or adds from it (`docs/personal-panels.md`, "Adding a listed one").
+The request is a plain GET: no account, no sign-in, no identifier, no count and nothing of the search, whose words are matched on this computer.
+Its headers of the app's own are `User-Agent: infinitary` and, once a list was read, `If-None-Match` with the version GitHub gave that list, so an unchanged list is not sent again.
+That version is of the file, the same for every install that read it.
 GitHub sees the address it comes from; nothing reaches a service of ours, and no switch covers it.
 `src/core/plugins/listingIndex.test.ts` holds the request to that.
 

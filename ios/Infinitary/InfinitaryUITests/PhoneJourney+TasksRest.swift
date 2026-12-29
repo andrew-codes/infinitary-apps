@@ -10,6 +10,9 @@ extension PhoneJourney {
     /// ends naming its priority.
     /// Completion: Tasks lists the moving task, then the Waiting on others sub-line over the caterer's task, then the Put
     /// off by you sub-line over the put-off task, photographed in both appearances.
+    /// INF-16976's approved plan, part 2: "a Tasks and Your asks switch at the top of the Tasks tab". Your asks shows the
+    /// one message that started the work with its open tasks and a "1 done" line a tap opens; a search by the message's
+    /// own words keeps it; and a tap on a task opens its record.
     func testTasksRestAtWorkingsEnd() async throws {
         try await launchJoined()
         let fixture = try await home("tasks-rest-fixture")
@@ -37,5 +40,72 @@ extension PhoneJourney {
         let order = [counted, othersLine, others, youLine, you].map(\.frame.minY)
         XCTAssertEqual(order, order.sorted(), "The moving task, then each sub-line over its task\n\(app.debugDescription)")
         try await appearances("tasks-rest", showing: list)
+        try await yourAsks(fixture)
+    }
+
+    private func yourAsks(_ fixture: [String: Any]) async throws {
+        func id(_ name: String) throws -> String { try XCTUnwrap(fixture[name] as? String, "\(fixture)") }
+        let ask = try XCTUnwrap(fixture["ask"] as? [String: String], "\(fixture)")
+        let askID = try XCTUnwrap(ask["id"]), words = try XCTUnwrap(ask["words"])
+        let show = app.segmentedControls["tasks-show"]
+        XCTAssertTrue(show.waitForPresence(timeout: 10), "The Tasks tab has its switch\n\(app.debugDescription)")
+        tapOnPhone(show.buttons["Your asks"])
+
+        let header = app.descendants(matching: .any)["ask-\(askID)"].firstMatch
+        XCTAssertTrue(header.waitForPresence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(header.label.contains(words) && header.label.contains("1 of 4 done"), header.label)
+        let levels = try XCTUnwrap(fixture["words"] as? [String: String], "\(fixture)")
+        for (name, level) in [("counted", "high"), ("others", "low"), ("you", "urgent")] {
+            let line = app.buttons["ask-task-\(try id(name))"]
+            XCTAssertTrue(line.waitForPresence(timeout: 10), "\(name) keeps a line\n\(app.debugDescription)")
+            XCTAssertTrue(line.label.hasSuffix(", " + (try XCTUnwrap(levels[level]))), "\(line.label) names \(level)")
+        }
+        let done = app.buttons["ask-task-\(try id("done"))"], fold = app.buttons["ask-fold-\(askID)"]
+        XCTAssertTrue(fold.waitForPresence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(fold.label, "1 done")
+        XCTAssertFalse(done.exists, "Done work starts folded")
+        let list = app.scrollViews["tasks-list"]
+        try await appearances("tasks-asks", showing: list)
+        tapOnPhone(fold)
+        XCTAssertTrue(done.waitForPresence(timeout: 10), "The done line opens\n\(app.debugDescription)")
+        waitForSteadyTarget(fold)
+        picture("tasks-asks-open")
+
+        pullDownOnPhone(list)
+        let search = app.textFields["task-search"]
+        XCTAssertTrue(search.waitForPresence(timeout: 10), app.debugDescription)
+        focusForPhoneTyping(search, in: app); search.typeText("regattas")
+        XCTAssertTrue(header.waitForAbsence(timeout: 10), "Words nothing holds leave it out\n\(app.debugDescription)")
+        search.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(header.waitForPresence(timeout: 10), "The message's own words keep it\n\(app.debugDescription)")
+        tapOnPhone(app.buttons["close-task-search"])
+        XCTAssertTrue(search.waitForAbsence(timeout: 10), app.debugDescription)
+
+        // A regular window on its side lists Tasks in the sidebar, whose own picker stands over the switch.
+        // Each turn waits on what only the new layout shows: the top bar's buttons keep their place through a turn, and
+        // the window holds the emptied stage's moving crew.
+        if phoneTurnedLayout(app) == .wide {
+            let sidebar = phoneSidebar(app), turned = sidebar.segmentedControls["tasks-show"]
+            turnPhone(to: .landscapeLeft, in: app, moving: turned)
+            XCTAssertEqual(phoneShownLayout(app), .wide, "Turned, the app shows the layout read before the turn")
+            XCTAssertTrue(sidebar.waitForPresence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(turned.waitForPresence(timeout: 10), app.debugDescription)
+            tapOnPhone(turned.buttons["Your asks"])
+            XCTAssertTrue(header.waitForPresence(timeout: 20), app.debugDescription)
+            XCTAssertLessThanOrEqual(sidebar.segmentedControls["sidebar-picker"].frame.maxY, turned.frame.minY, "The switch sits under the sidebar's picker")
+            try await appearances("tasks-asks-wide", showing: list)
+            turnPhone(to: .portrait, in: app, moving: app.buttons["tab-home"])
+            XCTAssertTrue(sidebar.waitForAbsence(timeout: 10), app.debugDescription)
+            tab("Tasks")
+            XCTAssertTrue(show.waitForPresence(timeout: 10), app.debugDescription)
+            tapOnPhone(show.buttons["Your asks"])
+        }
+
+        let moving = app.buttons["ask-task-\(try id("counted"))"]
+        XCTAssertTrue(moving.waitForPresence(timeout: 10), app.debugDescription)
+        tapOnPhone(moving)
+        let title = app.staticTexts["task-record-title"]
+        XCTAssertTrue(title.waitForPresence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(title.label, "Map the harbour lights")
     }
 }

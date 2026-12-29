@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type Said, said, saidPart } from "./i18n/said.ts";
+import type { ProviderCatalogEntry, SpeedOffer } from "./providers.ts";
 
 /** Speed is separate from intelligence, reasoning, account choice and care. */
 export const crewSpeedSchema = z.enum(["standard", "fast", "ultrafast"]);
@@ -20,6 +21,14 @@ export const speedSelectionSchema = z.object({
 });
 export type SpeedSelection = z.infer<typeof speedSelectionSchema>;
 
+/** Whether a reply naming this tier says which speed it ran at (`SpeedOffer.defaultNamesSpeed`). */
+export function tierConfirmsSpeed(
+  offer: Pick<SpeedOffer, "tiers" | "defaultNamesSpeed">,
+  tier: string,
+): boolean {
+  return offer.defaultNamesSpeed || tier !== offer.tiers.standard;
+}
+
 /** A speed's name as a provider's reply confirms it, its own word when it is none of ours. */
 function confirmedName(confirmed: string): string {
   if (confirmed === "default") return "Standard";
@@ -32,6 +41,7 @@ function confirmedName(confirmed: string): string {
 export function speedNoteSaid(
   model: { provider: string; id: string; name?: string },
   selection: SpeedSelection,
+  provider: ProviderCatalogEntry | undefined,
 ): Said {
   const speed = SPEED_NAMES[selection.requested];
   const lead =
@@ -43,7 +53,8 @@ export function speedNoteSaid(
     return confirmed
       ? said("recordNoteCrewSpeedStandardConfirmed", { lead, reason: selection.reason, confirmed })
       : said("recordNoteCrewSpeedStandard", { lead, reason: selection.reason });
-  return confirmed
-    ? said("recordNoteCrewSpeedConfirmed", { lead, confirmed })
+  if (confirmed) return said("recordNoteCrewSpeedConfirmed", { lead, confirmed });
+  return provider?.speedOffer?.defaultNamesSpeed === false
+    ? said("recordNoteCrewSpeedUnnamed", { lead, provider: provider.name })
     : said("recordNoteCrewSpeedSent", { lead, sent: SPEED_NAMES[selection.sent] });
 }

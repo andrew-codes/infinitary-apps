@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { liveSwitch } from "../../../tests/helpers/closedRun";
 import { firstmateTools } from "../../../tests/helpers/firstmateTools";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { type SeatTestSpec, seatSpec } from "../../../tests/helpers/seatSession";
@@ -25,7 +26,7 @@ import { createClaudeSessionFactory } from "./session";
  * `claudeFirstmateSession.integration.test.ts`, which runs in CI.
  */
 
-const LIVE = process.env.INFINITARY_CLAUDE_SEAT_LIVE === "1";
+const LIVE = liveSwitch("INFINITARY_CLAUDE_SEAT_LIVE");
 
 // A cold client start plus a few real turns on the person's plan.
 vi.setConfig({ testTimeout: 180_000 });

@@ -11,36 +11,13 @@ import {
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { APP_GIT_IDENTITY, git, holdCleanups, withWorktreeFiles } from "./git";
+import { APP_GIT_IDENTITY, cleanupsSettled, git, holdCleanups, withWorktreeFiles } from "./git";
 import { tooManyLooseObjects } from "./gitCleanup";
 
 // This file chains real git and is not about the utility-QoS clamp (tests/helpers/unclampedQos.ts).
 vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
-
-/**
- * Every cleanup the app was asked for, which it runs behind the fetch that asked
- * (`cleanAfterFetch` in `git.ts`). A test ends only once all of them have ended:
- * one still writing in its project as the scratch folders go can leave a folder
- * behind for the run's leftover scan.
- */
-const asked = vi.hoisted((): Promise<void>[] => []);
-
-vi.mock("./gitCleanup", async (importOriginal) => {
-  const original = await importOriginal<typeof import("./gitCleanup")>();
-  const { GitCleanups } = original;
-  return {
-    ...original,
-    GitCleanups: class extends GitCleanups {
-      override ask(gitFolder: string): Promise<void> {
-        const asking = super.ask(gitFolder);
-        asked.push(asking);
-        return asking;
-      }
-    },
-  };
-});
 
 /**
  * Who runs git's automatic cleanup after a fetch the app makes, on real
@@ -58,31 +35,26 @@ const FETCH = [
   "+refs/heads/main:refs/remotes/origin/main",
 ];
 let trace = "";
-let fetches = 0;
 
 beforeEach(() => {
   trace = join(scratchDir("infinitary-git-trace-"), "trace.json");
   vi.stubEnv("GIT_TRACE2_EVENT", trace);
 });
 
+// A test ends only once every cleanup its fetches asked for has ended: one still
+// writing in its project as the scratch folders go can leave a folder behind for
+// the run's leftover scan.
 afterEach(async () => {
   try {
-    // The app asks for a fetch's cleanup only once it has found the project's git folder.
-    await vi.waitFor(() => expect(asked).toHaveLength(fetches));
-    await Promise.all(asked);
+    await cleanupsSettled();
   } finally {
-    asked.length = 0;
-    fetches = 0;
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   }
 });
 
-/** A fetch the app makes, which asks for a cleanup once it ends: every such fetch goes through here. */
-async function fetched(dir: string, options?: Parameters<typeof git>[2]): Promise<void> {
-  await git(dir, FETCH, options);
-  fetches += 1;
-}
+/** A fetch the app makes, which asks for a cleanup once it ends. */
+const fetched = (dir: string, options?: Parameters<typeof git>[2]) => git(dir, FETCH, options);
 
 /** Git as a person runs it, outside the app, starting no cleanup and leaving no trace. */
 function byHand(dir: string, ...args: string[]): string {
@@ -165,6 +137,16 @@ it("cleans up after a fetch, in a program the fetch did not start", async () => 
   expect(cleanups()).toEqual(
     passes(project).map((folder) => ({ project: folder, byTheFetch: false })),
   );
+});
+
+// INF-18497: a test file that removed its projects while a fetch's cleanup still ran
+// there got that cleanup's warning after the file ended, which failed its whole run.
+it("has ended every fetch's cleanup once the cleanups are settled", async () => {
+  const project = projectDueForCleanup();
+  await fetched(project);
+  await cleanupsSettled();
+  expect(cleanupsEnded()).toBe(2);
+  expect(packs(project)).toBe(1);
 });
 
 it("starts none where the repository or the fetch asks for none", async () => {
@@ -310,8 +292,7 @@ it("does not clean up again at the next fetch when only objects nothing names ar
   expect(await tooManyLooseObjects(join(project, ".git"), 256)).toBe(true);
 
   await fetched(project);
-  await vi.waitFor(() => expect(asked).toHaveLength(1));
-  await Promise.all(asked);
+  await cleanupsSettled();
   const collected = () =>
     readFileSync(trace, "utf8")
       .split("\n")
@@ -319,8 +300,7 @@ it("does not clean up again at the next fetch when only objects nothing names ar
   expect(collected()).toBe(1);
 
   await fetched(project);
-  await vi.waitFor(() => expect(asked).toHaveLength(2));
-  await Promise.all(asked);
+  await cleanupsSettled();
   expect(collected()).toBe(1);
   expect(byHand(project, "cat-file", "-p", versions[0] ?? "")).toBe("unnamed 0");
   expect(byHand(project, "cat-file", "-p", versions[1_499] ?? "")).toBe("unnamed 1499");

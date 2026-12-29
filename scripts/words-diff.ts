@@ -1,7 +1,8 @@
 /**
  * How the iPhone and Android choosers read which catalog messages a change to a generated words file changed
  * (docs/testing.md, "The phone check on request" and "The Android check on request"). Both apps bundle the same card
- * and panel hosts, so one reader serves both; each chooser then keeps the parts whose own code calls a changed message.
+ * and panel hosts and card catalog file, so one reader serves both; each chooser then keeps the parts whose own code
+ * calls a changed message.
  */
 
 export type Hunk = { oldStart: number; removed: string[]; newStart: number; added: number };
@@ -37,9 +38,15 @@ export function diffHunks(diff: string): Map<string, Hunk[]> {
 /** The file as it stood before the change, from the file after it and its zero-context hunks. */
 export function before(after: string | undefined, hunks: Hunk[]): string {
   const lines = after === undefined || after === "" ? [] : after.split("\n");
-  for (const hunk of [...hunks].sort((a, b) => b.newStart - a.newStart))
-    lines.splice(hunk.newStart - 1, hunk.added, ...hunk.removed);
-  return lines.join("\n");
+  // Whole blocks are joined, never spread into a call: a rewritten bundle's hunk can hold over a hundred thousand
+  // lines, more arguments than a call takes.
+  const blocks: string[][] = [];
+  let next = 0;
+  for (const hunk of [...hunks].sort((a, b) => a.newStart - b.newStart)) {
+    blocks.push(lines.slice(next, hunk.newStart - 1), hunk.removed);
+    next = hunk.newStart - 1 + hunk.added;
+  }
+  return [...blocks, lines.slice(next)].flat().join("\n");
 }
 
 /** A side of a file's change: its text, and the 1-based lines the change added to it or removed from it. */
@@ -92,7 +99,16 @@ const CATALOG_TABLES = ["MESSAGES", "MESSAGE_FILLS"];
  * The message each changed line of a card or panel host (scripts/generate-phone-cards.ts) words: a line in a message's
  * function, or in a catalog table's entry for one.
  */
-export function hostLines(text: string, changed: readonly number[]): (string | undefined)[] {
+export const hostLines = (text: string, changed: readonly number[]) => bundleLines(text, changed, CATALOG_TABLES);
+
+/**
+ * The same for the card catalog file beside the hosts (PHONE_CARD_CATALOG), whose export, the namespace of every
+ * message, lists one name per line as the tables do.
+ */
+export const catalogFileLines = (text: string, changed: readonly number[]) =>
+  bundleLines(text, changed, [...CATALOG_TABLES, "messages_generated"]);
+
+function bundleLines(text: string, changed: readonly number[], tables: readonly string[]): (string | undefined)[] {
   const lines = text.split("\n");
   const host = hostDeclarations(lines);
   const catalog = new Set(host.filter((each) => each.name === "MESSAGES")
@@ -102,7 +118,7 @@ export function hostLines(text: string, changed: readonly number[]): (string | u
     if (quietLine(at)) return "";
     const around = host.findLast((each) => each.start <= line);
     if (!around || around.end < line) return undefined;
-    if (CATALOG_TABLES.includes(around.name)) return /^"?([\w$]+)"?(?:[,:]|$)/.exec(at)?.[1];
+    if (tables.includes(around.name)) return /^"?([\w$]+)"?(?:[,:]|$)/.exec(at)?.[1];
     return catalog.has(around.name) ? around.name : undefined;
   });
 }

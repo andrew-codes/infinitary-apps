@@ -1,0 +1,13 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "panel-pictures-test-module-address",
+      "reason": "Internal: the Windows test of a docked panel's pictures gives its one-file bundle a module address, which the app's modules read as they load; nothing in the app changes."
+    },
+    {
+      "id": "tests-end-with-their-own-work",
+      "reason": "Internal: one test no longer silences folder watches for the tests that share its process, two wait for closed tasks' working copies to be put away before their folders go, and one long generated test is split into three; nothing in the app changes."
+    }
+  ]
+}

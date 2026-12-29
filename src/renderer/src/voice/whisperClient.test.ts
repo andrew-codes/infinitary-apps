@@ -132,4 +132,15 @@ describe("voice support", () => {
     const { detectVoiceSupport } = await import("./voiceInput");
     await expect(detectVoiceSupport("window")).resolves.toBe(false);
   });
+
+  // #1366, #1545: the model's encoder needs shader-f16, and an adapter without it failed every recording.
+  it("offers voice in the window only on an adapter that has shader-f16", async () => {
+    // The features Chromium's adapters list with and without it.
+    const without = ["core-features-and-limits", "timestamp-query", "float32-filterable"];
+    const { detectVoiceSupport } = await import("./voiceInput");
+    stubCapture(async () => ({ features: new Set(without) }));
+    await expect(detectVoiceSupport("window")).resolves.toBe(false);
+    stubCapture(async () => ({ features: new Set([...without, "shader-f16"]) }));
+    await expect(detectVoiceSupport("window")).resolves.toBe(true);
+  });
 });

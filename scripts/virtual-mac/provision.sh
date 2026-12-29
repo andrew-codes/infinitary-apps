@@ -112,14 +112,15 @@ done
 # certificates asks for the real Mac, and the image holds no identity.
 signing_tool security find-identity -v -p codesigning | grep '^ *0 valid identities found' > /dev/null
 
-# A warm pnpm store and Playwright's window recorder, from the working copy
-# image.sh bundled, so each job's install only links.
+# A warm pnpm store, and Playwright's window recorder and headless Chromium,
+# from the working copy image.sh bundled, so each job's install only links.
 WARM="$HOME/warm/Application Support/infinitary"
 mkdir -p "$WARM"
 git -C "$WARM" init -q
 git -C "$WARM" fetch -q "$SHARE/repo.bundle" HEAD
 git -C "$WARM" checkout -q --detach FETCH_HEAD
-(cd "$WARM" && pnpm install --frozen-lockfile && pnpm exec playwright install ffmpeg)
+(cd "$WARM" && INFINITARY_PHONE_FILES=skip pnpm install --frozen-lockfile && pnpm exec playwright install ffmpeg \
+  && pnpm exec playwright install --only-shell chromium)
 rm -rf "$HOME/warm" "$WORK"
 
 node --version

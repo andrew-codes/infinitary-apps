@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { runAlone } from "../../tests/helpers/runAlone";
+import { builtToRunAlone } from "../../tests/helpers/runAlone";
 import { scratchDir } from "../../tests/helpers/scratchDirs";
 
 // INF-16213 read that four more threads call unref() before adding their
@@ -10,6 +10,14 @@ import { scratchDir } from "../../tests/helpers/scratchDirs";
 // Node process alive after its last answer until it was killed. A process
 // that used one ends on its own once its last answer arrives, and not
 // before: its answer is printed first.
+
+const runAlone = await builtToRunAlone(
+  "src/core/standby/lookThread.ts",
+  "src/core/helper/outboxWriter.ts",
+  "src/core/freeze/freezeTally.ts",
+  "src/core/placed/diskVolumes.ts",
+  "src/core/programThread.ts",
+);
 
 async function endedOnItsOwn(ran: ReturnType<typeof runAlone>) {
   await vi.waitFor(() => expect(ran.ended, "the process never ended on its own").toBeDefined());
@@ -20,16 +28,25 @@ async function endedOnItsOwn(ran: ReturnType<typeof runAlone>) {
 }
 
 /**
- * The record's thread and the freeze tally, like the storage threads, each
- * hold their process exactly while one of their asks is unanswered. Checked
- * at every step of every order of up to two asks and their answers, each
- * kind of ask in each place. Both threads answer in the order asked, so B
- * is never answered before A. Node lists a worker's hold as one more
- * "MessagePort" among the process's active resources. Each case awaits its
- * closed thread's exit before the next starts, so the count it starts from
- * is its own. The script's interval holds the process between steps, so a
+ * The record's thread, the freeze tally and the programs' thread, like the
+ * storage threads, each hold their process exactly while one of their asks is
+ * unanswered. Checked at every step of every order of up to two asks and
+ * their answers, each kind of ask in each place. The first two answer in the
+ * order asked, so B is never answered before A. The programs' thread answers
+ * each program as it ends, and B's step there waits for B alone. Node lists a
+ * worker's hold as one more "MessagePort" among the process's active
+ * resources. The script's interval holds the process between steps, so a
  * thread that lets go early shows as a wrong step, not as a process that
  * ended mid-check.
+ *
+ * Each case has a fresh thread, and an order's cases run side by side: one
+ * after another, the 22 threads took most of a 5 s budget on a busy runner
+ * (INF-20218). The ports are the whole process's, so a case's own hold is what
+ * is left past those the order began with and one for each other case still
+ * waiting. Each answer arrives as its own message, and its step is read before
+ * the next one, so a wrong hold shows at the first step after it. An order's
+ * threads close only once all its steps are read, since a closing worker holds
+ * the process until it exits.
  */
 function everyOrderOfTwoAsks(kinds: string[], start: string, ask: string, close: string) {
   return `const { subscribe } = await import("node:diagnostics_channel");
@@ -44,40 +61,50 @@ const kinds = ${JSON.stringify(kinds)};
 const orders = [[], ["A", "a"], ["A", "a", "B", "b"], ["A", "B", "a", "b"]];
 const wrong = [];
 let cases = 0;
-for (const order of orders)
-  for (const kindA of order.length ? kinds : [null])
-    for (const kindB of order.length > 2 ? kinds : [null]) {
-      cases += 1;
-      const base = ports();
-      const asked = new Set();
-      const answered = new Set();
-      const steps = [];
-      const observe = (step) =>
-        steps.push({ step, waiting: [...asked].some((name) => !answered.has(name)), held: ports() > base });
-      const subject = ${start};
-      const worker = latest;
-      observe("started");
-      const answers = {};
-      for (const event of order) {
-        const name = event.toUpperCase();
-        if (event !== name) {
-          await answers[name];
-          continue;
-        }
-        const kind = name === "A" ? kindA : kindB;
-        asked.add(name);
-        answers[name] = ${ask}.then(() => {
-          answered.add(name);
-          observe(name + " answered");
-        });
-        observe(name + " asked");
+for (const order of orders) {
+  const base = ports();
+  const beside = [];
+  const waits = ({ asked, answered }) => [...asked].some((name) => !answered.has(name));
+  const runCase = async (kindA, kindB) => {
+    cases += 1;
+    const own = { asked: new Set(), answered: new Set() };
+    beside.push(own);
+    const observe = (step) => {
+      const others = beside.filter((other) => other !== own && waits(other)).length;
+      const held = ports() - base - others;
+      if (held !== Number(waits(own))) wrong.push({ order: order.join(""), kindA, kindB, step, held });
+    };
+    const subject = ${start};
+    const worker = latest;
+    observe("started");
+    const answers = {};
+    for (const event of order) {
+      const name = event.toUpperCase();
+      if (event !== name) {
+        await answers[name];
+        continue;
       }
+      const kind = name === "A" ? kindA : kindB;
+      own.asked.add(name);
+      answers[name] = ${ask}.then(() => {
+        own.answered.add(name);
+        observe(name + " answered");
+      });
+      observe(name + " asked");
+    }
+    return () => {
       const exited = once(worker, "exit");
       ${close};
-      await exited;
-      for (const { step, waiting, held } of steps)
-        if (waiting !== held) wrong.push({ order: order.join(""), kindA, kindB, step, held });
-    }
+      return exited;
+    };
+  };
+  const closes = await Promise.all(
+    (order.length ? kinds : [null]).flatMap((kindA) =>
+      (order.length > 2 ? kinds : [null]).map((kindB) => runCase(kindA, kindB)),
+    ),
+  );
+  await Promise.all(closes.map((close) => close()));
+}
 clearInterval(hold);
 console.log(JSON.stringify({ cases, wrong }));`;
 }
@@ -218,6 +245,24 @@ describe("a worker thread's hold on its process, in every order of up to two ask
     await endedOnItsOwn(ran);
     // No asks, then each kind for A alone, then each pair of kinds in each of the two orders.
     expect(JSON.parse(ran.output)).toEqual({ cases: 1 + 3 + 3 * 3 + 3 * 3, wrong: [] });
+  });
+
+  // INF-19722: git runs on the programs' thread, and a command that ends by
+  // itself, such as the helper's, must neither wait on an idle one nor end
+  // while a git it asked for still runs.
+  it("is kept by the programs' thread exactly while a program is unanswered", async () => {
+    const ran = runAlone(
+      "src/core/programThread.ts",
+      everyOrderOfTwoAsks(
+        ["reads to its end", "fails to start"],
+        "new thread.ProgramThread(() => {})",
+        `subject.start({ file: kind === "fails to start" ? "infinitary-no-such-program" : "/bin/sh", args: ["-c", "exit 0"], env: process.env, maxBuffer: 1024 }).ended`,
+        "worker.terminate()",
+      ),
+    );
+    await endedOnItsOwn(ran);
+    // No asks, then each kind for A alone, then each pair of kinds in each of the two orders.
+    expect(JSON.parse(ran.output)).toEqual({ cases: 1 + 2 + 2 * 2 + 2 * 2, wrong: [] });
   });
 
   it("is kept by the freeze tally exactly while an ask for earlier versions is unanswered", async () => {

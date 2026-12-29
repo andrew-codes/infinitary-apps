@@ -7,6 +7,7 @@ import type {
 import {
   DROP_WORDS,
   dropConfirmLead,
+  dropOpenCardsLine,
   dropPartsLine,
   dropReviewKeys,
   dropUnderwayLine,
@@ -332,20 +333,22 @@ function dropMoveOf(task: PanelTaskRow): BoardMove {
 }
 
 /**
- * The record's own confirmation for never-started work, read from the
- * effects its record lists (`tasks.detail`'s `dropEffects`): the sentence the
- * record asks with, saying its open parts stay planned, and the review the
- * host checks again.
+ * The record's own confirmation for never-started work, read from what its
+ * record lists (`tasks.detail`'s `dropEffects` and `openQuestions`): the
+ * sentence the record asks with, naming the cards the drop takes down and
+ * saying its open parts stay planned, and the review the host checks again.
  */
 export function dropAskOf(
   key: string,
   effects: DropEffects | null | undefined,
+  questions?: PanelTaskDetail["openQuestions"],
 ): { kind: "ask"; sentence: string; review: PanelDropReview } | { kind: "refused"; text: string } {
   if (!effects) return { kind: "refused", text: m.nowPanelBoardDropChanged({ key }) };
   return {
     kind: "ask",
     sentence: [
       dropConfirmLead(key),
+      dropOpenCardsLine(questions),
       dropPartsLine(effects.parts),
       dropWaitingLine(effects.waiting),
       dropUnderwayLine(effects.underway),
@@ -354,6 +357,11 @@ export function dropAskOf(
       .join(" "),
     review: dropReviewKeys(effects),
   };
+}
+
+/** The record's confirmation for started work, naming the cards its stop takes down unanswered. */
+export function stopSentenceOf(key: string, questions?: PanelTaskDetail["openQuestions"]): string {
+  return [dropConfirmLead(key, true), dropOpenCardsLine(questions)].filter(Boolean).join(" ");
 }
 
 /** What Pin or Unpin did, for the live line. */

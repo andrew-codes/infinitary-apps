@@ -4,7 +4,6 @@ import {
   closeSync,
   constants,
   existsSync,
-  type FSWatcher,
   fstatSync,
   lstatSync,
   mkdirSync,
@@ -13,12 +12,12 @@ import {
   readSync,
   renameSync,
   rmSync,
-  watch,
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { writePrivate } from "../devices/identity";
+import { type FolderWatcher, folderWatchProgram, watchFolder } from "../folderWatch";
 import { hostEnv } from "../hostEnv";
 import { resumeWindowsRun } from "../placed/windowsProcesses";
 import { hostPlatformProfile } from "../platform";
@@ -76,9 +75,40 @@ export const RUN_FORCE_DIR = "run-force";
  */
 const FORCE_WATCH = `
 const { parentPort, workerData } = require("node:worker_threads");
+const { spawn } = require("node:child_process");
 const { lstatSync, readdirSync, readFileSync, renameSync, watch } = require("node:fs");
 const { join } = require("node:path");
-const { dir, startedAt, every, backup, follow = true } = workerData;
+const { dir, startedAt, every, backup, follow = true, program, env } = workerData;
+// A Mac's watch by this thread itself can hold the main thread (docs/fseventsd.md), and the first
+// mate's own watches go through the main thread this reading must not wait for: it has its own program.
+let ended = 0;
+const openWatch = (changed) => {
+  if (!program || ended > 3) return watch(dir, changed);
+  const child = spawn(program, [], { env, stdio: ["pipe", "pipe", "ignore"] });
+  let closed = false;
+  let failed = () => {};
+  const over = () => {
+    if (closed) return;
+    closed = true;
+    ended += 1;
+    failed();
+  };
+  child.on("error", over);
+  child.on("exit", over);
+  child.stdin.on("error", () => {});
+  // One watch, so its first letter says it all: "f", the folder could not be watched.
+  child.stdout.on("data", (said) => (said[0] === 0x66 ? over() : changed()));
+  child.stdin.write("w1 f " + dir + "\\0");
+  return {
+    on: (_, heard) => {
+      failed = heard;
+    },
+    close: () => {
+      closed = true;
+      child.stdin.end();
+    },
+  };
+};
 const read = (path) => {
   try {
     const request = JSON.parse(readFileSync(path, "utf8"));
@@ -122,7 +152,7 @@ const watchFolder = () => {
   if (watcher && watched === here) return;
   unwatch();
   try {
-    watcher = watch(dir, () => scan());
+    watcher = openWatch(() => scan());
     watcher.on("error", poll);
     watched = here;
   } catch {
@@ -312,7 +342,7 @@ export function watchRunForce(
     console.warn("[run] cannot reach the force helper at its pipe");
     ready(false);
   };
-  let looking: FSWatcher | null = null;
+  let looking: FolderWatcher | null = null;
   let stopLooks = () => {};
   let lookPolling = false;
   const lookEvery = (repeat: Repeat, ms: number) => {
@@ -336,7 +366,7 @@ export function watchRunForce(
   if (!follow) lookOnClock();
   else if (!hostPlatformProfile().windows)
     try {
-      looking = watch(dir, { persistent: false }, look);
+      looking = watchFolder(dir, { persistent: false }, look);
       looking.on("error", lookOnClock);
       if (!lookPolling) lookEvery(backup, RUN_STOP_BACKUP_READ_MS);
     } catch {
@@ -345,7 +375,15 @@ export function watchRunForce(
   try {
     worker = new Worker(FORCE_WATCH, {
       eval: true,
-      workerData: { dir, startedAt, every, backup: RUN_STOP_BACKUP_READ_MS, follow },
+      workerData: {
+        dir,
+        startedAt,
+        every,
+        backup: RUN_STOP_BACKUP_READ_MS,
+        follow,
+        program: folderWatchProgram(),
+        env: hostEnv(),
+      },
     });
     // i18n-exempt: the run's own log, never shown to a person.
     worker.on("error", (error) => lost(`stopped reading force stops: ${(error as Error).message}`));

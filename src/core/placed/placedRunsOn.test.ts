@@ -692,11 +692,11 @@ describe("a task's own Runs on", () => {
     seedTask(home.tasks, { id: "t-loose", title: "loose", status: "queued" });
     expect(refusal("t-loose")).toBeUndefined();
     expect(refusal("t-loose", "a-mac-that-only-controls")).toBe(
-      "No computer that runs work has that deviceId. Look with app_state.",
+      "No computer that runs work has that deviceId. Look with infinitary-app-axi state.",
     );
     seedTask(home.tasks, { id: "t-fine", title: "fine", status: "queued", repoId: repo.id });
     expect(refusal("t-fine", "a-mac-that-only-controls")).toBe(
-      "No computer that runs work has that deviceId. Look with app_state.",
+      "No computer that runs work has that deviceId. Look with infinitary-app-axi state.",
     );
     expect(refusal("t-fine")).toBeUndefined();
     expect(refusal("t-fine", "this-mac")).toBeUndefined();

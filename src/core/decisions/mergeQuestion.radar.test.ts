@@ -100,7 +100,10 @@ it("merges only when the declared ratings meet the merge direction's reading, ac
             ...(reading ? { [radar.id]: reading } : {}),
             ...(otherReading ? { [other.id]: otherReading } : {}),
           };
-          const choice = mergeChoice(answer, [radar, other], risk, readings);
+          const choice = mergeChoice(answer, [radar, other], risk, readings, {
+            [radar.id]: "permits",
+            [other.id]: "permits",
+          });
           const answered = answer?.outcome === "answered" ? answer.value : undefined;
           cases++;
           const want = (expected: string | undefined) => {

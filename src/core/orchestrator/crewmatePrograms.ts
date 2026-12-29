@@ -97,7 +97,14 @@ export class CrewmatePrograms {
         });
       },
     );
-    task.filedThisTurn.push({ key: keyOf(program), title, blocks: false, program: true });
+    task.filedThisTurn.push({
+      key: keyOf(program),
+      title,
+      blocks: false,
+      priority: program.priority,
+      read: false,
+      program: true,
+    });
     // The sweep starts it now, as it starts any when-ready task whose gates are clear.
     this.core.intake.graphChanged();
     return programStartedAnswer(keyOf(program), title);

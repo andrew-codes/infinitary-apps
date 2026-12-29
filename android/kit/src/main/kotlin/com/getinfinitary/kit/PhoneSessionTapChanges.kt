@@ -32,7 +32,7 @@ internal class PhoneSessionTapChanges(
         restore?.let { restorers[id] = it }
         refold()
         try {
-            val value = invoke(channel, args)
+            val value = accepted(invoke(channel, args))
             ledger.accept(id)
             restorers.remove(id)
             if (taps) tap()
@@ -56,6 +56,16 @@ internal class PhoneSessionTapChanges(
             refold()
             throw error
         }
+    }
+
+    /**
+     * The answer to a change the computer took. A refusal can arrive inside an answer that does not throw, a card
+     * choice's as `{ refusal }` and any other change's as `{ ok: false, text }`; this throws it with the computer's words.
+     */
+    private fun accepted(answer: JsonElement): JsonElement {
+        answer["refusal"].text?.let { throw PhoneError.Refused(it) }
+        if (answer["ok"].bool == false) PhoneAnswer.read(answer).accepted(computerName())
+        return answer
     }
 
     /**

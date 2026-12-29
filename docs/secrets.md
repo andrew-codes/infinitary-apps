@@ -6,7 +6,15 @@ It also provides native custody and fresh system authentication for macOS, Linux
 The app supplies that custody and confirmation as its Secrets host capability on the person's own data folder on macOS, Linux and Windows ("In the app"), so the core builds the protected owner, Settings → Secrets and the task command.
 A run on an isolated or chosen data folder, and every other platform, gets no capability and offers no Secrets beyond Signed-in sites ("A build without protected storage").
 The explicit host seam lets disposable checks exercise the real controller, trusted cards, secure entry and sealed files without opening a native credential store.
-The Google integration's sign-in, the keys and sign-ins of MCP servers a person adds in Integrations, the sign-ins where projects live (GitHub, GitLab and Bitbucket), the headers of the reporting connection, the keys of the search services a person adds to Web search and the keys a person gives native decision models are the consumers migrated so far ("App services"); every other consumer in the register keeps its own store.
+These consumers are migrated so far ("App services"); every other consumer in the register keeps its own store:
+
+- the Google integration's sign-in
+- the keys and sign-ins of MCP servers a person adds in Integrations
+- the sign-ins where projects live: GitHub, GitLab and Bitbucket
+- the headers of the reporting connection
+- the keys of the search services a person adds to Web search
+- the keys a person gives native decision models
+- the keys and secret headers given to custom APIs from Secrets
 
 ## Threat model and the accepted boundary
 
@@ -43,7 +51,12 @@ A listed secret carries its environment label when it has one, as context beside
 Listing or naming a reference grants no access: each use still needs that entry to be agent-visible and an exact approval or Allow rule.
 A task on another computer lists and shows the same catalog: its command there asks the home over the authenticated work route (`inf:work:secrets`), whose answer holds each secret's reference, name, version and environment label and nothing else.
 On a computer whose app lists the contract change `secret-uses-elsewhere`, the same command also checks and asks for uses ("On a computer that runs work").
-One that also lists `secret-asks-elsewhere` asks the home to keep a secret too, and its crewmate reads the same line as one here; one without it reads `CREWMATE_SECRETS_THERE_LINE`: the same words without the ask to keep a secret, which that command does not offer.
+One that also lists `secret-asks-elsewhere` asks the home to keep a secret too,
+and to give one where both list `secret-gives-elsewhere`,
+and its crewmate reads the same line as one here;
+one without it reads `CREWMATE_SECRETS_THERE_LINE`:
+the same words without the ask to keep a secret,
+which that command does not offer.
 On an older one, `inject`, `status` and `cancel` answer `unavailable` with a fixed explanation, no value, receipt, approval or custody reaches it, and its crewmate reads `CREWMATE_SECRETS_CATALOG_LINE`.
 `inject --env '{"SERVICE_TOKEN":"s1"}' --reason 'Check staging' --id staging-check -- /bin/sh ./scripts/check-staging.sh` submits references and an explicit argument vector.
 The example neither approves that script nor reads a secret.
@@ -56,6 +69,7 @@ Both take the program and its arguments only after `--`: a word before `--`, a m
 A multi-word `--reason` that lost its quotes, in Git Bash or through Windows PowerShell 5.1's `.cmd` launcher, which splits a value at a double quote inside it, would otherwise leave its second word as the program.
 Help and version use the ordinary runtime; unknown flags and unsupported commands refuse.
 `ask` asks the captain to keep a secret by name, place and reason ("Asking to keep a secret").
+`give` hands a kept secret to a connection's program ("Handing a kept secret to a connection").
 There is no `get`, `approve`, raw-output mode or session-wide environment export.
 The command has no brokered-operation, private-file or private-input-stream delivery yet.
 No command may turn a reference into an agent-readable value.
@@ -161,6 +175,15 @@ On 250–255 it requires read/write access to `/dev/tpmrm0` and runs `systemd-cr
 Programs running as the person can open Secrets from boot; on 250–255 other members of `tss` can also open the seals if they get the files.
 The disk or backup alone lacks the TPM, but someone holding the whole computer can open Secrets unless disk encryption protects it.
 Approval still mediates uses through Infinitary, not a same-user program reading the store itself.
+
+On 250–255 a locked start without device access can offer `sudo usermod -aG tss <account>` on the restart card.
+`linuxTpmSetup.ts` checks that the local account matches the running user and the `tss` group owns read and write access to the TPM device.
+Membership grants access to the whole TPM, not just Infinitary's seals.
+A controlling computer can run the line over SSH through the administrator step; the home checks the same lock, account and device again at the grant.
+**Copy line** and **I ran it myself** leave execution to the person and confirm nothing about the machine.
+Once the command succeeds, restart the computer for its new groups and unlock the keyring once to let the move finish.
+If `systemd-creds has-tpm2` reports missing libraries instead, the card names the packages for the distribution where known, not a group command.
+Neither path prompts for administrator access or replaces the ordinary keyring unlock.
 
 A cleared chip, a new motherboard or changed machine identity can prevent opening; on 256–257 a Secure Boot change can also break the PCR 7 binding.
 When a probe still works, the restart card and Settings → Secrets offer **Recover Secrets** for a GNOME Keyring copy.
@@ -283,6 +306,10 @@ Another secret's write leaves them.
 The count rises before the file lands, so until the write or removal settles every reading of that secret's count differs from every other.
 A use prepared or checked meanwhile ends instead of sending the old value.
 A prepared service use ends when one of its own secrets is written or removed, or on any saved change (`authorizationCurrent`), within its own 300-second end; another secret's write leaves it.
+A waiting give is the exception:
+it has no 300-second end and an unrelated saved change leaves it,
+while a write or removal of its own secret,
+a saved Never for it or a recovery ends it ("Handing a kept secret to a connection").
 Prepared uses compare the sealed-record revision before consumption and after opening each value; an authentic record substituted at the same version cannot change an already reviewed use.
 A prepared use keeps each secret's name, environment label, reference and version from the record it read, so a later replacement never renames what its approval shows.
 This binds an edit or use to its record; it does not turn the value files into a rollback-proof store.
@@ -426,6 +453,7 @@ A password that leaves the keyring locked answers that it was wrong, and one sen
 For any other store the window shows Unlock off, with a line saying only that computer's own screen opens it.
 
 If the first silent open on Linux finds Secrets locked or a seal that cannot open, `inf:secrets:shown` carries `restartLock`: one id for that start, the computer's name and whether GNOME Keyring can take the password.
+The lock can also carry `seal` (the TPM store's state) and `setup` (the `tss` group step, a pending restart or the missing library package names); see [Linux TPM custody](#linux-tpm-custody).
 A missing store with no TPM access or libraries is not a lock.
 Both the restart card and Settings show seal recovery only to the local window or a controlling computer that understands it.
 Every controlling window and the first mate's own window show one card explaining that the crew's secrets, sign-ins made in Integrations, Google and MCP keys are unavailable.
@@ -666,6 +694,119 @@ The drafted ask asks for one crewmate on the first mate's own computer; a captai
 The first mate's `ask_secret` description says, in one sentence, that secrets already in another tool are never asked for: a crewmate moves them with the `bring-secrets` skill.
 That skill is the built-in runbook Moving secrets in (`resources/runbooks/bring-secrets/`), which holds the skill and nothing else, so no session is served any of its guidance: every crewmate's skill list carries its name and one-sentence description, and a crewmate opens it only when its task is a move.
 The skill holds the rules - never run a command that prints a value, never open a secrets file, names only, one bring per source, the source left untouched - and each tool's recipe is its own file beside it, read only for the tool being moved: Automic Vault (`av list --json` for names, then one `av inject +NAME ... -- /usr/bin/env -0` read as `env0` for the value used everywhere and one per project folder with the project's name as the place), a `.env` file (read as `lines`, its names listed on the card first) and the macOS Keychain (`security find-generic-password ... -w` read as a `value`).
+
+### Handing a kept secret to a connection
+
+A connection that runs a program, such as an MCP server, may need a key the captain already keeps here, and the captain only allows it: no one pastes it from one place into another (INF-17632).
+A crewmate runs `infinitary-secrets-axi give <reference> --to '{"connection":"<name>","variable":"<NAME>"}' --reason '<why>' --id <give>`,
+and the first mate calls `give_secret` with the same facts;
+neither ever names or receives a value.
+`runs` in `--to`, the program and its arguments on one line, adds the connection with the same press, since a program that needs its key cannot start without it.
+`SecretGives` (`give.ts`) checks before any card,
+and each refusal says what passes:
+the secret is one the crew can see,
+the asker can use the connection and it runs a program,
+the variable may hold a key (`mayHoldKey`),
+the organization's policy allows the program,
+a new connection's name is free,
+and someone can confirm an Allow.
+A give is a brokered use (`secret-give`, `handsOver`), so custody, its card, the confirmation, the journal and the history are those of every use ("Brokered uses and bounded reads").
+It always asks, Always allowed included, and a saved Never refuses it.
+Its card (`giveCard.ts`) names the secret,
+the connection,
+its program with the PATH word that decides which program that is,
+the variable and the reason,
+says the key is used at every start with no further question,
+and lists the Always allow settings and the event rules the same press keeps;
+its answers are Not now and one Allow,
+`allow-give`.
+It never shares a card with other uses.
+While it waits, an edited command, a new name, a new Always allow or a new event rule on the connection, or a write to that secret, ends it with nothing given; another secret's write does not.
+
+On Allow the protected owner opens the value and `KeyHandOver` (`src/core/integrations/keyHandOver.ts`) has the binding start the program beside the live one with a hidden `forProgram` copy,
+then save the line and swap ("Programs that keep running").
+The connection keeps its reference, so its Always allow, group rules and event rules stay, and an Allow for this task on it stays too; a command edited by hand ends them.
+A start that fails,
+or a save that cannot land,
+forgets the copy and leaves the earlier line,
+key and live program as they were:
+the give answers `failed`,
+and the feed says so by the secret's and the connection's names.
+The asker hears once,
+through its inbox or a wake (`secrets-give-ended`),
+that it was given,
+not given,
+failed,
+changed,
+withdrawn or cut off by a restart;
+no answer,
+event or log holds the value or the program's own output.
+A waiting give ends at a restart, as every use does.
+
+The copy records its source's reference and version (`source` on `VaultEntry`).
+Replace on the kept secret writes the new value into each copy in the same turn (`replaceCopies`,
+`secretGiveCopies.ts`),
+starts those connections again and names them,
+along with any whose copy kept the earlier value.
+Forget asks first, naming the connections that still hold a copy, and leaves those copies in use; removing the connection forgets its copy.
+A secret kept later under a forgotten one's reference is another secret, so the copies stop naming that reference before it is saved (`detachCopies`).
+Editing a connection's command keeps its saved keys, the copy included.
+
+A phone,
+another Mac or a Windows PC that approves signs a give's Allow as one use of the ordinary format ("Remote decisions"),
+under a confirmation that says it is for every start;
+an Allow signed for Only this time over a list of rows allows no give.
+An app from before this answer shows the card without Allow and says where to press:
+a phone in its own words,
+and a desktop window in the card's,
+which the home shows to a window that does not list `secret-gives-elsewhere` (`withoutUnreadActions`).
+A crewmate on a computer that runs work sends the same ask home in `inf:work:secret-ask`,
+behind the contract change `secret-gives-elsewhere`;
+with an older home the command says a give is not offered from there and asks nothing.
+`give.rule.test.ts` checks that a secret reaches only the connection and variable on the card whose Allow was pressed.
+
+### The other places a key goes
+
+Nine more places take a key, as the table below lists them.
+Each still takes one typed in Settings.
+The same command and tool hand a kept secret to any of them, with `--to '{"place":"<place>", ...}'` in place of a connection and its variable (INF-17634).
+`name` says which one, `field` which of its keys, and `with` the settings the key needs beside it, none of them secret.
+
+`KeyPlaces` (`src/core/secrets/keyPlaces.ts`) holds the one list.
+Each service registers its own `KeyPlace` beside its broker with `registerPlace`; an integration declares a `keyField` on its binding instead.
+A place says what it takes, in words a refusal repeats to the asker, and finds the target.
+A target is its name in Settings, the key's name there, each address the key is sent to and the settings saved with it.
+It also says whether the press adds the service or replaces a key.
+`SecretGives` asks, draws the card, confirms, copies and refuses the same way for every place, so a new key field joins with a place of its own and no new card.
+
+| Place | `name`, `field` and `with` | Tried with |
+| --- | --- | --- |
+| `web-search` | `name`: the service | one search |
+| `decision-model` | `name`: the model | one test question |
+| `live-voice` | none | Google's list of live models |
+| `usage-report` | `field`: the header; `with.address`, `format` and `protocol` add the connection | one empty report |
+| `discord` | `name`: a bot whose token changes, or none to add one | the bot's own facts, as Connect reads them |
+| `google-client` | `with.client`: the client ID; `name`: an account whose client changes, or none for the next one | a code trade Google refuses for its code, never its client |
+| `mcp-app` | `name`: a saved server, or `with.address`; `with.client`: the app's client ID | the same code trade at the server's token address |
+| `code-host` | `with.address` and `kind`; `name`: the account whose key it replaces | the host's own answer to who holds the key |
+| `custom-api` | `name`: a saved connection, or `with.address`, `protocol`, `models`, `label`, and `context` and `output` where the server's list states no token limits; `field`: a secret header | the check of every model that Save runs |
+
+The card names the secret, what gets it, the key's name there, every address it is sent to and the reason, and says the place keeps it and uses it with no further question.
+Allow tries the key with the service first.
+A service that refuses it, or cannot be reached, leaves the place as it was with no copy kept, and the give answers `failed`.
+One that takes it gets a hidden copy marked with its own `consumer`, which only that service's broker opens, and its uses ask nothing, as a typed key's do ("App services").
+While the card waits, a place that changed ends the give with nothing given: `at()` says what the target is, and a different answer means the card no longer tells the truth.
+Replace on the kept secret writes the new value into these copies too, and `replaced` lets a place forget a value it holds in memory; Forget names each place that keeps a copy.
+Typing another key there, or removing the service, forgets the copy.
+
+The browser sign-in at Google and at an MCP server stays the person's own.
+The give keeps the client's secret, and their next sign-in there uses it with nothing typed.
+GitHub's own github.com takes no key, since it signs in with a code.
+A computer that runs work asks behind the contract change `secret-give-places`, as a give to a connection does behind `secret-gives-elsewhere`.
+The place is always one of the first mate's computer's own.
+`give.places.rule.test.ts` checks that a value arrives only where the card whose Allow was pressed says.
+Its 490 cases use two of the nine places, with two secrets and four key fields.
+One first give of each place waits beside each of the seven others, over five events and seven ways of answering.
 
 ### Saved decisions
 
@@ -946,6 +1087,11 @@ A key the person gives a native decision model, Jev or Gemini Decision 1, when t
 Its hidden entry carries the typed `consumer` `decision-models`, so its row says Infinitary keeps it for a decision model and offers Manage in Intelligence, which opens Decisions on the first kept key's menu, and the broker's `keeps` names the entries the saved `decision-keys` setting still uses.
 The Gemini key a person adds for calls in Settings → Intelligence → Models → Live voice is the same consent: its `live-voice` broker declares `signIn` and sends only to Google, for the live model list and a one-session token for each session of a call, and Remove the Gemini key forgets the entry ([Live voice](live-voice.md#the-gemini-key)).
 Its hidden entry carries the typed `consumer` `live-voice`, so its row says Infinitary keeps it for Gemini live voice models and offers Manage in Intelligence, which opens the menu on Google's row in Live voice.
+A key or secret header given to a custom API from Secrets is the same consent.
+Its `custom-api` broker declares `signIn`, and the connection sends the value only to its own address.
+Removing the connection, or typing another value there, forgets the entry.
+Its hidden entry carries the typed `consumer` `custom-api`, and the broker's `keeps` names the entries the saved connections still use.
+A key or header typed in Settings stays in the connection's own file ([Custom APIs](custom-api.md#a-key-from-secrets)).
 
 ### Programs that keep running
 
@@ -957,6 +1103,7 @@ Right before the start every path and digest is checked again, and a change answ
 The consumer's own transport starts the program with the values in its environment, and the broker deletes them from the environment it handed over once the start returns.
 The program's handle goes privately to that consumer, and a failed start's words come back with every value replaced.
 The keys are hidden entries marked `forProgram` in the vault, the view and the recovery archive.
+A key copied from a kept secret also names that secret ("Handing a kept secret to a connection").
 The person gave them with the program, such as the values on an MCP server's Runs line, and that is the consent to every start of it, as signing in is to a sign-in's use ("App sign-ins").
 The broker declares it with `givenWithProgram`, and `prepareBrokered` allows a use with no card, no system confirmation and no saved decision only when every secret it names is a hidden entry marked `forProgram`; a crew-visible entry or a sign-in named for a program asks like any other use, and so does a program's key that a `signIn` adapter would spend.
 The journal marks the use's request `given` and writes no approval line, and history marks the use `given` with no approval ("Added with the program" in Use history).
@@ -1039,7 +1186,14 @@ Secrets stays on there, because its storage also keeps the app's own sign-ins, w
 - The crew's `check` answers `confirmation` for a run only the captain's card could allow (`ProtectedSecrets.check`, given the asking task, refuses exactly what `offerUse` would); a run a saved decision allows still answers `allow` and runs, and one the task's own allowance covers, matched by `allowanceFor` on the task, the computer and each secret's exact record, answers `allow` with `allowedBy: "task"` and runs, whatever its program.
   `prepare` refuses such a use with the typed `UseRefused`, so `inject` answers `unavailable` with `reason: "confirmation"` on its receipt, the crew hears the same reason, and no card goes up.
   A computer that runs work and lists `secret-use-confirmation` hears the same `confirmation` problem and receipt reason; an older one hears `unavailable` with no reason (`usesForComputer` in `crewToolHooks.ts` asks what that computer listed, and `forOlderComputer` in `elsewhere.ts` writes the older answer).
-- A new ask to keep a secret, from a crewmate, a computer that runs work or the first mate's `ask_secret`, and a new bring answer `unavailable` with words to say so in a report (`SECRET_ASK_WORDS.cannotConfirm`, `SECRET_BRING_WORDS.cannotConfirm`), and raise no card; asking again for one already waiting answers that it waits, since its card can still finish.
+- A new ask to keep a secret,
+  from a crewmate,
+  a computer that runs work or the first mate's `ask_secret`,
+  a new give and a new bring answer `unavailable` with words to say so in a report (`SECRET_ASK_WORDS.cannotConfirm`,
+  `SECRET_BRING_WORDS.cannotConfirm`),
+  and raise no card;
+  asking again for one already waiting answers that it waits,
+  since its card can still finish.
 - Settings -> Devices in this computer's own window turns off Approves secret uses with the same note, and Remove on a saved decision and Stop approvals are off too, because each saves under this computer's own confirmation; a phone's offered key raises no code card (`enroll`) unless an eligible controlling computer turned its switch on and takes the confirmation ("Setting up from a computer that controls it").
 - Where storage needs recovery, a local Restore from backup or Start over still needs local confirmation.
   A paired Mac or Windows PC can sign instead if the running owner still holds its verified enrollment, except when replacing a failed Linux seal.
@@ -1077,6 +1231,56 @@ A covered use is journaled and runs with no card, and the home answers its `inje
 That computer then binds the run again in place (`SecretUsesThere.bindInPlace`), starts nothing unless every fact equals the one it sent, takes the values once, and starts the script where it is, so the files beside it load; the program, or a script's interpreter, is checked again right before it starts.
 The crew's pre-check there (`checkElsewhere`) answers `allow` for a run the asking task's allowance covers, as the pre-check here does.
 A computer without the change hears no `inPlace` and keeps today's card.
+
+## In a task's environment
+
+A crewmate whose commands run in an environment of its task's own (`docs/worker-environments.md`), such as a local container, asks with the same `check` and `inject`, through the app's command tool.
+The program starts inside that environment, never on the computer instead: an environment that is not open answers `unavailable` and starts nothing (`TaskEnvironments.insideOf`).
+
+`prepareInside` ([`../src/core/secrets/insideRecipient.ts`](../src/core/secrets/insideRecipient.ts)) binds such a run by the rules above,
+and reaches the environment only through its driver's `exec` face.
+
+- **Bound here.**
+  It finds the program, its interpreter and each file argument by their paths inside, reads their bytes out over the stream and works out each digest on the computer.
+  Nothing inside says what a file's digest is.
+- **Copies wait on the computer.**
+  The copy of a changeable script and of each file argument stays in the use's private folder here while the card waits, where no program inside reaches it.
+  Right before the start the app writes the copies into a new folder under `/tmp` inside, reads each back and compares it.
+- **A native program runs where it is**, by the path it was found at, and is read out and compared again right before the start.
+  A program or interpreter that is neither native nor a script is refused.
+- **The values** reach the one `exec` that starts the program, in its driver's own environment, so no command line holds one.
+  A variable's name that the driver cannot hand on unchanged, such as one a shell sets for itself, is refused before any card.
+  The owner's last authorization check comes in the same turn as that start.
+- **The output** returns on the stream.
+  The computer keeps its last bytes in memory to work out why a run failed, and writes them nowhere.
+
+The approved program is trusted with the value, as everywhere.
+Another program in the same environment is not kept from it,
+as a program of the same user is not on the computer:
+it can read the process's variables,
+and it can change a file between the last comparison and the start.
+
+The environment is one of the run's bound facts (`RecipientFacts.environment`): its name, and its `provider` when its machine is not one of the person's computers, as its driver says in its facts.
+So a decision saved for a run on the computer never covers the same run in an environment, and the card says where the run starts.
+
+**In a local container or virtual machine** the value stays on the person's computers, and every saved decision applies as for any other run.
+
+**In a cloud sandbox** the value reaches the provider's machine.
+The use's card names the provider,
+and no saved decision covers the run:
+not Always allowed,
+not Allow for this task and not a saved exact-run Allow (`leavesComputers`,
+read in `ProtectedSecrets.evaluate` and `allowanceFor`,
+which every use and check go through).
+A saved Never still refuses it.
+Its card offers only Only this time, and a signed Always allow for it is refused.
+`cloudRuns.bounded.test.ts` checks that rule over every combination of saved decisions for one key and for two.
+The app has no driver for a cloud sandbox yet.
+
+On a computer that runs work, that computer binds the run in the task's environment there and sends the environment with the facts.
+It does so only for a home that lists the contract change `secret-runs-inside`; with an older one the run answers `unavailable`.
+
+A `bring` that would run a program, a handed-over key and a brokered use are unchanged: they never enter a task's environment.
 
 ## Journal and reconciliation
 
@@ -1240,7 +1444,7 @@ The card shows eight digits from SHA-256 of the offered key (`approvalCode`), wh
 The phone's own copy of that card says to do it on the computer.
 Settings → Secrets → Access, history & recovery → Approving devices also lists each enrolled device with its code and Stop approvals, which asks the same question on its row and the same system confirmation.
 A change of devices moves the authority revision; a program use already waiting stays, and each approval of it is checked against the devices saved at that moment, so a removed device can no longer approve it.
-A waiting service use ends with any saved change.
+A waiting service use ends with any saved change, except a hand-over ("Handing a kept secret to a connection").
 A restore from a recovery backup keeps no enrolled device ("Recovery boundary"), so each device sets up approvals again.
 A move of the first mate that seals the Secrets for its destination keeps them: the new home starts with every device that approved on the old one, at the same generation, and the old computer approves there with its own key (`docs/devices.md`, "Approving devices in a move"); a move to a computer that already keeps the Secrets with its copy starts with none.
 The signed home is the new home's id, which a phone and the old computer read in each `inf:secrets:approvals` answer, so their next Allow binds it.
@@ -1391,13 +1595,13 @@ Public certificates, host pins, fingerprints, token counts and non-secret metada
 | Area | Current entry points | Adapter and required preservation |
 | --- | --- | --- |
 | Google sign-in (migrated) | `src/core/integrations/secrets.ts`; `providers/google/{googleIntegration,movedKeys,store}.ts` | The lasting key is a hidden entry used through the `google-sign-in` broker ("App services"); the access key stays in memory, one renewer at a time replaces the entry in place, and an earlier version's key file moves once and is removed. A person's own Google client keeps its secret as a second hidden entry, labelled Google client, which the same broker adds to the sign-in's code exchange, each renewal and the renewal to revoke; removing the connection forgets both. |
-| MCP server sign-ins (migrated) | `src/core/integrations/providers/mcp/{signIn,store,mcpIntegration}.ts` | The lasting key, and any key the sign-in gave the app or the secret of the person's own app, are hidden entries used through the `mcp-sign-in` broker ("App sign-ins") to renew and revoke, and to trade a sign-in again's code for keys with the person's own app's secret; the access key stays in memory, one renewer per server replaces the lasting key in place, and removal forgets both. |
+| MCP server sign-ins (migrated) | `src/core/integrations/providers/mcp/{signIn,store,mcpSignIns,mcpIntegration}.ts` | The lasting key, and any key the sign-in gave the app or the secret of the person's own app, are hidden entries used through the `mcp-sign-in` broker ("App sign-ins") to renew and revoke, and to trade a sign-in again's code for keys with the person's own app's secret; the access key stays in memory, one renewer per server replaces the lasting key in place, and removal forgets both. |
 | Connected programs (migrated) | `src/core/integrations/providers/mcp/{runs,store,mcpIntegration}.ts`; `src/core/secrets/programBroker.ts` | Each `NAME=value` on a server's Runs line but `PATH` is a hidden `forProgram` entry the line names as `NAME={secret:REF}`, handed to the server's program at each start, with no question, through the `mcp-server-keys` broker ("Programs that keep running"); an earlier version's line moves once at launch, and a computer without Secrets keeps the values on the line as before. |
 | Reporting connection (migrated) | `src/core/usageReport/usageConnection.ts` | Each header value is a hidden entry the saved file names by reference, sent with each ten-minute batch through the `usage-report` broker ("App sign-ins"); Remove and a replaced header forget theirs, and a computer without Secrets saves no headers. |
 | Web search services (migrated) | `src/core/search/{searchKeys,keyedSearch}.ts` | Each added service's API key is a hidden entry the saved Web search list names by reference, sent with each search through the `web-search` broker ("App sign-ins"); Remove and a key added again forget theirs, and a computer without Secrets offers no service to add. |
 | Pi accounts | `src/core/pi/{accountVault,piAccountBackend,piAuth,modelRuntime}.ts` | Inject a Secrets-backed CredentialStore for account and base auth stores; retain serialized refresh and account lifecycle. |
 | Usage, Copilot and models | `src/core/quota/{auth,fetchQuota,http}.ts`; `src/core/pi/copilotMeter.ts`; model/account readers | Use the same account adapter; remove direct-file routes without confusing unavailable with signed out or adding renewal. |
-| Custom APIs | `src/core/pi/{customApiAccounts,customApiTransport,customApiPi}.ts` | Keys and secret headers in custody; credential-free Pi configuration and existing destination policy; Settings-approved Custom connection shell token commands retain their renewal and output isolation, outside the protected-recipient boundary. |
+| Custom APIs (given values migrated) | `src/core/pi/{customApiAccounts,customApiKeys,customApiTransport,customApiPi}.ts` | A key or secret header given from Secrets is a hidden entry the connection's file names by reference, read through the `custom-api` broker ("App sign-ins"); a typed one stays in that file until it moves into custody; credential-free Pi configuration and existing destination policy; Settings-approved Custom connection shell token commands retain their renewal and output isolation, outside the protected-recipient boundary. |
 | Decision model keys (migrated) | `src/core/decisions/{decisionKeys,decisionModel}.ts`; `jev/jevKeyStore.ts` | Each native decision model's key is a hidden entry the saved `decision-keys` setting names by reference, sent with each decision through the `decision-models` broker ("App sign-ins"); a key an earlier version kept in its 0600 file moves once at launch and answers from that file until Secrets takes it, a replaced or removed key forgets its entry, and a computer without Secrets keeps the key in that file. A provider's decision model answers on the person's Pi account (`providerDecisionModel.ts`), which the Pi accounts row covers. |
 | Claude | `src/core/claude/{claudeAuth,claudeQuota,claudeStoreLease,session}.ts`; `src/main/host/{darwinKeychain,claudeKeychainTool}.ts` | Delegated vendor custody through one access adapter; installed client and renewal remain vendor-owned, with no copied permanent token store. |
 | Forge and Git (migrated) | `src/core/forge/{signIns,signInStore,signInValues}.ts`; `providers/`; `src/core/workspace/forgeAuth.ts`; `src/core/forge/gitEndpoint/` | One per-host credential route for APIs, attachments and Git: git reaches a host only through the app's git endpoint, which adds the sign-in in the app's process, and a child holds only its own key (`docs/forge.md`, "Crew git through the app"). Each sign-in's lasting value - its refresh token, or its token where nothing renews it - is one hidden entry per sign-in, not per host, which the sign-in's file names by reference beside the sign-in's own id, used through the `forge-sign-in` broker ("App sign-ins"); the access token stays in memory, one renewer per host replaces the entry in place, sign-out forgets it, and an earlier version's file moves once at launch and loses its token fields (`docs/forge.md`, "Where a sign-in is kept"). A computer that runs work seals its own under a key in its native store's `forge-sign-ins` slot; a computer without a native store keeps the token in its file as before. GitHub CLI's way keeps no token. |

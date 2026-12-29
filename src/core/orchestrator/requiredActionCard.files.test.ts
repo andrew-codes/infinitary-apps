@@ -28,6 +28,7 @@ import { keepCardFiles } from "../pi/cardFiles";
 import { EMIT_CARD_TOOL } from "../pi/cardTool";
 import { bindTool } from "../session/tools";
 import { taskCardRowsWithHolds } from "../storage/cardHolds";
+import { atOnce } from "../turnParts";
 import type { CrewmateSpec } from "./crewSession";
 
 fakeCrewTimersEachTest();
@@ -189,7 +190,9 @@ describe("a merged change's required step", () => {
     expect(stepCard.files).toEqual(mergeCard.files);
     expect(cardStore.get(stepCard.id)?.files).toEqual(mergeCard.files);
     expect(
-      taskFilesOf(taskCardRowsWithHolds(cardStore, stepId)).files.map((row) => row.file.name),
+      taskFilesOf(atOnce(taskCardRowsWithHolds(cardStore, stepId))).files.map(
+        (row) => row.file.name,
+      ),
     ).toEqual(["printer-profile.conf", "setup-guide.md"]);
 
     // A Save on the step's card reads each file's kept copy through that card.

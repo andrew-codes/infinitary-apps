@@ -15,10 +15,13 @@ export function isRegistryItem(labels: readonly string[]): boolean;
 export const NEEDS_REPRODUCE: string;
 /** On an issue GitHub's side of intake left to the local round. */
 export const NEEDS_MAINTAINER: string;
+export const FROM_DISCORD: string;
 /** Both of them. */
 export const HANDOFF_LABELS: readonly string[];
 /** The commit statuses main's branch rule requires of an outside pull request. */
 export const REQUIRED: readonly string[];
+/** GitHub's collaborator permissions that can write to the project. */
+export const WRITERS: ReadonlySet<string>;
 /** Takes a label off an item; one already off is no error. */
 export function removeLabel(target: {
   github: unknown;

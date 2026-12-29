@@ -342,7 +342,7 @@ function MenuSwitch({ on, dim }: { on: boolean; dim: boolean }) {
         boxSizing: "border-box",
         borderRadius: "var(--radius-pill)",
         background: on ? "var(--accent)" : "var(--bg-3)",
-        border: `1px solid ${on ? "transparent" : "var(--line-1)"}`,
+        border: `1px solid ${on ? "transparent" : "var(--field-line, var(--line-1))"}`,
         opacity: dim ? 0.4 : 1,
         transition: "background var(--dur-med) var(--ease-out)",
       }}

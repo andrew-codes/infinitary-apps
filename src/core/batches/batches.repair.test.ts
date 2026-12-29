@@ -24,6 +24,14 @@ const EXPORT: BatchChange = {
   body: "- A report exports as CSV.",
   at: 2_000,
 };
+const LEGEND: BatchChange = {
+  taskId: "t-legend",
+  branch: "fm/task-legend",
+  head: "0f9e8d7c6b5a49382716f5e4d3c2b1a009182736",
+  title: "fix(chart): keep the legend inside the chart",
+  body: "- The legend stays inside the chart.",
+  at: 3_000,
+};
 
 describe("a held batch's repair", () => {
   it("records the task started to repair the hold, and refuses one while no batch is held", async () => {
@@ -31,14 +39,43 @@ describe("a held batch's repair", () => {
     home.approve(PARSER);
     home.approve(EXPORT);
     await home.pass();
-    expect(await home.batches.markRepair(REPO, "t-repair")).toBe(BATCH_WORDS.noRepairHeld);
+    expect(home.batches.markRepair(REPO, "t-repair")).toBe(BATCH_WORDS.noRepairHeld);
     expect(home.open().repair).toBeUndefined();
 
     home.host.report([passed("build"), failed("unit-tests")]);
     await home.pass();
-    expect(await home.batches.markRepair(REPO, "t-repair")).toBeUndefined();
+    expect(home.batches.markRepair(REPO, "t-repair")).toBeUndefined();
     expect(home.open().repair).toBe("t-repair");
     // The hold itself is unchanged: recording its repair answers nothing.
     expect(home.open().hold).toMatchObject({ reason: "checks", checks: ["unit-tests"] });
+  });
+
+  // Intent: INF-19750, a filing counts as the repair of the batch it was filed for. A pass that
+  // reads that batch merged forms the next one in the same turn, while the filing still waits.
+  it("does not name a repair of the batch before it as the next batch forms", async () => {
+    const home = setup();
+    home.approve(PARSER);
+    home.approve(EXPORT);
+    await home.pass();
+    home.host.report([failed("unit-tests")]);
+    await home.pass();
+    home.approve(LEGEND);
+    const shown: { branch: string; repair?: string }[] = [];
+    home.repos.onBatch(({ batch }) => {
+      const open = batch?.open;
+      if (open)
+        shown.push({ branch: open.branch, ...(open.repair ? { repair: open.repair } : {}) });
+    });
+    const held = home.open().branch;
+    await home.duringPass(() => {
+      expect(home.batches.markRepair(REPO, "t-repair")).toBeUndefined();
+      home.host.land(31, "rebase");
+    });
+
+    const next = home.open().branch;
+    expect(home.members()).toEqual([LEGEND.taskId]);
+    expect(shown).toContainEqual({ branch: held, repair: "t-repair" });
+    expect(shown).toContainEqual({ branch: next });
+    expect(shown).not.toContainEqual({ branch: next, repair: "t-repair" });
   });
 });

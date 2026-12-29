@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { TEST_GROUPS } from "../scripts/check-lanes.mjs";
 import { run as notesTool } from "../scripts/release-notes";
 import { hostEnv } from "../src/core/hostEnv";
 import { releaseSource } from "../src/core/update/releaseSource";
@@ -76,7 +77,7 @@ describe("the signed channel workflow", () => {
     // Both profiles run the hosted Linux checks, which publication waits for.
     for (const profile of ["stable", "alpha"]) {
       expect(lanes(profile)).toContain("linux-checks");
-      expect(verifyLinuxTests({ profile })).toHaveLength(9);
+      expect(verifyLinuxTests({ profile })).toHaveLength(TEST_GROUPS.length);
     }
     // The signing job repeats none of the checks the lanes beside it run:
     // after the install, and the live alpha's read of the tap, it builds.
@@ -585,7 +586,7 @@ describe("the signed channel workflow", () => {
         expect(ran.indexOf("handoff-check")).toBeLessThan(ran.indexOf("private"));
       }
       // The fetch-back's one key is the record's read-only token; its
-      // keyless checks run without it (tests/release-workflows-handoff.test.ts).
+      // keyless checks run without it (tests/release-workflows-fetch-back.test.ts).
       expect(
         Object.entries(step("fetch-back").env ?? {}).filter(([, value]) =>
           value.includes("secrets."),
@@ -697,13 +698,16 @@ describe("the signed channel workflow", () => {
     // connection to Apple, after the alpha run 43170881035 lost its disk
     // image's upload to a connect timeout (tests/installer-notarize.test.ts).
     const notarizer = "scripts/notarize.ts";
+    // Its read of what the record holds waits out a spent GitHub limit
+    // (INF-19644; tests/release-workflows-handoff.test.ts runs the step).
+    const patience = "scripts/gh-patience.sh";
     // The publish job's install restores Electron's and git's downloads
     // through the workflow's own action as well, which an older alpha's
     // commit may predate (docs/testing.md, "Downloads from GitHub's release
     // server").
     const downloads = [".github/actions/electron-download/"];
     // Its keyless fetch-backs go through the workflow's own fetcher, which an
-    // older alpha's commit predates (INF-3224; tests/release-workflows-handoff.test.ts).
+    // older alpha's commit predates (INF-3224; tests/release-workflows-fetch-back.test.ts).
     // Its fetch-back's checks are the workflow's own too, with every place's
     // at once (INF-4347's review).
     const fetcher = ["scripts/fetch-without-credential.sh", "scripts/fetch-back-copies.sh"];
@@ -723,7 +727,7 @@ describe("the signed channel workflow", () => {
       "packaging/mac-installation.json",
     ];
     for (const [job, jobSteps, tooling] of [
-      ["release", signingSteps, [...gate, notarizer, zipsReader]],
+      ["release", signingSteps, [...gate, notarizer, patience, zipsReader]],
       ["publish", publishSteps, [...gate, ...packageCheck, ...downloads, ...fetcher, ...feeds]],
     ] as const) {
       const fetched = jobSteps.findIndex(

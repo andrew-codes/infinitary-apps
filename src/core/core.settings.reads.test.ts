@@ -131,9 +131,9 @@ describe("what the first mate and panels read of Settings, driven through the co
   });
 
   // INF-16337 finding 2, which the captain chose to build: a bare read answers
-  // a short index of each area's action names, and an area or a named action
-  // answers in full. The full list once ran past what a conversation holds.
-  it("answers a bare app_state read with each area's action names, and an area or action in full", async () => {
+  // a short index of each area's action names. The full list once ran past what a
+  // conversation holds.
+  it("answers a bare app_state read with each area's action names, an area with a line for each action, and an action whole", async () => {
     const state = createAppTools({
       dispatch: core.dispatch,
       actor: () => ({ kind: "firstmate", wake: "captain" }),
@@ -148,40 +148,45 @@ describe("what the first mate and panels read of Settings, driven through the co
       expect(actions).toEqual(ACTION_NAMES.filter((name) => ACTIONS[name].area === area));
     expect(index.areas.flatMap(({ actions }) => actions).sort()).toEqual([...ACTION_NAMES].sort());
     expect(index.next).toBe(
-      "area <area> answers an area's actions in full, action <name> one action; area reads lists the reads.",
+      "--area <area> answers a line for each of an area's actions, --action <name> one action whole; --area reads lists the reads.",
     );
     expect(bare).not.toContain("valueSchema");
     const general = (await state.run({ area: "general" })).text;
-    expect(bare.length * 10).toBeLessThan(general.length);
-    const lines = JSON.parse(general) as { action: string; valueSchema: unknown }[];
-    expect(lines.map((line) => line.action)).toEqual(
+    const pages = await Promise.all(
+      ACTION_NAMES.filter((name) => ACTIONS[name].area === "general").map((action) =>
+        state.run({ action }),
+      ),
+    );
+    expect(bare.length * 10).toBeLessThan(pages.map(({ text }) => text).join().length);
+    const lines = general.split("\n").slice(1);
+    expect(lines.map((line) => line.match(/^- ([a-z-]+) \(/)?.[1])).toEqual(
       ACTION_NAMES.filter((name) => ACTIONS[name].area === "general"),
     );
     // INF-16543 finding 4, which the captain chose to add here: saving one
     // standing direction read whole areas of about 100,000 characters, so a
-    // read naming one action answers only its value format, current value and
-    // who may act, and a refused area or read names that flag.
+    // read naming one action answers that action alone, and a refused area or
+    // read names that flag. INF-19696's plan: "an action's own page keeps every word".
     const one = JSON.parse((await state.run({ action: "notifications" })).text);
     expect(Object.keys(one).sort()).toEqual([
       "action",
       "allowedNow",
+      "area",
       "captainAllowed",
       "current",
       "firstmateAllowed",
+      "line",
+      "tier",
       "valueSchema",
     ]);
-    expect(one).toMatchObject(
-      Object.fromEntries(
-        Object.entries(lines.find((line) => line.action === "notifications") ?? {}).filter(
-          ([key]) => key in one,
-        ),
-      ),
+    expect(one.line).toBe(ACTIONS.notifications.line);
+    expect(lines.find((line) => line.startsWith("- notifications ("))).toContain(
+      ` Now: ${JSON.stringify(one.current)}`,
     );
     expect((await state.run({ action: "no-such-action" })).text).toBe(
       `No such app action "no-such-action". ${index.next}`,
     );
     const pointer =
-      "action <name> answers one action's value format, current value and who may act.";
+      "--action <name> answers one action's value format, current value and who may act.";
     expect((await state.run({ read: "no-such-read" })).text.endsWith(` ${pointer}`)).toBe(true);
     const refusedArea = validateToolArgs(state, { area: "settings" });
     expect(refusedArea.ok).toBe(false);
@@ -262,17 +267,16 @@ describe("what the first mate and panels read of Settings, driven through the co
       expect(await read("automation.history", { id: rule.id, run: ran.id + 1 })).toBe(
         `The read automation.history could not answer: The rule "${rule.id}" has no recent run ${ran.id + 1}.`,
       );
-      const automationLines = JSON.parse((await state.run({ area: "automation" })).text);
-      const editLine = automationLines.find(
-        (line: { action: string }) => line.action === "automation-edit",
-      );
+      const automationLines = (await state.run({ area: "automation" })).text;
+      const editLine = JSON.parse((await state.run({ action: "automation-edit" })).text);
       expect(
         editLine.current.rules.find((entry: { id: string }) => entry.id === rule.id),
       ).toMatchObject({ lastFired: dueAt });
-      expect(editLine.line).toContain("app_state read automation.history");
+      expect(editLine.line).toContain("infinitary-app-axi state --read automation.history");
       // No automation line's current value carries a rule's prompt (the
       // captain's follow-up on INF-17684); automation.rule answers it.
-      expect(JSON.stringify(automationLines)).not.toContain("Review what waits on me.");
+      for (const text of [automationLines, JSON.stringify(editLine)])
+        expect(text).not.toContain("Review what waits on me.");
       expect((await read("automation.rule", { id: rule.id })).value.prompt).toBe(
         "Review what waits on me.",
       );
@@ -294,9 +298,14 @@ describe("what the first mate and panels read of Settings, driven through the co
           label,
           status: reading.status,
         }));
-      const resources = stable((await read("computers.resources")).value);
-      expect(resources.length).toBeGreaterThan(0);
-      expect(resources).toEqual(stable(await core.dispatch("inf:computers:resources", [])));
+      const measured = stable(await core.dispatch("inf:computers:resources", []));
+      expect(measured.length).toBeGreaterThan(0);
+      const lines = await read("computers.resources");
+      for (const { label, computerId } of measured) {
+        expect(lines).toContain(`\n${label} (${computerId ?? "this-mac, the first mate's own"}): `);
+        const whole = await read("computers.resources", { computer: label });
+        expect(stable(whole.value)).toEqual(measured.filter((entry) => entry.label === label));
+      }
       const preview = await read("automation.preview", { spec: rule.spec });
       expect(preview.value).toEqual(await core.dispatch("inf:automation:preview", [rule.spec]));
       expect(preview.value.dates.length).toBeGreaterThan(0);
@@ -324,12 +333,10 @@ describe("what the first mate and panels read of Settings, driven through the co
         1,
       );
       // The names, what each answers and its args are listed on demand, not in the tool's words.
-      const listed = JSON.parse((await state.run({ area: "reads" })).text);
-      expect(listed.map((entry: { read: string }) => entry.read)).toContain("keyboard.keys");
-      expect(
-        listed.find((entry: { read: string }) => entry.read === "automation.history").args.required,
-      ).toEqual(["id"]);
-      expect(await read("accounts.list")).toMatch(/^No read "accounts.list"\. Reads: \[/);
+      const listed = (await state.run({ area: "reads" })).text;
+      expect(listed).toMatch(/^- keyboard\.keys: /m);
+      expect(listed).toMatch(/^- automation\.history args \{id: string\b.*; run\?: /m);
+      expect(await read("accounts.list")).toMatch(/^No read "accounts.list"\. Reads:\n- /);
       expect(await read("automation.history")).toMatch(/refused its args/);
       // Args left out read with the defaults; args that are not one object are refused.
       expect(await read("usage.summary", ["30d"] as never)).toMatch(/must be one object/);
@@ -339,9 +346,7 @@ describe("what the first mate and panels read of Settings, driven through the co
       expect(await read("devices.move-ready", { id: "no-such-computer" })).toMatch(
         /could not answer: This first mate cannot move to another computer\./,
       );
-      const lines = JSON.parse((await state.run({ area: "automation" })).text);
-      const edit = lines.find((line: { action: string }) => line.action === "automation-edit");
-      for (const detail of SCHEDULE_DETAILS) expect(edit.line).toContain(detail.token);
+      for (const detail of SCHEDULE_DETAILS) expect(editLine.line).toContain(detail.token);
     } finally {
       await core.dispatch("inf:settings:keys:set", [savedKeys.saved]);
       await core.dispatch("inf:automation:delete", [rule.id]);

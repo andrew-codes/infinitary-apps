@@ -1,0 +1,11 @@
+reviewed ar/secrets.md #where-your-secrets-live read=c1bba2ccb1e35963 lines=067a5cd4,885f6fbf,9bc31905,d175b034,e182b051
+reviewed de/secrets.md #where-your-secrets-live read=c1bba2ccb1e35963 lines=067a5cd4,885f6fbf,9bc31905,d175b034,e182b051
+reviewed es/secrets.md #where-your-secrets-live read=c1bba2ccb1e35963 lines=067a5cd4,885f6fbf,9bc31905,d175b034,e182b051
+reviewed fr/secrets.md #where-your-secrets-live read=c1bba2ccb1e35963 lines=067a5cd4,885f6fbf,9bc31905,d175b034,e182b051
+reviewed ja/secrets.md #where-your-secrets-live read=c1bba2ccb1e35963 lines=067a5cd4,885f6fbf,9bc31905,d175b034,e182b051
+reviewed ko/secrets.md #where-your-secrets-live read=c1bba2ccb1e35963 lines=067a5cd4,885f6fbf,9bc31905,d175b034,e182b051
+reviewed pt-br/secrets.md #where-your-secrets-live read=c1bba2ccb1e35963 lines=067a5cd4,885f6fbf,9bc31905,d175b034,e182b051
+reviewed ru/secrets.md #where-your-secrets-live read=c1bba2ccb1e35963 lines=067a5cd4,885f6fbf,9bc31905,d175b034,e182b051
+reviewed vi/secrets.md #where-your-secrets-live read=c1bba2ccb1e35963 lines=067a5cd4,885f6fbf,9bc31905,d175b034,e182b051
+reviewed zh-hans/secrets.md #where-your-secrets-live read=c1bba2ccb1e35963 lines=067a5cd4,885f6fbf,9bc31905,d175b034,e182b051
+reviewed zh-hant/secrets.md #where-your-secrets-live read=c1bba2ccb1e35963 lines=067a5cd4,885f6fbf,9bc31905,d175b034,e182b051

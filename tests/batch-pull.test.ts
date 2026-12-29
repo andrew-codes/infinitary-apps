@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BATCH_BRANCH, BATCH_PULL_CHECKS, BATCH_PULL_RUN } from "../scripts/batch-pull.mjs";
-import { selectLanes } from "../scripts/check-lanes.mjs";
+import { selectLanes, TEST_GROUPS } from "../scripts/check-lanes.mjs";
 import {
   confirmedRun,
   FAILED_JOB,
@@ -291,14 +291,14 @@ describe("batch-checks.yml", () => {
           name,
         ),
       );
-    expect(groupNames).toHaveLength(9);
+    expect(groupNames).toHaveLength(TEST_GROUPS.length);
     expect(own.strategy.matrix.group.map((group) => groupConfirmOf(` · ${group}`))).toEqual(
       groupNames.map(groupConfirmOf),
     );
     // The phone-only decision depends on the same batch version as the confirms.
     for (const id of ["sweep", "critical-path", "startup"])
-      expect(checks.jobs[id]?.needs, id).toBe("android-paths");
-    expect(checks.jobs["android-paths"]?.needs).toBe("batch");
+      expect(checks.jobs[id]?.needs, id).toBe("desktop-paths");
+    expect(checks.jobs["desktop-paths"]?.needs).toBe("batch");
     const readsFailures = new Set(checks.jobs.failures?.needs);
     expect(readsFailures.has("mac-retry")).toBe(true);
     expect(readsFailures.has("sweep")).toBe(true);

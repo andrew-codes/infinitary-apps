@@ -8,6 +8,7 @@ import { renderFinding } from "@shared/rigor";
 import { roundLinesWords } from "@shared/vocabulary";
 import { withoutFirstmateHint } from "../overflow";
 import { BRIEF_CARRIED_LEAD } from "../prompts/choiceCarried";
+import type { KeptKeyOf } from "../storage/keptLines";
 import type { TaskEvent } from "../storage/taskEventStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { carriedLines } from "./captainWakes";
@@ -228,8 +229,8 @@ export function grownFromRecord(
     firstWithObject(
       id: string,
       kind: "review",
-      key: string,
-      textKey?: string,
+      key: KeptKeyOf<"review">,
+      textKey?: KeptKeyOf<"review">,
     ): TaskEvent | undefined;
   },
   builderId: string,

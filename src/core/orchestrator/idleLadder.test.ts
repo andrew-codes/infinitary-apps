@@ -702,10 +702,14 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
       "Back to backlog",
       "Discard",
     ]);
+    // #3161: the stuck-task card's Discard asks first, as every discard does.
+    expect(
+      card?.actions.filter((action) => action.confirmDiscard).map((action) => action.id),
+    ).toEqual(["discard"]);
     expect(card?.body).toBe(
       "<p>It stopped with nothing running and no question for you. It was nudged once, and your first mate was told twice, and nothing has moved since.</p>" +
         "<p>What it last said: Done with step one.</p>" +
-        "<p>Nudge tells it to finish or say what is in its way. Back to backlog parks it with its work kept until you start it, and your first mate hears once if news reaches it. Discard ends it and throws its work away. For anything else, reply here.</p>",
+        "<p>Nudge tells it to finish or say what is in its way. Back to backlog parks it with its work kept until you start it, and your first mate hears once if news reaches it. Discard ends it without merging, but keeps its work saved. For anything else, reply here.</p>",
     );
     expect(sorts.at(-1)).toEqual({ taskId, verdict: "captain", rule: "idle-card" });
     // The card's row records what went up, a line with no wake to type.
@@ -1070,6 +1074,7 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
           hasRunningJobs: () => true,
           oldestRunningJob: () => ({ jobId: "j1", command: "pnpm test", startedAt: clock.now }),
         },
+        arrange: ({ answersJobAsk }) => answersJobAsk(),
       },
       {
         name: "guidance waiting out its backoff",
@@ -1232,7 +1237,7 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
     const nudge = crewmate.promptCalls.at(-1);
     expect(nudge).toContain(`it stopped at ${head} because its checks have not all passed`);
     expect(nudge).toContain('these checks red: "lint"');
-    expect(nudge).not.toContain("emit your merge card");
+    expect(nudge).not.toContain("merge card");
   });
 
   // A standing approval an older build saved can still wait on the retired round caps' `cap`,

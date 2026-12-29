@@ -1,17 +1,25 @@
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { COMPUTER, HERE } from "@shared/deviceNames";
-import { englishOf, type Said, said, saidLine } from "@shared/i18n/said";
+import {
+  englishOf,
+  type ReaderLine,
+  type Said,
+  said,
+  saidLine,
+  saidPart,
+  verbatim,
+} from "@shared/i18n/said";
 import { offeringKey, parseOfferingKey } from "@shared/modelSlots";
 import { resetWhen } from "@shared/modelWhy";
 import type { ComputerMove } from "@shared/placement";
-import { leftBehindSaid, moveOutOfReach, moveOutOfReachSaid } from "@shared/recordBar";
+import { leftBehindSaid, moveOutOfReachSaid } from "@shared/recordBar";
 import { RUNS_ON_THIS_MAC } from "@shared/repos";
 import type { ComputerMoveView, TaskView } from "@shared/tasks";
-import { takesNoNewWorkWords } from "@shared/workComputer";
+import { noSuchComputerWords, takesNoNewWorkSaid } from "@shared/workComputer";
 import { seatTool } from "../axi/appToolWords";
 import type { MoveRefusal } from "../placed/automaticPlacement";
-import type { ComputerSaid } from "../placed/hoursEnd";
+import { type ComputerSaid, movePlace } from "../placed/hoursEnd";
 import { spentWhereServed } from "../routing/spentAllowance";
 import type { TaskRecord } from "../storage/taskRecords";
 import { reviewOpen } from "../tasks/movingOffLine";
@@ -22,7 +30,7 @@ import {
   type LandingCheck,
   type LandingRefusal,
   type LandingRefusalKind,
-  spaceWords,
+  spaceSaid,
   unreadTipCheck,
   workNeedBytes,
 } from "../workspace/landingRehearsal";
@@ -30,6 +38,7 @@ import { defaultTaskBranch } from "../workspace/taskBranches";
 import { checkedOutHead } from "./checkedOutHead";
 import type { TaskRuntime } from "./crewRuntime";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
+import { liveAdviceUnder } from "./intakeAdvice";
 import { type MovePath, waitsFor } from "./moveCrossing";
 import { readsBuilder } from "./reviewCopy";
 import { describeStatus } from "./settleService";
@@ -129,6 +138,7 @@ export class ComputerMoveEligibility {
           waitingFor: waits.map(englishOf),
           ...(waits.length ? { waitingForSaid: waits } : {}),
           ...(move.problem ? { problem: move.problem } : {}),
+          ...(move.problem && move.problemSaid ? { problemSaid: move.problemSaid } : {}),
           ...(leftBehind
             ? { leftBehind: leftBehind.text, leftBehindSaid: leftBehind.said, toId: move.to }
             : {}),
@@ -185,9 +195,15 @@ export class ComputerMoveEligibility {
       : (this.options.machines?.nameOf(id) ?? `the other ${COMPUTER.one}`);
   }
 
-  /** The bulk view needs eligibility, not a refusal sentence for each row. */
-  moveBlocker(record: TaskRecord, replacing = false): (() => string) | undefined {
-    const handle = () => `${record.key || record.id} "${record.title}"`;
+  /**
+   * The bulk view needs eligibility, not a refusal sentence for each row.
+   * Only a refusal the record's Move can still meet, as the task changed
+   * under its picker, has a fact: the record offers no Move for the others,
+   * so only the first mate reads them.
+   */
+  moveBlocker(record: TaskRecord, replacing = false): (() => ReaderLine) | undefined {
+    const task = `${record.key || record.id} "${record.title}"`;
+    const served = (rest: string) => () => verbatim(`${task} ${rest}`);
     // Never started, its place is its Runs on, which the first mate can still change.
     if (
       record.kind === "work" &&
@@ -196,24 +212,34 @@ export class ComputerMoveEligibility {
       !record.branch &&
       !record.sessionFile
     )
-      // i18n-exempt: a refusal served to the first mate; the window offers no Move for a task that has not started
-      return () =>
-        `${handle()} has not started, so it starts where its Runs on says; change that with ${seatTool("update_task")} runs_on.`;
+      return served(
+        // i18n-exempt: a refusal served to the first mate; the window offers no Move for a task that has not started
+        `has not started, so it starts where its Runs on says; change that with ${seatTool("update_task")} runs_on.`,
+      );
     if (record.kind !== "work" || record.status !== "active" || TaskService.isClosed(record))
-      return () =>
-        `${handle()} is ${describeStatus(record)}; only started work moves to another computer.`;
+      return () => ({
+        // The first mate reads which status it has; a window shows that in the record itself.
+        text: `${task} is ${describeStatus(record)}; only started work moves to another computer.`,
+        said: said("crewmateMoveNotUnderWay", { task }),
+      });
     if (!record.sessionFile || !record.branch)
-      return () => `${handle()} has no working copy of its own to move.`;
+      return served("has no working copy of its own to move.");
     if (this.host.isPersonalTask(record.id))
-      return () => `${handle()} builds in your personal workspace, which stays on ${HERE.this}.`;
+      return served(`builds in your personal workspace, which stays on ${HERE.this}.`);
     if (record.shape?.in_place)
-      return () => `${handle()} works in its project's own folder, which stays where it is.`;
+      return served("works in its project's own folder, which stays where it is.");
     if (record.shape?.kind === "review")
-      return () => `${handle()} is a review and follows its builder's computer.`;
+      return served("is a review and follows its builder's computer.");
     const move = replacing ? undefined : record.shape?.computer_move;
     if (move?.phase === "waiting" || move?.phase === "moving")
-      return () => `${handle()} is already moving to ${this.computerName(move.to)}.`;
-    if (move) return () => `${handle()} is still finishing its last move; try again once it has.`;
+      return () =>
+        saidLine(
+          said("crewmateMoveUnderWay", {
+            task,
+            to: movePlace(move.to, this.computerName(move.to)),
+          }),
+        );
+    if (move) return () => saidLine(said("crewmateMoveStillFinishing", { task }));
     const from = this.computerOf(record);
     const machines = this.options.machines;
     // Out of reach, it moves leaving what that computer holds behind.
@@ -222,8 +248,10 @@ export class ComputerMoveEligibility {
       // A computer out of reach has no version to read until it is back.
       return () =>
         machines?.ready(from, record.id) !== true
-          ? moveOutOfReach(this.computerName(from))
-          : `Infinitary on ${this.computerName(from)} cannot move a started task yet. Update it first.`;
+          ? saidLine(moveOutOfReachSaid(this.computerName(from)))
+          : verbatim(
+              `Infinitary on ${this.computerName(from)} cannot move a started task yet. Update it first.`,
+            );
     return undefined;
   }
 
@@ -258,17 +286,18 @@ export class ComputerMoveEligibility {
     if (!machines?.computers().includes(to))
       return {
         kind: "reach",
-        text: `No computer that runs work has that deviceId. Look with ${seatTool("app_state")}.`,
+        text: noSuchComputerWords(seatTool("app_state")),
+        said: saidPart("crewmateMoveNoSuchComputer"),
       };
     if (machines.takesNewWork?.(to) === false)
-      return { kind: "placement", text: takesNoNewWorkWords(name) };
+      return { kind: "placement", ...saidLine(takesNoNewWorkSaid(name)) };
     // Reach first: a computer out of reach has no version to read until it is back.
     if (machines.ready(to, record.id) !== true)
       return { kind: "reach", ...saidLine(moveOutOfReachSaid(name)), unanswered: true };
     if (machines.takesMoves?.(to) !== true || !machines.moveIn)
       return {
         kind: "build",
-        text: `Infinitary on ${name} cannot take a started task yet. Update it first.`,
+        ...saidLine(saidPart("crewmateMoveNeedsUpdate", { computer: name })),
       };
     const model = this.modelOfTask(record);
     if (model) {
@@ -292,12 +321,12 @@ export class ComputerMoveEligibility {
           kind: "allowance",
           ...saidLine(
             spent.resetsAt !== undefined
-              ? said("crewmateMoveSpentThere", {
+              ? saidPart("crewmateMoveSpentThere", {
                   model: this.host.modelName(model),
                   computer: name,
                   time: resetWhen(spent.resetsAt, this.host.now()),
                 })
-              : said("crewmateMoveSpentThereUnread", {
+              : saidPart("crewmateMoveSpentThereUnread", {
                   model: this.host.modelName(model),
                   computer: name,
                 }),
@@ -309,7 +338,12 @@ export class ComputerMoveEligibility {
       if (!serves)
         return {
           kind: "account",
-          text: `${name} has no signed-in account that serves ${this.host.modelName(model)}.`,
+          ...saidLine(
+            saidPart("crewmateMoveNoAccountThere", {
+              computer: name,
+              model: this.host.modelName(model),
+            }),
+          ),
         };
     }
     return eligible();
@@ -334,7 +368,7 @@ export class ComputerMoveEligibility {
     fresh = true,
   ): Promise<LandingRefusal | undefined> {
     const known = await this.destinationRefusal(record, to, fresh);
-    if (known) return { kind: known.kind, text: known.text };
+    if (known) return { kind: known.kind, text: known.text, said: known.said };
     const branch = record.branch || defaultTaskBranch(record.id);
     const repoDir = record.repoDir || undefined;
     // A move to this Mac from a computer in reach reads no head: its landing replaces this
@@ -383,11 +417,8 @@ export class ComputerMoveEligibility {
       return {
         refused: {
           kind: "account",
-          text: englishOf(
-            said("crewmateMoveRefusedNoAccount", {
-              computer: HERE.This,
-              model: this.host.modelName(model),
-            }),
+          ...saidLine(
+            saidPart("crewmateMoveRefusedNoAccount", { model: this.host.modelName(model) }),
           ),
         },
       };
@@ -395,12 +426,12 @@ export class ComputerMoveEligibility {
       return {
         refused: {
           kind: "repository",
-          text: englishOf(said("crewmateMoveRefusedNoRepository", { computer: HERE.This })),
+          ...saidLine(saidPart("crewmateMoveRefusedNoRepository")),
         },
       };
     const free = this.freeBytes(existingParent(this.options.paths.worktreesDir));
     if (free < at.needBytes)
-      return { refused: { kind: "space", text: spaceWords(free, at.needBytes) } };
+      return { refused: { kind: "space", ...saidLine(spaceSaid(free, at.needBytes)) } };
     // Its branch arrives from the computer it leaves before its working copy is made here.
     if (
       at.from !== RUNS_ON_THIS_MAC &&
@@ -410,9 +441,7 @@ export class ComputerMoveEligibility {
       return {
         refused: {
           kind: "branch",
-          text: englishOf(
-            said("crewmateMoveRefusedBranchTaken", { branch: at.branch, computer: HERE.this }),
-          ),
+          ...saidLine(saidPart("crewmateMoveRefusedBranchTaken", { branch: at.branch })),
         },
       };
     const read = await this.options.workspace.rehearseMovingWorktree(
@@ -487,7 +516,12 @@ export class ComputerMoveEligibility {
   private reviewWaits(taskId: string): Said[] {
     const waits = this.options.tasks.graph
       .children(taskId)
-      .filter((child) => child.shape?.kind === "review" && !TaskService.isClosed(child))
+      .flatMap((child) =>
+        child.shape?.kind === "review"
+          ? [child, ...liveAdviceUnder(this.options.tasks, child.id)]
+          : [],
+      )
+      .filter((child) => !TaskService.isClosed(child))
       .map((review) => {
         if (!readsBuilder(review)) return REVIEW_FINISHES;
         const runtime = this.host.runtime(review.id);

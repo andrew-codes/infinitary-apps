@@ -384,6 +384,7 @@ export function createGitHubServer(options: {
     ...GITHUB_ENTERPRISE,
     kind: "github" as const,
     gitUser: GITHUB_GIT_USER,
+    apiBaseFor: options.apiBaseFor,
     signIn: (host: string) => ({
       host,
       name: serverHostName(host, GITHUB_ENTERPRISE),

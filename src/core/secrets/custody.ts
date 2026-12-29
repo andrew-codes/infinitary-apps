@@ -1,7 +1,7 @@
 import { createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { mkdir, open, rename } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { SealState } from "@shared/secretSeal";
+import type { SealSetup, SealState } from "@shared/secretSeal";
 import { hostPlatform } from "../platform";
 
 /**
@@ -84,6 +84,7 @@ export type CustodyRemove = "removed" | "absent" | "locked" | "unavailable";
 export type { SealState };
 export type SealRecovery = "restored" | "still-locked" | "unavailable" | "changed" | "unknown";
 export type LinuxSeal = {
+  setup?: (verify: boolean) => Promise<SealSetup | undefined>;
   copyLocked?: () => Promise<boolean>;
   state(): SealState | undefined;
   /** Only the recovery writer receives the confirmed copy and this one replacement capability. */

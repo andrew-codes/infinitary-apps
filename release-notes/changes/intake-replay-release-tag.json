@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-replay-release-tag",
+      "reason": "Five outside intake replay cases now tag their stand-in release with three numbers, as the project's own releases are tagged, so they score the send task's decision rather than the tag pattern the model chose; only the project's own replay changes, so nothing people see changes."
+    }
+  ]
+}

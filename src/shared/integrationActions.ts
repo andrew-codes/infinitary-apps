@@ -5,6 +5,7 @@ import { commitIdentitySchema, FORGE_HOST_NAME, type ForgesView } from "./forges
 import { inLanguage } from "./i18n/current.ts";
 import { SOURCE_LANGUAGE } from "./i18n/languages.ts";
 import * as m from "./i18n/messages.generated.ts";
+import { integrationActionNameSchema } from "./integrationActionName";
 import {
   INBOX_WORDS,
   INTEGRATION_KIND_NAMES,
@@ -13,7 +14,6 @@ import {
   type IntegrationKind,
   type IntegrationRule,
   type IntegrationsView,
-  integrationActionNameSchema,
   integrationConfigureSchema,
   integrationEffectSchema,
   integrationIdSchema,

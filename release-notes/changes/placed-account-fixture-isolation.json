@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "placed-account-fixture-isolation",
+      "reason": "Only the placed account test fixture changes: its scripted accounts no longer start a real Claude client. The app is unchanged."
+    }
+  ]
+}

@@ -148,6 +148,7 @@ export const PANEL_SETTINGS: Record<ActionName, PanelSetting> = {
   "crew-slots-reset": { unreadable: "unchecked" },
   "model-pins": { unreadable: "unchecked" },
   "decision-model": { unreadable: "unchecked" },
+  "live-voice-style": { unreadable: "later" },
   "refresh-usage": { unreadable: "read" },
   "account-rename": { unreadable: "names" },
   "account-pause": { unreadable: "names" },

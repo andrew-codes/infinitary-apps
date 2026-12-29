@@ -3,6 +3,7 @@ import { textDirection } from "@shared/i18n/languages";
 import { expect } from "vitest";
 import { type ScreenGroups, screenLedger } from "../../scripts/languageDebt";
 import ledger from "../../scripts/languageSites.json?raw";
+import { pageLoadClock } from "./loadClock";
 
 const { screens }: { screens: ScreenGroups } = JSON.parse(ledger);
 
@@ -97,8 +98,8 @@ export function inspectScreen(root: Element, authored: ReadonlySet<string> = new
               );
       failures.push(`${key} ${kind}: ${valueKey}`);
     };
-    // The duration sits in a span inside a single translated sentence.
-    if (el.matches("[data-time-whole]")) {
+    // One translated sentence around an element of its own: a duration's span, an offered version's link.
+    if (el.matches("[data-time-whole], [data-update-line]")) {
       inspect(el.textContent ?? "", "text");
       continue;
     }
@@ -111,23 +112,85 @@ export function inspectScreen(root: Element, authored: ReadonlySet<string> = new
   return failures.sort();
 }
 
-async function painted(root: Element) {
+/** Frames in a row a screen changes nothing in before the sweep reads it. */
+const STILL_FRAMES = 5;
+/** The load time a screen gets to come to rest, inside a browser test's own limit and its hooks'. */
+const REST_BUDGET_MS = 10_000;
+
+/** A frame, then the work it queued: React commits what a frame's size observers decide in a task of its own. */
+const nextTurn = (view: Window) =>
+  new Promise<void>((resolve) =>
+    view.requestAnimationFrame(() => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => {
+        port1.close();
+        resolve();
+      };
+      port2.postMessage(null);
+    }),
+  );
+
+/** What the screen has started and not finished, or undefined when nothing is under way. */
+function underWay(doc: Document): string | undefined {
+  if (doc.fonts.status === "loading") return "a font is loading";
+  // A card's body draws in a sandboxed frame, a process of its own, and then
+  // tells its card how tall it is. The page stands still meanwhile, so no
+  // count of still frames shows that a slow body is still to come.
+  const body = doc.querySelector<HTMLIFrameElement>(
+    "iframe[sandbox][srcdoc]:not([data-frame-drawn])",
+  );
+  if (body) return `${JSON.stringify(body.title)} has not drawn`;
+  const ending = doc
+    .getAnimations()
+    .find(
+      (each) =>
+        each.playState === "running" && each.effect?.getComputedTiming().endTime !== Infinity,
+    );
+  return ending && `${(ending as CSSAnimation).animationName ?? "an animation"} is running`;
+}
+
+/**
+ * Reads a screen once it is at rest, so the reading is the same on a fast and
+ * a busy computer. A change of language draws the whole window again over
+ * several frames: a crew name mounts after its character and fades in from
+ * nothing, and a card's file list draws every file before its measured room
+ * folds it to a counting row. A reading between two of those steps misses the
+ * later one's overflow (INF-19214).
+ *
+ * A written attribute alone does not count as a change, since the crew's
+ * painter writes some on every frame; what it changes on screen shows in the
+ * readings, which must agree.
+ */
+async function inspectAtRest(root: Element, authored?: ReadonlySet<string>): Promise<string[]> {
   const doc = root.ownerDocument;
   const view = doc.defaultView;
   if (!view) throw new Error("No view");
-  const draw = () => new Promise<void>((resolve) => view.requestAnimationFrame(() => resolve()));
-  await draw();
-  await doc.fonts.ready;
-  await draw();
-  await Promise.all(
-    root
-      .getAnimations({ subtree: true })
-      .filter(
-        (a) => a.playState === "running" && a.effect?.getComputedTiming().endTime !== Infinity,
-      )
-      .map((a) => a.finished.catch(() => undefined)),
-  );
-  await draw();
+  const clock = pageLoadClock() ?? performance;
+  const end = clock.now() + REST_BUDGET_MS;
+  let redrawn = false;
+  const drawing = new MutationObserver(() => {
+    redrawn = true;
+  });
+  drawing.observe(doc, { childList: true, characterData: true, subtree: true });
+  try {
+    let reading: string[] | undefined;
+    for (let still = 0; still < STILL_FRAMES || !reading; ) {
+      redrawn = false;
+      await nextTurn(view);
+      let change = redrawn ? "its elements or words changed" : underWay(doc);
+      if (!change) {
+        const last = reading?.join(", ");
+        reading = inspectScreen(root, authored);
+        if (reading.join(", ") !== last)
+          change = `its findings changed from ${last} to ${reading.join(", ")}`;
+      }
+      still = change ? 0 : still + 1;
+      if (change && clock.now() > end) throw new Error(`The screen never came to rest: ${change}.`);
+    }
+    return reading;
+  } finally {
+    drawing.disconnect();
+  }
 }
 
 export function sweep() {
@@ -135,11 +198,11 @@ export function sweep() {
   const visited = new Set<string>();
   return {
     async read(screen: string, root: Element, authored?: ReadonlySet<string>) {
-      await painted(root);
+      const issues = await inspectAtRest(root, authored);
       const lang = root.ownerDocument.documentElement.lang;
       visited.add(`${lang} ${screen}`);
-      const issues = inspectScreen(root, authored);
       for (const failure of issues) findings.push(`${lang} ${screen}: ${failure}`);
+      return issues;
     },
     verify() {
       const platform = navigator.platform.startsWith("Mac")

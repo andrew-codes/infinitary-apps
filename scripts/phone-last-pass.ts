@@ -17,11 +17,11 @@ export type PhoneRun = { id: number; head_sha: string; display_title: string; st
 /**
  * The version of the newest passing affected request among `runs` that started before the run `current`, so a full
  * rerun of a request finds the pass its first attempt found. Undefined when none passed, which leaves the whole change
- * compared.
+ * compared. With `named`, a request's own last pass, only a run of that version counts.
  */
-export function lastPass(runs: readonly PhoneRun[], current: number): { commit: string; run: number } | undefined {
+export function lastPass(runs: readonly PhoneRun[], current: number, named?: string): { commit: string; run: number } | undefined {
   const passed = runs
-    .filter((run) => run.id < current && run.display_title === AFFECTED_REQUEST_TITLE && run.status === "completed" &&
+    .filter((run) => run.id < current && (!named || run.head_sha === named) && run.display_title === AFFECTED_REQUEST_TITLE && run.status === "completed" &&
       run.conclusion === "success" && /^[0-9a-f]{40}$/.test(run.head_sha))
     .sort((a, b) => b.id - a.id)[0];
   return passed && { commit: passed.head_sha, run: passed.id };
@@ -66,7 +66,6 @@ const DEADLINE_MS = 20_000;
 async function main(): Promise<void> {
   const env = process.env;
   const summary = (line: string) => { if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`); };
-  if (env.LAST_PASS) { console.log(`commit=${env.LAST_PASS}`); return; }
   // A request of every part, or of named parts, compares nothing, and an explicit full request opts out this way.
   if (env.AFFECTED !== "true" || env.REQUESTED_PARTS) { console.log("commit="); return; }
   const api = env.GITHUB_API_URL || "https://api.github.com";
@@ -80,6 +79,16 @@ async function main(): Promise<void> {
     return ((await answer.json()) as { workflow_runs: PhoneRun[] }).workflow_runs;
   };
   const current = Number(env.GITHUB_RUN_ID);
+  if (env.LAST_PASS) {
+    // The named version stands whatever the record says; its run is what lets it keep a pass over worked-out files.
+    console.log(`commit=${env.LAST_PASS}`);
+    try {
+      console.log(`run=${lastPass(await read("success"), current, env.LAST_PASS)?.run ?? ""}`);
+    } catch (error) {
+      console.error(`::warning title=Last pass's run unread::Could not read this branch's phone runs (${(error as Error).message}), so files worked out from merged code count as edited.`);
+    }
+    return;
+  }
   const [passes, completed] = await Promise.allSettled([read("success"), read("completed")]);
   let found: ReturnType<typeof lastPass>;
   if (passes.status === "fulfilled") found = lastPass(passes.value, current);
@@ -109,6 +118,7 @@ async function main(): Promise<void> {
     : "No affected request passed on this branch before; the whole change is compared.");
   if (failed) summary(`The branch's newest request failed: run ${failed.run} at ${failed.commit}; the passes it kept or passed are kept where the change's own edits since then reach none of their parts.`);
   console.log(`commit=${found?.commit ?? ""}`);
+  console.log(`run=${found?.run ?? ""}`);
   console.log(`failed=${failed?.commit ?? ""}`);
   console.log(`failed_run=${failed?.run ?? ""}`);
 }

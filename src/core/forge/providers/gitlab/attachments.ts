@@ -113,11 +113,19 @@ export class GitLabAttachments implements ForgeAttachments {
       fetch?: typeof fetch;
       /** The owning client's check of a 401, the one it makes for every other route. */
       unauthorized: AttachmentUnauthorized;
+      /** The owning forge's bounded read of a path under the project (`GitLabClient.download`). */
+      readFile: (path: string, maxBytes: number) => Promise<Uint8Array>;
     },
   ) {}
 
   async destination(): Promise<AttachmentDestination> {
     return (await this.read()).destination;
+  }
+
+  async download(url: string, maxBytes: number): Promise<Uint8Array> {
+    const reference = gitlabAttachmentUrl(url);
+    if (!reference) throw new ForgeError("refused", "That is not a GitLab upload's address.");
+    return this.options.readFile(reference, maxBytes);
   }
 
   private async read(): Promise<{ destination: AttachmentDestination; mediaSignedIn: boolean }> {

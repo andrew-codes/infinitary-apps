@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { describe, expect, it } from "vitest";
 import { chromiumLaunchOptions } from "./browserChromiumTemp";
-import { CHROMIUM_HOST_RULES, fenceEnv, LIVE_LANES, unfenced } from "./closedRun";
+import { CHROMIUM_HOST_RULES, fenceEnv, LIVE_LANES, liveSwitch, unfenced } from "./closedRun";
 
 /**
  * INF-16544: a test run answers only this computer. The cases are the
@@ -174,6 +174,17 @@ describe("the network fence", () => {
 
   it.each(LIVE_LANES)("leaves a run under %s unfenced", (lane) => {
     expect(fenceEnv({ [lane]: "1" })).toEqual({});
+  });
+
+  it("answers a live test's switch only when it is on and on the list", () => {
+    const listed = LIVE_LANES[0];
+    expect(liveSwitch(listed, {})).toBe(false);
+    expect(liveSwitch(listed, { [listed]: "0" })).toBe(false);
+    expect(liveSwitch(listed, { [listed]: "1" })).toBe(true);
+    expect(liveSwitch("INFINITARY_UNLISTED_LIVE", {})).toBe(false);
+    expect(() => liveSwitch("INFINITARY_UNLISTED_LIVE", { INFINITARY_UNLISTED_LIVE: "1" })).toThrow(
+      /INFINITARY_UNLISTED_LIVE is not in LIVE_LANES \(tests\/helpers\/closedRun\.ts\)/,
+    );
   });
 
   // INF-16809: Homebrew's style cops, the one test that names a reach, fetch gems through curl.

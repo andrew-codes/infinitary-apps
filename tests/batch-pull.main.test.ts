@@ -130,7 +130,6 @@ describe("main's check sorting a push that merged a batch pull request", () => {
         sort: { outputs: { kind: "full" } },
       },
     }).filter((name) => /^Main push · (Desktop checks|Linux startup) \/ /.test(name));
-    expect(mainChecks).toContain("Main push · Desktop checks / Main push · Browser tests (Linux)");
     const left: Record<string, { lanes?: string[]; journeys?: string[] }> = {
       "Check verification request": {},
       "Code checks and build (Linux)": { lanes: ["linux-checks"] },
@@ -156,7 +155,8 @@ describe("main's check sorting a push that merged a batch pull request", () => {
       "Integration tests (Linux; group 3/3)": { lanes: ["integration-3"] },
       "Environment checks (Linux; group 1/2)": { lanes: ["environment-1"] },
       "Environment checks (Linux; group 2/2)": { lanes: ["environment-2"] },
-      "Browser tests (Linux)": { lanes: ["browser"] },
+      "Browser tests (Linux; group 1/2)": { lanes: ["browser-1"] },
+      "Browser tests (Linux; group 2/2)": { lanes: ["browser-2"] },
       "Automatic startup checks (Linux)": { lanes: ["startup"] },
     };
     expect(mainChecks.map((name) => name.slice(name.lastIndexOf(" · ") + 3)).sort()).toEqual(
@@ -191,7 +191,7 @@ describe("main's check sorting a push that merged a batch pull request", () => {
   // journeys ran in six groups, of which group 2 failed first; the lanes are
   // ten groups now (INF-10880), and no one of the six stands for one of the
   // ten, so the alpha reruns the whole serial lane.
-  it("names the lanes batch run 47594742496 did not pass on its first try: one for main, the serial journey lane it split another way for the alpha", () => {
+  it("names the lanes batch run 47594742496 did not pass on its first try: both new Browser groups for main, the serial journey lane it split another way for the alpha", () => {
     const recorded = JSON.parse(
       readFileSync("tests/fixtures/batch-runs/run-47594742496.json", "utf8"),
     ) as {
@@ -213,7 +213,7 @@ describe("main's check sorting a push that merged a batch pull request", () => {
     ).toEqual({
       kind: "partial",
       run: 47594742496,
-      lanes: ["browser"],
+      lanes: ["browser-1", "browser-2"],
       journeys: JOURNEY_GROUPS.filter((group) => group.lane === "desktop").map(
         (group) => `linux-serial-${group.shard}`,
       ),

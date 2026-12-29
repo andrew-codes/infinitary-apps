@@ -18,8 +18,8 @@ import { PI_COMMAND_SUMMARY, PI_COMMANDS_MARKER, piCrewCommands } from "./scenar
  * INF-15109's answer `release`: a release build serves Pi crewmates the app's tools as commands;
  * INF-15553's answer `switch-now`, "Switch Claude now; Pi after its title fix passes a rerun",
  * serves them to the Pi first mate there too since INF-16711's rerun passed. The app runs at the
- * repository's own version, which is no alpha, and reads the shipped switch
- * (docs/axi-commands.md, "The switch"). The first mate commissions the crewmate through its
+ * repository's own version, which is no alpha, and serves every seat commands
+ * (docs/axi-commands.md, "Served as commands"). The first mate commissions the crewmate through its
  * command tool, and the crewmate's report crosses Pi's own shell and the task command channel to
  * land on its task.
  */
@@ -34,10 +34,8 @@ test.afterEach(async () => {
 });
 
 test("a Pi first mate and crewmate in a release build work through their commands", async () => {
-  // The empty setting replaces the hermetic start's `none`, so the app reads the shipped switch.
   launched = await launchApp({
     withMockProvider: true,
-    env: { INFINITARY_APP_TOOL_COMMANDS: "" },
     scenarios: [piCrewCommands],
   });
   const { page, mockProvider } = launched;

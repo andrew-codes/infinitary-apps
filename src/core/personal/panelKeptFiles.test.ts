@@ -69,7 +69,7 @@ function file(name: string, data: Buffer): string {
   return path;
 }
 
-/** The copies and the index a panel's folder holds. */
+/** The copies, their index and the times they were kept: all a panel's folder holds. */
 function folder(slice: string): string[] {
   try {
     return readdirSync(join(userData, "panel-files", slice)).sort();
@@ -107,7 +107,7 @@ describe("keeping a file for a panel's pages to show", () => {
       kind: "video",
     });
     expect(folder("reports")).toEqual(
-      [`${sha256(REPORT)}.file`, `${sha256(RECORDING)}.file`, "kept.json"].sort(),
+      [`${sha256(REPORT)}.file`, `${sha256(RECORDING)}.file`, "kept.json", "kept-at.json"].sort(),
     );
     expect(await readBack(store, "reports", report.id)).toEqual(REPORT);
     const piece = await store.piece("reports", walk.id, 0);

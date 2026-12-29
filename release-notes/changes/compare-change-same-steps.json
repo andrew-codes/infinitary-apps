@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "compare-change-same-steps",
+      "reason": "Developer evaluation tooling only: the comparison of one change also scores averages, steps, tokens and time at the same number of steps, and hand-over steps, each with the range its own repeats allow. The app is unchanged."
+    }
+  ]
+}

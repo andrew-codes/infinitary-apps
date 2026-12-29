@@ -456,11 +456,26 @@ describe("the Pi coding session's production contract", () => {
   });
 
   it("opens an existing session file when resuming", async () => {
-    await openCodingSession({ ...spec, sessionFile: "/tmp/existing.jsonl" });
+    const existing = join(scratchDir("crew-record-"), "existing.jsonl");
+    writeFileSync(existing, "");
+    await openCodingSession({ ...spec, sessionFile: existing });
     expect(piMocks.sessionManagerOpen).toHaveBeenCalledWith(
-      "/tmp/existing.jsonl",
+      existing,
       "/tmp/crewmates/task-1/sessions",
       "/tmp/worktrees/task-1",
+    );
+  });
+
+  // Pi's own open would start an empty conversation under the lost file's name (INF-19193).
+  it("opens a new conversation in its sessions folder when the recorded file is gone", async () => {
+    const gone = join(scratchDir("crew-record-"), "gone.jsonl");
+    piMocks.sessionManagerOpen.mockClear();
+    piMocks.sessionManagerCreate.mockClear();
+    await openCodingSession({ ...spec, sessionFile: gone });
+    expect(piMocks.sessionManagerOpen).not.toHaveBeenCalled();
+    expect(piMocks.sessionManagerCreate).toHaveBeenCalledWith(
+      "/tmp/worktrees/task-1",
+      "/tmp/crewmates/task-1/sessions",
     );
   });
 

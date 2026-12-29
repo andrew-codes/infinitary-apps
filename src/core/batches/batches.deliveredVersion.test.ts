@@ -59,6 +59,51 @@ it.each([
   expect(home.host.merges).toHaveLength(1);
 });
 
+// Intent: INF-18540, whose defect began when one failed fetch at a merge left all 27 changes of
+// the batch with receipts naming no landed commit, which nothing read again. As one rule: a merged
+// batch's changes are recorded merged only with the commits that landed them, however many reads
+// fail first and wherever the app starts over. Bounded check: up to three failed reads, with a
+// restart after any of them.
+it.each(
+  [0, 1, 2, 3].flatMap((fails) =>
+    Array.from({ length: 2 ** fails }, (_, restarts) => ({ fails, restarts })),
+  ),
+)("names each landed commit after $fails failed reads, restarts $restarts", async (order) => {
+  const other = {
+    taskId: "column-labels",
+    branch: "inf/column-labels",
+    head: "9c4e1b7a2d8f0356e9b1c7d4a8f2063b5e9d1c74",
+    title: "feat(report): label the columns",
+    body: "Each column names its unit.",
+    at: 2000,
+  };
+  const home = setup();
+  home.approve(approvedChange);
+  home.approve(other);
+  await home.pass();
+  home.host.report([passed("build")]);
+  home.host.ready("clean");
+  home.landedUnreadFor(order.fails);
+  await home.pass();
+  for (let read = 0; read < order.fails; read++) {
+    expect(home.record().receipts).toEqual([]);
+    expect(home.heard.settled).toEqual([]);
+    expect(home.members()).toEqual([approvedChange.taskId, other.taskId]);
+    if (order.restarts & (1 << read)) await home.restart();
+    else await home.pass();
+  }
+
+  const landed = (title: string) => home.host.main.find((commit) => commit.title === title)?.sha;
+  expect(home.record().receipts).toMatchObject([
+    { taskId: approvedChange.taskId, sha: landed(approvedChange.title) },
+    { taskId: other.taskId, sha: landed(other.title) },
+  ]);
+  expect(landed(other.title)).toBeTypeOf("string");
+  expect(home.record().open).toBeUndefined();
+  expect(home.heard.settled).toEqual([[approvedChange.taskId, other.taskId]]);
+  expect(home.host.merges).toHaveLength(1);
+});
+
 // Intent: the receipt-integrity repair keeps a successful write read-only until
 // its source version is confirmed, even across a restart.
 it.each(["open", "closed", "unreadable"] as const)(

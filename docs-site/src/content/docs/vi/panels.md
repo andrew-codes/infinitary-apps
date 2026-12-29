@@ -56,7 +56,7 @@ Bộ lọc dự án ở đầu cửa sổ thu cửa sổ về một dự án.
 Bạn có thể chọn mỗi bảng thuộc những dự án nào, để bộ lọc dẹp các bảng khác đi.
 
 1. Mở **Cài đặt**, rồi **Bảng**.
-2. Bấm **Dự án** trên hàng của một bảng, hoặc nhấn P trên hàng đó.
+2. Mở menu **⋯** ở cuối hàng của một bảng rồi chọn **Dự án**, hoặc nhấn P trên hàng đó.
 3. Chọn **Dự án đã chọn** rồi đánh dấu các dự án của bảng.
    Tìm theo tên hoặc mã của dự án, hoặc dùng **Chọn tất cả đang hiện**.
 4. Bấm **Lưu**.
@@ -75,7 +75,7 @@ Bạn có thể gỡ bỏ một bảng mà bạn đã yêu cầu, hoặc một b
 - **Trên thanh bên.**
   Kéo phần đầu của bảng vào ô **Thả vào đây để gỡ bỏ** xuất hiện phía trên ô tin nhắn, rồi thả ra.
 - **Trong Cài đặt.**
-  Mở **Cài đặt**, rồi **Bảng**, và nhấp vào nút thùng rác ở cuối hàng của bảng.
+  Mở **Cài đặt**, rồi **Bảng**, và chọn **Gỡ bỏ** trong menu **⋯** ở cuối hàng của bảng.
 - **Bằng bàn phím.**
   Nhấn ⌫ trên mũi tên ở phần đầu của bảng, hoặc trên hàng của nó trong **Cài đặt**, **Bảng**.
 
@@ -99,7 +99,7 @@ Bạn có thể yêu cầu một bảng của riêng mình.
 Hãy nói với thuyền phó bảng đó nên hiển thị gì, chẳng hạn “Hãy làm cho tôi một bảng hiển thị thời tiết ở Tokyo”.
 Một thủy thủ xây dựng nó từ chính các thành phần của ứng dụng, nên nó trông giống phần còn lại của Infinitary.
 
-Có thể ai đó đã làm sẵn: hãy nhờ thuyền phó tìm trong các bảng mà mọi người chia sẻ.
+Có thể ai đó đã làm sẵn: hãy xem các bảng mà mọi người chia sẻ trong Cài đặt → **Cộng đồng**, hoặc nhờ thuyền phó tìm giúp bạn.
 Thẻ của một bảng như vậy nêu tài khoản GitHub của tác giả và những gì bảng đọc, và không có gì được thêm cho đến khi bạn nhấn **Thêm**.
 
 Sau khi thủy thủ đoàn của bạn đã hoàn thành ba tác vụ, một ô trống **Tạo bảng của riêng bạn** xuất hiện ở đầu thanh bên trái.
@@ -116,6 +116,53 @@ Trong ô một dòng, hãy nhấn Enter.
 Trong ô nhiều dòng, Enter thêm một dòng, còn ⌘Enter (Ctrl+Enter trên Linux và Windows) sẽ gửi.
 Nếu một bảng làm từ trước chưa gửi được theo cách này, hãy nhờ thuyền phó cập nhật nó.
 
+## Cho thủy thủ đoàn dùng một bảng {#let-your-crew-use-a-panel}
+
+Một bảng bạn đã yêu cầu có thể cung cấp một số thao tác của nó cho thuyền phó, thủy thủ đoàn và các tự động hóa của bạn, chẳng hạn thêm một món vào thực đơn trong tuần.
+Hãy yêu cầu bằng lời của bạn, chẳng hạn “Hãy cho thủy thủ đoàn thêm món vào bảng Thực đơn của tôi”.
+Họ chỉ dùng được những thao tác mà bảng cung cấp.
+Bảng tự thực hiện từng thay đổi, nên nó hiển thị trạng thái mới ngay.
+
+Mỗi thao tác hỏi bạn trên một thẻ trước khi chạy, cho đến khi bạn chọn **Luôn cho phép** cho thao tác đó.
+Để xem hoặc thay đổi những gì mỗi thao tác được làm, hãy mở **Cài đặt**, rồi **Tích hợp**, và mở hàng của bảng.
+
+Khi bảng đang tắt, tạm dừng, đã dừng hoặc đang được thay đổi, không có gì chạy, và thuyền phó được cho biết lý do.
+Một bảng bạn thêm từ nơi khác không thể cung cấp thao tác.
+
+## Thêm một bảng từ thư mục của chính bạn {#add-a-panel-from-your-own-folder}
+
+Bạn có thể thêm một bảng có tệp nằm trong một thư mục trên máy tính nơi thuyền phó làm việc, chẳng hạn một bảng do chính bạn viết.
+Thư mục chứa `manifest.json` và `panel.tsx` của bảng.
+
+1. Hãy nhờ thuyền phó thêm bảng từ thư mục đó và đưa đường dẫn đầy đủ của thư mục, chẳng hạn `D:\panels\my-clock`.
+2. Đọc thẻ.
+   Thẻ nêu toàn bộ đường dẫn thư mục và những gì bảng có thể đọc.
+3. Nhấp vào **Thêm**.
+
+Nếu `manifest.json` không có `name`, bảng trông giống các bảng bạn đã yêu cầu: không có gì theo sau tiêu đề.
+Nếu tệp ghi tên người làm, tên đó theo sau tiêu đề.
+Để một bảng đã thêm theo cách này trông như bảng của chính bạn, hãy xóa dòng `name`, thêm lại thư mục và đồng ý trên thẻ hỏi bạn.
+
+Infinitary giữ bản sao riêng, nên hãy thêm lại thư mục sau khi bạn thay đổi các tệp trong đó.
+Phiên bản mới được đưa vào mà không cần thẻ, trừ khi những gì nó muốn đọc hoặc làm đã thay đổi, hoặc nó không còn ghi tên người làm.
+
+## Cập nhật hoặc gỡ bỏ những gì bạn đã thêm {#update-or-remove-what-you-added}
+
+Một bảng bạn đã thêm nằm dưới **Đã thêm** trong **Cài đặt**, **Bảng**, và một quy trình bạn đã thêm có hàng riêng trong **Cài đặt**, **Quy trình**.
+Mỗi hàng nêu tác giả, nơi nó đến và phiên bản, cùng nút **Gỡ bỏ**.
+Nếu một bảng từ thư mục của bạn không ghi tác giả hoặc phiên bản, hàng sẽ bỏ phần đó.
+
+Mỗi ngày một lần, Infinitary kiểm tra xem những gì bạn đã thêm từ danh sách công khai có phiên bản mới hơn không.
+Khi có, Hoạt động báo một lần, và hàng đó hiện **Cập nhật**.
+Không có gì được cập nhật cho đến khi bạn nhấn nút đó hoặc nhờ thuyền phó.
+
+- Bản cập nhật của một quy trình hiện một thẻ với từng tệp đã đổi, trước và sau, và **Cập nhật** trên thẻ lấy phiên bản mới.
+- Bản cập nhật của một bảng được áp dụng ngay khi những gì bảng có thể đọc và làm không đổi, còn không thì hỏi trước trên một thẻ.
+
+Nếu thứ bạn đã thêm bị rút vì gây hại, bản của bạn dừng lại, và một thẻ nói lý do.
+Nó không làm gì cho đến khi bạn chọn: **Gỡ bỏ** xóa nó cùng dữ liệu đã lưu, và **Bật lại** dùng lại bản của bạn, không thay đổi.
+Nếu tác giả rút nó, hoặc nó không còn trong kho của tác giả, hàng đó sẽ nói vậy và bản của bạn vẫn hoạt động.
+
 ## Các tệp mà một bảng hiển thị {#files-a-panel-shows}
 
 Một bảng bạn đã yêu cầu có thể cho bạn xem một tệp PDF, một video, một hình ảnh hay một âm thanh, chẳng hạn một báo cáo nó lấy về cho bạn.
@@ -124,6 +171,7 @@ Lật trang và phóng to một tệp PDF bằng các phím mũi tên và + ho�
 **Lưu** sao chép tệp vào thư mục Tải về của bạn.
 Bảng giữ bản sao riêng của từng tệp, tối đa 2 GB, và bỏ những bản cũ nhất trước.
 Các bản sao của nó biến mất khi bạn gỡ bỏ bảng.
+Nếu bảng đã đọc nội dung Google hoặc X của bạn, mỗi bản sao cũng biến mất sau 30 ngày kể từ lần cuối bảng giữ nó, hoặc ngay khi bạn xóa nội dung đó trong Cài đặt → **Tích hợp**.
 Trên iPhone hoặc iPad, tệp mở trong trình xem của điện thoại, giống như [tệp của thẻ](/vi/iphone-and-ipad/#open-a-cards-files).
 
 ## Những gì một bảng có thể đọc {#what-a-panel-can-read}

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "edited-rounds-signed-older-files",
+      "reason": "A request for a pushed version's edited test rounds now downloads the older files it compares with using the run's token, so a refused unsigned download no longer fails it; this changes only the project's own checks, not the app."
+    }
+  ]
+}

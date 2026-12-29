@@ -1,5 +1,4 @@
 import { existsSync } from "node:fs";
-import { basename, dirname } from "node:path";
 import type { RebuildDeclaration } from "@shared/checkRepair";
 import { deliveryForRecord, opensPullRequest, type RepoView } from "@shared/repos";
 import { branchWorkGoesInto } from "@shared/workingBranch";
@@ -8,9 +7,9 @@ import type { Forge } from "../forge";
 import type { TaskRecord } from "../storage/taskRecords";
 import { adoptTaskBranch } from "../workspace/adoptTaskBranch";
 import { defaultBranchName, resolveCommit } from "../workspace/changeReading";
-import { git } from "../workspace/git";
 import { landingBranch } from "../workspace/localLand";
 import { branchNameRefusal } from "../workspace/taskBranches";
+import { repositoryAt } from "../workspace/taskClone";
 import { currentCarefulApproval } from "./carefulRepair";
 import { type ChangeContext, numberLabel } from "./changeContext";
 import { checkedOutBranch } from "./changePublication";
@@ -224,7 +223,6 @@ async function localAdopt(
 ): Promise<void> {
   const cwd = record.worktreeDir;
   if (!cwd) throw new Error("The task has no working copy here.");
-  const common = await git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  const repoDir = basename(common) === ".git" ? dirname(common) : common;
+  const repoDir = await repositoryAt(cwd);
   await adoptTaskBranch({ repoDir, cwd, taskId: record.id, from, to, restore });
 }

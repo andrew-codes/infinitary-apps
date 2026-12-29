@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "windows-held-start",
+      "kind": "fix",
+      "title": "A Windows PC does its work when Windows holds back the start",
+      "body": "On some Windows PCs that run work for your first mate, Windows took the request to start that work and never ran it, while Infinitary said the work ran. Infinitary now notices, starts the work itself, keeps it going after a crash, a restart, an update or your next sign-in, and hands it back once Windows starts it again. If it still cannot start, the PC and Settings → Devices both say that Windows has not started it, with a way to try again.",
+      "area": "devices",
+      "noPicture": "What changes is that the work starts; the line shows only when it still cannot.",
+      "noDocsSite": "The docs site does not describe how Windows starts a PC's work.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

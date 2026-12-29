@@ -16,11 +16,15 @@ import type {
   InstalledBrowser,
 } from "@core/host";
 import { processRoots } from "@core/placed/processRoots";
-import { AskGrants, cookieUrl, type PageClipboard } from "../pageProtocol";
+import { AskGrants, type ComputerClipboard, cookieUrl, type OwnClipboard } from "../pageProtocol";
 import { CdpPipe } from "./cdpPipe";
-import { type ChromePage, driveChromePage } from "./chromePage";
+import { chromeArguments, windowless } from "./chromeArguments";
+import { type ChromeDock, createChromeDock } from "./chromeDock";
+import { type ChromePage, type ChromePageInput, driveChromePage } from "./chromePage";
 import type { InstalledBrowserPolicy } from "./chromePolicy";
+import { ComputerCalls } from "./computerCalls";
 import { browserNames } from "./findChrome";
+import { CLIPBOARD_SITE, type ClipboardPage, ownClipboard } from "./ownClipboard";
 
 /**
  * Google Chrome as the task browser's second engine (docs/task-browser.md,
@@ -53,10 +57,10 @@ function minimumChromeMajor(platform: NodeJS.Platform): number {
 }
 
 /**
- * Chrome on Linux never answers its own screenshot of a minimized window,
- * and on Windows it leaves a fresh page's first one unanswered and then
- * every other one (#540), so there pictures come from the page's picture
- * stream. A Mac's Chrome answers every screenshot.
+ * Chrome on Windows leaves a fresh page's first screenshot unanswered and
+ * then every other one (#540), so there pictures come from the page's
+ * picture stream. A Mac's Chrome answers every screenshot, and so does one
+ * with no window on Linux, which shares Windows' path.
  */
 function pictureFromStream(platform: NodeJS.Platform): boolean {
   return platform === "linux" || platform === "win32";
@@ -80,21 +84,11 @@ const STOP_MS = 5_000;
 const EXTENSIONS_MS = 30_000;
 /** How often the wait looks again. */
 const EXTENSION_POLL_MS = 250;
-/** How often a Mac's Chrome is checked for a task window out of the Dock. */
-const DOCK_WATCH_MS = 300;
-/**
- * How long after a page starts opening a window out of the Dock is that page
- * opening: Chrome shows the window a new page opens in until the host puts
- * it back.
- */
-const OPENING_QUIET_MS = 1_500;
 /**
  * How long a page's ask to open an address in a new tab or window marks a
  * page with that address as the page's own, never one from outside Chrome.
  */
 const ASKED_MS = 10_000;
-/** How long after the person's own browser was handed something a reopen hands it nothing more. */
-const HANDED_MS = 3_000;
 
 /**
  * Why Chrome could not open a browser: the built-in engine opens it instead,
@@ -134,59 +128,6 @@ export function fromOutside(url: string | undefined): { url?: string } | undefin
 export function chromeMajor(product: string): number | undefined {
   const match = /^(?:Chrome|Edg)\/(\d+)\./.exec(product);
   return match ? Number(match[1]) : undefined;
-}
-
-/**
- * How Chrome starts: its own profile folder, the private pipe, no first
- * window, no first-run page, and pages that keep drawing and running while
- * its window is minimized. The page is not marked as driven by automation
- * (`navigator.webdriver`), which the pipe would otherwise mark. WebRTC
- * reaches its peers only through the proxy, so never around the guard.
- * The profile keeps nothing in the computer's keychain or password store,
- * and binds no site's sign-in to a key in it (device-bound sessions, which
- * Google's sign-in starts): an empty context is in memory only, and a key kept
- * in the keychain would outlive it, or raise the keychain's own dialog where
- * none is reachable. The kept profile's sign-ins are on disk in its folder,
- * encrypted with Chrome's own fixed stand-in key (`--use-mock-keychain`,
- * `--password-store=basic`), never one the system keeps: they are as safe as
- * the computer's login and its disk (docs/task-browser.md, "Signed-in sites").
- * Chrome neither installs nor wakes Google's updater, which would outlive it
- * (the updater the person's own Chrome set up still keeps Chrome current).
- * Chrome keeps its disk cache, the pages and scripts its sites sent, inside
- * the profile folder (`--disk-cache-dir`), as it does on Windows: on a Mac or
- * Linux it would keep it in the cache folder (`chromeCacheFolder`), where the
- * files command does not refuse it and neither a fresh profile's stop nor
- * Remove all deletes it.
- */
-export function chromeArguments(
-  profileDir: string,
-  platform: NodeJS.Platform,
-  proxy?: string,
-  browser: InstalledBrowser = "chrome",
-): string[] {
-  return [
-    // The kept profile's own pages use its default context, whose one proxy
-    // is the kept guard, loopback included, as an empty context's is.
-    ...(proxy ? [`--proxy-server=${proxy}`, "--proxy-bypass-list=<-loopback>"] : []),
-    `--user-data-dir=${profileDir}`,
-    // Chrome puts the profile's own folder under this one, `Default` as with
-    // `--user-data-dir`, so its cache lands in `Default/Cache` and
-    // `Default/Code Cache` inside the profile.
-    `--disk-cache-dir=${profileDir}`,
-    "--remote-debugging-pipe",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--no-startup-window",
-    ...(browser === "chrome" ? ["--disable-blink-features=AutomationControlled"] : []),
-    "--disable-backgrounding-occluded-windows",
-    "--disable-renderer-backgrounding",
-    "--disable-background-timer-throttling",
-    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-    "--disable-updater-scheduler",
-    "--disable-features=EnableBoundSessionCredentials,DeviceBoundSessions,DeviceBoundSessionCredentialsMac",
-    ...(platform === "darwin" ? ["--use-mock-keychain"] : []),
-    ...(platform === "linux" ? ["--password-store=basic"] : []),
-  ];
 }
 
 /**
@@ -312,7 +253,7 @@ export type ChromeEngineOptions = {
   downloadsDir: string;
   /** The environment every child the app starts runs with. */
   env: () => NodeJS.ProcessEnv;
-  clipboard: PageClipboard;
+  clipboard: ComputerClipboard;
   log: (line: string) => void;
   /**
    * Whether an app on this computer claims an address only another app
@@ -352,6 +293,12 @@ export type ChromeEngineOptions = {
    * the person meant for their own.
    */
   ownBrowser?: (url: string | undefined) => void;
+  /**
+   * With `ownBrowser`, hide one running app, by its process. While Stage
+   * Manager is on, macOS puts a window that came out of the Dock back there
+   * only while its app is hidden. A Dock click shows the app again.
+   */
+  hideApp?: (pid: number) => Promise<void>;
 };
 
 /**
@@ -438,6 +385,8 @@ type Running = {
   keptReady?: Promise<void>;
   /** Kept browsers whose first page Chrome has not attached yet, oldest first. */
   awaitingFirst: Context[];
+  /** The calls its pages make to programs on this computer. */
+  computerCalls: ComputerCalls;
   contexts: Map<string, Context>;
   /** Each attached page's context and session, by its target. */
   targets: Map<string, { context: Context; sessionId: string }>;
@@ -446,26 +395,21 @@ type Running = {
   /** Pages a page asked to open, by opener, with the address it asked for. */
   windowOpens: Map<string, string[]>;
   /**
-   * The kept profile's blank pages it opens only to clear a site's data, by
-   * address: Chrome clears an origin's data only through a page's session.
+   * The blank pages the engine opens for itself, by address, each told its
+   * session: one clears a site's data, since Chrome clears an origin's data
+   * only through a page's session, and one reaches Chrome's own clipboard.
    */
-  clearingPages: Map<string, (sessionId: string) => void>;
+  ownPages: Map<string, (sessionId: string) => void>;
   /** Each address a page asked to open in a new tab or window, with when it asked. */
   asked: Map<string, number>;
-  /** The windows the host put in the Dock, by Chrome's window id. */
-  docked: Set<number>;
-  /** Pages attached and not yet settled in their window. */
-  settling: number;
-  /** Until when a window out of the Dock is a page opening, in ms since the epoch. */
-  quietUntil: number;
-  /** When the person's own browser was last handed something, in ms since the epoch. */
-  handedAt: number;
-  /** The check for a task window out of the Dock, with `ownBrowser`. */
-  dockWatch?: NodeJS.Timeout;
+  /** Its windows and the Dock. */
+  dock: ChromeDock;
+  /** Chrome's own clipboard, where it has no window and so never reaches the computer's. */
+  ownClipboard?: OwnClipboard;
 };
 
-/** The address of a blank page the kept profile opens only to clear a site's data. */
-const CLEARING_PAGE = "about:blank#infinitary-clearing-";
+/** The address of a blank page the engine opens for itself. */
+const OWN_PAGE = "about:blank#infinitary-own-";
 
 export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
   const browser = options.browser ?? "chrome";
@@ -553,7 +497,11 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
           // Chrome starts in its own folder, so nothing it starts that outlives
           // it keeps the app's folder as its own.
           cwd: dirname(executable),
-          env: options.env(),
+          // A windowless Chrome never learns where the desktop is either: its
+          // graphics libraries would still connect to it (Mesa asks it which card to use).
+          env: windowless(options.platform)
+            ? { ...options.env(), DISPLAY: undefined, WAYLAND_DISPLAY: undefined }
+            : options.env(),
           stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
         },
       );
@@ -561,7 +509,7 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
       throw new ChromeUnavailable("would-not-start", String(error));
     }
     spawned.child = child;
-    // A site the person let use the microphone here is no crewmate's program (docs/macos-privacy.md).
+    // A site the person let use the microphone or camera here is no crewmate's program (docs/macos-privacy.md).
     if (child.pid) child.once("exit", processRoots.addOwnBrowser(child.pid));
     let stderr = "";
     child.stderr?.on("data", (chunk: Buffer) => {
@@ -621,26 +569,31 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
       extensions: policy?.extensions ?? [],
       ...(proxy ? { proxy } : {}),
       awaitingFirst: [],
+      computerCalls: new ComputerCalls(pipe, (frameId) => contextOfFrame(state, frameId)?.open),
       contexts: new Map(),
       targets: new Map(),
       sessions: new Map(),
-      clearingPages: new Map(),
+      ownPages: new Map(),
       windowOpens: new Map(),
       asked: new Map(),
-      docked: new Set(),
-      settling: 0,
-      quietUntil: 0,
-      handedAt: 0,
+      dock: createChromeDock({
+        send: pipe.send.bind(pipe),
+        pid: child.pid,
+        name,
+        log: options.log,
+        ownBrowser: options.ownBrowser,
+        hideApp: options.hideApp,
+      }),
     };
+    if (windowless(options.platform)) {
+      state.ownClipboard = ownClipboard(options.clipboard, () => clipboardPage(state));
+    }
     pipe.on((method, params, sessionId) => event(state, method, params, sessionId));
     pipe.onClose(() => ended(state, `${name} closed`));
-    if (options.ownBrowser) {
-      state.dockWatch = setInterval(() => void watchDock(state), DOCK_WATCH_MS);
-      state.dockWatch.unref();
-    }
     child.once("exit", () => pipe.close());
     // A new page in any context is held until its requests are heard.
     await pipe.send("Target.setDiscoverTargets", { discover: true });
+    await state.computerCalls.start();
     await pipe.send("Target.setAutoAttach", {
       autoAttach: true,
       waitForDebuggerOnStart: true,
@@ -655,7 +608,7 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
 
   /** Chrome is gone: every browser in it is gone with it. */
   const ended = (state: Running, reason: string): void => {
-    clearInterval(state.dockWatch);
+    state.dock.stop();
     if (current === state) {
       current = undefined;
       running = undefined;
@@ -775,6 +728,11 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
       void attached(state, params);
       return;
     }
+    if (method === "Target.targetCreated") {
+      const info = params.targetInfo as { targetId: string; type?: string };
+      if (info.type === "service_worker") state.computerCalls.serviceWorkers.add(info.targetId);
+      return;
+    }
     if (method === "Target.targetInfoChanged") {
       const info = params.targetInfo as { targetId: string; url?: string; title?: string };
       const route = state.targets.get(info.targetId);
@@ -787,12 +745,14 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
         state.sessions.delete(String(params.sessionId));
       }
       const targetId = String(params.targetId);
+      if (method === "Target.targetDestroyed") state.computerCalls.ended(targetId);
       const route = state.targets.get(targetId);
       if (!route) return;
       state.targets.delete(targetId);
       state.sessions.delete(route.sessionId);
       const page = route.context.pages.get(targetId);
       route.context.pages.delete(targetId);
+      if (page) state.computerCalls.closed(route.context.open, page);
       // A browser that already ended, or never finished opening, tells the core nothing more.
       if (!page || route.context.ended) return;
       if (page === route.context.first) {
@@ -802,6 +762,10 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
       } else {
         page.closedItself();
       }
+      return;
+    }
+    if (method === "Fetch.requestPaused") {
+      state.computerCalls.paused(params);
       return;
     }
     if (method === "Browser.downloadWillBegin") {
@@ -814,17 +778,35 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
   };
 
   /**
+   * Close a page once `before` ran, and put the window Chrome brought out for
+   * it back in the Dock, when that is one the host keeps there.
+   */
+  const closeAndDock = async (
+    state: Running,
+    targetId: string,
+    before: () => Promise<unknown>,
+  ): Promise<void> => {
+    const windowId = await state.pipe
+      .send<{ windowId: number }>("Browser.getWindowForTarget", { targetId })
+      .then(
+        (answer) => answer.windowId,
+        () => undefined,
+      );
+    await before().catch(() => undefined);
+    await state.pipe.send("Target.closeTarget", { targetId }).catch(() => undefined);
+    if (windowId !== undefined && state.dock.keeps(windowId)) await state.dock.put(windowId);
+  };
+
+  /**
    * A page the app will not run. Closing it while Chrome holds it at its
    * start ends the page that opened it too, so it runs first with every
    * request it makes held, and never let go, until it closes.
    */
   const discard = (state: Running, sessionId: string, targetId: string): void => {
-    void state.pipe
-      .send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId)
-      .then(() => state.pipe.send("Runtime.runIfWaitingForDebugger", {}, sessionId))
-      .catch(() => undefined)
-      .then(() => state.pipe.send("Target.closeTarget", { targetId }))
-      .catch(() => undefined);
+    void closeAndDock(state, targetId, async () => {
+      await state.pipe.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
+      await state.pipe.send("Runtime.runIfWaitingForDebugger", {}, sessionId);
+    });
   };
 
   /** A page asked to open `url` in a new tab or window. */
@@ -832,21 +814,6 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
     const now = Date.now();
     for (const [address, at] of state.asked) if (now - at > ASKED_MS) state.asked.delete(address);
     if (url) state.asked.set(url, now);
-  };
-
-  /**
-   * Hand the person's own browser what this browser's Chrome received for
-   * it. A reopen soon after anything was handed is the same click's.
-   */
-  const handOff = (state: Running, url: string | undefined): void => {
-    const now = Date.now();
-    if (!url && now - state.handedAt < HANDED_MS) return;
-    state.handedAt = now;
-    options.log(
-      // i18n-exempt: a line in the app's log, which no window shows
-      `[task-browser] ${name} received ${url ? "a link" : "a reopen"} meant for the person's own ${name}, handed to it`,
-    );
-    options.ownBrowser?.(url);
   };
 
   /**
@@ -869,95 +836,15 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
     }
     const from = fromOutside(info.url);
     if (!from || (info.url && state.asked.has(info.url))) return false;
-    void (async () => {
-      const windowId = await state.pipe
-        .send<{ windowId: number }>("Browser.getWindowForTarget", { targetId: info.targetId })
-        .then(
-          (answer) => answer.windowId,
-          () => undefined,
-        );
-      await state.pipe
-        .send("Target.closeTarget", { targetId: info.targetId })
-        .catch(() => undefined);
-      if (windowId !== undefined && state.docked.has(windowId)) await dock(state, windowId);
-    })();
-    handOff(state, from.url);
+    void closeAndDock(state, info.targetId, async () => undefined);
+    state.dock.handOff(from.url);
     return true;
-  };
-
-  /**
-   * On a Mac, a task window out of the Dock that the host did not bring out
-   * and no page opening explains: the person's Dock click reached this
-   * browser's Chrome, which shows its last window. It goes back, and the
-   * person's own browser opens instead.
-   */
-  const watchDock = async (state: Running): Promise<void> => {
-    if (state.settling > 0 || Date.now() < state.quietUntil || state.docked.size === 0) return;
-    let out = false;
-    for (const windowId of [...state.docked]) {
-      const shown = await outOfDock(state, windowId);
-      if (shown === undefined) {
-        state.docked.delete(windowId);
-        continue;
-      }
-      if (!shown) continue;
-      // A page that started opening meanwhile brought it out.
-      if (state.settling > 0 || Date.now() < state.quietUntil) return;
-      out = true;
-      await dock(state, windowId);
-    }
-    if (out) handOff(state, undefined);
-  };
-
-  /**
-   * Whether Chrome's window is out of the Dock, or undefined once it is gone.
-   * On a Mac, Chrome reads a zoomed window, one that fills the screen's free
-   * area, as maximized even in the Dock, and so every window that opens at a
-   * zoomed frame its profile saved (outside request #1988). Chrome refuses to
-   * maximize a window in the Dock and takes the ask as no change for a zoomed
-   * window on the screen, so the ask tells the two apart and moves neither.
-   */
-  const outOfDock = async (state: Running, windowId: number): Promise<boolean | undefined> => {
-    const bounds = await state.pipe
-      .send<{ bounds: { windowState?: string } }>("Browser.getWindowBounds", { windowId })
-      .then(
-        (answer) => answer.bounds,
-        () => undefined,
-      );
-    if (!bounds) return undefined;
-    if (bounds.windowState !== "maximized") return bounds.windowState !== "minimized";
-    return state.pipe
-      .send("Browser.setWindowBounds", { windowId, bounds: { windowState: "maximized" } })
-      .then(
-        () => true,
-        () => false,
-      );
-  };
-
-  /** Chrome's window goes to the Dock, and stays there until the host brings it out. */
-  const dock = async (state: Running, windowId: number): Promise<void> => {
-    try {
-      await state.pipe.send("Browser.setWindowBounds", {
-        windowId,
-        bounds: { windowState: "minimized" },
-      });
-      state.docked.add(windowId);
-    } catch {
-      // A window that closed, with its last page, stays nowhere.
-      state.docked.delete(windowId);
-    }
   };
 
   /** A page Chrome attached and holds before it runs: a browser's first, or one a page opened. */
   const attached = async (state: Running, params: Record<string, unknown>): Promise<void> => {
     if (outside(state, params.targetInfo as { targetId: string })) return;
-    state.settling += 1;
-    try {
-      await attachedPage(state, params);
-    } finally {
-      state.settling -= 1;
-      state.quietUntil = Date.now() + OPENING_QUIET_MS;
-    }
+    await state.dock.whileOpening(() => attachedPage(state, params));
   };
 
   const attachedPage = async (state: Running, params: Record<string, unknown>): Promise<void> => {
@@ -972,6 +859,7 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
     if (info.url?.startsWith("chrome-extension://")) {
       // The organization's extension: it runs as Chrome runs it, never as a
       // page of a task browser, and never takes a browser's first page.
+      state.computerCalls.extensions.add(info.targetId);
       void state.pipe
         .send("Runtime.runIfWaitingForDebugger", {}, sessionId)
         .catch(() => undefined)
@@ -979,11 +867,11 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
         .catch(() => undefined);
       return;
     }
-    const clearing = info.url ? state.clearingPages.get(info.url) : undefined;
-    if (clearing) {
-      // Held at its start, so nothing runs in it; it only lends its session,
-      // and never takes the place of a kept browser waiting for its first page.
-      clearing(sessionId);
+    const lent = info.url ? state.ownPages.get(info.url) : undefined;
+    if (lent) {
+      // Held at its start; it lends the engine its session, and never takes
+      // the place of a kept browser waiting for its first page.
+      lent(sessionId);
       return;
     }
     const context = options.kept
@@ -1009,12 +897,14 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
         targetId: info.targetId,
         events: context.open,
         open: context.open,
+        mark: state.computerCalls.mark,
         viewport: context.open.viewport,
         cookies: context.cookies,
         clipboard: options.clipboard,
+        ownClipboard: state.ownClipboard,
         grants: context.grants,
         pictureFromStream: pictureFromStream(options.platform),
-        showWindow: (shown) => showWindow(state, info.targetId, sessionId, shown),
+        ...windowOf(state, info.targetId, sessionId),
         claims,
         close: () => release(state, context),
       }).catch(() => undefined);
@@ -1046,12 +936,14 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
       targetId: info.targetId,
       events: popup.events as HostPageEvents,
       open: context.open,
+      mark: state.computerCalls.mark,
       viewport: popup.viewport,
       cookies: context.cookies,
       clipboard: options.clipboard,
+      ownClipboard: state.ownClipboard,
       grants: context.grants,
       pictureFromStream: pictureFromStream(options.platform),
-      showWindow: (shown) => showWindow(state, info.targetId, sessionId, shown),
+      ...windowOf(state, info.targetId, sessionId),
       claims,
       close: () => {
         void state.pipe
@@ -1120,14 +1012,22 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
       .catch(() => undefined);
   };
 
+  /**
+   * How a page's window opens. A windowless Chrome's is never minimized: it is
+   * on no screen already, and there Chrome draws a minimized page's first
+   * frame only sometimes, without which a press is lost and no picture comes.
+   */
+  const hidden = windowless(options.platform) ? {} : { windowState: "minimized" };
+
   /** Chrome's window for a page goes to the Dock: the page keeps drawing, nobody sees it there. */
   const minimize = async (state: Running, targetId: string): Promise<void> => {
+    if (windowless(options.platform)) return;
     try {
       const { windowId } = await state.pipe.send<{ windowId: number }>(
         "Browser.getWindowForTarget",
         { targetId },
       );
-      await dock(state, windowId);
+      await state.dock.put(windowId);
     } catch {
       // A tab in a window already minimized has nothing more to do.
     }
@@ -1153,16 +1053,22 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
         "Browser.getWindowForTarget",
         { targetId },
       );
-      state.docked.delete(windowId);
-      await state.pipe.send("Browser.setWindowBounds", {
-        windowId,
-        bounds: { windowState: "normal" },
-      });
+      await state.dock.bringOut(windowId);
       await state.pipe.send("Page.bringToFront", {}, sessionId);
     } catch {
       // A page already gone has no window to show.
     }
   };
+
+  /** A page's way to its window, which a Chrome with none on the desktop does not have. */
+  const windowOf = (
+    state: Running,
+    targetId: string,
+    sessionId: string,
+  ): Pick<ChromePageInput, "showWindow"> =>
+    windowless(options.platform)
+      ? {}
+      : { showWindow: (shown) => showWindow(state, targetId, sessionId, shown) };
 
   const grantsOf = (state: Running, context: () => Context | undefined): AskGrants =>
     new AskGrants(async (permission, origin, granted) => {
@@ -1301,7 +1207,7 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
           url: "about:blank",
           newWindow: true,
           background: true,
-          windowState: "minimized",
+          ...hidden,
         });
         const page = await ready;
         await minimize(running, targetId);
@@ -1356,7 +1262,7 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
         browserContextId,
         newWindow: true,
         background: true,
-        windowState: "minimized",
+        ...hidden,
       });
       const page = await ready;
       await minimize(running, targetId);
@@ -1518,27 +1424,73 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
       ))
     )
       return;
-    const address = `${CLEARING_PAGE}${randomUUID()}`;
-    const lent = new Promise<string>((resolve) => state.clearingPages.set(address, resolve));
+    const { targetId, sessionId } = await ownPage(state);
+    try {
+      await clear(sessionId);
+    } finally {
+      await state.pipe.send("Target.closeTarget", { targetId }).catch(() => undefined);
+    }
+  };
+
+  /** A blank page of the engine's own, held before anything runs in it. */
+  const ownPage = async (state: Running): Promise<{ targetId: string; sessionId: string }> => {
+    const address = `${OWN_PAGE}${randomUUID()}`;
+    const lent = new Promise<string>((resolve) => state.ownPages.set(address, resolve));
     let targetId: string | undefined;
     try {
       ({ targetId } = await state.pipe.send<{ targetId: string }>("Target.createTarget", {
         url: address,
         newWindow: true,
         background: true,
-        windowState: "minimized",
+        ...hidden,
       }));
       const sessionId = await Promise.race([
         lent,
         new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), START_MS)),
       ]);
-      if (!sessionId) throw new Error("Chrome lent no page to clear the site's data");
-      await clear(sessionId);
+      if (sessionId) return { targetId, sessionId };
     } finally {
-      state.clearingPages.delete(address);
-      if (targetId) {
-        await state.pipe.send("Target.closeTarget", { targetId }).catch(() => undefined);
+      state.ownPages.delete(address);
+    }
+    await state.pipe.send("Target.closeTarget", { targetId }).catch(() => undefined);
+    throw new Error("Chrome lent the engine no page of its own");
+  };
+
+  /** The page Chrome's own clipboard is read and written through, at an address the engine answers itself. */
+  const clipboardPage = async (state: Running): Promise<ClipboardPage> => {
+    const { targetId, sessionId } = await ownPage(state);
+    const send: ClipboardPage["send"] = (method, params) =>
+      state.pipe.send(method, params ?? {}, sessionId);
+    const close = (): void => {
+      void state.pipe.send("Target.closeTarget", { targetId }).catch(() => undefined);
+    };
+    const answering = state.pipe.on((method, params, from) => {
+      if (from !== sessionId || method !== "Fetch.requestPaused") return;
+      void send("Fetch.fulfillRequest", {
+        requestId: params.requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: "Content-Type", value: "text/html" }],
+      }).catch(() => undefined);
+    });
+    try {
+      for (const name of ["clipboard-read", "clipboard-write"]) {
+        await state.pipe.send("Browser.setPermission", {
+          permission: { name },
+          setting: "granted",
+          origin: CLIPBOARD_SITE,
+        });
       }
+      await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+      // The clipboard answers only a page that has focus.
+      await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+      await send("Runtime.runIfWaitingForDebugger");
+      await send("Page.navigate", { url: `${CLIPBOARD_SITE}/` });
+      return { send, close };
+    } catch (error) {
+      close();
+      throw error;
+    } finally {
+      answering();
     }
   };
 
@@ -1603,7 +1555,8 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
           url: () => page?.page.url() ?? "",
           evaluate: (expression: string) =>
             page ? page.evaluate(expression) : Promise.resolve(null),
-          shown: async () => (await outOfDock(state, await windowOf())) === true,
+          shown: async () =>
+            (await state.dock.isOut(await windowOf())) === true && !windowless(options.platform),
           windowState: async () =>
             (
               await state.pipe.send<{ bounds: { windowState?: string } }>(

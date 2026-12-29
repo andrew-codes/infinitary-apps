@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "reader-digest-count-line-test",
+      "reason": "Test data only: a replay test's sample digest opens with the count line a read's report must have. Nothing a person sees changes."
+    }
+  ]
+}

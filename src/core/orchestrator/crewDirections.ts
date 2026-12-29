@@ -17,6 +17,10 @@ import type { SessionEvent } from "../session/session";
  * turn that never reached its model sends the set again. A conversation
  * whose folds the host cannot hear - one held on a computer outside
  * the current work major - is served the set on every turn, as before.
+ *
+ * A request witnesses a read only while the prompt may still be read: a
+ * copy whose prompt its session gave back unread is unread again, whatever
+ * requests its turn made (`returnedDirections`).
  */
 export type HeldDirections = {
   /** The conversation the copy went to: its session's id, which a renewal changes. */
@@ -27,6 +31,8 @@ export type HeldDirections = {
   input: string;
   /** The session read that input. */
   read: boolean;
+  /** That input came back unread, so no request witnesses it: only a read naming it does. */
+  returned?: true;
 };
 
 /** Whether a turn of `conversation` carries `block`: false only when it already holds this very set. */
@@ -55,6 +61,20 @@ export function handedDirections(
 }
 
 /**
+ * The copy that input `served` carried, once its session gave that input back unread: a prompt
+ * can join a turn the client started by itself, whose own requests read as reads of it. It keeps
+ * its place, so a session that names the input late still makes it held. A copy another input
+ * carried stands.
+ */
+export function returnedDirections<Slot extends HeldDirections | undefined>(
+  held: Slot,
+  served: string,
+): Slot {
+  if (held?.input !== sha256(served)) return held;
+  return { ...held, read: false, returned: true };
+}
+
+/**
  * What the conversation holds after one of its session's events: a read of
  * the input that carried the copy, or a model request after it, makes the
  * copy held; a fold forgets it, so the next turn carries the set again.
@@ -66,7 +86,7 @@ export function heardDirections<Held extends HeldDirections>(
   if (!held) return held;
   if (event.type === "context_compacted") return undefined;
   if (held.read) return held;
-  if (event.type === "request_started") return { ...held, read: true };
+  if (event.type === "request_started") return held.returned ? held : { ...held, read: true };
   if (event.type === "input_read" && event.textSha256 === held.input)
     return { ...held, read: true };
   return held;

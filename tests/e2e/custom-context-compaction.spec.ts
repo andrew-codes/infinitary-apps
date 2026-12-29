@@ -2,6 +2,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { inSeatCommands } from "../../src/core/axi/appToolWords";
+import { SEAT_COMMAND_TOOL_NAME } from "../../src/core/axi/seatCommands";
 import {
   DELIVERY_CHANGES,
   DELIVERY_COMPACT,
@@ -9,6 +11,7 @@ import {
 } from "../../src/core/orchestrator/contextDelivery";
 import { FIRSTMATE_FAILURE_CARD_ID } from "../../src/core/orchestrator/hostCards";
 import { chatFrame, customChatText } from "../helpers/customApiDialect";
+import { appCommandLine } from "../helpers/scriptedCalls";
 import { fillCustomApi, saveCustomApi } from "./customApi";
 import { chooseWhereFirstMateLives } from "./firstLaunch";
 import { askFirstmate } from "./lastTurn";
@@ -56,6 +59,7 @@ test("Firstmate compacts and keeps answering on a 48k custom model", async () =>
   const out = test.info().outputPath("wire");
   mkdirSync(out, { recursive: true });
   const log: Logged[] = [];
+  const whole = [DELIVERY_COMPLETE, DELIVERY_COMPACT].map(inSeatCommands);
   let calls = 0;
   const server = createServer(async (req, res) => {
     let raw = "";
@@ -84,7 +88,7 @@ test("Firstmate compacts and keeps answering on a 48k custom model", async () =>
       ? "check"
       : system.includes("context summarization assistant")
         ? "summary"
-        : body.tools?.some((tool) => tool.function.name === "emit_card")
+        : body.tools?.some((tool) => tool.function.name === SEAT_COMMAND_TOOL_NAME)
           ? "firstmate"
           : "other";
     const entry: Logged = {
@@ -104,8 +108,7 @@ test("Firstmate compacts and keeps answering on a 48k custom model", async () =>
     if (kind === "summary") entry.summaryInputChars = transcript.length;
     if (kind === "firstmate" && body.messages.at(-1)?.role === "user") {
       const context = servedContext(raw);
-      if (context?.delivery === DELIVERY_COMPLETE || context?.delivery === DELIVERY_COMPACT)
-        entry.context = "complete";
+      if (whole.includes(String(context?.delivery))) entry.context = "complete";
       if (context?.delivery === DELIVERY_CHANGES) entry.context = "changes";
       entry.recovery = context?.recovery !== undefined;
     }
@@ -177,10 +180,13 @@ test("Firstmate compacts and keeps answering on a 48k custom model", async () =>
     const recoverySteer = entry.recovery === true && body.messages.at(-2)?.role === "tool";
     if (kind === "firstmate" && body.messages.at(-1)?.role === "user" && !recoverySteer) {
       calls += 1;
-      const args = JSON.stringify({
-        title: `Noted part ${calls}`,
-        body: "I read the log part you pasted.",
-      });
+      const command = appCommandLine(
+        {
+          name: "emit_card",
+          args: { title: `Noted part ${calls}`, body: "I read the log part you pasted." },
+        },
+        true,
+      );
       res.end(
         chatFrame({
           tool_calls: [
@@ -188,7 +194,10 @@ test("Firstmate compacts and keeps answering on a 48k custom model", async () =>
               index: 0,
               id: `call_${calls}`,
               type: "function",
-              function: { name: "emit_card", arguments: args },
+              function: {
+                name: SEAT_COMMAND_TOOL_NAME,
+                arguments: JSON.stringify({ command }),
+              },
             },
           ],
         }) +

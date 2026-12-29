@@ -397,7 +397,9 @@
       el("div", { class: "row-badges" }, [
         badge(state.tone, state.label),
         mount.running ? badge("accent", "building", { dot: true }) : null,
-        mount.source === "installed" ? badge("neutral", `added · ${mount.by}`) : null,
+        mount.source === "installed"
+          ? badge("neutral", mount.by === null ? "added" : `added · ${mount.by}`)
+          : null,
         mount.server ? badge("neutral", "server", { mono: true }) : null,
       ]),
       el("div", { class: "row-title" }, [mount.title]),

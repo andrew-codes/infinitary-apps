@@ -741,27 +741,30 @@ type AccountIdentityRecord = {
 };
 
 /**
- * Locate and read the account config the way Claude Code does. The legacy
- * config inside the config folder wins when present. Otherwise the terminal's
- * own login keeps oauthAccount at the home root, and a folder the client ran
- * in with CLAUDE_CONFIG_DIR set keeps it inside that folder.
+ * The client's own configuration file, found the way Claude Code finds it.
+ * The legacy config inside the config folder wins when present. Otherwise
+ * the terminal's own login keeps it at the home root, and a folder the
+ * client ran in with CLAUDE_CONFIG_DIR set keeps it inside that folder.
  */
+export async function claudeConfigFile(
+  configDir: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string> {
+  const legacyPath = join(configDir, ".config.json");
+  const legacy = await stat(legacyPath).catch(() => undefined);
+  if (legacy?.isFile()) return legacyPath;
+  const home = isDefaultClaudeConfigDir(configDir, env)
+    ? env.CLAUDE_CONFIG_DIR?.trim() || claudeHome(env)
+    : configDir;
+  return join(home, ".claude.json");
+}
+
+/** The account a config folder's client is signed in to, from its configuration file. */
 async function readAccountIdentityRecord(
   configDir: string,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<AccountIdentityRecord | undefined> {
-  const legacyPath = join(configDir, ".config.json");
-  const home = isDefaultClaudeConfigDir(configDir, env)
-    ? env.CLAUDE_CONFIG_DIR?.trim() || claudeHome(env)
-    : configDir;
-  let identityPath = legacyPath;
-  try {
-    const info = await stat(identityPath);
-    if (!info.isFile()) throw new Error("legacy config is not a file");
-  } catch {
-    identityPath = join(home, ".claude.json");
-  }
-
+  const identityPath = await claudeConfigFile(configDir, env);
   try {
     const info = await stat(identityPath);
     const cached = identityCache.get(configDir);

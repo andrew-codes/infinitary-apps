@@ -1,6 +1,3 @@
-import type { BatchRecord } from "@shared/batches";
-import { AUTOMATIC_COMPUTER } from "@shared/placement";
-import type { RepoView } from "@shared/repos";
 import { describe, expect, it, vi } from "vitest";
 import {
   AT,
@@ -13,9 +10,9 @@ import {
   write,
 } from "../../../tests/helpers/combineHost";
 import { practiceAt, report } from "../../../tests/helpers/practiceAt";
+import { practicePanel as panel } from "../../../tests/helpers/practicePanel";
 import { type CombineInput, combine } from "./combine";
 import { combined } from "./line";
-import { batchesView } from "./view";
 
 // This file chains real git and is not about the utility-QoS clamp, so what
 // the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
@@ -39,44 +36,7 @@ const title = (at: Host, approvedAt = 3_000, text = "Report") =>
     approvedAt,
   });
 
-/** The waiting line as the panel reads it eight minutes after `AT`. */
-function panel(record: BatchRecord, practice?: ReturnType<typeof practiceAt>) {
-  const repo: RepoView = {
-    id: "repo-meter",
-    name: "meter",
-    path: "/projects/meter",
-    setupKind: "clone",
-    kind: "project",
-    origin: null,
-    host: { kind: "github", name: "github.com" },
-    delivery: "queue-pr",
-    autonomy: false,
-    rigor: "standard",
-    runsOn: AUTOMATIC_COMPUTER,
-    batch: record,
-  };
-  const [shown] = batchesView({
-    repos: [repo],
-    projectOf: () => undefined,
-    place: () => "GitHub",
-    reading: () => undefined,
-    task: () => undefined,
-    approval: () => undefined,
-    review: () => undefined,
-    now: AT + 8 * 60_000,
-    ...(practice ? { practice: () => practice.snapshot() } : {}),
-  }).repos;
-  return {
-    at: shown?.practiceAt,
-    line: shown?.line.map((each) => [
-      each.taskId,
-      each.practice ??
-        (each.practiceMoved ? "moved" : (each.practiceClashesWith ?? "not checked yet")),
-    ]),
-  };
-}
-
-describe("the last finished check of the waiting line", () => {
+describe("the last check of the waiting line", () => {
   it("is read again after a restart, and a change that joined since is not checked yet", async () => {
     const at = host();
     const first = report(at, "task-first", "'date', 'total', 'tax'", 1_000);
@@ -87,7 +47,7 @@ describe("the last finished check of the waiting line", () => {
       at: undefined,
       line: [
         ["task-first", "fits"],
-        ["task-second", "rebuilding"],
+        ["task-second", "rebuilding, clashed with task-first"],
       ],
     });
 
@@ -97,7 +57,7 @@ describe("the last finished check of the waiting line", () => {
       at: AT,
       line: [
         ["task-first", "fits"],
-        ["task-second", "rebuilding"],
+        ["task-second", "rebuilding, clashed with task-first"],
         ["task-title", "not checked yet"],
       ],
     });
@@ -107,7 +67,7 @@ describe("the last finished check of the waiting line", () => {
       at: undefined,
       line: [
         ["task-first", "fits"],
-        ["task-second", "rebuilding"],
+        ["task-second", "rebuilding, clashed with task-first"],
         ["task-title", "fits"],
       ],
     });
@@ -159,12 +119,11 @@ describe("the last finished check of the waiting line", () => {
     await home.run();
     expect(panel(home.record(), home).line).toEqual([
       ["task-first", "fits"],
-      ["task-second", "rebuilding"],
-      ["task-title", "not checked yet"],
+      ["task-second", "rebuilding, clashed with task-first"],
+      ["task-title", "fits"],
     ]);
-    await home.run();
-    expect(reads).toHaveLength(2);
-    expect(panel(home.record(), home).line?.at(-1)).toEqual(["task-title", "fits"]);
+    // One try each: the version that was replaced is never read, nor another change twice.
+    expect(reads.flatMap((read) => read.changes)).toEqual(home.record().line);
   });
 
   it("says a change's pushed branch is no longer at its approved version", async () => {
@@ -195,11 +154,11 @@ describe("the last finished check of the waiting line", () => {
     expect(home.told).toEqual([]);
     expect(panel(home.record(), home).line).toEqual([
       ["task-title", "fits"],
-      ["task-review", "main"],
+      ["task-review", "clashes with main"],
     ]);
   });
 
-  it("does not blame the branch for an outside pull request that clashes with the open batch", async () => {
+  it("names the open batch's change an outside pull request clashes with, not the branch", async () => {
     const at = host();
     const outside = outsidePull(at).change;
     const member = report(at, "task-member", "'date', 'total', 'device'", 500);
@@ -218,6 +177,6 @@ describe("the last finished check of the waiting line", () => {
       line: [outside],
     });
     await home.run();
-    expect(panel(home.record(), home).line).toEqual([["task-review", "not checked yet"]]);
+    expect(panel(home.record(), home).line).toEqual([["task-review", "clashes with task-member"]]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type FakePage, flush, harness } from "../../../tests/helpers/taskBrowserStandIn";
+import { FakePage, flush, harness } from "../../../tests/helpers/taskBrowserStandIn";
 import type { HostAskKind } from "../host";
 
 /**
@@ -106,6 +106,41 @@ describe("a permission the captain is asked", () => {
     expect(await camera.answer).toBe(false);
     expect(page.effects).toContain("revoke asks");
     expect(browsers.fact("t1")).not.toHaveProperty("ask");
+  });
+
+  it("answers an ask made while the page's camera is ending no, and never shows it", async () => {
+    const { browsers, page, handle } = await held();
+    let again: Promise<boolean> | undefined;
+    const revoke = page.revokeAsks;
+    // A page that hears its camera end may ask for it again at once.
+    page.revokeAsks = async () => {
+      again = asks(page, "camera").answer;
+      await flush();
+      expect(browsers.fact("t1")).not.toHaveProperty("ask");
+      await revoke();
+    };
+    expect(await browsers.returnControl("t1", handle)).toEqual({ ok: true });
+    expect(await again).toBe(false);
+    expect(await browsers.takeControl("t1", handle)).toEqual({ ok: true });
+    void asks(page, "camera");
+    await flush();
+    expect(browsers.fact("t1")).toHaveProperty("ask");
+  });
+
+  it("takes back what a window was let use that finished opening after control returned", async () => {
+    const { browsers, page, handle } = await held();
+    const popup = page.opened.onPopup(`${URL}/call`);
+    if (!popup) throw new Error("The core refused the window");
+    const late = new FakePage(
+      { ...page.opened, ...popup.events, viewport: popup.viewport },
+      page.cookies,
+      page.store,
+    );
+    expect(await browsers.returnControl("t1", handle)).toEqual({ ok: true });
+    popup.opened(late);
+    await flush();
+    expect(late.effects).toContain("revoke asks");
+    expect(late.copies).toBe(false);
   });
 });
 

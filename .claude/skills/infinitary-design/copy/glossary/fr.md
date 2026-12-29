@@ -19,6 +19,7 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | account | compte | |
 | administrative template (Windows) | modèle d’administration | Windows’s own French name; the Group Policy editor shows « Modèles d’administration ». |
 | administrator password | Mot de passe administrateur | The account password for sudo, not a password to sign in over SSH. |
+| advice (on a review's findings) | conseil | The Advise button: "Conseiller". |
 | agent plugins | plugins d’agent | Only the plugins turned on in the person's coding agent; a panel stays "panneau". |
 | AI-powered agent (what Google's Gmail and Calendar servers serve) | agent basé sur l’IA | "agents d’IA" for AI agents in general. |
 | Allow (secrets approval button) | « Autoriser » |  |
@@ -48,15 +49,20 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | bot (a Discord bot) | bot | Masculine, « le bot »; Discord's own French word. |
 | branch | branche | |
 | bring up to date | mettre à jour | "l’aura mise à jour"; never "rebaser" and never "conflit". |
+| browser (a web browser paired with the first mate) | navigateur | The button that pairs one is « Contrôler depuis un navigateur web », the feature's one name. |
 | builder (the crewmate whose change a review reads) | constructeur | The crewmate whose change a review reads; "le fournisseur du constructeur". |
 | built in place | construit sur place | |
+| cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | repère de cache | |
 | Calendar, Drive, Docs, Sheets (Google's products) | Agenda, Drive, Docs, Sheets | Google's own French names; Gmail stays Gmail. |
 | call (a voice call with the first mate) | appel | Masculine; "raccrocher" to end it; the same word as an integration's call, told apart by context. |
 | call (one request an integration action sends) | appel | Masculine; "{place} a arrêté l’appel". |
+| camera (a computer's own, which a card may ask for) | caméra | Feminine; macOS and Windows French say "caméra" for the computer's too. |
 | Can run your first mate, Runs your first mate (a computer's switches) | Peut faire tourner votre second ; Fait tourner votre second | Same verb as the runner's fixed reason. |
 | Cancel move (a task's move that waits) | Annuler le déplacement | The record's button while the move waits. |
 | captain | capitaine | The word a ship's crew uses; masculine default form, lowercase mid-sentence ("Bienvenue à bord d’Infinitary, capitaine"). |
 | card | carte | Feminine. |
+| certificate (the HTTPS certificate Tailscale gives a computer's name) | certificat | "certificat HTTPS", as the Tailscale rows already say. |
+| certificate log (public, where certificates are recorded) | journal de certificats | "journaux publics de certificats". |
 | Chat (card button) | Discuter | A verb, as buttons are; pages name it as the button shows. |
 | CI's queue (where a check run waits) | file de sa CI | As the app says it: « en attente dans la file de sa CI »; CI is feminine. |
 | claim (a recorded relationship) | affirmation | "Affirmation enregistrée". |
@@ -123,6 +129,7 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | frame (a frame inside a web page) | cadre | Masculine; in the administrator guide's section on the crew's browser. |
 | Full access | Accès complet | a Crew actions mode |
 | gate (the checks work passes before it merges) | point de contrôle | "Ici, rien ne passe par un point de contrôle"; kept apart from "les vérifications". |
+| Graphics chip | puce graphique | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | stratégie de groupe | Windows’s own French name. |
 | guest (an anonymous viewer of a shared card) | invité | "Invité 3"; masculine default. |
 | guidance (words held for a crewmate) | instructions |  |
@@ -154,6 +161,7 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | land, ship (never said) | fusionner | |
 | Leave (a device) | Quitter | |
 | level (a model's slot) | niveau | "slot" is never said: "Niveaux des modèles", "en {level}". |
+| license (a shared runbook's or panel's) | Licence | |
 | link (a shared card's web link) | lien | |
 | live validation | validation en direct | Trying the change for real; kept apart from the checks. |
 | live voice / live voice model | voix en direct / modèle de voix en direct | Settings → Intelligence's section for speech-to-speech models such as Grok Voice and Gemini Live. |
@@ -175,7 +183,9 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | merge queue (the host's own) | file de fusion | |
 | Merges on its own | Fusionne seul | "fusionne seul" in the feed. |
 | message box | zone de message | |
+| microphone | micro | Masculine; the short form, as people say it. |
 | middle half (Usage, Cost per task) | moitié centrale | The band between the quarter and three-quarter marks of a week's tasks. |
+| Mine (Community's tab, and the mark on the person's own item) | De moi | What the person made, whether or not it is shared; tab and mark read the same. |
 | model | modèle | |
 | mount (a FUSE file system's, on Linux) | montage | "limite de montages" for FUSE's limit. |
 | Move to a computer (the button on a task's record) | Déplacer vers un ordinateur | Opens the picker beside Déplacer vers; its confirm button is Déplacer. |
@@ -189,6 +199,7 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | out of reach | hors de portée | Never "hors ligne" or "déconnecté". |
 | Override (a merge card's state where your words pass a hold) | Dérogation | The formal word for an exception to a rule; "exception" reads as an error. |
 | Overruled (the Wrapped number) | Corrigées | |
+| pair / paired (a browser with the first mate) | associer / associé | As a paired phone is "ce téléphone associé". |
 | panel | panneau | |
 | part (of a task) | partie | Feminine: "toutes les parties". |
 | passcode (iOS) | code | As French iOS says "Face ID et code". |
@@ -204,6 +215,7 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | PR #N | PR #N | Kept as is, in mono. |
 | practice version (of the next batch) | version d’essai |  |
 | priority: urgent / high / normal / low (a task's) | Urgente / Haute / Normale / Basse | The record's Priority cell, the priority mark's label and Tasks' By priority headers; normal shows only as a header. |
+| private window (a browser's) | fenêtre de navigation privée | As browsers' French names it. |
 | project | projet | |
 | project files (a repository's `.infinitary` folder) | fichiers du projet | The docs page and glossary entry for the folder. |
 | prompt (an automation's) | consigne | What the second is told on a schedule, as in "Consigne de la tâche". |
@@ -248,20 +260,24 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | Run over SSH | Exécuter via SSH | Names the connection in the button that opens the review, unlike Run in Terminal. |
 | runbooks | procédures | The Settings section "Procédures". |
 | runner (a CI's machine that runs checks) | exécuteur | GitHub's French docs say "exécuteur". |
+| sample (a voice's, under Hear it) | extrait | "Écouter" is Hear it. |
 | Save secret / Don't save (an ask for a secret) | Enregistrer le secret / Ne pas enregistrer | The ask card's buttons; never the word for keep. |
 | saved reset (a provider's, refills the allowance) | réinitialisation enregistrée | ChatGPT's saved resets for Codex; Infinitary uses one only when the person chooses Use a saved reset, through Codex. |
 | Secrets approvals (the phone's Settings row) | Approbations des secrets | Under This phone. |
+| section (of a card) | section | A heading, folded section, question or figure of a card, as Go to a section lists them. Feminine. |
 | send back (a change out of a batch) | renvoyer | "Renvoyer avec un motif". |
 | server (a Discord server) | serveur | Discord's own French word; its channels are « salons ». |
 | server, address (a custom API's) | serveur, adresse | Said only where English names the person's own server and its address. |
 | session, transcript (never said) | conversation | |
 | Set by your organization | Défini par votre organisation | Settings → General's heading on a managed computer. |
 | Settings | Réglages | As macOS French says it; macOS's own "System Settings" is "Réglages Système". |
+| sign (a commit), signing key | signer, clé de signature | "commits signés". |
 | sign in / sign in again | se connecter / se reconnecter | |
 | sign-in | connexion | "votre connexion GitHub", "la connexion {place} de l’app". |
 | skill (a runbook's, for crewmates) | compétence | Feminine, as the Runbooks examples already say. |
 | spending budget (a pay-per-use account's own amount per day, week or month) | budget de dépenses | "Budget" alone on the button, the row and the task's facts; the crew "répartit son travail" (paces) according to it. |
 | squash (the host's merge method) | squash | Kept as GitHub's method name. |
+| Stable, Alpha (the update channels) | Stable, Alpha | Quoted in a sentence, as in: sur le canal « Stable ». |
 | standing reply (your words kept on a task, which pass its holds) | réponse permanente | Feminine. |
 | start | démarrer | "Démarrée", "Démarrer un nouveau projet". |
 | Start now (a task's or a card's button) | Démarrer maintenant |  |
@@ -276,8 +292,11 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | tablet | tablette | An iPad or an Android tablet. |
 | tag (a name a project gives one commit, such as v1.2.0) | tag | Kept as Git says it, masculine ("un tag"), so it never reads as a task's "étiquette". |
 | tag (a project's name for a kind of task) | étiquette | The catalog's own word ("Étiquettes", "Ajouter une étiquette"), plain French for a label put on a thing; feminine, so "une étiquette renommée"; a task "porte" one and the verb is "étiqueter". |
+| tailnet (a person's Tailscale network) | votre réseau Tailscale | Never "tailnet", as the Tailscale rows already say. |
+| Take back (a listing the person shared) | Retirer | Ends the listing only; copies people added stay, so it never reads as deleting. |
 | task | tâche | Feminine, so feed lines about a task agree ("Terminée", "Écartée"). |
 | task board / its lanes | tableau des tâches / En attente de vous, Réserve, En attente, En cours, Terminées · 7 j | |
+| task status (Backlog / Queued / Starting / Working / Idle / Interrupted / Waiting on you / Done / Dropped) | Réserve / En attente / Démarrage / Au travail / Au repos / Interrompue / En attente de vous / Terminée / Écartée | The word beside a task's status mark, on the desktop and the phone alike. |
 | tenant (a Microsoft Entra tenant) | locataire | Microsoft's own French word ("restrictions de locataire"); in the administrator guide's section on the crew's browser. |
 | test call (a live voice model's check) | appel de test | "un court appel de test". |
 | Text size; Text Size, Control Center (iOS's own names) | Taille du texte; Taille du texte, centre de contrôle | iOS's own French names for the control. |
@@ -285,6 +304,7 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | the project's host | l’hébergeur du projet | |
 | the record (a task's record) | la fiche (de la tâche) | "Fiche de la tâche" as a label; "dossier" would collide with a folder. |
 | the task's lane (where its guidance waits) | file de messages de la tâche |  |
+| Theme look: corners, lines, glow, quiet text, scroll bar | coins, lignes, lueur, texte discret, barre de défilement | What a person's own theme sets beside its colors. |
 | Theme: Device / Dark / Light | Thème : Appareil / Sombre / Clair |  |
 | this computer | cet ordinateur | Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). |
 | This phone, This iPad (the phone's Settings side) | Ce téléphone; Cet iPad | The side of the phone's Settings for the device's own settings; the other side is First mate. |
@@ -303,6 +323,7 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | Use this client for an AI-powered agent (Google Cloud's checkbox) | « Use this client for an AI-powered agent » | Google's console shows its own translation, which the app cannot check, so the label stays English in quotes. |
 | user (another user account on this computer) | utilisateur | "as {user}" is "sous l’utilisateur {user}", as in "Sous un autre utilisateur". |
 | version (replaces SHA, hash) | version | Feminine: "la version {version}", "une version plus récente". |
+| video generation, video (Settings > Intelligence list) | génération de vidéos, vidéo | A video a crewmate makes as part of its work; a card's own recording keeps the demo words. |
 | vote (on a shared card's options) | vote, voter | "Le vote est clos". |
 | waiting on others (sub-line under Working) | en attente d'autres personnes | |
 | warm working copy | copie de travail déjà prête |  |

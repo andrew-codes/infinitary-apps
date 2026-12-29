@@ -501,4 +501,42 @@ describe("a crewmate's pictures in its actions", () => {
     );
     expect(reader.of(task("t1"))).toEqual([{ at: T0 + 1000, text: "Made a picture: art/fox.png" }]);
   });
+
+  // The approved video plan's item 9: Activity says a video was made, with
+  // its path, once its answer says the file was written.
+  it("shows a video once it is made, never one still being made", () => {
+    const root = scratchDir("infinitary-crew-videos-");
+    const dirOf = (taskId: string) => join(root, taskId, "sessions");
+    const reader = new CrewActions({ recordDirOf: dirOf, appTools: crewmateAppTools() });
+    mkdirSync(dirOf("t1"), { recursive: true });
+    const answer = (seconds: number, id: string, text: string): Line => ({
+      type: "message",
+      timestamp: iso(seconds),
+      message: {
+        role: "toolResult",
+        toolCallId: id,
+        toolName: "generate_video",
+        content: [{ type: "text", text }],
+      },
+    });
+    writeFileSync(
+      join(dirOf("t1"), "2026-12-26T10-00-00-000Z_pi.jsonl"),
+      jsonl([
+        { type: "session", version: 3, id: "pi-1", timestamp: iso(0), cwd: WORKTREE },
+        piCall(1, "generate_video", { prompt: "Waves", path: "art/waves.mp4" }),
+        answer(
+          2,
+          "c1",
+          'generate_video has no video yet: xAI is still making it; call again with request "req-1".',
+        ),
+        piCall(3, "generate_video", { request: "req-1", path: `${WORKTREE}/art/waves.mp4` }),
+        answer(
+          4,
+          "c3",
+          'generate_video made "art/waves.mp4" with Grok: 6.0 seconds, 1280 x 720 MP4; it cost $0.84.',
+        ),
+      ]),
+    );
+    expect(reader.of(task("t1"))).toEqual([{ at: T0 + 3000, text: "Made a video: art/waves.mp4" }]);
+  });
 });

@@ -1,6 +1,6 @@
 import type { BatchRebuild } from "@shared/batches";
 import { generatedPaths, git } from "../workspace/git";
-import { rebased, settledTree } from "./stackReplay";
+import { holdingBase, rebased, settledTree } from "./stackReplay";
 
 /** What a change built on a batch version is carried as: the difference `from` to `theirs`. */
 export type OwnWork = {
@@ -42,11 +42,30 @@ export async function ownWork(input: {
   tip: string;
   regenerates?: boolean;
 }): Promise<OwnWork | null> {
-  const { repoDir, taskId, version, members, from, theirs } = input;
-  const plain: OwnWork = { from, theirs, earlier: [], kept: [] };
-  const places = members.flatMap((member, place) =>
-    member.taskId === taskId && !input.stands(member.head) ? [place] : [],
+  const places = input.members.flatMap((member, place) =>
+    member.taskId === input.taskId && !input.stands(member.head) ? [place] : [],
   );
+  return ownWorkAt({ ...input, changes: input.members.length, places });
+}
+
+/**
+ * `ownWork` with the version's changes given only as their number and the
+ * places of the change's own earlier versions that stand neither ahead nor
+ * merged: what a computer counting a change's lines is told (`changeLines`,
+ * `../workspace/workspaceService`), which holds no batch record.
+ */
+export async function ownWorkAt(input: {
+  repoDir: string;
+  version: string;
+  changes: number;
+  places: readonly number[];
+  from: string;
+  theirs: string;
+  tip: string;
+  regenerates?: boolean;
+}): Promise<OwnWork | null> {
+  const { repoDir, version, places, from, theirs } = input;
+  const plain: OwnWork = { from, theirs, earlier: [], kept: [] };
   const listed = await git(repoDir, [
     "rev-list",
     "--first-parent",
@@ -58,8 +77,8 @@ export async function ownWork(input: {
   // The default branch holds the whole version, so the change's earlier work is under it already.
   if (commits.length === 0) return plain;
   // It may hold only the version's first changes, where a batch it was made on merged since.
-  if (places.length === 0 && commits.length <= members.length) return plain;
-  const earlier = await commitsAt(repoDir, commits, members.length, places);
+  if (places.length === 0 && commits.length <= input.changes) return plain;
+  const earlier = await commitsAt(repoDir, commits, input.changes, places);
   if (!earlier) return null;
   if (earlier.length === 0) return plain;
   let without = from;
@@ -77,7 +96,7 @@ export async function ownWork(input: {
   }
   return {
     from: without,
-    theirs: await rebased(repoDir, theirs, without),
+    theirs: await holdingBase(repoDir, theirs, without),
     earlier,
     kept: [...kept].sort(),
   };

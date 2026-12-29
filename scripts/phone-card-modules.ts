@@ -2,9 +2,36 @@
  * INF-16773's fix 1 (the captain's pick: "the card bundle reaches the card and panel parts only when card code
  * changed"): the iPhone's card and panel hosts bundle about two hundred desktop modules, most of them not card code, so
  * a comment in one used to run every card and panel part. scripts/generate-phone-cards.ts records the repository files
- * each host is built from here, by host file name, and the phone chooser reads them (scripts/affected-phone.ts).
+ * each host and the catalog file are built from here, by file name, and the phone chooser reads them
+ * (scripts/affected-phone.ts).
  */
 export const HOST_MODULES = "scripts/phone-card-modules.generated.json";
+
+/**
+ * The catalog file each phone app keeps beside its hosts: the whole catalog and the language state, which every page
+ * running a host loads first, under this global, so the hosts carry none of the catalog (INF-16784's part 2).
+ */
+export const PHONE_CARD_CATALOG = "CardCatalog.generated.js";
+export const PHONE_CARD_CATALOG_GLOBAL = "PhoneCardCatalog";
+
+/**
+ * The hosts beside a catalog file, by path, whose own code calls the catalog's messages: every file the record
+ * (`modules`, the parsed HOST_MODULES) names but the catalog file, as `read` gives it. Empty with no record or any host
+ * unread, so a chooser places no catalog change rather than dropping an unread host's parts.
+ */
+export function catalogHosts(
+  catalog: string, modules: Readonly<Record<string, readonly string[]>> | undefined, read: (path: string) => string | undefined,
+): Map<string, string> {
+  const hosts = new Map<string, string>();
+  for (const name of Object.keys(modules ?? {})) {
+    if (name === PHONE_CARD_CATALOG) continue;
+    const path = `${catalog.slice(0, catalog.lastIndexOf("/"))}/${name}`;
+    const text = read(path);
+    if (text === undefined) return new Map();
+    hosts.set(path, text);
+  }
+  return hosts;
+}
 
 /**
  * Card code: the card runtime, the renderer's cards, frames, panels and design tokens, the frame bridge and the

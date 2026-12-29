@@ -16,6 +16,8 @@ import { RISK_CHART_GAP } from "../design/cards/riskRadar";
 import { ModelChip } from "../design/core/ModelChip";
 import { useCutWords } from "../design/core/overflowTitle";
 import { TaskPriorityMark } from "../design/core/TaskPriorityMark";
+import { PhoneRisk } from "../phone/PhoneRisk";
+import { usePhoneLayout } from "../phone/phoneLayout";
 import { NoteAnchor } from "./AnnotationControls";
 import { afterMergeParts } from "./afterMergeStrip";
 import { CardFiles } from "./CardFiles";
@@ -120,6 +122,7 @@ export function PastCardColumn({
   size,
   maximized = false,
   surface = true,
+  threadBelow = false,
   onDrawn,
   onInteraction,
   onPicture,
@@ -132,6 +135,8 @@ export function PastCardColumn({
   /** The card is maximized, told to its body's document with its size. */
   maximized?: boolean;
   surface?: boolean;
+  /** The phone layout: its thread follows its body in the one scrolling column. */
+  threadBelow?: boolean;
   onDrawn?: () => void;
   onInteraction?: () => void;
   onPicture?: React.ComponentProps<typeof HtmlCardBody>["onPicture"];
@@ -164,7 +169,8 @@ export function PastCardColumn({
   // The risk chart the card showed, at the title's top right as it stood
   // (docs/card-authoring.md "The risk chart").
   const asideRef = useRef<HTMLDivElement>(null);
-  const risk = past.risk;
+  const phone = usePhoneLayout();
+  const risk = phone ? undefined : past.risk;
   const sentWords = anythingElseOf(past.answers);
   const carried = past.carried;
   const bodyRef = useCardReadingPlace(pastReadingPlaceId(past.id));
@@ -216,6 +222,11 @@ export function PastCardColumn({
           {writer && (
             <div style={{ padding: "var(--space-2) var(--space-4) 0" }}>
               <ModelChip label={writer} />
+            </div>
+          )}
+          {phone && past.risk && (
+            <div style={{ padding: "var(--space-2) var(--space-4) 0" }}>
+              <PhoneRisk risk={past.risk} />
             </div>
           )}
           <div
@@ -389,6 +400,11 @@ export function PastCardColumn({
           onInteraction={onInteraction}
         />
       </div>
+      {threadBelow && (
+        <div data-card-thread-below="" data-past-thread="">
+          <MessageList messages={past.messages} />
+        </div>
+      )}
     </ResponseCard>
   );
 }

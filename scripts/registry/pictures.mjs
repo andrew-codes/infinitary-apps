@@ -37,6 +37,12 @@ function png(bytes) {
   return null;
 }
 
+/** A whole still PNG's size, or null. */
+export const pngSize = (bytes) => {
+  const size = png(bytes);
+  return size?.width ? size : null;
+};
+
 function jpeg(bytes) {
   if (bytes.readUInt16BE(0) !== 0xffd8) return null;
   let size = null;

@@ -110,9 +110,6 @@ export function usageReport(usages) {
   return { items: items.size, reads, total, perItem, limitedAt: limited?.startedAt ?? null, ranBeforeLimit: ran.size };
 }
 
-/** How many distinct items the local round answered must be compared before GitHub's side may post. */
-export const COMPARED_BEFORE_SENDING = 100;
-
 const wouldPost = (decision) => (decision.action ? decision.action.post : decision.decision === "would-send");
 
 const distinct = (rows) => [...new Set(rows.map(({ number }) => number))].sort((a, b) => a - b);
@@ -163,13 +160,7 @@ function main() {
   if (report.held) {
     const { items, posted, undecided } = report.held;
     const named = (numbers) => (numbers.length ? `: ${numbers.map((n) => `#${n}`).join(", ")}` : "");
-    const enough = report.compared >= COMPARED_BEFORE_SENDING;
     console.log(`Of ${items} items the local round held as odd, GitHub would have answered ${posted.length}${named(posted)}; it never decided ${undecided.length}${named(undecided)}.`);
-    console.log(
-      posted.length || !enough
-        ? `Sending stays off: ${[...(enough ? [] : [`${report.compared} of ${COMPARED_BEFORE_SENDING} items compared`]), ...(posted.length ? ["a held reply would have gone out"] : [])].join("; ")}.`
-        : `Sending may turn on: ${report.compared} items compared and no held reply would have gone out.`,
-    );
   }
   const u = report.usage;
   console.log(`Tokens per item read over ${u.reads} reads of ${u.items} items: ${u.perItem.input} input, ${u.perItem.cacheRead} cached read, ${u.perItem.cacheWrite} cache write, ${u.perItem.output} output.`);

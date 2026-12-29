@@ -1,5 +1,5 @@
 import { PROGRESS_TOOL_NAMES } from "@shared/events";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type FakeSession,
   fakeBinding,
@@ -278,6 +278,59 @@ describe("the watched bounds on the host's one clock", () => {
     session.dispose();
     await session.closed();
     expect(fake.disposed).toBe(true);
+  });
+});
+
+// The captain's ask of 2026-12-27 (INF-19806's approved piece "end-turn"): an
+// interrupt always ends the turn within about 5 seconds, and nothing but an
+// interrupt ends one that ignores its stop.
+describe("a person's stop", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("settles a prompt whose backend ignores the stop after 5 seconds, having let the backend go", async () => {
+    vi.useFakeTimers();
+    const { session, fake } = await watched();
+    fake.abort = async () => {};
+    let settled = false;
+    const prompting = session.prompt("hello").then(() => {
+      settled = true;
+    });
+    const stopped = session.endTurn?.();
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(settled).toBe(false);
+    expect(fake.disposed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await Promise.all([prompting, stopped]);
+    expect(fake.disposed).toBe(true);
+  });
+
+  it("lets nothing go when the backend answers its stop, or when no turn is open", async () => {
+    const { session, fake } = await watched();
+    await session.endTurn?.();
+    expect(fake.aborts).toEqual([]);
+    const prompting = session.prompt("hello");
+    await session.endTurn?.();
+    await prompting;
+    expect(fake.aborts).toEqual([undefined]);
+    expect(fake.disposed).toBe(false);
+  });
+
+  it("still watches a session that closed with its prompt open, until that prompt ends", async () => {
+    const { clock, session, fake, ticks } = await watched();
+    fake.abort = async () => {};
+    const cut = vi.spyOn(fake, "abort");
+    const prompting = session.prompt("hello");
+    fake.dispose();
+    await fake.closed();
+    await Promise.resolve();
+    ticks(5);
+    expect(cut).toHaveBeenCalledWith(requestTimeoutErrorMessage(REQUEST_MS));
+    expect(clock.registrations()).toHaveLength(1);
+    fake.settle();
+    await prompting;
+    await vi.waitFor(() => expect(clock.registrations()).toEqual([]));
   });
 });
 

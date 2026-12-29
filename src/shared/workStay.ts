@@ -110,7 +110,7 @@ export type MoveEnding = {
   reason?: string;
   /** Who asked for the move; a cancel a line confirmed names none. */
   by?: "captain" | "firstmate";
-  /** A move the hours in a direction asked for (`ComputerMove.hours`). */
+  /** A move the app asked because the hours its computer takes work ended (`ComputerMove.hours`). */
   hours?: true;
   /** A move the app asked because a heavy run waited in its line (`ComputerMove.waited`). */
   waited?: true;

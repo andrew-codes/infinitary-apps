@@ -4,12 +4,14 @@ import * as m from "../../src/shared/i18n/messages.generated";
 import { scratchDir } from "../helpers/scratchDirs";
 import { type GitHubStub, seedGitHubSignIn, startGitHubStub } from "./githubStub";
 import { type LaunchedApp, launchApp } from "./launch";
+import { recordOpened } from "./openedPages";
+import { joinByLink } from "./replacedPage";
 import { readSavedData } from "./savedData";
 import { runFromSearch } from "./windowKeys";
 
 /**
  * Settings → Community (INF-17153's approved plan; docs/release-notes.md
- * "The star ask"): GitHub, Discord and X, each opening its page in the
+ * "The star ask"): GitHub, Discord and X on their own tab, each opening its page in the
  * browser, and the star's two states. The addresses are typed here, the one
  * place that checks where each button takes the person.
  */
@@ -20,25 +22,23 @@ const PAGES = [
   ["community-x", "https://x.com/getinfinitary"],
 ] as const;
 
-/** The system browser, replaced by a recorder: nothing here opens a page. */
-async function recordOpened(app: ElectronApplication): Promise<() => Promise<string[]>> {
-  await app.evaluate(({ shell }) => {
-    const opened: string[] = [];
-    (globalThis as { __fmOpened?: string[] }).__fmOpened = opened;
-    shell.openExternal = async (url: string) => {
-      opened.push(url);
-    };
-  });
-  return () => app.evaluate(() => (globalThis as { __fmOpened?: string[] }).__fmOpened ?? []);
-}
-
 /** The captain's reply on INF-17177's merge card: every button reads Open, starred or not. */
 async function expectOpenButtons(page: Page): Promise<void> {
   for (const [id] of PAGES) await expect(row(page, id).getByRole("button")).toHaveText("Open");
 }
 
-const rows = (page: Page) => page.locator("[data-community] [data-setting]");
 const row = (page: Page, id: string) => page.locator(`[data-setting="${id}"]`);
+const tab = (page: Page, id: string) => page.locator(`[data-community-tab="${id}"]`);
+
+/** The links' tab by keys: command search opens Find, and Shift+Tab from its field is the tab strip. */
+async function openLinks(app: ElectronApplication, page: Page): Promise<void> {
+  await runFromSearch(app, page, "settings.community");
+  await expect(page.locator("[data-community-find]")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(tab(page, "find")).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(tab(page, "links")).toBeFocused();
+}
 
 const starReads = (github: GitHubStub) =>
   github.signedRequests().filter((entry) => entry.request === STAR_READ).length;
@@ -75,17 +75,16 @@ test("Community opens from command search, and each row opens its page by keyboa
   try {
     const { app, page } = launched;
     const opened = await recordOpened(app);
-    await runFromSearch(app, page, "settings.community");
-    await expect(rows(page)).toHaveCount(3);
+    await openLinks(app, page);
     const star = row(page, "community-github");
     await expect(star).toContainText(m.settingsCommunityGitHubAsk());
-    // The command leaves the first button focused, so Enter and Tab reach every page.
+    await expect(star).toBeVisible();
+    await expectOpenButtons(page);
     await expect(
       star.getByRole("button", { name: m.settingsCommunityGitHubOpen(), exact: true }),
-    ).toBeFocused();
-    await expectOpenButtons(page);
+    ).toBeVisible();
     for (const [index, [id]] of PAGES.entries()) {
-      if (index > 0) await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
       await expect(row(page, id).getByRole("button")).toBeFocused();
       await page.keyboard.press("Enter");
       await expect.poll(async () => (await opened()).length).toBe(index + 1);
@@ -115,7 +114,7 @@ test("Community says the person starred the project, there and from a window con
   });
   let air: LaunchedApp | undefined;
   try {
-    await runFromSearch(pro.app, pro.page, "settings.community");
+    await openLinks(pro.app, pro.page);
     const starred = async (page: Page) => {
       const star = row(page, "community-github");
       await expect(star).toContainText(m.settingsCommunityGitHubStarred());
@@ -126,16 +125,13 @@ test("Community says the person starred the project, there and from a window con
     const invite = await pro.page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
     air = await launchApp({ env: { INFINITARY_DEVICE_NAME: "MacBook Air" } });
     const { app, page } = air;
-    // Joining starts the window over as the other Mac's, so the call is not awaited in it.
-    await page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(page, invite.link);
     await expect(page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",
     );
     const opened = await recordOpened(app);
-    await runFromSearch(app, page, "settings.community");
+    await openLinks(app, page);
     await starred(page);
     for (const [id] of PAGES) await row(page, id).getByRole("button").click();
     await expect.poll(opened).toEqual(PAGES.map(([, url]) => url));

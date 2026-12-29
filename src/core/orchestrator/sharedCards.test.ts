@@ -545,7 +545,7 @@ describe("shared cards", () => {
       { id: cardId, title: shown.title, body: "<p>Other words.</p>", actions: [] },
       { expectedRevision: shown.offerId },
     );
-    expect(words.refusal).toContain("revise_required_action");
+    expect(words.refusal).toContain("infinitary-card-axi revise-action");
     expect(f.cards.get(cardId)).toEqual(shown);
 
     const id = noteOnT1(f.cards);
@@ -757,6 +757,82 @@ describe("shared cards", () => {
           f.db.close();
         }
     expect(cases).toBe(384);
+  });
+
+  /**
+   * INF-18081 (filed by INF-17157's crewmate): a crewmate's write on another
+   * task's card without expected_revision adds its line alone. Its receipt
+   * names each part the line left out - a title, body or choices that differ
+   * from the card's, and answering true on a line that answers no captain
+   * message - and the same operation identity answers the same words. Before,
+   * it said only that the card was unchanged and never named the mark.
+   *
+   * A bounded check through `CardService.contribute`, the door the crewmate's
+   * emit_card writes through: each state of the five fields, 32 cases, each
+   * under a fresh captain message nobody has answered.
+   */
+  it("names each part a crewmate's line on another task's card left out, answering included", () => {
+    const f = setup();
+    const id = noteOnT1(f.cards);
+    const card = f.cards.get(id) as Card;
+    let cases = 0;
+    for (const title of ["same", "new"] as const)
+      for (const body of ["same", "new"] as const)
+        for (const choices of ["none", "new"] as const)
+          for (const answering of [false, true])
+            for (const answers of [false, true]) {
+              const asked = f.cards.addMessage(id, "captain", "Which PC is it on?").id;
+              const where = `title ${title}, body ${body}, choices ${choices}, answering ${answering}, answers_message ${answers}`;
+              const leftOut = [
+                ...(title === "new" ? ["title"] : []),
+                ...(body === "new" ? ["body"] : []),
+                ...(choices === "new" ? ["choices"] : []),
+                ...(answering && !answers ? ["answering"] : []),
+              ];
+              const raw = {
+                id,
+                title: title === "same" ? card.title : `Changed ${cases}`,
+                body: body === "same" ? card.body : `<p>Step ${cases}.</p>`,
+                actions:
+                  choices === "none"
+                    ? []
+                    : [
+                        { id: "run", label: "Run it", default: true },
+                        { id: "wait", label: "Wait" },
+                      ],
+                reply: "It is the shell PC.",
+                ...(answering ? { answering: true } : {}),
+              };
+              const facts = {
+                operationId: `op-${cases}`,
+                ...(answers ? { answersMessage: asked } : {}),
+              };
+              const result = f.cards.contribute(t2, raw, facts);
+              expect(result.effect, where).toBe("reply-only");
+              expect(result.answered, where).toBe(answers ? asked : undefined);
+              expect(result.leftOut, where).toEqual(leftOut.length ? leftOut : undefined);
+              const said = cardMutationText(result);
+              const parts = leftOut.filter((part) => part !== "answering");
+              expect(said.includes("you sent were left out"), `${where}: ${said}`).toBe(
+                parts.length > 0,
+              );
+              if (parts.length)
+                expect(said, where).toContain(`so the ${parts.join(", ")} you sent were left out`);
+              expect(said.includes("Your answering true did nothing"), `${where}: ${said}`).toBe(
+                leftOut.includes("answering"),
+              );
+              expect(f.cards.get(id), where).toMatchObject({
+                title: card.title,
+                body: card.body,
+                actions: card.actions,
+                taskId: "t1",
+              });
+              const again = f.cards.contribute(t2, raw, facts);
+              expect(again, where).toMatchObject({ repeated: true, replyId: result.replyId });
+              expect(again.leftOut, where).toEqual(result.leftOut);
+              cases += 1;
+            }
+    expect(cases).toBe(32);
   });
 
   it("corrects the DOP-217 remover path on its required action, keeping the filing and moving the generation", () => {

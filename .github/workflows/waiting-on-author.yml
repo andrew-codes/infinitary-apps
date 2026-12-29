@@ -6,8 +6,9 @@ name: waiting-on-author
 # that reminder with a note saying how to pick it up again. It touches only
 # items labeled "waiting on author".
 #
-# It checks out only its two scripts, runs no pull request's code, uses no
-# secret beyond its own token, and runs on GitHub's own machines.
+# It checks out only its scripts and the page that holds the crew's opening
+# line, runs no pull request's code, uses no secret beyond its own token, and
+# runs on GitHub's own machines.
 
 on:
   schedule:
@@ -29,16 +30,27 @@ jobs:
     # GitHub refuses a comment or a close on a pull request to a token
     # without pull request writes, even with issue writes.
     permissions:
+      checks: read
       contents: read
       issues: write
       pull-requests: write
+      statuses: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
           sparse-checkout: |
-            scripts/waiting-on-author.mjs
+            docs/outside-intake.md
+            scripts/check-file-flag.mjs
+            scripts/ci-job-names.mjs
+            scripts/failed-checks.mjs
             scripts/intake-labels.mjs
+            scripts/intake/draft-check.mjs
+            scripts/intake/outside.mjs
+            scripts/intake/turn-facts.mjs
+            scripts/intake/whose-turn.mjs
+            scripts/triage-mark.mjs
+            scripts/waiting-on-author.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
         with:

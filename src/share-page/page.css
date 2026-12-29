@@ -790,8 +790,8 @@ button.chat .key {
   margin: 0;
   padding: calc((var(--note-height) - 2px - var(--note-text) * var(--leading-body)) / 2)
     var(--space-3);
-  border: 1px solid var(--line-1);
-  border-radius: calc(var(--note-height) / 2);
+  border: 1px solid var(--field-line, var(--line-1));
+  border-radius: calc(var(--note-height) / 2 * min(1, var(--corners, 1)));
   background: var(--surface-input);
   font-size: var(--note-text);
   line-height: var(--leading-body);
@@ -819,7 +819,7 @@ button.chat .key {
 
 .composer textarea:focus,
 .composer textarea:focus-visible {
-  border-color: var(--line-2);
+  border-color: var(--field-line, var(--line-2));
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -844,11 +844,11 @@ button.chat .key {
 }
 
 .composer .name:hover {
-  border-color: var(--line-1);
+  border-color: var(--field-line, var(--line-1));
 }
 
 .composer .name:focus-within {
-  border-color: var(--line-2);
+  border-color: var(--field-line, var(--line-2));
   box-shadow: var(--focus-ring);
 }
 

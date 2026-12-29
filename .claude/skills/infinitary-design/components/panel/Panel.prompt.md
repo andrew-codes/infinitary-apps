@@ -1,4 +1,4 @@
-The panel primitives: the five looks every side panel is built from - `Row`, `FeedLine`, `MicroLabel`, `Empty`, `Disclosure`.
+The panel primitives: the five looks every side panel is built from - `Row`, `FeedLine`, `MicroLabel`, `Empty`, `Disclosure` - and three for what is long in a card: `Fold`, `ShowMore`, `CheckList`.
 They are the now panel's and the activity feed's own vocabulary, named and separated so a panel that is neither can still read like both.
 The app is the reference implementation (`src/renderer/src/design/panel/`), and it is what `@infinitary/ui` serves to a personal panel; `components/now/NowPanel` and `components/mate/ActivityFeed` remain the composed specs these came out of.
 
@@ -26,17 +26,31 @@ The shared reduced-motion durations cut the reveal.
 The collapsed state is the calm default.
 Everything richer hides behind a click.
 
+**Fold** - a row of a card or of Settings that says what it holds and opens to it: the caret leads and turns a quarter on open, the label in `--fg-1`, and what a reader learns without opening it, mostly counts, in `--fg-3` beside it or at the row's far end.
+Folds stack under 1 px `--line-1` rules, the last closed by the list's own.
+Counts of different things stand apart, each in its own words, and only a failure's is `--danger`.
+Use it where a card would otherwise list more than a person reads: say the one line that matters above it, and fold the rest.
+
+**ShowMore** - the end of a list drawn short: "Show 17 more" in `--accent`, "Show fewer" once open.
+A list shows five rows before it, and it draws nothing for a list of five or fewer; it cuts a long passage the same way, with words of its own.
+
+**CheckList** - checks that did not pass, by name, never a comma list: the failed ones first behind a `--danger` dot, the cancelled ones under their own heading, each name short with the whole one on rest.
+Six names or more are grouped by kind with a count, and a group opens to its checks.
+
 ```jsx
 <MicroLabel count={3}>Working</MicroLabel>
 <Row title="Refactor the auth middleware" tone="warn" trailing="FM3K-9" />
 <Row title="Add the retry test" tone="ok" trailing="FM3K-10" depth={1} />
 <Empty>Nothing working</Empty>
 <Disclosure label="Landed" count={7}>{...}</Disclosure>
+<Fold label="Changes" trailing="23">{...}</Fold>
+<ShowMore more={17} open={open} onToggle={setOpen} />
 <FeedLine kind="report" tone="ok" time="4m" taskKey="FM3K-9">Test matrix green across three machines</FeedLine>
 ```
 
 A panel's title, collapse and attribution are the HOST's chrome, rendered from the manifest - a panel never draws its own title bar, border or card.
 That chrome has no fill or border either, so it clips the panel to a plain rectangle, never rounded corners.
+Where scroll bars take room, the panel reaches the window's own edge and its body's bar stands there (readme, "Scroll bars"); the title, the chevron and what the panel draws keep their place.
 
 **Header buttons.**
 A panel may name up to three buttons for its header; the host draws them beside the chevron.
@@ -55,6 +69,7 @@ While any part is left out, resting on the summary, or Tab to it, shows every pa
 A count or two, never a sentence; nothing at all rather than "0 items".
 A panel whose news is a stream (Activity) may instead say its newest line, which takes the title's place: a `FeedLine` row - a 5 px dot in its tone, the task key in mono `--fg-3`, the words in `--text-sm` `--fg-2` cut with an ellipsis - and the short parts after it at the right.
 The header stays one row tall; the line is a chromeless button that opens the panel, and resting the pointer reads it whole.
+On iPhone, iPad and Android the parts stand in the folded header the same way, at `PhoneFont.micro`; where the first of them does not fit beside the title, as at a large text size, they take a line of their own under it, and a line of words may wrap to two (`docs/ios.md`, "Panels").
 The title, the line's words, its age and the short parts each centre their letters on the dot and the chevron (readme, Type: one line beside a dot or an icon).
 A new line rises in over `--dur-med` by `--move-stack` as the one it replaces lifts out over `--dur-fast`; with no line, the title is back.
 
@@ -69,6 +84,7 @@ It puts the learner's goal above a fourteen-day practice strip, a protected prac
 A panel whose code throws, or will not load, is one quiet `--fg-3` / `--text-sm` line in its body, "This panel stopped drawing.", and the host's chrome stays.
 A panel drawn in its own frame (one added from elsewhere) that stops answering altogether is torn down to "This panel stopped responding." with a `secondary` `sm` Retry Button on the same row - the card's stopped state, for a panel: no icon, no danger color, chrome unchanged.
 A panel added from elsewhere is attributed by its maker's name in the header; the captain's own and the app's own name no maker.
+One added from the captain's own folder whose files name no maker has a header like their own: nothing follows the title, never a "yours" label or another stand-in word.
 
 **The status mark.**
 What the host knows about one of the captain's panels that its code cannot say - background work stopped or paused, reads that keep failing, an integration call waiting on the captain or turned down - is one 6 px `StatusDot` right after the title, on the title's line and vertically centered on it, open or folded; nothing is drawn above the panel's body.
@@ -108,7 +124,7 @@ It shows only while a panel is held, as an empty rail's outlines do, and draws o
 The zone is a landing of its own kind, chosen whenever the pointer is inside its box: its outline turns solid `--danger` on `--danger-dim`, its icon and words turn `--danger` and read "Remove {title}", the ghost is not drawn, so it never covers those words, and no rail line shows, so one lit color shows at a time.
 Letting go on the zone puts the panel back in its place, and the zone's place shows the question as a quiet bar of the same width: `--bg-2`, a 1 px `--line-1` border, `--radius-l`, `--shadow-2`, its sentence at `--text-sm` / `--fg-1` and, at its end, a `secondary` `sm` Cancel and a `danger` `sm` Remove.
 The sentence is "Remove {title}?
-Its saved data goes too."; for a panel added from elsewhere, "Remove {title} by {maker}?
+Its saved data goes too."; for a panel that names its maker, "Remove {title} by {maker}?
 Its saved data goes, and adding it again asks you again."
 Cancel has focus, so Enter never removes; Cancel, Escape or a press outside the bar closes it with focus back on the panel's chevron.
 Remove reads "Removing..." while it runs; the panel then leaves its rail, the feed says what was removed, and focus goes to the next panel's chevron on that rail, else the message box.

@@ -171,7 +171,7 @@ export async function timeRecordPlaces(userDataDir: string, runs = 5): Promise<P
     cards: {
       listOpen: () => cardStore.listOpen(),
       snapshot: () => supervisor.cards.snapshot(),
-      forTask: (taskId, extraIds) => cardStore.forTask(taskId, extraIds),
+      forTask: (taskId, extraIds) => cardStore.forTaskParts(taskId, extraIds),
     },
     workPosture: (record) => supervisor.postures.workPosture(record),
     place: (record) => supervisor.placement.taskPlace(record),

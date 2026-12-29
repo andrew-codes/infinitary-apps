@@ -41,7 +41,8 @@ export function debFile(at: string, extra = 0): Buffer {
 
 /**
  * A stand-in `sudo` for an account that is asked its password (`password`),
- * that sudo lets install nothing once it typed it (`not-a-sudoer`), whose
+ * that sudo lets install nothing once it typed it (`not-a-sudoer`), that
+ * sudo-rs refuses before it asks anything (`sudo-rs-refused`), whose
  * root step waits until the test lets it go (`held`), or that sudo lets run
  * root's step with no password (`no-password`), whose root step starts
  * reading its input only a second after the password (`slow-reader`), or
@@ -90,6 +91,10 @@ export function standInSudo(account: Account) {
       ...(account === "no-password"
         ? [`tee ${q(join(at, "input"))} | SUDO_USER=sam "$@"`, "exit $?"]
         : []),
+      // sudo-rs refuses an account outside sudoers before it asks anything.
+      ...(account === "sudo-rs-refused"
+        ? ["echo \"sudo: I'm sorry sam. I'm afraid I can't do that\" >&2", "exit 1"]
+        : []),
       'printf "%s" "infinitary%password:" >&2',
       "IFS= read -r typed || exit 1",
       `if [ "$typed" != ${q(PASSWORD)} ]; then echo "Sorry, try again." >&2; exit 1; fi`,
@@ -127,6 +132,7 @@ export function standInSudo(account: Account) {
 export type Account =
   | "password"
   | "not-a-sudoer"
+  | "sudo-rs-refused"
   | "held"
   | "no-password"
   | "slow-reader"

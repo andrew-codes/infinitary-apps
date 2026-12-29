@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "heartbeat-waits-lightly",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Fewer short pauses each minute with a long backlog",
+      "body": "While the Heartbeat runbook waits for its next check, the app looks over your unfinished work every minute. It also looked up the background of every task filed for later, so the more you had filed, the longer the app paused each time. It now leaves out the lookups that only the check itself needs, so the pause is shorter.",
+      "noPicture": "Nothing on screen changes: the app pauses less, and each check carries the same facts.",
+      "provenance": { "origin": "change" },
+      "noDocsSite": "The docs site does not describe what the app reads between heartbeat checks, and each check says the same as before."
+    }
+  ],
+  "exclusions": []
+}

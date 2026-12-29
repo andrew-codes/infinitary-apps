@@ -13,6 +13,7 @@ import {
   CREWMATE_CARD_AUTHORING,
   CREWMATE_EMIT_CARD_DESCRIPTION,
   CREWMATE_HANDOFF,
+  CREWMATE_WRITING,
   cardAuthoringSentences,
   cardMechanicsSentences,
   cardReplySentences,
@@ -116,7 +117,7 @@ describe("selective filing reaches every agent that acts on it", () => {
     for (const backend of [undefined, "pi", "claude"] as const) {
       const prompt = buildCrewmateSystemPrompt(backend);
       expect(prompt).toContain("Do no unrelated work on the side");
-      expect(prompt).toContain("Use file_followup for discoveries by its rules");
+      expect(prompt).toContain("Use infinitary-task-axi followup for discoveries by its rules");
       expect(filing?.description).toContain(
         "a bug you can show on the current main line, or a credible risk to the person's data, accounts, signing material or merges",
       );
@@ -142,15 +143,17 @@ describe("selective filing reaches every agent that acts on it", () => {
     );
   });
 
-  it("has the Firstmate weed out repeats, keep a filing with a reason, offer optional ideas together, and check what a merge covered", () => {
+  it("has the Firstmate start or weed out each high filing, leave normal ones alone, offer optional ideas together, and check what a merge covered", () => {
     // INF-10098: the first mate reads these in its follow-ups guide, which its core names.
     expect(FIRSTMATE_PROMPT_CORE).toContain("triage them by the follow-ups guide");
     const core = FOLLOW_UPS_GUIDE;
-    expect(core).toContain("Search tasks first; drop a repeat as covered");
-    // #690's plan, part 2: a filing stays planned only for the captain's call.
+    // INF-17646's plan, part followup-priority: "start each high one or drop it as a repeat, and
+    // leave normal ones alone"; a high one keeps #690's rule that it stays planned only for the
+    // captain's call.
     expect(core).toContain(
-      "start or queue one you would start yourself (update_task start_now, or start_policy when-ready with blocked_by), leave one planned with a verdict and priority only for the captain's call",
+      "For each high or urgent one, search tasks, then start or queue it (update_task start_now, or start_policy when-ready with blocked_by), or drop it as a repeat once its additions reach the kept goal; leave one with a verdict only for the captain's call.",
     );
+    expect(core).toContain("Leave normal ones alone");
     expect(core).toContain("Optional ideas stay unfiled unless the captain picks them");
     expect(core).toContain("offer worthwhile choices on one decision card.");
     // A captain's merge wakes the first mate only when it fails or frees work
@@ -379,7 +382,9 @@ describe("the plan-to-build handoff reaches every agent that acts on it", () => 
     const everyCrewmate = ["Declare asking true on a question card"];
     // INF-16652's approved plan: the first mate reads the script line in its composition guide, as every crewmate does in its prompt.
     reaches(
-      ["Any body may bring its own <style>, classes, <canvas> and an inline <script> (no src)"],
+      [
+        "Any body may bring its own <style>, classes, <canvas> and an inline <script>, which may add behavior",
+      ],
       ["firstmate", "planner", "builder"],
     );
     reaches(plannerOnly, ["planner"]);
@@ -391,7 +396,7 @@ describe("the plan-to-build handoff reaches every agent that acts on it", () => 
     // INF-416 piece H: reading the saved plan by key stays in the core, not a second time in HANDOFF.
     const [, firstmate] = firstmateAgent;
     expect(firstmate).toContain(
-      "Read saved plans with tasks by key and create accepted work yourself",
+      "Read saved plans with infinitary-task-axi tasks by key and create accepted work yourself",
     );
     expect(firstmate).not.toContain("On approval, read original user words");
     expect(firstmate).not.toContain("Successful basis edit precedes separate start_now");
@@ -469,6 +474,7 @@ describe("the card contract is re-homed by kind (contract v3.6, captain lock 1)"
     for (const [name, prompt] of personas) {
       const text = name === "firstmate" ? FIRSTMATE_CARD_AUTHORING : CREWMATE_CARD_AUTHORING;
       expect(prompt.split(text).length - 1, name).toBe(1);
+      if (name !== "firstmate") expect(prompt.split(CREWMATE_WRITING).length - 1, name).toBe(1);
       expect(prompt.split(decisionFirst).length - 1, name).toBe(1);
       // A preview's rules are an answer's (INF-6570's budget card, the
       // captain's choice): no prompt carries them.
@@ -675,7 +681,9 @@ describe("the card contract is re-homed by kind (contract v3.6, captain lock 1)"
     }
     // The two opt-outs, restated the same way: the crewmate's picture of a
     // visible change, and the Firstmate's own figures.
-    expect(buildCrewmateSystemPrompt("pi")).toContain("pictures included for a visible surface");
+    expect(buildCrewmateSystemPrompt("pi")).toContain(
+      "A changed screen, never terminal or test output, gets Before and After pictures",
+    );
     expect(buildCrewmateSystemPrompt("pi")).not.toContain(
       "or Verified says in one sentence why not",
     );
@@ -709,7 +717,7 @@ describe("the card contract is re-homed by kind (contract v3.6, captain lock 1)"
     );
     expect(prompt).toContain("completion is a note showing what you built, then your report");
     // The descriptor assertions above hold each outcome shape; the persona points there.
-    expect(prompt).toContain("Follow emit_card's contract for the outcome card");
+    expect(prompt).toContain("Follow infinitary-card-axi emit's contract for the outcome card");
   });
 
   it("keeps the crewmate's completion trigger and drops the buttons the host attaches (lock 3)", () => {

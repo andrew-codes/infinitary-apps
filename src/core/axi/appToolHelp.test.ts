@@ -2,7 +2,7 @@ import { RISK_WHY_MAX } from "@shared/risk";
 import { SQL_AGENT_VIEWS } from "@shared/sql";
 import { decode } from "@toon-format/toon";
 import { describe, expect, it } from "vitest";
-import { crewmateToolsFor } from "../pi/crewmateTaskTools";
+import { CREWMATE_TOOLS } from "../pi/crewmateTaskTools";
 import { validateToolArgs } from "../session/toolArgs";
 import {
   type AppToolConnection,
@@ -12,7 +12,6 @@ import {
   type JsonSchema,
 } from "./appToolCommands";
 import { APP_TOOL_COMMANDS, isBridgedAppTool } from "./appToolRegistry";
-import { withAppToolWords } from "./appToolWords";
 import { parseAxiArguments, runTaskAxiCli } from "./cli";
 
 /**
@@ -26,15 +25,13 @@ import { parseAxiArguments, runTaskAxiCli } from "./cli";
  */
 
 /** What a crewmate on commands is served: the tools as `crewmateSessionSpec` binds them. */
-const COMMAND_SPECS: readonly BridgeToolSpec[] = withAppToolWords("commands", () =>
-  crewmateToolsFor("commands"),
-)
-  .filter((tool) => isBridgedAppTool(tool.name))
-  .map((tool) => ({
-    name: tool.name,
-    description: tool.description,
-    parameters: tool.parameters as unknown as JsonSchema,
-  }));
+const COMMAND_SPECS: readonly BridgeToolSpec[] = CREWMATE_TOOLS.filter((tool) =>
+  isBridgedAppTool(tool.name),
+).map((tool) => ({
+  name: tool.name,
+  description: tool.description,
+  parameters: tool.parameters as unknown as JsonSchema,
+}));
 
 type Row = { flag: string; type: string; description: string };
 type VerbHelp = {
@@ -341,15 +338,15 @@ function isListType(type: string): boolean {
 
 describe("task command help gives back what each typed tool's schema gives", () => {
   /**
-   * Formal verification (bounded check): every flag of every one of the 26
+   * Formal verification (bounded check): every flag of every one of the 28
    * bridged tools, as a crewmate on commands is served them, at every depth,
    * in concise help and in `--full` help.
    * Rule: a verb's help gives back each of its schema's fields with its type,
    * whether it is required, each allowed value and each limit, required
    * flags first, and no field is left out (INF-11338).
    */
-  it("gives back every field, requirement, allowed value and limit of all 27 tools, concise and full", async () => {
-    expect(VERBS).toHaveLength(27);
+  it("gives back every field, requirement, allowed value and limit of all 28 tools, concise and full", async () => {
+    expect(VERBS).toHaveLength(28);
     let jsonFlags = 0;
     for (const { command, verb, spec } of VERBS) {
       for (const argv of [
@@ -598,23 +595,21 @@ describe("task command help gives back what each typed tool's schema gives", () 
 
   /**
    * Intent: INF-13056's approved plan, part concise-help: concise help is a
-   * fraction of the text a session on tools reads for the same 27 tools. The
+   * fraction of the same 28 tools' whole text. The
    * plan's 0.4 rested on an estimate of the first sentences' length; the
    * first sentences these descriptions have make 0.6 the bound that holds.
    */
-  it("keeps the 27 verbs' concise help within 0.6 times the bridged tools' text", async () => {
-    const toolText = crewmateToolsFor("tools")
-      .filter((tool) => isBridgedAppTool(tool.name))
-      .reduce(
-        (sum, tool) =>
-          sum +
-          JSON.stringify({
-            name: tool.name,
-            description: tool.description,
-            parameters: tool.parameters,
-          }).length,
-        0,
-      );
+  it("keeps the 28 verbs' concise help within 0.6 times the bridged tools' text", async () => {
+    const toolText = CREWMATE_TOOLS.filter((tool) => isBridgedAppTool(tool.name)).reduce(
+      (sum, tool) =>
+        sum +
+        JSON.stringify({
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.parameters,
+        }).length,
+      0,
+    );
     let concise = 0;
     for (const { command, verb } of VERBS)
       concise += (await helpText(command, [verb, "--help"])).length;

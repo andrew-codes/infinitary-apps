@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "refused-firstmate-model",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "When an account refuses your first mate's model, one press moves it to another",
+      "body": "Some plans do not include every model their account lists. After the third identical refusal your first mate now stops trying, keeps your messages, and its card offers Move to another model of the same account. Your model changes only when you press it. A crewmate stopped the same way can also move to another model of its account when no other provider can take its task.",
+      "picture": {
+        "dark": "refused-firstmate-model-dark.webp",
+        "light": "refused-firstmate-model-light.webp",
+        "alt": "The card Your first mate hit a problem says Codex refused GPT-6.1 Sol the same way each time and that messages are kept, with the buttons Retry and Move to GPT-6.1 Terra."
+      },
+      "docsSite": ["troubleshooting"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

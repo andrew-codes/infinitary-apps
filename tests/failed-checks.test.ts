@@ -8,7 +8,7 @@ import {
   WORKFLOWS,
 } from "../scripts/failed-checks.mjs";
 import { ACCEPTED, NEEDS_TRIAGE, REQUIRED, WAITING } from "../scripts/intake-labels.mjs";
-import { loadYamlFile } from "./helpers/releaseWorkflows";
+import { loadYamlFile, workflowString } from "./helpers/releaseWorkflows";
 
 // Piece H of INF-6057's approved plan (the captain's pick "A job on GitHub,
 // within minutes, naming each failed check"): an outside pull request whose
@@ -34,7 +34,7 @@ const job = (run_id: number, id: number, conclusion: string | null, name: string
 // The ci run GitHub recorded for a pull request from another copy of the
 // project (run 45095093607, version e357ae4f), as its job list returns it.
 const forkSha = "e357ae4f0a68898f21b68f566e2a5958fb6e01ee";
-const forkCi = { id: 45095093607, name: "ci", event: "pull_request" };
+const forkCi = { id: 45095093607, name: "ci", event: "pull_request", status: "completed" };
 const forkCiJobs = [
   job(45095093607, 137433039675, "success", "Pull request · Build and critical path (Linux)"),
   job(45095093607, 137433039999, "failure", "Pull request · Code checks (Linux)"),
@@ -44,7 +44,12 @@ const forkCiJobs = [
 ];
 // A contributors run of the same version, named as contributors.yml names its
 // call of verify.yml with trigger "Pull request"; ids are this run's own.
-const forkContributors = { id: 45095093700, name: "contributors", event: "pull_request" };
+const forkContributors = {
+  id: 45095093700,
+  name: "contributors",
+  event: "pull_request",
+  status: "completed",
+};
 const forkContributorsJobs = [
   job(
     45095093700,
@@ -175,6 +180,13 @@ function gitHub({
         }),
         listWorkflowRuns: async () => ({
           data: { workflow_runs: [...cancelled, ...(mainNow.length ? [{ ...mainRun }] : [])] },
+        }),
+        getWorkflowRun: async ({ run_id }: { run_id: number }) => ({
+          data: {
+            ...finished().payload.workflow_run,
+            id: run_id,
+            conclusion: conclusionOf(allJobs[run_id] ?? []),
+          },
         }),
         listJobsForWorkflowRun: async ({ run_id }: { run_id: number }) => ({
           data: allJobs[run_id] ?? [],
@@ -406,7 +418,7 @@ describe("the failed-check note", () => {
       expect(body).not.toContain("[log]");
       expect(body).not.toContain(WAITING);
       expect(body).toContain(
-        "They need nothing from you: once `main` passes, a maintainer can run them again on this version.",
+        "They need nothing from you: they run again on this version once `main` passes.",
       );
       expect([...(api.labels.get(35) ?? [])]).toEqual([]);
       // Another workflow of the version finishing with the same reading writes nothing more.
@@ -536,6 +548,33 @@ describe("the failed-check note", () => {
       );
       expect(api.comments[0]?.body).not.toContain("[log]");
       expect([...(api.labels.get(35) ?? [])]).toEqual([NEEDS_TRIAGE]);
+    });
+
+    // docs/public-ci.md: the comment clears only once nothing it names is left to fix. On Dec 24 one
+    // version's contributors run passed 43 minutes after its ci run failed, and outside-start.yml
+    // reruns the failed run just before the note reads the version.
+    it("clears nothing while the failed run is going again", async () => {
+      const [ci, contributors] = [{ ...forkCi }, { ...forkContributors, status: "in_progress" }];
+      const api = gitHub({ runs: [contributors, ci] });
+      const note = (id: number, conclusion: string) =>
+        noteFailedChecks({
+          github: api.github,
+          context: finished({ id, conclusion }),
+          core: core(),
+        });
+      expect(await note(ci.id, "failure")).toBe("named 2");
+      const body = api.comments[0]?.body;
+      contributors.status = "completed";
+      ci.status = "in_progress";
+      api.setJobs({
+        [ci.id]: rerun.map((each) => ({ ...each, status: "in_progress", conclusion: null })),
+      });
+      expect(await note(contributors.id, "success")).toBe("still running");
+      expect(api.comments.map((each) => each.body)).toEqual([body]);
+      expect([...(api.labels.get(35) ?? [])]).toEqual([WAITING]);
+      ci.status = "completed";
+      api.setJobs({ [ci.id]: rerun });
+      expect(await note(ci.id, "success")).toBe("cleared");
     });
 
     it("puts its label back when a later run of that version fails", async () => {
@@ -926,6 +965,29 @@ describe("the failed-check note", () => {
     expect(body.split("\n").some((line) => line.startsWith("All checks passed"))).toBe(false);
   });
 
+  // INF-20445: GitHub documents no event for a rerun that a workflow's own token asked for, so
+  // outside-start.yml names the run, and "its author still hears of it".
+  it("writes the note for a run named by its id, as that run's own event would", async () => {
+    const api = gitHub();
+    const dispatched = {
+      repo: project,
+      serverUrl: server,
+      eventName: "workflow_dispatch",
+      payload: {},
+    };
+    expect(
+      await noteFailedChecks({
+        github: api.github,
+        context: dispatched,
+        core: core(),
+        pullNumber: "",
+        runId: String(forkCi.id),
+      }),
+    ).toBe("named 2");
+    expect(api.comments).toHaveLength(1);
+    expect([...(api.labels.get(35) ?? [])]).toEqual([WAITING]);
+  });
+
   it("reads any pull request by hand as a dry run that writes nothing", async () => {
     const api = gitHub({ pulls: [pullRequest({ own: true })] });
     const reading = core();
@@ -950,6 +1012,7 @@ describe("failed-checks.yml", () => {
   type Step = { uses?: string; with?: Record<string, unknown>; run?: string };
   const workflow = loadYamlFile(".github/workflows/failed-checks.yml") as {
     on: { workflow_run: { workflows: string[]; types: string[] } } & Record<string, unknown>;
+    concurrency: { group: string };
     jobs: Record<
       string,
       { "runs-on"?: string; permissions?: Record<string, string>; steps: Step[] }
@@ -972,6 +1035,16 @@ describe("failed-checks.yml", () => {
       ["docs-site.yml", "docs-site"],
     ])
       expect((loadYamlFile(`.github/workflows/${file}`) as { name: string }).name).toBe(name);
+  });
+
+  // One comment per version (piece H above), also when GitHub's event for one run and the start by
+  // name for a rerun of another come together.
+  it("keeps every note of one version in one line, however it started", () => {
+    const line = (event: object, inputs: object) =>
+      workflowString(workflow.concurrency.group, { github: { event }, inputs });
+    const byEvent = (head_sha: string) => line({ workflow_run: { head_sha } }, {});
+    expect(line({}, { run: 45095093607, version: forkSha })).toBe(byEvent(forkSha));
+    expect(line({}, { run: 45095093607, version: forkSha })).not.toBe(byEvent("b".repeat(40)));
   });
 
   it("checks out only its scripts from the default branch, on GitHub's machines", () => {

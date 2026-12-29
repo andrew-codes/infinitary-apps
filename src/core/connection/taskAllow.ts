@@ -2,6 +2,13 @@ import { hasSince16, speaksSince } from "@shared/contractFeatures";
 import { isPhoneSystem } from "@shared/devices";
 import { said, saidMark } from "@shared/i18n/said";
 import { SECRET_BRING_ELSEWHERE_HIDDEN, SECRET_BRING_ELSEWHERE_SHOWN } from "@shared/secretBring";
+import {
+  SECRET_GIVE_ASKS_HIDDEN,
+  SECRET_GIVE_ASKS_SHOWN,
+  SECRET_GIVE_NO_ALLOW_HIDDEN,
+  SECRET_GIVE_NO_ALLOW_SHOWN,
+} from "@shared/secretGive";
+import { type SecretUseAnswer, secretUseAnswerOf } from "@shared/secretUseAnswer";
 import { CHANGE_SETTING_OP } from "@shared/settingPress";
 import { contractChange, listsChange } from "./contractChanges";
 
@@ -9,6 +16,11 @@ import { contractChange, listsChange } from "./contractChanges";
 const SECRETS_ASK = contractChange("secrets-ask");
 /** Bringing secrets from another tool (`secrets-bring.md`). */
 const SECRETS_BRING = contractChange("secrets-bring");
+
+/** Handing a kept secret to a connection (`secret-gives-elsewhere.md`). */
+const SECRET_GIVES_ELSEWHERE = contractChange("secret-gives-elsewhere");
+/** The give card's one Allow (`answersForUse.ts`). */
+const GIVE_ANSWER: SecretUseAnswer = "allow-give";
 
 /** A card's Use a saved reset (`use-saved-reset.md`). */
 const USE_SAVED_RESET = contractChange("use-saved-reset");
@@ -92,6 +104,16 @@ export function readsSecretBring(changes?: readonly string[]): boolean {
 }
 
 /**
+ * Whether a view draws the give card's Allow (`secret-gives-elsewhere.md`): a
+ * desktop view that lists the change; the phone says itself where to press an
+ * answer it does not know. One without it gets the card with Not now alone,
+ * and the card's words say where to press Allow.
+ */
+export function readsSecretGive(changes?: readonly string[], system?: string): boolean {
+  return isPhoneSystem(system) || listsChange(changes, SECRET_GIVES_ELSEWHERE);
+}
+
+/**
  * Whether a view reads a card's Use a saved reset (`use-saved-reset.md`):
  * only a view that lists the change, since without it the click's way on,
  * the account's row in Settings, does nothing there.
@@ -159,6 +181,8 @@ export interface ActionReads {
   eventScreen?: boolean;
   /** Bring into Secrets on a bring card (`readsSecretBring`); absent reads as true. */
   secretBring?: boolean;
+  /** Allow on a give card (`readsSecretGive`); absent reads as true. */
+  secretGive?: boolean;
   /** Use a saved reset on a spent-allowance or run-out card (`readsSavedReset`); absent reads as true. */
   savedReset?: boolean;
   /** Use saved resets on their own on a run-out card (`readsAutoSavedResets`); absent reads as true. */
@@ -187,6 +211,7 @@ export function actionReadsFor(hello: {
     secretKeep: readsSecretKeep(hello.changes),
     eventScreen: readsEventScreenOffer(hello.changes, hello.system),
     secretBring: readsSecretBring(hello.changes),
+    secretGive: readsSecretGive(hello.changes, hello.system),
     savedReset: readsSavedReset(hello.changes),
     autoSavedResets: readsAutoSavedResets(hello.changes),
     runCard: readsRunCard(hello.changes, hello.system),
@@ -203,6 +228,7 @@ const KEEP_GOING_MARK = '"op":"keep-going-on-credits"';
 const SECRET_KEEP_MARK = '"op":"secrets-keep"';
 const EVENT_SCREEN_MARK = '"op":"turn-on-event-screen"';
 const SECRET_BRING_MARK = '"op":"secrets-bring"';
+const SECRET_GIVE_MARK = `"arg":"${GIVE_ANSWER}:`;
 const SAVED_RESET_MARK = '"op":"use-saved-reset"';
 const AUTO_SAVED_RESETS_MARK = '"op":"use-saved-resets"';
 const RUN_CARD_MARK = '"op":"answer-run-card"';
@@ -215,6 +241,7 @@ function effectOf(action: unknown): {
   kind?: unknown;
   integration?: unknown;
   op?: unknown;
+  arg?: unknown;
   target?: unknown;
 } {
   return (action as { effect?: { kind?: unknown } } | null)?.effect ?? {};
@@ -223,6 +250,16 @@ function effectOf(action: unknown): {
 function isSettingPressAction(action: unknown): boolean {
   const effect = effectOf(action);
   return effect.kind === "host" && effect.op === CHANGE_SETTING_OP;
+}
+
+function givesSecret(action: unknown): boolean {
+  const { kind, op, arg } = effectOf(action);
+  return (
+    kind === "host" &&
+    op === "secrets-decision" &&
+    typeof arg === "string" &&
+    secretUseAnswerOf(arg) === GIVE_ANSWER
+  );
 }
 
 function unread(action: unknown, reads: ActionReads): boolean {
@@ -235,6 +272,7 @@ function unread(action: unknown, reads: ActionReads): boolean {
     return true;
   if (reads.secretBring === false && effect.kind === "host" && effect.op === "secrets-bring")
     return true;
+  if (reads.secretGive === false && givesSecret(action)) return true;
   if (reads.savedReset === false && effect.kind === "host" && effect.op === "use-saved-reset")
     return true;
   if (reads.autoSavedResets === false && effect.kind === "host" && effect.op === "use-saved-resets")
@@ -266,6 +304,7 @@ export function withoutUnreadActions(value: unknown, reads: ActionReads): unknow
     reads.secretKeep !== false &&
     reads.eventScreen !== false &&
     reads.secretBring !== false &&
+    reads.secretGive !== false &&
     reads.savedReset !== false &&
     reads.autoSavedResets !== false &&
     reads.runCard !== false &&
@@ -288,6 +327,8 @@ export function withoutUnreadActions(value: unknown, reads: ActionReads): unknow
     });
   const pressLeft =
     reads.settingPress === false && Array.isArray(actions) && actions.some(isSettingPressAction);
+  const giveLeft =
+    reads.secretGive === false && Array.isArray(actions) && actions.some(givesSecret);
   const entries = Object.entries(value).map(([key, entry]) => [
     key,
     key === "actions" && Array.isArray(entry)
@@ -298,7 +339,11 @@ export function withoutUnreadActions(value: unknown, reads: ActionReads): unknow
         ? entry.replace(SECRET_BRING_ELSEWHERE_HIDDEN, SECRET_BRING_ELSEWHERE_SHOWN)
         : key === "body" && pressLeft && typeof entry === "string"
           ? `${entry}${saidMark(said("devicesPressElsewhere"), "p")}`
-          : withoutUnreadActions(entry, reads),
+          : key === "body" && giveLeft && typeof entry === "string"
+            ? entry
+                .replace(SECRET_GIVE_ASKS_SHOWN, SECRET_GIVE_ASKS_HIDDEN)
+                .replace(SECRET_GIVE_NO_ALLOW_HIDDEN, SECRET_GIVE_NO_ALLOW_SHOWN)
+            : withoutUnreadActions(entry, reads),
   ]);
   return Object.fromEntries(entries);
 }
@@ -310,6 +355,7 @@ export function frameWithoutUnreadActions(text: string, reads: ActionReads): str
     (reads.secretKeep === false && text.includes(SECRET_KEEP_MARK)) ||
     (reads.eventScreen === false && text.includes(EVENT_SCREEN_MARK)) ||
     (reads.secretBring === false && text.includes(SECRET_BRING_MARK)) ||
+    (reads.secretGive === false && text.includes(SECRET_GIVE_MARK)) ||
     (reads.savedReset === false && text.includes(SAVED_RESET_MARK)) ||
     (reads.autoSavedResets === false && text.includes(AUTO_SAVED_RESETS_MARK)) ||
     (reads.runCard === false && text.includes(RUN_CARD_MARK)) ||

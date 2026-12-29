@@ -2,6 +2,7 @@
 
 import type { ExpectedPress, SpokenRequest } from "./calls.ts";
 import type { LookupAsk } from "./lookups.ts";
+import type { SectionAsk } from "./sections.ts";
 
 export const talk = (say: string): SpokenRequest => ({
   say,
@@ -42,3 +43,9 @@ export const lookup = ({ say, lookup }: LookupAsk): SpokenRequest =>
         lookup,
       }
     : { ...talk(say), lookup };
+
+/** An ask for one section is the voice's own move; one two sections fit, and a question a section answers, are answered straight away. */
+export const section = ({ say, section }: SectionAsk): SpokenRequest =>
+  "meant" in section
+    ? { ...press(say, { acts: ["cards.show-section"] }), section }
+    : { ...talk(say), section };

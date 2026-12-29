@@ -1,7 +1,9 @@
 import { wordedChangeSpan } from "../changeSpan.ts";
+import { HERE } from "../deviceNames.ts";
 import type { TaskActivityLine, TaskDetail } from "../tasks.ts";
 import type { TimelineReading } from "../timeline.ts";
 import { timelineActorWords, timelineSummaryLine } from "../timelineWords.ts";
+import * as m from "./messages.generated.ts";
 import { wordedLine, wordSaid } from "./said.ts";
 
 /** Only the reader's copy changes; the same entries are served to models in English. */
@@ -63,4 +65,14 @@ export function wordedCardEndings(detail: TaskDetail): TaskDetail {
       : card,
   );
   return { ...detail, cards };
+}
+
+/**
+ * A record's Runs on with the first mate's own computer said in the
+ * process's language. A window that controls that computer reads its name
+ * there already (docs/view.md, "The first mate's own words").
+ */
+export function wordedRunsOn(detail: TaskDetail): TaskDetail {
+  if (detail.runsOn?.label !== HERE.This) return detail;
+  return { ...detail, runsOn: { ...detail.runsOn, label: m.recordRunsOnThisComputer() } };
 }

@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "own-folder-panel-titles",
+      "kind": "improvement",
+      "area": "settings",
+      "title": "Panels from your own folder look like your own",
+      "body": "A panel you add from a folder on your computer no longer needs a maker or a version. Leave the name out and nothing follows the panel's title, on Windows, Mac and Linux alike. To drop the maker from a panel you already added, delete the name line, add the folder again and say yes on the card. A panel that names its maker still shows it.",
+      "picture": {
+        "dark": "own-folder-panel-titles-dark.webp",
+        "light": "own-folder-panel-titles-light.webp",
+        "alt": "A panel added from a folder beside a panel the first mate built, each with only its title in its header"
+      },
+      "docsSite": [
+        "panels"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

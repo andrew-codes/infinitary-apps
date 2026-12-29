@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-reauthor-keep-base",
+      "reason": "Adds --keep-base to the re-author command the outside intake page gives authors, so their files stay the same. Nothing in the app changes."
+    }
+  ]
+}

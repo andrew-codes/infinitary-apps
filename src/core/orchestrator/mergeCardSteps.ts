@@ -16,7 +16,12 @@ import {
 import { currentChange } from "../storage/changeProjection";
 import { carefulRepairValidation, routineRepairReviewDeferred } from "./carefulRepair";
 import { type ChangeContext, changeWords, crewSignInText, numberLabel } from "./changeContext";
-import { type ChangePublication, LOCAL_BRANCH_WORDS } from "./changePublication";
+import {
+  batchConfirmNotes,
+  CAREFUL_STORY_WORDS,
+  type ChangePublication,
+  LOCAL_BRANCH_WORDS,
+} from "./changePublication";
 import { type MergedStory, mergedAheadWords, mergedStory } from "./mergedStory";
 import { sameFilesOf } from "./reviewCarry";
 import { carryTakenOverReview } from "./takeoverCarry";
@@ -58,7 +63,12 @@ export type MergeCardWalk = {
   stop?: MergeCardStop;
   /** The committed version the walk verified pushed: the one the card offers (INF-4018). */
   ready?: { revision: number; title: string; head: string; selectedRequest?: number };
+  /** The branch whose short story the walk read, for the report that story is (`reportFromStory`). */
+  branch?: string;
 };
+
+/** What a call answers, and the step it stopped at when the card is not up. */
+export type MergeCardShown = { answer: string; stop?: MergeCardStop | undefined };
 
 function supplierWords(supplier: MergeCardSupplier): string {
   switch (supplier) {
@@ -67,7 +77,7 @@ function supplierWords(supplier: MergeCardSupplier): string {
     case "reviewer":
       return `the independent reviewer: report the gap; the host returns your report to your open review, and the first mate starts a review when none is open; call ${appTool("show_merge_card")} again once its read is recorded`;
     case "first-mate":
-      return `the first mate: report under the five headings; it clears the wait and tells you when to call ${appTool("show_merge_card")} again`;
+      return `the first mate: report that wait; it clears the wait and tells you when to call ${appTool("show_merge_card")} again`;
     case "captain":
       return "the captain: report it as a blocker";
     case "checks":
@@ -90,6 +100,17 @@ export function mergeCardAnswer(walk: Pick<MergeCardWalk, "did" | "stop">, shown
   const stop = walk.stop;
   if (!stop) return did;
   return `${did} Missing (${stop.step}): ${stop.missing} Supplied by: ${supplierWords(stop.by)}. Called again, ${appTool("show_merge_card")} repeats nothing already done.`;
+}
+
+/** `mergeCardAnswer` with the step it stopped at; `shown` says the card is up or needs none. */
+export function mergeCardShown(
+  walk: Pick<MergeCardWalk, "did" | "stop">,
+  shown?: string,
+): MergeCardShown {
+  return {
+    answer: mergeCardAnswer(walk, shown),
+    ...(shown === undefined ? { stop: walk.stop } : {}),
+  };
 }
 
 function wordsOf(caught: unknown): string {
@@ -116,11 +137,13 @@ export class MergeCardSteps {
     let staged = given;
     const presentations = this.context.options.presentations;
     try {
-      return await this.steps(taskId, () => {
+      const { branch, ...walk } = await this.steps(taskId, () => {
         const taken = staged;
         staged = undefined;
         return taken;
       });
+      const story = this.context.options.tasks.delivery.changePresentation(taskId, branch);
+      return { ...walk, ...(branch && story?.revisions.at(-1)?.brief ? { branch } : {}) };
     } finally {
       // A story the walk stopped before preparing leaves no staged copy behind.
       if (staged) await presentations?.discardStaged(taskId, staged);
@@ -132,8 +155,10 @@ export class MergeCardSteps {
     takeStory: () => StagedChangePresentation | undefined,
   ): Promise<MergeCardWalk> {
     const did: string[] = [];
+    let branch: string | undefined;
     const stop = (step: MergeCardStep, missing: string, by: MergeCardSupplier): MergeCardWalk => ({
       did,
+      ...(branch ? { branch } : {}),
       stop: { step, missing, by },
     });
     const { options } = this.context;
@@ -175,7 +200,6 @@ export class MergeCardSteps {
     // A checkout can share a commit with a different request without being that request.
     const local = this.publication.localStoryDestination(taskId) !== undefined;
     let forge: Forge | undefined;
-    let branch: string | undefined;
     let repoId: string | null | undefined;
     let ownBranch: string | undefined;
     let selectedRequest: number | undefined;
@@ -225,7 +249,7 @@ export class MergeCardSteps {
           return stop(
             "pull",
             // i18n-exempt: a tool refusal served to the crewmate
-            `The selected ${label} uses ${selected.branch}, not the checked-out ${checkout}. Check out ${selected.branch} to publish its saved story, or use ${appTool("emit_card")} with its explicit merge review if it predates saved stories.${ownChange ? ` To deliver this task's own branch instead, make its change current with ${appTool("check_change")}({ change: "${ownChange.id}" })${checkout === ownBranch ? "" : ` and check out ${ownBranch}`}.` : ""} Nothing was published.`,
+            `The selected ${label} uses ${selected.branch}, not the checked-out ${checkout}. Check out ${selected.branch} to publish its saved story, or use ${appTool("emit_card")} with its explicit merge review if it predates saved stories.${ownChange ? ` To deliver this task's own branch instead, make its change current with ${appTool("check_change")} --change ${ownChange.id}${checkout === ownBranch ? "" : ` and check out ${ownBranch}`}.` : ""} Nothing was published.`,
             "crewmate",
           );
         }
@@ -288,7 +312,7 @@ export class MergeCardSteps {
           `${numberLabel(forge, pull.number)} was merged outside the app at ${pull.headSha}, so its merge card shows story revision ${revision}, the story it merged with${given ? "; the story words you passed were not saved, since a merged pull request takes no new story" : ""}.`,
         );
         const title = ledger()?.revisions.find((saved) => saved.revision === revision)?.title ?? "";
-        return { did, ready: { revision, title, head: pull.headSha, ...target } };
+        return { did, branch, ready: { revision, title, head: pull.headSha, ...target } };
       }
       if (selectedRequest !== undefined) {
         const label = numberLabel(forge, selectedRequest);
@@ -353,6 +377,9 @@ export class MergeCardSteps {
         "crewmate",
       );
     }
+    // Work raised to Careful after its short story was saved.
+    if (newest.brief && this.publication.takesFullStory(taskId))
+      return stop("story", CAREFUL_STORY_WORDS(newest.base), "crewmate");
     // Kept for a local merge before the task's delivery moved where the
     // project lives, the story is prepared there from its words (INF-12624).
     if (!local && localPresentation(newest.destination))
@@ -446,7 +473,8 @@ export class MergeCardSteps {
       }
     }
     const title = newest.title;
-    if (local || !forge || !branch) return { did, ready: { revision: shown, title, head } };
+    if (local || !forge || !branch)
+      return { did, ...(branch ? { branch } : {}), ready: { revision: shown, title, head } };
 
     // 5 and 6. Pull request open, story published and read back. A change
     // that joins a batch of the person's own opens none: its pushed branch
@@ -519,14 +547,15 @@ export class MergeCardSteps {
         !done(after, read)
       )
         return stop(read ? "publish" : "pull", answer, "app");
+      const notes = batchConfirmNotes(answer, branch);
       did.push(
         !hosted
           ? `Recorded ${changeWords(forge, read)} as the change; ${forge.place ?? "where the project lives"} keeps no pull requests, so the story stays on the merge card.`
           : onBranch(read)
-            ? MERGE_CARD_WORDS.batchConfirmed(branch)
+            ? [MERGE_CARD_WORDS.batchConfirmed(branch), ...(notes ? [notes] : [])].join(" ")
             : `${open ? "Published the story on" : "Opened"} ${changeWords(forge, read)}${open ? "" : " with the story"} and read it back.`,
       );
     }
-    return { did, ready: { revision: shown, title, head, ...target } };
+    return { did, branch, ready: { revision: shown, title, head, ...target } };
   }
 }

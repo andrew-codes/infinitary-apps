@@ -27,6 +27,13 @@
  * `data-inf-options-only` has no row; the mark is for the card lint, and the
  * bridge draws nothing for it.
  *
+ * A text the card opens in place (`<details data-inf-fold="its mark">`) is
+ * kept open the same way: each reading but a collect names the opened ones
+ * beside the questions (`OPENED_TEXT_ANSWER`), so the next version of the
+ * card, whose own text keeps its mark, draws it open. The question last used
+ * is named there too (`LAST_QUESTION_ANSWER`), for this window alone, so a
+ * step goes on from it.
+ *
  * A `data-inf-check-all` checkbox is the bridge's too: it ticks or clears
  * every named checkbox in its own fieldset, and shows ticked once all of
  * them are. It carries no name, so it is no question. The bridge, not a
@@ -339,6 +346,39 @@ ${FRAME_QUESTION_SCRIPT}
     var steps = askable().length;
     if (steps !== form.steps) readForm(undefined, steps);
   }
+  // The texts opened in the body (details[data-inf-fold]), as entries of the
+  // draft beside its questions; one closed again says so, so the draft drops it.
+  function openedTexts() {
+    var entries = [];
+    document.querySelectorAll("details[data-inf-fold]").forEach(function (text) {
+      var name = OPENED + text.getAttribute("data-inf-fold");
+      if (name.length > NAME_MAX || (!text.open && !form.opened[name])) return;
+      form.opened[name] = true;
+      entries.push({ name: name, values: [], changed: text.open });
+    });
+    return entries;
+  }
+  // Where the captain is in the body, as entries of the draft beside its
+  // questions: the question last used, then the opened texts. The question
+  // reads as unchanged, so a window keeps it to fill its own next version and
+  // never sends it: another window's place is not this one's.
+  function placeEntries() {
+    var entries = openedTexts();
+    if (form.current) entries.unshift({ name: LAST_QUESTION, values: [], labels: [form.current], changed: false });
+    return entries;
+  }
+  function fillPlace(answers) {
+    var open = {};
+    answers.forEach(function (answer) {
+      // Only where a step starts from: focus stays where it is.
+      if (answer && answer.name === LAST_QUESTION && Array.isArray(answer.labels) && typeof answer.labels[0] === "string") form.current = answer.labels[0];
+      if (answer && typeof answer.name === "string" && answer.name.indexOf(OPENED) === 0) open[answer.name] = answer.changed === true;
+    });
+    document.querySelectorAll("details[data-inf-fold]").forEach(function (text) {
+      var opened = open[OPENED + text.getAttribute("data-inf-fold")];
+      if (opened !== undefined) text.open = opened;
+    });
+  }
   function readForm(seq, steps) {
     var answers = [];
     var answered = 0;
@@ -364,6 +404,8 @@ ${FRAME_QUESTION_SCRIPT}
     });
     form.steps = steps === undefined ? askable(groups).length : steps;
     var message = { type: "answers", answered: answered, of: answers.length, steps: form.steps, changed: changed, picked: picked, defaults: defaults, answers: answers };
+    var place = placeEntries().slice(0, ANSWERS_MAX - answers.length);
+    if (seq === undefined) message.answers = answers.concat(place);
     var key = JSON.stringify(message);
     if (seq === undefined && key === form.last) return;
     form.last = key;
@@ -381,8 +423,9 @@ ${FRAME_QUESTION_SCRIPT}
     }
     post(message);
     // The host keeps the newest reading as the draft a redrawn body fills
-    // from: one that left words out is followed at once by one that keeps them.
-    if (withheld) {
+    // from: one that left words or the captain's place out is followed at once
+    // by one that keeps them.
+    if (withheld || (seq !== undefined && place.length > 0)) {
       form.last = "";
       readForm();
     }
@@ -424,6 +467,7 @@ ${FRAME_QUESTION_SCRIPT}
   // change to the body on screen (\`live\` true), which waits on the
   // question being typed in and takes back a field emptied to its proposal.
   function fillForm(answers, live) {
+    fillPlace(answers);
     var byName = {};
     questions().forEach(function (group) { byName[group.name] = group; });
     var touched = [];
@@ -694,6 +738,10 @@ ${FRAME_TAG_SCRIPT}
       document.addEventListener("input", watch, true);
       document.addEventListener("change", watch, true);
       document.addEventListener("change", focusWriteIn);
+      // A toggle never bubbles, so only a capturing listener hears one.
+      document.addEventListener("toggle", function (event) {
+        if (event.target && event.target.hasAttribute && event.target.hasAttribute("data-inf-fold")) readForm();
+      }, true);
       document.addEventListener("click", pickTradeoff);
       // A charted option's control is out of view; its mark shows the focus.
       document.addEventListener("focusin", tagTradeoffs);

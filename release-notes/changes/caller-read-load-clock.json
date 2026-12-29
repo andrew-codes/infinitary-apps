@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "caller-read-load-clock",
+      "reason": "This change lets tests count the time limit on reading the system's process list on their load clock, and adds a test that a caller the app cannot read is refused; the limit and the refusal stay the same for a person."
+    }
+  ]
+}

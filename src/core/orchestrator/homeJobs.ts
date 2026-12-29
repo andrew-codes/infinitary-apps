@@ -8,6 +8,7 @@ import { JobStore } from "../storage/jobStore";
 import type { TaskService } from "../tasks/taskService";
 import type { CrewSupervisor } from "./crewSupervisor";
 import type { FirstmateAgent } from "./firstmateAgent";
+import type { UnaskedStopNotice } from "./unaskedStopNotice";
 
 /**
  * The home's background jobs (R2): each end is told once (`JobEnds`), and
@@ -49,19 +50,24 @@ export function startHomeJobs({
       firstmate,
       supervisor,
       broadcastEvent,
+      unaskedStop,
     }: {
       firstmate: Pick<FirstmateAgent, "notifyOp">;
       supervisor: Pick<CrewSupervisor, "watch">;
       broadcastEvent: (event: FmEvent) => void;
+      /** The unasked stop this start follows, which the jobs it cut name. */
+      unaskedStop?: Pick<UnaskedStopNotice, "end"> | undefined;
     }): void {
-      tellJobEnd = (end) =>
-        end.ownerId === "firstmate"
+      tellJobEnd = (exit) => {
+        const end = unaskedStop?.end(exit) ?? exit;
+        return end.ownerId === "firstmate"
           ? tellFirstmateJobEnd(end, {
               note: broadcastEvent,
               wake: (wake) => firstmate.notifyOp(wake, "agent"),
               taskTitle: (id) => tasks.get(id)?.title,
             })
           : supervisor.watch.deliverJobEnd(end);
+      };
     },
   };
 }

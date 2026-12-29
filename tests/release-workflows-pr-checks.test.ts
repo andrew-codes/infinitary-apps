@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -190,8 +191,14 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
     }
     // INF-17455: only the code checks, whose size headroom reads it, also ask
     // for the size's base. That input leaves the batch and the base alone.
-    const { "size-headroom": sized, ...shared }: Record<string, unknown> = { ...base?.with };
+    // INF-19372: they alone read main's files too, so only they download them.
+    const {
+      "size-headroom": sized,
+      "main-files": mainFiles,
+      ...shared
+    }: Record<string, unknown> = { ...base?.with };
     expect(sized).toBe(true);
+    expect(mainFiles).toBe(true);
     expect(ci.jobs["code-checks"]?.steps).toContain(base);
     for (const other of bases.slice(1)) {
       expect(other.uses).toBe(base?.uses);
@@ -336,6 +343,11 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
       'node scripts/unit-repeats.ts --reach --base "$CHANGE_BASE" --windows',
     );
     gated.push(windowsTests);
+    // INF-18127's development review: journeys-list also says which path-listed
+    // checks the change's own files start (tests/own-files-checks.test.ts).
+    const ownFiles = ci.jobs["journeys-list"]?.steps.find((step) => step.id === "own-files");
+    expect(ownFiles?.run).toBe('node scripts/own-files-checks.ts --base "$CHANGE_BASE"');
+    gated.push(ownFiles);
     const tailscaleTest = gate.find((step) => step.name === "Test built-in Tailscale helper");
     expect(tailscaleTest).toBeDefined();
     const setup = gate.filter(
@@ -429,11 +441,16 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
     }
     // INF-2915's plan: the critical path is a step of the build check, so
     // ci.yml calls only journeys.yml, for the journeys the change's chooser
-    // lists, and windows.yml, for the Windows-only tests it reaches
-    // (INF-16142's fix 3), beside the branch check.
+    // lists, windows.yml, for the Windows-only tests it reaches
+    // (INF-16142's fix 3), and the four checks a push starts for its own
+    // files, beside the branch check.
     // INF-17868's stand-ins call workflows that do no work (tests/job-order.test.ts).
     expect(Object.keys(ci.calls).filter((id) => !id.startsWith("job-order"))).toEqual([
       "journeys",
+      "linux-secrets",
+      "share-page",
+      "docs-site",
+      "worker-environments",
       "windows-tests",
     ]);
     // Every machine installs from the lockfile before it runs anything but a
@@ -489,9 +506,9 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
           ? [
               count?.run,
               `bash scripts/languages-on-main.sh ${from}`,
-              // A pushed task branch posts the statuses its journeys and Linux packages hold and lists its Windows-only tests; a pull request has none.
+              // A pushed task branch posts the statuses its journeys and Linux packages hold, says which path-listed checks its own files start and lists its Windows-only tests; a pull request has none.
               ...(eventName === "push"
-                ? [journeyStatus?.run, packageStatus?.run, windowsTests?.run]
+                ? [journeyStatus?.run, packageStatus?.run, ownFiles?.run, windowsTests?.run]
                 : []),
               // Each part that starts at once counts the parts, and a change
               // of one part runs nothing more there.
@@ -510,7 +527,7 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
     // The browser project runs once: in a change's three browser test groups,
     // which cover it (INF-9365's velocity review, the captain's pick "Split
     // the browser tests into three jobs beside the others"), and in a
-    // requested sweep's browser group of unit-tests, whose gate runs none.
+    // requested sweep's two browser groups of unit-tests, whose gate runs none.
     const browserRuns = machines.flatMap(({ id, runs }) =>
       runs.filter((run) => /^pnpm test .*--project browser\b/.test(run)).map((run) => [id, run]),
     );
@@ -520,7 +537,7 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
             "browser-tests",
             `pnpm test --project browser --shard=${group}/3`,
           ])
-        : [["unit-tests", "pnpm test --project browser --shard=1/1"]],
+        : [1, 2].map((group) => ["unit-tests", `pnpm test --project browser --shard=${group}/2`]),
     );
     // Each job says what started it and what it checks (scripts/ci-job-names.mjs).
     const trigger = { pull_request: "Pull request", push: "Branch push" }[eventName];
@@ -670,11 +687,19 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
   // being covered by the batch's checks run", except pnpm check (INF-16542's
   // fix 5) and the release notes check (INF-17641): a fix that broke the
   // raw-words ledger, and one whose note was over its limit, each passed and
-  // failed its batch.
-  it("runs only the base step and the code checks' release notes check and pnpm check on a batch's version", () => {
+  // failed its batch. The job order step runs there too, since the batch's own
+  // run starts no stand-in (docs/testing/job-order.md).
+  it("runs only the base step and the code checks' job order step, release notes check and pnpm check on a batch's version", () => {
     const held = "c".repeat(40);
     const checked = ["pnpm install --frozen-lockfile", "pnpm check"];
-    const setup = ["pnpm", "setup-node", "Release notes", "node-headers", "electron-download"];
+    const setup = [
+      "pnpm",
+      "setup-node",
+      "Find job order changes",
+      "Release notes",
+      "node-headers",
+      "electron-download",
+    ];
     for (const id of [...BRANCH_CHECK, PARTS, WIDE, "journeys-list"]) {
       const steps = loadCi().jobs[id]?.steps ?? [];
       const ran = steps.filter(
@@ -698,9 +723,15 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
       ).toEqual(
         id === "code-checks"
           ? [...base, ...setup, ...checked]
-          : // A batch's run builds no Linux package, so a held batch's fix still asks.
+          : // A batch's run builds no Linux package and starts none of the
+            // path-listed checks, so a held batch's fix still asks for both.
             id === "journeys-list"
-            ? [...base, "setup-node", "Linux packages the change requests"]
+            ? [
+                ...base,
+                "setup-node",
+                "Checks the change's own files start",
+                "Linux packages the change requests",
+              ]
             : base,
       );
     }
@@ -726,11 +757,16 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
           id === "code-checks"
             ? [
                 fetched,
+                'node scripts/job-order-status.ts --base "$CHANGE_BASE"',
                 'bash scripts/release-notes-change.sh origin/main "$CHANGE_BASE"',
                 ...checked,
               ]
             : id === "journeys-list"
-              ? [fetched, 'node scripts/linux-package-status.ts --base "$CHANGE_BASE"']
+              ? [
+                  fetched,
+                  'node scripts/own-files-checks.ts --base "$CHANGE_BASE"',
+                  'node scripts/linux-package-status.ts --base "$CHANGE_BASE"',
+                ]
               : [fetched],
         ]),
     );
@@ -1039,7 +1075,8 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
         "Manual request · Integration tests (Linux; group 3/3)",
         "Manual request · Environment checks (Linux; group 1/2)",
         "Manual request · Environment checks (Linux; group 2/2)",
-        "Manual request · Browser tests (Linux)",
+        "Manual request · Browser tests (Linux; group 1/2)",
+        "Manual request · Browser tests (Linux; group 2/2)",
       ]);
       const shardsOf = vitestShards(groups, projects);
       expect([...shardsOf.keys()].toSorted()).toEqual(projects.toSorted());
@@ -1228,6 +1265,29 @@ process.exit(spawnSync(process.execPath, args, { stdio: "inherit" }).status ?? 1
     });
     expect(run.stdout).toContain(
       "::notice title=Release notes::This branch does not merge onto origin/main",
+    );
+  });
+
+  it("fails, rather than reading the branch alone, when git cannot write the merge", () => {
+    const { git, commit, step } = scratch();
+    commit({ "lines.txt": "1\n2\n3\n4\n5\n" });
+    // Both sides change lines.txt, so the merge must read its version at the fork.
+    const forked = git("rev-parse", "HEAD:lines.txt");
+    git("checkout", "-q", "-b", "inf/unreadable");
+    commit({ "lines.txt": "branch\n2\n3\n4\n5\n", "release-notes/changes/branch.json": "pages\n" });
+    git("checkout", "-q", "main");
+    commit({ "scripts/release-notes.ts": MAIN_RULES, "lines.txt": "1\n2\n3\n4\nmain\n" });
+    git("checkout", "-q", "inf/unreadable");
+    git("push", "-q", "--all", "origin");
+    // A file the merge could not read, as a refused download of an older file is.
+    rmSync(
+      join(git("rev-parse", "--absolute-git-dir"), "objects", forked.slice(0, 2), forked.slice(2)),
+    );
+    const run = step();
+    expect(run.status).toBe(128);
+    expect(run.stdout).toBe("");
+    expect(run.stderr).toContain(
+      "::error title=Release notes::git merge-tree failed with status 128, so the branch could not be read merged onto main; run the check again.",
     );
   });
 

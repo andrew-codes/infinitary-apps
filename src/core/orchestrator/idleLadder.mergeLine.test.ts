@@ -7,7 +7,9 @@
  * (part 1, "end an approved builder while its approval waits") the builder's
  * conversation ends there instead of being told why, and an approval
  * waiting on checks still running with none failed rests the same way; one
- * with a failed check climbs the ladder as before.
+ * with a failed check climbs the ladder as before. A conversation that stays
+ * open while the approval rests hears nothing either: the line's notice is
+ * one timeline line (INF-17785).
  * Each case drives a real CrewSupervisor through the crew harness
  * (tests/helpers/crewHarness.ts) and reads what it answers and the record.
  * The kept merge fixture (tests/helpers/crewHarnessGit.ts) is a real project
@@ -89,7 +91,9 @@ describe("a kept merge waiting in a line is not a stall (INF-4497 finding 2)", (
     supervisor.disposeAll();
   });
 
-  it("tells a crewmate whose conversation stays open once why it is quiet, and raises nothing", async () => {
+  // INF-17785: a conversation an app update renewed, or one with no saved session to end, stays
+  // open while the change rests, and a steer to say nothing is needed started a model turn.
+  it("notes once on the timeline, with no turn, that a conversation that stays open waits in line", async () => {
     const harness = await approved();
     const { crewmate, ops, supervisor, taskId } = harness;
     harness.forge.hostQueue = true;
@@ -107,26 +111,25 @@ describe("a kept merge waiting in a line is not a stall (INF-4497 finding 2)", (
     harness.tasks.turns.setSessionFile(taskId, null);
     const idleSince = harness.tasks.get(taskId)?.idleSince ?? Date.now();
     const prompts = crewmate.promptCalls.length;
+    const keptLine = () =>
+      harness.tasks
+        .timeline(taskId)
+        .filter((event) => event.kind === "note" && event.data?.restingKept === "merge-line");
     supervisor.watch.reconcileIdle(idleSince + minutes(10) - 1);
     await tick();
-    expect(crewmate.promptCalls).toHaveLength(prompts);
-    expect(restingEnded(harness.tasks, taskId)).toEqual([]);
-    // The one notice, in the nudge's place: its words name the queue and the version.
+    expect(keptLine()).toEqual([]);
     supervisor.watch.reconcileIdle(idleSince + minutes(10));
-    await vi.waitFor(() => expect(crewmate.promptCalls).toHaveLength(prompts + 1));
-    expect(crewmate.promptCalls.at(-1)).toContain(
-      renderWake(mergeLineWake(approval, "host-queue", APPROVED)),
-    );
-    await endTurn(crewmate, taskId, "Waiting for the merge queue.");
-    const since = harness.tasks.get(taskId)?.idleSince ?? idleSince;
-    for (const idle of [10, 20, 50, 80, 300]) {
-      supervisor.watch.reconcileIdle(since + minutes(idle));
+    await vi.waitFor(() => expect(keptLine()).toHaveLength(1));
+    for (const idle of [20, 50, 80, 300]) {
+      supervisor.watch.reconcileIdle(idleSince + minutes(idle));
       await tick();
     }
-    expect(crewmate.promptCalls).toHaveLength(prompts + 1);
-    // That turn saved its conversation, so the builder rests from then on.
-    expect(restingEnded(harness.tasks, taskId)).toHaveLength(1);
-    expect(supervisor.sessions.conversationHeld(taskId)).toBe(false);
+    expect(crewmate.promptCalls).toHaveLength(prompts);
+    expect(keptLine()).toHaveLength(1);
+    const line = renderWake(mergeLineWake(approval, "host-queue", APPROVED));
+    expect(crewmate.promptCalls.some((prompt) => prompt.includes(line))).toBe(false);
+    expect(supervisor.sessions.conversationHeld(taskId)).toBe(true);
+    expect(restingEnded(harness.tasks, taskId)).toEqual([]);
     expect(idleWakes(ops)).toEqual([]);
     expect(harness.cards().some((card) => card.id === `card-stall-${taskId}`)).toBe(false);
     supervisor.disposeAll();
@@ -177,7 +180,7 @@ describe("a kept merge waiting in a line is not a stall (INF-4497 finding 2)", (
       ),
     );
     expect(crewmate.promptCalls.at(-1)).toContain('these checks red: "linux-checks"');
-    expect(crewmate.promptCalls.at(-1)).not.toContain("emit your merge card");
+    expect(crewmate.promptCalls.at(-1)).not.toContain("merge card");
     await endTurn(crewmate, taskId);
     supervisor.watch.reconcileIdle(idleSince + minutes(20));
     await vi.waitFor(() => expect(idleWakes(ops)).toHaveLength(1));

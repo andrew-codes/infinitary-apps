@@ -152,7 +152,7 @@ Bevor du eine Änderung am Ordner zusammenführst, sagt ihre Karte zum Zusammenf
 ## Was in den Einstellungen bleibt {#what-stays-in-settings}
 
 Eine Datei kann nie eine Automatisierung einschalten, Arbeit freigeben oder erweitern, was jemand darf.
-Tags, **Wohin Änderungen gehen**, **Vor dem Zusammenführen fragen**, **Entscheidungskarten**, das Kostenlimit, Geheimnisse und der Computer, auf dem ein Projekt läuft, bleiben in den Einstellungen.
+Tags, **Wohin Änderungen gehen**, **Vor dem Zusammenführen fragen**, **Hinweis zeigen, wenn Arbeit von selbst zusammengeführt wird**, **Entscheidungskarten**, das Kostenlimit, Geheimnisse, der Computer, auf dem ein Projekt läuft, und **Läuft in** bleiben in den Einstellungen.
 Eine Datei, die eines davon nennt, wird nicht verwendet, und die Seite des Projekts nennt die Einstellung, die sie festlegen wollte.
 
 ## Wenn eine Datei ein Problem hat {#when-a-file-has-a-problem}

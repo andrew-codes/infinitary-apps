@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "iphone-date-joined-as-desktop",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Task dates on your iPhone and iPad read as they do on your desktop",
+      "body": "Your iPhone and iPad now write when a task's wait began the way your desktop does, such as since Dec 27, 10:35 PM. Before, they said since Dec 27 at 10:35 PM. Dates on a task's Timeline and beside a computer you cannot reach changed the same way. This affected English, French and Polish.",
+      "noPicture": "Only the word between a date and its time changes, in lines that keep their place and look.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

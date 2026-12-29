@@ -163,6 +163,16 @@ it("aborts an interrupted carrier read instead of reporting a changed ref", asyn
   });
 });
 
+// Intent: outside request #978, a bug being fixed: a dropped connection is no reading of the ref either.
+it("aborts a carrier read whose connection drops instead of reporting a changed ref", async () => {
+  const at = host();
+  const parent = change(at, PARSER);
+  run(at.home, "config", "protocol.ext.allow", "always");
+  await expect(stackRefsStand(at.home, "ext::false", [parent])).rejects.toMatchObject({
+    code: 128,
+  });
+});
+
 // Intent: INF-9159's approved plan (positions 2, 4 and 24/29 of PR #545): separate a mixed-base
 // child's own authored range from its older-batch carrier constraints, verifying both in Git.
 describe("mixed-base child descending from an older batch and its approved parent", () => {

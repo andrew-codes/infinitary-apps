@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "browser-held-page-address",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A sign-in code in a page's address is not kept when a browser stops in your hands",
+      "body": "When you take control of a task's browser and it stops before you return control, such as when Infinitary quits, only the page's plain address is kept. Before, the whole address was saved with the task, and Open again gave it to the crewmate, even with a sign-in code in it. Open again now starts at the plain address, so a search or a tab named in the address is not brought back.",
+      "noPicture": "The view looks the same. Only the address a stopped browser keeps changes.",
+      "noDocsSite": "The docs site says Open again starts at the page the browser was on, which stays true; it never described the rest of the address.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { approvalCases } from "../scripts/evals/approvalHandoff";
 import { approvalHost } from "../scripts/evals/host";
 import { readerOfferCases } from "../scripts/evals/readerOffer";
+import { inSeatCommands } from "../src/core/axi/appToolWords";
 import { crewmateProcedureFor } from "../src/core/pi/piResources";
 import { FIRSTMATE_PLANS_GUIDE } from "../src/core/prompts/cardContract";
+import { withRadarGuide } from "../src/core/prompts/crewGuides";
 import { GUIDE_READ } from "../src/core/prompts/firstmateGuides";
 import { crewRunbookText, Runbooks } from "../src/core/runbooks/runbooks";
 import { openInMemoryDatabase } from "../src/core/storage/db";
@@ -49,7 +51,7 @@ describe("evaluation host guidance", () => {
         care: procedure.rigor,
         backend: "pi",
       });
-      expect(host.spec.instructions.base).toContain(crewRunbookText(served));
+      expect(host.spec.instructions.base).toContain(withRadarGuide(crewRunbookText(served), true));
       expect(host.spec.runbookSkills).toEqual(served.skills);
     } finally {
       await host.close();
@@ -69,7 +71,7 @@ describe("evaluation host guidance", () => {
       const appState = host.spec.tools.find((tool) => tool.name === "app_state");
       if (!appState) throw new Error("The evaluated first mate has no app_state");
       const answer = await appState.run({ read: GUIDE_READ, args: { name: "plans" } });
-      expect(JSON.parse(answer.text).value.text).toBe(FIRSTMATE_PLANS_GUIDE);
+      expect(JSON.parse(answer.text).value.text).toBe(inSeatCommands(FIRSTMATE_PLANS_GUIDE));
     } finally {
       await host.close();
     }

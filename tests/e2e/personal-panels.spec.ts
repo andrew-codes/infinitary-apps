@@ -43,6 +43,7 @@ import {
   PERSONAL_REMOVE_PROMPT_MARKER,
   personalPanels,
 } from "./scenarios/personalPanels";
+import { asScripted } from "./scriptedView";
 import { clickInBody, showCard, shownEntry } from "./stack";
 import { setThemeViaSettings } from "./theme";
 
@@ -574,7 +575,7 @@ test.describe("the build loop: an ask becomes a panel (Step 4)", () => {
       expect(
         mockProvider
           .requestBodies()
-          .some((body) => body.includes(`The window says it is ${drawn}.`)),
+          .some((body) => asScripted(body).includes(`The window says it is ${drawn}.`)),
       ).toBe(true);
       // The declared `feed.recent` read reaches the panel: the feed already
       // holds the spawn line, so the count is a real number, never a blank.

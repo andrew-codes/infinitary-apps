@@ -125,6 +125,13 @@ jobs:
             "max.tentatives=$MAX_TENTATIVES" "initial.backoff=$INITIAL_BACKOFF_MS" >> "$home/gradle.properties"
       # Restored from main or built before the upload key exists; the bundle links it for every ABI.
       - uses: ./.github/actions/android-tailscale
+      # Gradle reads the phone's generated files, which git does not hold: written before the key exists, with the
+      # key's password out of reach of the packages the generators run on.
+      - uses: ./.github/actions/phone-files
+        with:
+          cache: "false"
+        env:
+          INFINITARY_UPLOAD_KEY_PASSWORD: ""
       - name: Lay out the upload key
         env:
           UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
@@ -213,6 +220,12 @@ jobs:
         env:
           ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: ./gradlew --stacktrace :app:publishReleaseBundle --artifact-dir app/build/outputs/bundle/release "-Pinfinitary.versionCode=$VERSION_CODE" "-Pinfinitary.versionName=$ANDROID_VERSION"
+      # The plugin leaves its edit open (play.commit false); this commit stops, rather than cancels, a review Google is
+      # running.
+      - name: Commit the upload unless Google is reviewing
+        env:
+          ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: node scripts/android-release.ts commit upload
 
   internal:
     # scripts/phone-order.ts reads this job alone as the build being on Play's internal track.
@@ -315,6 +328,8 @@ jobs:
           find app/src/main/play/listings -type d -name foldable-screenshots -prune -exec rm -r {} +
           find app/src/main/play/listings -path '*/graphics/*' -name '*.txt' -delete
           ./gradlew --stacktrace :app:publishListing
+      - name: Commit the listing unless Google is reviewing
+        run: node scripts/android-release.ts commit listing
       - name: Move the build
         env:
           MODE: ${{ needs.resolve.outputs.mode }}

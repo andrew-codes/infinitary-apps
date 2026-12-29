@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "batch-late-declared-fix",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A held batch runs its checks with a fix even when the fix is declared late",
+      "body": "On a project that merges your approved changes in batches, a held batch now runs its checks with the repair's fix as soon as the fix is both declared and confirmed, in either order. Before, a declaration that landed second started nothing and nobody was told, so the approved changes waited longer than they had to. When no run can start, the repair now hears why at once, and a second fix no longer restarts the checks an approved fix is waiting for.",
+      "noPicture": "No view changes; the difference is when a held batch's checks run with the fix and what its repair is told.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

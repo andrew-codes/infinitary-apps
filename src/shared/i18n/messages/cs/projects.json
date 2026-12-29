@@ -8,8 +8,18 @@
     "many": "{count} úkolu v projektu {project} se teď zpracuje lokálně, bez pull requestu.",
     "other": "{count} úkolů v projektu {project} se teď zpracuje lokálně, bez pull requestu."
   },
+  "projectsFolderCopyStranded": "Pracovní kopie {copy} patří ke složce projektu, která už není na místě {folder}, takže zůstala beze změny. Pokud se složka přesunula, zadejte její nové umístění v Nastavení → Projekty.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "one": "Projekt {project} teď používá přesunutou složku. Přešel s ní {count} otevřený úkol.",
+    "few": "Projekt {project} teď používá přesunutou složku. Přešly s ní {count} otevřené úkoly.",
+    "many": "Projekt {project} teď používá přesunutou složku. Přešlo s ní {count} otevřeného úkolu.",
+    "other": "Projekt {project} teď používá přesunutou složku. Přešlo s ní {count} otevřených úkolů."
+  },
   "projectsFolderHoldsSignIns": "{path} obsahuje vlastní přihlášení nebo klíče aplikace, které se nikdy nekopírují: zadejte složku, která je neobsahuje.",
   "projectsFolderIsFile": "{path} je soubor, ne složka: zadejte složku projektu.",
+  "projectsFolderLacksWork": "Tato složka neobsahuje práci z úkolů: {tasks}, takže se nic nezměnilo. Vyberte složku, která se přesunula, ne jinou kopii projektu.",
+  "projectsFolderMoveFirst": "Nejdřív přesuňte složku projektu; změna složky tady nikdy nepřesouvá soubory.",
   "projectsFolderNotBundled": "{path} se nepodařilo zabalit: {reason}.",
   "projectsForgeAccountUpdate": "Počítač {name} je třeba aktualizovat, než bude moct pracovat na projektu, který u svého hostitele používá jeden z několika účtů.",
   "projectsHost": "hostitel projektu",

@@ -63,6 +63,12 @@ const pingField = z
     "Member ids to ping; nobody else is pinged, and @everyone, @here and roles never are, whatever the words say",
   );
 
+const forumField = channelField
+  .optional()
+  .describe(
+    "The forum the post is in, by id or link, when channel is a forum's post: a yes then covers sends to every post of that forum. Nothing is sent when the post is not in it",
+  );
+
 /** The channel a value names: its id, or the channel of a Discord link; undefined for anything else. */
 export function channelOf(value: string): string | undefined {
   const trimmed = value.trim();
@@ -81,10 +87,11 @@ export function allowedMentions(ping: readonly string[] | undefined) {
 }
 
 /**
- * The one channel a send's yes covers (the approved plan: a send's yes
- * covers one channel): the channel or thread it names, read the same way
- * from an id or a link, or the person's direct messages with the bot. A
- * call whose channel cannot be read is covered only as exactly that call.
+ * What a send's yes covers: the channel or thread it names, read the same way
+ * from an id or a link; every post of the forum it names beside its post,
+ * which the send checks with Discord before it posts (`forumOfPost`); or the
+ * person's direct messages with the bot. A call whose channel or forum cannot
+ * be read is covered only as exactly that call.
  */
 export function discordChannelScope(input: unknown): IntegrationScope {
   const fields = (input ?? {}) as Record<string, unknown>;
@@ -92,12 +99,80 @@ export function discordChannelScope(input: unknown): IntegrationScope {
     // i18n-exempt: a scope's key, only compared, and its English words, served to the crew
     return { key: "direct", words: "messages in your direct messages with the bot" };
   const named = typeof fields.channel === "string" ? channelOf(fields.channel) : undefined;
-  if (named && fields.direct === undefined)
+  const forum = typeof fields.forum === "string" ? channelOf(fields.forum) : undefined;
+  if (named && forum && fields.direct === undefined)
+    // i18n-exempt: a scope's key, only compared, and its English words, served to the crew
+    return { key: `forum ${forum}`, words: forumWords(forum) };
+  if (named && fields.forum === undefined && fields.direct === undefined)
     // i18n-exempt: a scope's key, only compared, and its English words, served to the crew
     return { key: `channel ${named}`, words: `messages in the Discord channel ${named}` };
   const exact = JSON.stringify(input ?? null);
   // i18n-exempt: a scope's key, only compared, and its English words, served to the crew
   return { key: `exact ${exact}`, words: "exactly this call" };
+}
+
+/**
+ * A forum's posts in a yes's words. The name is whatever someone in Discord
+ * wrote, and the words are read on the card and by the agents, so it is one
+ * line inside quotes it cannot close.
+ */
+export function forumWords(forum: string, name?: string): string {
+  const shown = name
+    ?.replace(/[\p{C}\p{Z}\s]+/gu, " ")
+    .replace(/["“”„«»<>`]/g, "'")
+    .trim()
+    .slice(0, 100);
+  // i18n-exempt: a scope's English words, served to the crew
+  return `messages in any post of the Discord forum ${shown ? `"${shown}" (${forum})` : forum}`;
+}
+
+/**
+ * The forum a send names, once Discord says the post is in it: what keeps a
+ * yes for one forum from reaching a message outside it. It answers why not
+ * otherwise, and the send posts nothing.
+ */
+async function forumOfPost(
+  context: Pick<DiscordActionContext, "request">,
+  forum: string,
+  post: string,
+): Promise<{ ok: true; words: string } | { ok: false; answer: IntegrationAnswer }> {
+  const facts = async (channel: string) => {
+    const found = await context.request(
+      { method: "GET", path: `channels/${channel}` },
+      // i18n-exempt: Discord's own name for the permission
+      { permissions: ["View Channels"] },
+    );
+    return found.ok ? { ok: true as const, data: asRaw(found.data) } : found;
+  };
+  const thread = await facts(post);
+  if (!thread.ok) return thread;
+  const holder = await facts(forum);
+  if (!holder.ok) return holder;
+  if (!FORUM_TYPES.has(holder.data.type as number))
+    // i18n-exempt: words served to the crew, which stay English
+    return { ok: false, answer: refuse(`${forum} is no Discord forum, so nothing was sent.`) };
+  if (!THREAD_TYPES.has(thread.data.type as number) || text(thread.data.parent_id) !== forum)
+    return {
+      ok: false,
+      answer: refuse(
+        // i18n-exempt: words served to the crew, which stay English
+        `${post} is not a post of the Discord forum ${forum}, so nothing was sent. Name the forum it is in, or leave forum out to ask for that one channel.`,
+      ),
+    };
+  return { ok: true, words: forumWords(forum, text(holder.data.name)) };
+}
+
+/** What a send's card says its yes covers, a forum by the name Discord gives it (`IntegrationBinding.scopeWords`). */
+export async function sendScopeWords(
+  context: Pick<DiscordActionContext, "request">,
+  input: unknown,
+): Promise<{ words: string } | { refused: IntegrationAnswer } | undefined> {
+  const { forum, channel } = asRaw(input);
+  const [named, post] = [channelOf(text(forum) ?? ""), channelOf(text(channel) ?? "")];
+  if (forum === undefined || !post) return undefined;
+  if (!named) return { refused: refuse(NO_FORUM) };
+  const found = await forumOfPost(context, named, post);
+  return found.ok ? { words: found.words } : { refused: found.answer };
 }
 
 /**
@@ -215,6 +290,11 @@ function refuse(words: string): IntegrationAnswer {
 // i18n-exempt: words served to the crew, which stay English
 const NO_CHANNEL =
   "That names no Discord channel: give its id (digits) or a link, https://discord.com/channels/<server>/<channel>.";
+
+/** A forum that cannot be read from what the call gave. */
+// i18n-exempt: words served to the crew, which stay English
+const NO_FORUM =
+  "forum names no Discord forum: give its id (digits) or a link, https://discord.com/channels/<server>/<forum>.";
 
 /** Discord's channel types the list shows: text, announcement, forum and media; categories only name a channel's group. */
 const LISTED_TYPES = new Set([0, 5, 15, 16]);
@@ -735,6 +815,7 @@ const DIRECT_REFUSED =
 const sendInput = z
   .strictObject({
     channel: channelField.optional(),
+    forum: forumField,
     direct: z
       .literal(true)
       .optional()
@@ -747,6 +828,11 @@ const sendInput = z
     (input) => (input.channel === undefined) !== (input.direct === undefined),
     // i18n-exempt: words served to the crew, which stay English
     "Give a channel, or direct: true for the person's direct messages with the bot.",
+  )
+  .refine(
+    (input) => input.forum === undefined || input.channel !== undefined,
+    // i18n-exempt: words served to the crew, which stay English
+    "forum goes with channel, the post in it.",
   );
 const sendMessage: DiscordAction = {
   name: "send_message",
@@ -755,6 +841,9 @@ const sendMessage: DiscordAction = {
   },
   effect: "sends",
   description:
+    "Posts a message under the bot's name to a channel or thread, or with direct: true to the person's direct messages with the bot; optionally as a reply. It pings only the members named in ping. A yes covers that one channel; for a forum's post, naming its forum as well makes the yes cover every post of that forum and nothing else.",
+  earlier:
+    // i18n-exempt: the wording a yes kept before was signed with
     "Posts a message under the bot's name to a channel or thread, or with direct: true to the person's direct messages with the bot; optionally as a reply. It pings only the members named in ping. A yes covers that one channel.",
   input: sendInput,
   scope: discordChannelScope,
@@ -766,6 +855,12 @@ const sendMessage: DiscordAction = {
       channel = opened.channel;
     } else channel = channelOf(input.channel ?? "");
     if (!channel) return refuse(NO_CHANNEL);
+    if (input.forum !== undefined) {
+      const forum = channelOf(input.forum);
+      if (!forum) return refuse(NO_FORUM);
+      const found = await forumOfPost(context, forum, channel);
+      if (!found.ok) return found.answer;
+    }
     return read(
       context,
       {
@@ -1062,4 +1157,4 @@ export const DISCORD_ABOUT =
   "Discord, through the person's own bot: every read and post is the bot's, and every post shows under the bot's name, not the person's. The bot reads only the servers it was added to and the channels it is let into. " +
   "A Discord link, https://discord.com/channels/<server>/<channel>/<message>, names the server, the channel and the message by their ids; @me in place of the server is a direct message. " +
   "A thread is its own channel: its link is https://discord.com/channels/<server>/<thread>, and read_messages reads it by that id. " +
-  "A send names its channel, a thread or direct: true for the person's direct messages with the bot; a yes to send covers that one channel. A post pings only the members its ping names.";
+  "A send names its channel, a thread or direct: true for the person's direct messages with the bot; a yes to send covers that one channel, or, when a send to a forum's post names its forum as well, every post of that forum. A post pings only the members its ping names.";

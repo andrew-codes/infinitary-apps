@@ -12,7 +12,7 @@ import * as m from "@shared/i18n/messages.generated";
 import type { RemoteKind } from "@shared/remoteAccess";
 import { remoteAllowsLine } from "@shared/remoteAccessWords";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { MacPrompt } from "../devices/MacPrompt";
+import { MacPrompt, MacQuestions } from "../devices/MacPrompt";
 import { addOpen, RemoteAllowsNotice } from "./remoteAllows";
 import "../accounts/connectChips.css";
 import { useShellStore } from "../app/store";
@@ -50,6 +50,7 @@ import { TakeoverAddresses } from "./TakeoverAddresses";
 import { WorkHoursLine } from "./WorkHoursLine";
 import "./devices.css";
 import { AddedAddresses } from "./AddedAddresses";
+import { BrowsersSection } from "./BrowsersSection";
 import type { DevicesTabViewProps } from "./devicesState";
 import { thisFacts, useOwnComputerNames } from "./ownComputerNames";
 import { SECTION_GAP, SectionLabel, SettingError } from "./settingRows";
@@ -115,6 +116,9 @@ export function DevicesTabView(
   const { addresses, busy, problem } = props;
   const devices = props.devices;
   const firewall = homeFirewallOf(addresses);
+  const browserFirewall = addresses?.browserFirewall;
+  // An open browser link at the door's port, whose panel then holds what may keep a browser out.
+  const [browserLinkAtPort, setBrowserLinkAtPort] = useState(false);
   const homeMove = useHomeMove(devices, canMove);
   const reveal = usePanelReveal(props);
   const standbyViews = useStandbyViews();
@@ -330,6 +334,7 @@ export function DevicesTabView(
         {here(devicesIntro(fromAView))}
       </div>
       <MacPrompt />
+      <MacQuestions />
       <DeviceTopology
         home={home}
         peers={peers}
@@ -409,9 +414,11 @@ export function DevicesTabView(
               {renaming !== THIS_ROW && ownWhile}
               <AdminStep source={{ kind: "linger" }} />
               <WaysSection {...props} />
-              {firewall && !panelForAnotherComputer(props.panel) && (
-                <FirewallLine firewall={firewall} under="address" />
-              )}
+              <FirewallLine
+                firewall={panelForAnotherComputer(props.panel) ? undefined : firewall}
+                browsers={browserLinkAtPort ? undefined : browserFirewall}
+                under="address"
+              />
               <AddedAddresses addresses={addresses} />
               {localUsers.length > 0 && (
                 <div className="fm-devices-local-users">{m.settingsDevicesLocalUsers()}</div>
@@ -584,6 +591,11 @@ export function DevicesTabView(
         {props.passwording && <PasswordQuestion question={props.passwording} {...props} />}
         {props.leaving && <LeaveQuestion question={props.leaving} {...props} />}
       </div>
+      <BrowsersSection
+        fromAView={fromAView}
+        firewall={browserFirewall}
+        onLinkAtPort={setBrowserLinkAtPort}
+      />
     </div>
   );
 }

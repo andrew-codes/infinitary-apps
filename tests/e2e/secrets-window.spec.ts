@@ -14,6 +14,7 @@ import { askFirstmate } from "./lastTurn";
 import { type LaunchedApp, launchApp } from "./launch";
 import { APP_CATALOG_PROMPT_MARKER } from "./mockProvider";
 import { feedLine } from "./rails";
+import { joinByLink } from "./replacedPage";
 import { launchSecrets, type SecretsJourneyGlobal } from "./secretsHarness";
 import { settingsSection } from "./settings";
 import { focusOn, pressKey, runFromSearch } from "./windowKeys";
@@ -55,23 +56,24 @@ test("Secrets opens in a window on another computer: add, forget and the row car
   });
   let air: LaunchedApp | undefined;
   try {
-    await pro.app.evaluate(async (_electron, label) => {
-      const secrets = (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets;
-      await secrets.put({
-        label,
-        value: "invented-staging-value",
-        expectedVersion: 0,
-        expectedRevision: null,
-        environment: "staging",
-      });
-    }, KEPT);
+    await pro.app.evaluate(
+      (_electron, label) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          const secrets = core.services.secrets;
+          await secrets.put({
+            label,
+            value: "invented-staging-value",
+            expectedVersion: 0,
+            expectedRevision: null,
+            environment: "staging",
+          });
+        }),
+      KEPT,
+    );
     const invite = await pro.page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
     air = await launchApp({ env: { INFINITARY_DEVICE_NAME: "MacBook Air" } });
     const { app, page } = air;
-    // Joining starts the window over as the other Mac's, so the call is not awaited in it.
-    await page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(page, invite.link);
     await expect(page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",
@@ -79,11 +81,10 @@ test("Secrets opens in a window on another computer: add, forget and the row car
     const section = settingsSection(page, "secrets");
     const rowOf = (label: string) => section.locator("li[data-secret-row]", { hasText: label });
     const homeView = () =>
-      pro.app.evaluate(
-        () =>
-          (
-            globalThis as SecretsJourneyGlobal
-          ).secretsJourney.core.services.secrets.view() as Promise<SecretsView>,
+      pro.app.evaluate(() =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(
+          (core) => core.services.secrets.view() as Promise<SecretsView>,
+        ),
       );
 
     await test.step("Settings on the window opens Secrets with the first mate's secrets", async () => {

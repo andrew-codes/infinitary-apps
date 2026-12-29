@@ -60,6 +60,23 @@ export class HomePictures {
     return { data: new Uint8Array(Buffer.from(answer.data, "base64")), size: answer.size };
   }
 
+  /**
+   * A piece of a card's code library by its name, from the other Mac
+   * (`inf:cards:library`): the mount that asked holds the whole of it.
+   */
+  async libraryPiece(
+    fileName: string,
+    offset: number,
+    length: number,
+  ): Promise<{ data: Uint8Array; size: number }> {
+    const answer = (await this.invoke("inf:cards:library", [
+      fileName,
+      offset,
+      length,
+    ])) as InvokeResponse<"inf:cards:library">;
+    return { data: new Uint8Array(Buffer.from(answer.data, "base64")), size: answer.size };
+  }
+
   /** Lets go of every kept one; the next drawing asks again. */
   forget(): void {
     this.pictures.clear();

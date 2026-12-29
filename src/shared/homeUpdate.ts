@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type UpdateStatus, updateLetGoSchema } from "./update";
-import { UPDATE_PROBLEMS } from "./updateWords";
+import { UPDATE_PROBLEMS, updateWorded } from "./updateWords";
 
 /**
  * The first mate's computer's own update, as a paired phone or Mac reads and
@@ -179,14 +179,18 @@ export function homeUpdateOf(
     status.updateAvailable && status.latestVersion && facts.fromAfar && status.install
       ? status.latestVersion
       : null;
-  const said = (step: HomeUpdateStep, extra: Partial<HomeUpdate> = {}): HomeUpdate => ({
+  const said = (
+    step: HomeUpdateStep,
+    { problem, ...extra }: Partial<HomeUpdate> = {},
+  ): HomeUpdate => ({
     version: status.currentVersion,
     channel: status.channel,
     offered,
     step,
     waitingFor: [],
     stops,
-    problem: null,
+    // A view or a phone shows it as it comes, so it leaves here in the home's language.
+    problem: problem ? updateWorded(problem) : null,
     ...(status.checkedAt === undefined ? {} : { checkedAt: status.checkedAt }),
     channelChoice: status.channelChoice === true && status.channelLock === undefined,
     ...extra,

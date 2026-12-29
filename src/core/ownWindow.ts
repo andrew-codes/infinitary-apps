@@ -68,6 +68,9 @@ export class OwnWindow {
   /** Each Copy value waiting for the window to take it, by its single-use token. */
   private readonly secretCopies = new Map<string, Buffer>();
 
+  /** Told as each window says it is open. */
+  onHere: (() => void) | undefined;
+
   constructor(private readonly send: (asked: OwnWindowAsked) => void) {}
 
   /** The window says it is open, on the connection that asked; it is forgotten when that connection drops. */
@@ -82,6 +85,7 @@ export class OwnWindow {
         ask.reject(new Error(OWN_WINDOW_WORDS.windowLeft));
       }
     });
+    this.onHere?.();
   }
 
   open(): boolean {

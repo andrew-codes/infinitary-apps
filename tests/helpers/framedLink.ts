@@ -21,6 +21,7 @@ import { SESSION_COMPACTION } from "../../src/core/session/compaction";
 import type { SessionCompaction } from "../../src/core/session/session";
 import {
   type FakeCrewmate,
+  FOLDER_LINES,
   fakeCrewmate,
   intentOf,
   type SetupExtras,
@@ -223,11 +224,23 @@ export const COMPUTERS_BYTES =
   ) - 2;
 
 /**
+ * The bytes the lines naming the task's folders add to `frame`, which a prompt carries until one is
+ * read and a new conversation's prompts carry again: what a later order of the same words is short of.
+ */
+export function folderBytes(frame: Frame | undefined): number {
+  const lines = FOLDER_LINES.exec(frame?.text ?? "")?.[0];
+  if (!lines) throw new Error("the order names no folders");
+  return Buffer.byteLength(JSON.stringify(lines)) - 2;
+}
+
+/**
  * A crewmate in its first turn, on a supervisor whose computer that runs work answers `fields`. The
  * computer tells the app each time a conversation folds, as a current one does, so an order carries
  * no fold line until a fold is heard (`crewFolds.ts`). The first prompt there carries the paragraph
- * naming the captain's computers (`computersNoteFor`), which a read of it lets later prompts leave
- * out; after `rename` every prompt carries it again, in as many bytes, until one is read.
+ * naming the captain's computers (`computersNoteFor`) and the lines naming the task's folders
+ * (`foldersNoteFor`), which a read of it lets later prompts leave out; after `rename`, where the
+ * computer takes its other name and the conversation is a renewed one, every prompt carries both
+ * again, in as many bytes, until one is read.
  */
 export async function running(
   fields: Parameters<typeof workComputer>[2] = {},
@@ -252,6 +265,7 @@ export async function running(
   await tick();
   const rename = () => {
     name = MINI_NAME;
+    Object.assign(crewmate, { sessionId: "s1-renewed" });
   };
   return { ...h, crewmate, taskId, rename };
 }

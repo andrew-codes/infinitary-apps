@@ -13,10 +13,12 @@
   "batchesControlStopUnconfirmed": "Lệnh gộp của {label} đã được gửi đi nên không thể dừng nữa.",
   "batchesControlStopUnread": "Ứng dụng đã yêu cầu đóng {label} nhưng không đọc lại được từ nơi lưu trữ dự án, nên không biết lô đã đóng chưa. Các lô mới đã được tạm dừng, và ứng dụng sẽ đọc lại ở lượt kế tiếp.",
   "batchesPanelAfter": "sau #{number}",
+  "batchesPanelBatchName": "Lô #{number}",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "other": "Lô #{number} · {count} thay đổi"
   },
+  "batchesPanelChangeClashesKey": "Xung đột với {key}",
   "batchesPanelChangeClashesTrial": "Xung đột trên lượt chạy sớm của #{number}",
   "batchesPanelChangeClashesWith": "Xung đột với {branch}",
   "batchesPanelChangeFits": "Khớp",
@@ -24,39 +26,38 @@
   "batchesPanelChangeMoved": "Đã thay đổi sau khi phê duyệt",
   "batchesPanelChangeRebuilding": "Đang xây dựng lại",
   "batchesPanelChangeRebuildingAhead": "Đang xây dựng lại, xung đột với {key}",
+  "batchesPanelChangeRefused": "Không thể vào lô: {reason}",
+  "batchesPanelChangeTrying": "Đang được thử",
   "batchesPanelChangeUnchecked": "Chưa kiểm tra",
   "batchesPanelChangeWaitsBatchCombine": "Chờ #{number} được kết hợp lại",
   "batchesPanelChangeWaitsBatchRepair": "Chờ lượt sửa chữa của #{number}",
   "batchesPanelChangeWaitsFor": "Chờ {key}",
   "batchesPanelChangeWaitsRepair": "Chờ một lượt sửa chữa trước đó",
   "batchesPanelChangeWaitsRepairAhead": "Chờ lượt sửa chữa của {key}",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "other": "{count} thay đổi"
+  },
   "batchesPanelChecking": "đang kiểm tra {duration}",
   "batchesPanelCheckingFix": "các kiểm tra chạy cùng bản sửa {key} trước khi được duyệt",
   "batchesPanelCheckingFixFor": "đang kiểm tra bản sửa {duration}",
-  "batchesPanelChecksFull": "Các kiểm tra: {passed} đạt, {failed} thất bại, {running} đang chạy, đọc lúc {time}",
+  "batchesPanelChecks": "Các kiểm tra",
   "batchesPanelChecksUnread": "chưa đọc các kiểm tra",
   "batchesPanelClosed": "đã đóng",
   "batchesPanelClosedNumber": "#{number} đã đóng",
-  "batchesPanelColumnBatch": "Lô",
   "batchesPanelColumnChange": "Thay đổi",
   "batchesPanelColumnChanges": "Thay đổi",
   "batchesPanelColumnEnded": "Kết thúc",
   "batchesPanelColumnFormed": "Tạo lúc",
   "batchesPanelColumnHeld": "Số lần tạm giữ",
   "batchesPanelColumnJoins": "Vào lô",
-  "batchesPanelColumnNext": "Bước tiếp theo",
   "batchesPanelColumnState": "Trạng thái",
   "batchesPanelColumnTook": "Thời lượng",
-  "batchesPanelColumnWhy": "Lý do",
   "batchesPanelCombining": "đang kết hợp",
-  "batchesPanelCountFailed": "{count} thất bại",
-  "batchesPanelCountPassed": "{count} đạt",
   "batchesPanelCountQueued": "{count} đang chờ trong hàng đợi CI",
   "batchesPanelCountQueuedFor": "đang chờ trong hàng đợi CI {duration}",
-  "batchesPanelCountRunning": "{count} đang chạy",
   "batchesPanelEmpty": "Chưa có lô nào trong dự án này",
   "batchesPanelEndedTook": "{time} · mất {took}",
-  "batchesPanelFailedNames": "Các kiểm tra thất bại: {names}",
   "batchesPanelFix": "bản sửa {keys}",
   "batchesPanelFixRunFailed": "kiểm tra với bản sửa {key} đã thất bại trước khi duyệt",
   "batchesPanelFixRunPassed": "kiểm tra với bản sửa {key} đã đạt trước khi duyệt",
@@ -95,6 +96,7 @@
     "other": "{count} phút"
   },
   "batchesPanelNeedsYou": "đang chờ bạn {duration}",
+  "batchesPanelNewBatch": "Lô mới",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "other": "Lô mới · {count} thay đổi"
@@ -126,7 +128,6 @@
   "batchesPanelOpenSettings": "Mở trong Cài đặt",
   "batchesPanelOpenTask": "Mở {key}",
   "batchesPanelOpening": "đang mở",
-  "batchesPanelPassedOnRerun": "Đạt khi chạy lại: {names}",
   "batchesPanelPause": "Tạm dừng",
   "batchesPanelPausedFor": "tạm dừng {duration}",
   "batchesPanelPausedHeading": "Các lô mới đang tạm dừng",
@@ -135,6 +136,10 @@
   "batchesPanelPracticeClashes": {
     "plural": "count",
     "other": "{count} xung đột"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "other": "{count} xung đột với {key}"
   },
   "batchesPanelPracticeClashesWith": {
     "plural": "count",
@@ -155,7 +160,15 @@
     "plural": "count",
     "other": "{count} đang xây dựng lại"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "other": "{count} không thể vào lô"
+  },
   "batchesPanelPracticeTrialNote": "Đã kiểm tra trên lượt chạy sớm của lô đang tạm giữ #{number}. Thay đổi xung đột ở đó chỉ được yêu cầu xây dựng lại khi lượt chạy đó trở thành phiên bản của lô.",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "other": "{count} đang được thử"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "other": "{count} chưa kiểm tra"
@@ -239,6 +252,8 @@
   "batchesPanelWhoSentBack": "{key} đã rút các thay đổi thất bại ra và đang sửa phần còn lại.",
   "batchesPanelWhoStalled": "Không có gì đang xử lý lô này: {key} đã dừng và không có kiểm tra nào đang chạy.",
   "batchesPanelWhoUnconfirmed": "Tại nơi lưu trữ dự án, lệnh gộp chưa được xác nhận. Không có gì được gửi lại: nhấn Thử lại để gửi một lần gộp mới.",
+  "batchesPanelWhyShort": "Thu gọn",
+  "batchesPanelWhyWhole": "Xem toàn bộ lý do",
   "batchesReadWords": "các lô thay đổi đã duyệt của bạn",
   "batchesRetryApprovalEnded": "{label} không được gom lại nên không có gì được đẩy lên: phê duyệt của {keys} đã hết trong khi lô đang tạm giữ ở {head}. Hãy phê duyệt lại {keys} ở phiên bản đó, hoặc gửi trả lại thay đổi đã hết phê duyệt; phiên bản được phê duyệt sau sẽ chờ trong hàng cho lô tiếp theo."
 }

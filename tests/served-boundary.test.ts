@@ -17,9 +17,10 @@ import {
   buildKindClassifierInstruction,
   type CrewmateBackend,
   type CrewmateProcedureFacts,
-  crewmateCardBodiesNote,
+  crewmateKeepingNote,
 } from "../src/core/pi/piResources";
 import { piToolsOf } from "../src/core/pi/toolSpec";
+import { CREW_GUIDE_NAMES, crewGuideText, crewPassage } from "../src/core/prompts/crewGuides";
 import { SETTING_PREFIXES } from "../src/shared/envSettings";
 import { firstmateTools } from "./helpers/firstmateTools";
 
@@ -78,11 +79,15 @@ async function servedTexts(): Promise<Served[]> {
     for (const kind of KINDS) {
       served.push({
         surface: `crewmate prompt (${runtime ?? "unplaced"}, ${kind ? `${kind.delivery}/${kind.rigor}` : "unknown"})`,
-        text: buildCrewmateSystemPrompt(runtime, undefined, undefined, undefined, kind),
+        text: buildCrewmateSystemPrompt(runtime, undefined, undefined, kind),
       });
     }
   }
-  served.push({ surface: "crewmate card bodies note", text: crewmateCardBodiesNote("/tmp/cards") });
+  served.push({ surface: "crewmate folders note", text: crewmateKeepingNote(false) });
+  for (const name of CREW_GUIDE_NAMES) {
+    served.push({ surface: `crewmate guide ${name}`, text: crewGuideText(name) });
+    served.push({ surface: `crewmate guide ${name}'s moment`, text: crewPassage(name, true) });
+  }
   for (const tool of CREWMATE_TOOLS) {
     served.push({ surface: `crewmate tool ${tool.name}`, text: tool.description });
     served.push({

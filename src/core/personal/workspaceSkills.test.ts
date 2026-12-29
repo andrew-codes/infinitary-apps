@@ -1,10 +1,20 @@
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { isPanelFolder } from "./liveWorkspace";
 import {
   AUTHORING_SKILL_IDS,
+  AUTHORING_SKILLS_SOURCE,
   DESIGN_SKILL_ID,
   managedSkillIds,
   RETIRED_SKILL_IDS,
@@ -29,8 +39,27 @@ function workspace(): string {
 }
 
 afterEach(() => {
-  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of made.splice(0)) {
+    setModes(dir, 0o755, 0o644);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
+
+function setModes(path: string, folder: number, file: number): void {
+  if (!statSync(path).isDirectory()) {
+    chmodSync(path, file);
+    return;
+  }
+  chmodSync(path, 0o755);
+  for (const name of readdirSync(path)) setModes(join(path, name), folder, file);
+  chmodSync(path, folder);
+}
+
+function filesIn(root: string): string[] {
+  return readdirSync(root, { recursive: true, encoding: "utf8" }).filter((name) =>
+    statSync(join(root, name)).isFile(),
+  );
+}
 
 function skillPath(root: string, id: string, ...rest: string[]): string {
   return join(root, WORKSPACE_SKILLS_DIR, id, ...rest);
@@ -132,5 +161,54 @@ describe("seeding the workspace skills", () => {
     const result = await seedWorkspaceSkills({ sourceDir: emptySource, workspaceDir: dir });
     expect(result.missing).toEqual(managedSkillIds());
     expect(result.healed).toEqual([]);
+  });
+
+  describe("from an install whose files are read-only, as a Nix store keeps them", () => {
+    const designSource = join(".claude", "skills", DESIGN_SKILL_ID);
+    const changing = join("tokens", "colors.css");
+
+    function installed(): string {
+      const root = workspace();
+      for (const from of [designSource, AUTHORING_SKILLS_SOURCE]) {
+        cpSync(join(REPO_ROOT, from), join(root, from), { recursive: true });
+      }
+      setModes(root, 0o555, 0o444);
+      return root;
+    }
+
+    function update(root: string, bytes: string): void {
+      setModes(root, 0o755, 0o644);
+      writeFileSync(join(root, designSource, changing), bytes);
+      setModes(root, 0o555, 0o444);
+    }
+
+    it("writes copies the app can write again", async () => {
+      const dir = workspace();
+      await seedWorkspaceSkills({ sourceDir: installed(), workspaceDir: dir });
+      const skills = join(dir, WORKSPACE_SKILLS_DIR);
+      const files = filesIn(skills);
+      expect(files).toContain(join(DESIGN_SKILL_ID, changing));
+      for (const file of files) {
+        expect({ file, writable: (statSync(join(skills, file)).mode & 0o200) !== 0 }).toEqual({
+          file,
+          writable: true,
+        });
+      }
+    });
+
+    it("refreshes a file after an update, including a read-only copy an earlier version left", async () => {
+      const source = installed();
+      const dir = workspace();
+      await seedWorkspaceSkills({ sourceDir: source, workspaceDir: dir });
+      const copy = skillPath(dir, DESIGN_SKILL_ID, changing);
+      chmodSync(copy, 0o444);
+
+      update(source, ":root { --updated: 1; }\n");
+      const result = await seedWorkspaceSkills({ sourceDir: source, workspaceDir: dir });
+
+      expect(result.healed).toEqual([join(WORKSPACE_SKILLS_DIR, DESIGN_SKILL_ID)]);
+      expect(readFileSync(copy, "utf8")).toBe(":root { --updated: 1; }\n");
+      expect(statSync(copy).mode & 0o200).not.toBe(0);
+    });
   });
 });

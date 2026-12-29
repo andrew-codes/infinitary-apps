@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-crewmate-card-merges",
+      "reason": "Internal: the app's own merge from a merge card moves to its own file to keep crewmateCards.ts under the size warning line; the app is unchanged."
+    }
+  ]
+}

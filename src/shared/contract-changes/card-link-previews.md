@@ -1,0 +1,3 @@
+Adds `inf:card-links:post`, what a post or chat would show for a card's link, and `inf:card-links:post-switch`, the switch Preview in posts and chats; adds the optional `post` to the look a window sends with Create link and Update link, naming the preview it showed; and adds the optional `preview` to a card link (`docs/card-links.md`, "Preview in posts and chats").
+An older view shows no preview and names none, so its presses send none and the link shows the picture every link shares; its Update link takes away a preview the link had, since nobody there saw the new one.
+An older home has neither channel, and a newer view then offers no preview.

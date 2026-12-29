@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { tssUserSchema } from "./secretSeal";
 import { requiredActionTerminalSchema } from "./terminalStep";
 
 /** Only the owner of one of these offers can supply a command. */
@@ -9,7 +10,11 @@ export const adminSourceSchema = z.discriminatedUnion("kind", [
     card: z.string(),
     generation: z.number().int(),
   }),
-  z.strictObject({ kind: z.literal("restart"), card: z.string() }),
+  z.strictObject({
+    kind: z.literal("restart"),
+    card: z.string(),
+    tpmUser: tssUserSchema.optional(),
+  }),
   z.strictObject({ kind: z.literal("linger") }),
   z.strictObject({ kind: z.literal("updates") }),
 ]);

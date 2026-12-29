@@ -7,8 +7,11 @@ import type { TaskRecord } from "../storage/taskRecords";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { quietLookWait } from "./quietLook";
-import { RUN_WATCH_TICK_MS, type RunReading, RunWatcher } from "./runWatch";
+import { type RunReading, RunWatcher } from "./runWatch";
 import type { TypedWake } from "./wakes";
+import { ROUND_REST_MS } from "./watchGate";
+
+const MINUTE = 60_000;
 
 /**
  * INF-2149: a spent hourly allowance ended every run watch as unreadable and
@@ -53,7 +56,7 @@ describe("RunWatcher on a spent allowance (INF-2149)", () => {
     await watcher.poll(start);
     expect(steers).toEqual([]);
     expect(tasks.get("t1")?.delivery?.runWatches).toEqual([{ ...watch, nextAt: resetAt }]);
-    await watcher.poll(start + RUN_WATCH_TICK_MS);
+    await watcher.poll(start + MINUTE);
     expect(reads).toHaveLength(1);
     answer = () => ({
       run: {
@@ -72,6 +75,59 @@ describe("RunWatcher on a spent allowance (INF-2149)", () => {
     expect(reads).toHaveLength(2);
     expect(steers).toHaveLength(1);
     expect(steers[0]).toMatchObject({ facts: { kind: "run-watch", outcome: "passed" } });
+  });
+});
+
+// INF-18500: a refusal past a watch's own bound ended it as unreadable, though
+// it says nothing about the run; the next answered read ends it with its result.
+describe("RunWatcher refused past its three hours (INF-18500)", () => {
+  it("waits until the time GitHub named, then wakes with how the run ended", async () => {
+    const start = Date.parse("2026-12-25T18:00:00Z");
+    const at = start + 181 * 60_000;
+    const resetAt = at + 2 * 60_000;
+    const db = openInMemoryDatabase();
+    const tasks = new TaskService({ db, strict: true, now: () => start });
+    seedTask(tasks, { id: "t1", title: "Fix the phone check", status: "running" });
+    const watch = {
+      runId: 51_848_594_131,
+      name: "journeys",
+      attempt: 1,
+      since: start,
+      nextAt: at,
+      failureSeen: false,
+    };
+    seedDelivery(tasks, "t1", { runWatches: [watch] });
+    const steers: TypedWake[] = [];
+    let refused = true;
+    const watcher = new RunWatcher({
+      tasks,
+      inbox: { woken: () => false },
+      read: async () => {
+        if (refused) throw new ForgeAllowanceSpent(resetAt, "a secondary rate limit");
+        return {
+          run: {
+            id: watch.runId,
+            name: "journeys",
+            headSha: "f552d61e2a7c1c0b8b8d3f5f1a2e9c4d6b7a8f90",
+            branch: "inf/journeys",
+            attempt: 1,
+            status: "completed",
+            conclusion: "success",
+            url: "https://github.com/acme/meter/actions/runs/51848594131",
+          },
+          list: { jobs: [], total: 0, complete: true },
+        };
+      },
+      steer: async (_taskId, wake) => {
+        steers.push(wake);
+      },
+    });
+    await watcher.poll(at);
+    expect(steers).toEqual([]);
+    expect(tasks.get("t1")?.delivery?.runWatches).toEqual([{ ...watch, nextAt: resetAt }]);
+    refused = false;
+    await watcher.poll(resetAt);
+    expect(steers).toMatchObject([{ facts: { kind: "run-watch", outcome: "passed" } }]);
   });
 });
 
@@ -131,7 +187,7 @@ describe("RunWatcher's ordinary read (INF-2220)", () => {
       steer: async () => undefined,
     });
 
-    for (const at of [start, start + RUN_WATCH_TICK_MS]) {
+    for (const at of [start, start + MINUTE]) {
       now = at;
       await watcher.poll(at);
       const delivery = tasks.get("t1")?.delivery;
@@ -140,7 +196,7 @@ describe("RunWatcher's ordinary read (INF-2220)", () => {
       expect(delivery?.runWatches).toEqual([
         {
           ...watch,
-          nextAt: at + RUN_WATCH_TICK_MS,
+          nextAt: at + ROUND_REST_MS,
           // No job has a machine yet: the run reads as queued since the first read.
           reading: {
             head: running.run.headSha,
@@ -222,7 +278,7 @@ describe("RunWatcher on a batch run", () => {
       run: { ...run, status: "completed", conclusion: "success" },
       list: { jobs: [], total: 0, complete: true },
     };
-    await watcher.poll(start + RUN_WATCH_TICK_MS);
+    await watcher.poll(start + MINUTE);
     expect(asked).toEqual(["t1 infinitary-batch/b1"]);
     expect(steers).toHaveLength(1);
     expect(steers[0]).toMatchObject({ facts: { kind: "run-watch", outcome: "passed", batch } });
@@ -287,7 +343,7 @@ describe("RunWatcher while its run waits in its CI's queue", () => {
         answer = next;
       },
       until: async (ms: number) => {
-        for (; now <= start + ms; now += RUN_WATCH_TICK_MS) await watcher.poll(now);
+        for (; now <= start + ms; now += MINUTE) await watcher.poll(now);
       },
     };
   }
@@ -298,7 +354,7 @@ describe("RunWatcher while its run waits in its CI's queue", () => {
     expect(steers).toEqual([]);
     expect(asked[0]).toEqual({ run: runId });
     answer(run("completed", "success"));
-    await until(4 * 60 * 60_000 + RUN_WATCH_TICK_MS);
+    await until(4 * 60 * 60_000 + MINUTE);
     expect(steers).toHaveLength(1);
     expect(steers[0]).toMatchObject({ facts: { kind: "run-watch", outcome: "passed" } });
   });
@@ -421,7 +477,7 @@ describe("RunWatcher once a newer run replaced its run", () => {
     replace();
     await at(0);
     remove();
-    await at(RUN_WATCH_TICK_MS);
+    await at(MINUTE);
     expect(steers).toHaveLength(1);
     expect(steers[0]).toMatchObject({ facts: { outcome: "gone", runId: 2, replaced: 1 } });
   });
@@ -430,15 +486,15 @@ describe("RunWatcher once a newer run replaced its run", () => {
     const { steers, watches, look, replace, end, at } = setup();
     await at(0);
     replace();
-    await at(RUN_WATCH_TICK_MS);
+    await at(MINUTE);
     replace();
-    await at(2 * RUN_WATCH_TICK_MS);
+    await at(2 * MINUTE);
     expect(steers).toEqual([]);
     // Each run gets its own three hours.
-    expect(watches()).toMatchObject([{ runId: 3, since: start + 2 * RUN_WATCH_TICK_MS }]);
+    expect(watches()).toMatchObject([{ runId: 3, since: start + 2 * MINUTE }]);
     expect(look()).toMatchObject({ kind: "run", runId: 3, replaced: 1 });
     end("success");
-    await at(3 * RUN_WATCH_TICK_MS);
+    await at(3 * MINUTE);
     expect(steers).toHaveLength(1);
     expect(steers[0]).toMatchObject({ facts: { outcome: "passed", runId: 3, replaced: 1 } });
   });

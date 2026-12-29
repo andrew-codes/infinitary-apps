@@ -65,6 +65,24 @@ async function forgeOver(heads: Record<string, string>, host = "github.com") {
 const mergeRequests = (stub: GitHubStub) => stub.mergeRequests();
 
 describe("the GitHub stand-in, through the app's forge", () => {
+  // INF-18500's plan reads watched runs over GraphQL, a POST; the journeys that say the app
+  // changed nothing at GitHub still have to see a GraphQL request that changes something.
+  it("counts a GraphQL change among its writes, and a GraphQL read among its requests alone", async () => {
+    const { github, forge } = await forgeOver({});
+    await forge.watchedRuns([51_849_533_596]);
+    expect(github.requests()).toContain("POST /graphql");
+    expect(github.writes()).toEqual([]);
+    await fetch(`${github.url}/graphql`, {
+      method: "POST",
+      body: JSON.stringify({
+        query:
+          "mutation Ready($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }",
+        variables: { id: "PR_1" },
+      }),
+    });
+    expect(github.writes()).toEqual(["POST /graphql"]);
+  });
+
   // Accepted contributor plan A: the fixture must preserve the fork source
   // through the real forge and never return it as a project-owned branch.
   it("keeps a numbered fork distinct from the project's same-named branch", async () => {

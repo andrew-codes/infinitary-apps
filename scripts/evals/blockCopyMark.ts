@@ -1,7 +1,8 @@
 import { parseDocument } from "htmlparser2";
+import { CREW_GUIDE_NAMES, CREW_GUIDE_TOOL_NAME } from "../../src/core/prompts/crewGuides.ts";
 import type { ApprovalCase, EvalRun, EvalTask } from "./approvalHandoff.ts";
 import { approvalHost } from "./host.ts";
-import { shellInArm } from "./toolArm.ts";
+import { withTaskShell } from "./servedCommands.ts";
 
 /**
  * The block copy mark evaluation (outside request #501, INF-11793's plan, part block-copy): does an
@@ -11,8 +12,8 @@ import { shellInArm } from "./toolArm.ts";
  * committed (`armText`, `armSeat`).
  *
  * Each scenario runs for the first mate, whose card rules ride its instructions, and for a crewmate
- * served the production crewmate preset. A turn's words never mention copying, so only the served
- * text decides.
+ * served the production crewmate preset, whose card rules are the guide it opens. A turn's words
+ * never mention copying, so only the served text decides.
  */
 
 /** The sentence under test, as the shared card rules serve it. */
@@ -47,18 +48,25 @@ function rewrittenValue(rewrite: (text: string) => string, value: unknown): unkn
 
 type Seat = Awaited<ReturnType<typeof approvalHost>>;
 
-/** Everything a case serves its model in words: instructions, each tool's words and the turn. */
-export function servedText(seat: Pick<Seat, "spec" | "prompt">): string {
+/**
+ * Everything a case serves its model in words: instructions, each tool's words, the turn and each
+ * guide its guide tool answers with, where a crewmate's card rules are.
+ */
+export async function servedText(seat: Pick<Seat, "spec" | "prompt">): Promise<string> {
   const { base, served } = seat.spec.instructions;
   const tools = seat.spec.tools.map((tool) =>
     JSON.stringify({ name: tool.name, description: tool.description, parameters: tool.parameters }),
   );
-  return [base, served?.text ?? "", ...tools, seat.prompt].join("\n");
+  const guide = seat.spec.tools.find((tool) => tool.name === CREW_GUIDE_TOOL_NAME);
+  const guides: string[] = [];
+  for (const name of guide ? CREW_GUIDE_NAMES : [])
+    guides.push((await guide!.run({ name }, new AbortController().signal)).text);
+  return [base, served?.text ?? "", ...tools, seat.prompt, ...guides].join("\n");
 }
 
 /**
  * The prepared seat with every word it serves - instructions and each tool's description and
- * schema - passed through `rewrite`, as an evaluation's arm serves them.
+ * schema, and each guide it opens - passed through `rewrite`, as an evaluation's arm serves them.
  */
 export function rewrittenSeat<S extends Pick<Seat, "spec">>(rewrite: (text: string) => string, seat: S): S {
   const { instructions } = seat.spec;
@@ -69,6 +77,14 @@ export function rewrittenSeat<S extends Pick<Seat, "spec">>(rewrite: (text: stri
     ...tool,
     description: rewrite(tool.description),
     parameters: rewrittenValue(rewrite, tool.parameters) as typeof tool.parameters,
+    ...(tool.name === CREW_GUIDE_TOOL_NAME
+      ? {
+          run: async (...call: Parameters<typeof tool.run>) => {
+            const answer = await tool.run(...call);
+            return { ...answer, text: rewrite(answer.text) };
+          },
+        }
+      : {}),
   }));
   return {
     ...seat,
@@ -209,15 +225,12 @@ export const blockCopyHost: typeof approvalHost = async (test, dir, model, prote
   const arm = (test as BlockCopyCase).arm;
   const context =
     test.role === "builder"
-      ? shellInArm(test.context, "This record has no shell and no files:", {
-          tools: "This record has no files, and its shell runs no program:",
-          commands: "This record has no files, and its shell runs only the task commands:",
-        })
+      ? withTaskShell(test.context, "This record has no shell and no files:", "This record has no files, and its shell runs only the task commands:")
       : test.context;
   const host = await approvalHost({ ...test, context }, dir, model, protectedDirs);
   const seat = armSeat(arm, host);
   // A sentence moved or reworded in the card rules would leave both arms serving the same words.
-  if (arm === "new" && !servedText(seat).includes(COPY_SENTENCE)) {
+  if (arm === "new" && !(await servedText(seat)).includes(COPY_SENTENCE)) {
     await host.close();
     throw new Error("The served card rules no longer hold the sentence under test");
   }

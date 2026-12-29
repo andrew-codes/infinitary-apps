@@ -88,8 +88,11 @@ export type DeviceSetupOptions = {
   broadcastEvent: (event: FmEvent) => void;
   /** A project that lives on a host is set to run on a computer with no sign-in of its own there. */
   forgeNeeded?: (deviceId: string, host: string, repo: { id: string; name: string }) => void;
-  /** A computer reported its own sign-in for a host where projects live. */
-  forgeReady?: (deviceId: string, host: string) => void;
+  /**
+   * A computer reported its own sign-ins for a host where projects live:
+   * the accounts they are, by the host's numbers; absent when one names none.
+   */
+  forgeReady?: (deviceId: string, host: string, accounts?: readonly string[]) => void;
 };
 
 export class DeviceSetup {
@@ -132,9 +135,12 @@ export class DeviceSetup {
   /** A computer said something new of its sign-ins: its rows may have moved, and a wait for a host's sign-in may end. */
   signInsChanged(deviceId: string): void {
     this.refresh(deviceId);
-    const signIns = this.options.signIns.lastSaid(deviceId);
-    for (const entry of signIns?.forges?.signIns ?? [])
-      this.options.forgeReady?.(deviceId, entry.host);
+    const signIns = this.options.signIns.lastSaid(deviceId)?.forges?.signIns ?? [];
+    for (const host of new Set(signIns.map((entry) => entry.host))) {
+      const users = signIns.filter((entry) => entry.host === host).map((entry) => entry.user);
+      const named = users.filter((user) => user !== undefined);
+      this.options.forgeReady?.(deviceId, host, named.length === users.length ? named : undefined);
+    }
   }
 
   /**
@@ -305,10 +311,12 @@ export class DeviceSetup {
       body: deviceSetupBody(facts),
       actions,
     });
-    // Its setup card owns the next step, so a second card cannot offer a stale sign-in.
-    this.options.cards.withdraw(
-      forgeSignInCardId(GITHUB_HOST, deviceId),
-      "the setup card asks for it",
-    );
+    // Its setup card owns the next step, so a second card cannot offer a stale
+    // sign-in; once it is signed in, that card is for a further account and stays.
+    if (!done.some((row) => row.id === "github" && row.done))
+      this.options.cards.withdraw(
+        forgeSignInCardId(GITHUB_HOST, deviceId),
+        "the setup card asks for it",
+      );
   }
 }

@@ -9,6 +9,9 @@ import { FRAME_FIND_TEXT_MAX } from "./bridge";
  * CSS Custom Highlight API, never in the markup, opens a closed folded
  * section that holds the current match, and answers with that match's box.
  *
+ * A match marked `once`, a section's (docs/live-voice/sections.md), goes with
+ * the next key pressed in the page.
+ *
  * What counts as shown: every visible text node outside script, style, a
  * field's value and a template, that lays out, or that would once the closed
  * folded sections holding it open; words hidden on their own, which no
@@ -104,6 +107,7 @@ export const FRAME_FIND_SCRIPT = `
     // only a step to another match moves visual mode's end.
     var stepped = String(data.spans[data.current]) !== finding.currentSpan;
     finding.current = current;
+    finding.once = data.once === true;
     finding.currentSpan = current ? String(data.spans[data.current]) : null;
     if (!current) { post({ type: "found", seq: data.seq, mark: data.mark }); return; }
     if (visual.on && stepped) visualToMatch(current);
@@ -115,6 +119,11 @@ export const FRAME_FIND_SCRIPT = `
       post({ type: "found", seq: data.seq, mark: data.mark, top: Math.max(0, rect.top + window.scrollY), height: Math.max(0, rect.height) });
     });
   }
+  window.addEventListener("keydown", function (event) {
+    if (!finding.once || !event.isTrusted) return;
+    finding.once = false;
+    clearFind();
+  }, true);
   var findStyle = document.createElement("style");
   findStyle.textContent = "::highlight(inf-find){background:var(--accent-dim)}::highlight(inf-find-current){background:var(--accent);color:var(--bg-0)}";
   document.head.appendChild(findStyle);

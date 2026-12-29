@@ -8,6 +8,7 @@ import {
   said,
   saidPart,
   saidSchema,
+  saidWords,
   wordedLine,
   wordSaid,
 } from "./i18n/said.ts";
@@ -149,6 +150,11 @@ export function noteDoneOf(key: string | undefined, closesTask: boolean): NoteDo
   return noteDoneFrom({ label: GOT_IT, restWords }, false);
 }
 
+/** Done on an answer whose task another card keeps open: it closes nothing, so it has no hint (outside #1940). */
+export function heldAnswerDone(): NoteDone {
+  return noteDoneFrom({ label: ANSWER_DONE, restWords: saidWords({ en: "" }) }, false);
+}
+
 /** A note's button worded in the process's language beside the facts it was worded from. */
 export function noteDoneFrom(facts: NonNullable<NoteDone["said"]>, closesTask: boolean): NoteDone {
   const word = (fact: Said) => wordSaid(fact) ?? englishOf(fact);
@@ -197,5 +203,7 @@ export function withdrawsAsk(how: string): boolean {
 
 /** A recorded wait age is information, never a deadline. */
 export function answerWaitWords(since: number, now: number): string {
-  return `Answer ready · waiting ${formatDurationShort(Math.max(0, now - since))}`;
+  return m.taskStatusAnswerReadyWaiting({
+    duration: formatDurationShort(Math.max(0, now - since)),
+  });
 }

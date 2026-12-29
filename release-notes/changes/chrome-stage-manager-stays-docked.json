@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "chrome-stage-manager-stays-docked",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Your own Google Chrome no longer opens blank windows by itself when Stage Manager is on",
+      "body": "On a Mac with Stage Manager on, once a window of a task's browser came out of the Dock, macOS did not let it go back. Infinitary took this for a new click on Chrome's icon in the Dock every 3 seconds, and each time opened a blank window in your own Chrome and took focus from the app you were using. The task's window now goes back to the Dock, and your own Chrome opens once for each click on the icon. It also no longer opens when a page in a task's browser tries to open a second page that Infinitary refuses.",
+      "noPicture": "Nothing in Infinitary's window changes; what changes is that your own Chrome stops opening by itself, which a still picture cannot show.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

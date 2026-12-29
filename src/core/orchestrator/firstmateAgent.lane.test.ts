@@ -5,7 +5,7 @@ import type { Slot } from "@shared/quota";
 import { DEFAULT_SHARING } from "@shared/sharing";
 import { describe, expect, it, vi } from "vitest";
 import { freshDatabase as openInMemoryDatabase } from "../../../tests/helpers/database";
-import { fakeBinding, fakeSessionFactory } from "../../../tests/helpers/fakeSession";
+import { fakeBinding, fakeSessionFactory, heldTools } from "../../../tests/helpers/fakeSession";
 import {
   createTrackedAgent,
   drained,
@@ -195,6 +195,42 @@ describe("FirstmateAgent", () => {
     session.resolveNextPrompt();
     await tick();
     expect(session.prompts).toHaveLength(1);
+  });
+
+  // Outside request #1748, the approved plan of INF-18611, part 1.
+  it("holds a routine report that comes after a turn, and the captain's next message carries it once", async () => {
+    const { agent, session } = setup({
+      reportHold: { afterTurnMs: 120_000, atMostMs: 300_000, count: 3 },
+    });
+    const stopped = (id: string): TypedWake => ({
+      facts: {
+        kind: "report",
+        task: { id, title: "Fix the meter" },
+        crewmate: "crewmate 1",
+        excerpt: "Stopped with the draft saved.",
+        filed: [],
+        cards: [],
+        stopped: true,
+      },
+    });
+    agent.notifyOp(stopped("aa11"), "crewmate-report", "aa11");
+    await tick();
+    // No turn has run yet, so nothing waits.
+    expect(session.prompts).toHaveLength(1);
+    session.emitTurnEnd("Noted.");
+    session.resolveNextPrompt();
+    await tick();
+    agent.notifyOp(stopped("bb22"), "crewmate-report", "bb22");
+    await tick();
+    expect(session.prompts).toHaveLength(1);
+    await agent.converse("what changed?");
+    expect(session.prompts).toHaveLength(2);
+    expect(session.prompts[1]).toContain("bb22");
+    expect(session.prompts[1]).toContain("Stopped with the draft saved.");
+    session.emitTurnEnd("The draft is saved.");
+    session.resolveNextPrompt();
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(session.prompts).toHaveLength(2);
   });
 
   it("reads the coalescing window on the host's clock: a wake already past it drains at once", async () => {
@@ -817,7 +853,7 @@ describe("FirstmateAgent", () => {
       });
       await agent.converse("turn notifications off each morning");
       const tool = (name: string) => {
-        const found = specs[0]?.tools.find((entry) => entry.name === name);
+        const found = heldTools(specs[0]).find((entry) => entry.name === name);
         if (!found) throw new Error(`Missing ${name}`);
         return found;
       };
@@ -838,10 +874,8 @@ describe("FirstmateAgent", () => {
         "scheduled",
       );
       await tick();
-      const state = JSON.parse((await tool("app_state").run({ area: "general" })).text);
-      expect(
-        state.find((line: { action: string }) => line.action === "notifications").allowedNow,
-      ).toBe(true);
+      const state = JSON.parse((await tool("app_state").run({ action: "notifications" })).text);
+      expect(state.allowedNow).toBe(true);
       calls.length = 0;
       const outcome = await tool("app_change").run({
         action: "notifications",

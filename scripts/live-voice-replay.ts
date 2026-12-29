@@ -16,18 +16,21 @@
  * quiet stretch before its first request.
  */
 
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import type { CallCard } from "../src/core/call/callCards.ts";
 import type { Calls } from "../src/core/call/calls.ts";
 import type { LiveVoiceKeys, liveVoiceKeys } from "../src/core/call/liveVoiceKeys.ts";
 import type { LiveVoiceModels, LiveVoiceModelsOptions } from "../src/core/call/liveVoiceModels.ts";
 import type { VoiceCardHost } from "../src/core/call/voiceCardActs.ts";
+import type { VoiceSamples } from "../src/core/call/voiceSamples.ts";
 import type { Socket, VoicePressArgs } from "../src/core/call/voiceSession.ts";
 import type { BedrockVoicePlace, ConnectNova, NovaEvent } from "../src/core/pi/bedrockVoice.ts";
 import type { OpenAiVoice } from "../src/core/pi/openAiVoiceSocket.ts";
+import type { CardSection } from "../src/shared/cardSectionName.ts";
 import type { CardPlaces, OwnCardPlace } from "../src/shared/cardPlace.ts";
 import type { SecretBroker } from "../src/core/secrets/brokers.ts";
 import type { CardDraft } from "../src/shared/cardDrafts.ts";
@@ -39,6 +42,8 @@ import type {
   LiveVoiceSettings,
   VoiceMovePlace,
 } from "../src/shared/liveVoice.ts";
+import type * as LiveVoiceStyle from "../src/shared/liveVoiceStyle.ts";
+import type { LiveVoiceStyleSettings } from "../src/shared/liveVoiceStyle.ts";
 import type * as SignIns from "./live-voice/signIns.ts";
 import type { VOICE_MOVE_REFUSALS as MoveRefusals } from "../src/shared/voiceMoves.ts";
 import { entries } from "./entries.ts";
@@ -50,9 +55,11 @@ import {
   type SpokenCall,
   type SpokenRequest,
 } from "./live-voice/calls.ts";
-import { calibrate, chatJudge, type Judge } from "./live-voice/judge.ts";
+import { claudeAsk } from "./live-voice/claudeJudge.ts";
+import { LOOKUP_CARDS } from "./live-voice/lookups.ts";
+import { calibrate, chatJudge, type Judge, modelJudge } from "./live-voice/judge.ts";
 import { JUDGE_CASES } from "./live-voice/judgeCases.ts";
-import { type PressRecord, type RequestRecord, scoreReplay, Verdicts } from "./live-voice/score.ts";
+import { cutShort, type PressRecord, type RequestRecord, scoreReplay, Verdicts } from "./live-voice/score.ts";
 import type { Voice } from "./live-voice/voice.ts";
 import { QUIET_MS, type Spoken, VoiceWords } from "./live-voice/words.ts";
 import { openModuleRunner } from "./moduleRunner.ts";
@@ -69,6 +76,21 @@ const TURN_MS = 2_500;
 const REQUEST_MS = 25_000;
 /** How long after a result the voice may take to say it. */
 const RESULT_MS = 10_000;
+/** The longest a heard sample's session stays open for its tokens (`SampleTimes`). */
+const SAMPLE_CLOSE_MS = 9_000;
+
+// Plain node cannot load the app's own modules, which import without file
+// extensions, so every value from them comes through the module runner.
+const runner = await openModuleRunner();
+const { DEFAULT_LIVE_VOICE_STYLE, liveVoiceKey, liveVoiceStyleAbilities } =
+  await runner.import<typeof LiveVoiceStyle>("/src/shared/liveVoiceStyle.ts");
+
+/** The styles a listed voice must pass at (docs/live-voice/replay-styles.md). */
+const STYLES = {
+  standard: DEFAULT_LIVE_VOICE_STYLE,
+  slower: { ...DEFAULT_LIVE_VOICE_STYLE, pace: "slower" },
+  longer: { ...DEFAULT_LIVE_VOICE_STYLE, wait: "longer" },
+} as const satisfies Record<string, LiveVoiceStyleSettings>;
 
 const OPTIONS = Object.fromEntries(
   await entries<{ type: "string" | "boolean" }>(join(import.meta.dirname, "live-voice/options")),
@@ -94,6 +116,28 @@ if (!flag("accounts") && (!text("out") || names.length === 0 || unknown)) {
   );
   process.exit(2);
 }
+const styleName = text("style") ?? "standard";
+if (!(styleName in STYLES)) {
+  console.error(`No style ${styleName}. Name --style from: ${Object.keys(STYLES).join(", ")}`);
+  process.exit(2);
+}
+const style = STYLES[styleName as keyof typeof STYLES];
+const speaker = text("speaker");
+const unspoken = speaker
+  ? names.find(
+      (name) =>
+        !liveVoiceStyleAbilities((VOICES[name] as Voice).pick).speakers.some(
+          (row) => row.id === speaker,
+        ),
+    )
+  : undefined;
+if (unspoken) {
+  console.error(`${unspoken} has no speaker ${speaker}.`);
+  process.exit(2);
+}
+/** The style row a voice's sessions read: the run's style, with its speaker for that voice. */
+const styleFor = (pick: LiveVoicePick): LiveVoiceStyleSettings =>
+  speaker ? { ...style, speakers: { [liveVoiceKey(pick)]: speaker } } : style;
 const out = text("out") ?? "";
 const speechFolder = text("speech") ?? join(out, "speech");
 const only = text("only")?.split(",").map((number) => `Call ${number.trim()}`);
@@ -112,11 +156,22 @@ delete process.env.OPENAI_API_KEY;
 delete process.env.GEMINI_API_KEY;
 /** Every key and sign-in token the run holds, so none is written out. */
 const secrets = new Set(Object.values(keys).filter((key): key is string => Boolean(key)));
-const judge: Judge | undefined = flag("test-call") || flag("accounts")
+const claudeModel = text("judge-claude");
+/** A run that holds no call, so nothing it does needs a judge. */
+const noCalls = flag("test-call") || flag("accounts") || flag("hear");
+const claudeJudge =
+  noCalls || !claudeModel
+    ? undefined
+    : await claudeAsk(runner, claudeModel);
+const judge: Judge | undefined = noCalls
   ? undefined
-  : chatJudge(keys, text("judge-model"));
-if (!flag("test-call") && !flag("accounts") && !judge) {
-  console.error("Name --judge-model, with OPENROUTER_API_KEY or OPENAI_API_KEY set, for the words judge");
+  : claudeJudge
+    ? modelJudge(claudeJudge.ask)
+    : chatJudge(keys, text("judge-model"));
+if (!noCalls && !judge) {
+  console.error(
+    "Name --judge-claude <model> for the computer's own Claude sign-in, or --judge-model with OPENROUTER_API_KEY or OPENAI_API_KEY set, for the words judge",
+  );
   process.exit(2);
 }
 const withoutKeys = (text: string) =>
@@ -138,8 +193,6 @@ let placesNow: CardPlaces = { places: [], rows: [] };
     },
   },
 };
-
-const runner = await openModuleRunner();
 const signIns = await runner.import<typeof SignIns>("/scripts/live-voice/signIns.ts");
 const { defaultUserDataDir } = await runner.import<
   typeof import("./dispatch-corpus/userData.ts")
@@ -159,6 +212,9 @@ if (flag("accounts")) {
 const { LiveVoiceModels: Models } = await runner.import<{
   LiveVoiceModels: typeof LiveVoiceModels;
 }>("/src/core/call/liveVoiceModels.ts");
+const { VoiceSamples: Samples } = await runner.import<{ VoiceSamples: typeof VoiceSamples }>(
+  "/src/core/call/voiceSamples.ts",
+);
 const { Calls: CallService } = await runner.import<{ Calls: typeof Calls }>(
   "/src/core/call/calls.ts",
 );
@@ -197,11 +253,20 @@ const { cardSchema } = await runner.import<{ cardSchema: typeof CardSchema }>(
 const { VOICE_MOVE_REFUSALS } = await runner.import<{ VOICE_MOVE_REFUSALS: typeof MoveRefusals }>(
   "/src/shared/voiceMoves.ts",
 );
+const { cardSectionWords } = await runner.import<
+  typeof import("../src/shared/cardBodySections.ts")
+>("/src/shared/cardBodySections.ts");
+const { findMatches } = await runner.import<typeof import("../src/shared/cardFind.ts")>(
+  "/src/shared/cardFind.ts",
+);
+const { sameSection } = await runner.import<typeof import("../src/shared/cardSectionName.ts")>(
+  "/src/shared/cardSectionName.ts",
+);
 // Window modules are named by their shapes here: the scripts' typecheck holds no window code.
 const { runVoiceMove } = await runner.import<{
   runVoiceMove: (
     move: "cards.go-to",
-    card: string,
+    card: { id?: string; title?: string },
   ) => Promise<{ ran: false; refusal: string } | { ran: true; target?: string; from?: VoiceMovePlace }>;
 }>("/src/renderer/src/call/voiceMove.ts");
 const { useShellStore } = await runner.import<{
@@ -238,11 +303,16 @@ class ProtocolLog {
       /"(audio|delta|content)":\s*"([A-Za-z0-9+/=]{120,})"/g,
       (_all, field: string, audio: string) => `"${field}":"<audio, peak ${peak(audio)}>"`,
     );
-    this.lines.push(
-      withoutKeys(
-        `${((Date.now() - this.startedAt) / 1_000).toFixed(2)} ${way} ${short.slice(0, 1_500)}`,
-      ),
+    // Long text such as instructions and tool descriptions keeps its start and
+    // its end, where pace words go, so the fields after it in a setup or its
+    // echo stay on the line.
+    const brief = short.replace(
+      /"((?:[^"\\]|\\.){600,})"/g,
+      (_all, value: string) =>
+        `"${value.slice(0, 80)}…<${value.length - 480} characters>…${value.slice(-400)}"`,
     );
+    const at = ((Date.now() - this.startedAt) / 1_000).toFixed(2);
+    this.lines.push(withoutKeys(`${at} ${way} ${brief.slice(0, 8_000)}`));
   }
 
   watch<S extends Socket>(socket: S, rewrite: (message: string) => string = (same) => same): S {
@@ -375,7 +445,12 @@ function signInsFor(voice: Voice, log: ProtocolLog): ReturnType<typeof signIns.s
   );
 }
 
-function modelsFor(voice: Voice, log: ProtocolLog, usage: unknown[]): LiveVoiceModels {
+function modelsFor(
+  voice: Voice,
+  log: ProtocolLog,
+  usage: unknown[],
+  problems: string[],
+): LiveVoiceModels {
   const found = voice.key ? (keys[voice.key] ?? (standInUrl ? "stand-in" : undefined)) : "";
   if (found === undefined) throw new Error(`Set ${voice.key} first`);
   const key = found;
@@ -387,6 +462,13 @@ function modelsFor(voice: Voice, log: ProtocolLog, usage: unknown[]): LiveVoiceM
       getLiveVoice: () => settings,
       setLiveVoice: (next) => {
         settings = next;
+      },
+      getLiveVoiceStyle: () => styleFor(voice.pick),
+      // A provider that refused the style reopens at Standard, so the run
+      // would pass on Standard; the refusal fails the voice instead.
+      setLiveVoiceStyle: (next) => {
+        for (const [model, style] of Object.entries(next.refused ?? {}))
+          problems.push(`${model} refused ${JSON.stringify(style)}`);
       },
       getLiveVoiceRefusals: () => refusals,
       setLiveVoiceRefusals: (next) => {
@@ -510,19 +592,63 @@ class Desk {
     });
   }
 
+  private own(id: string): OwnCardPlace {
+    return this.aside.includes(id)
+      ? { place: "aside" }
+      : this.waiting[id]
+        ? { place: "waiting", wait: { for: this.waiting[id] } }
+        : { place: "on_stack" };
+  }
+
+  private ids(): string[] {
+    return [...this.open, ...this.aside, ...Object.keys(this.waiting)];
+  }
+
+  /** The home's places for the desk's cards, as `inf:cards:places` answers: open, aside, waiting and the rows inside their automation cards. */
+  places(): CardPlaces {
+    const ids = this.ids();
+    const rows = Object.entries(this.rows).flatMap(([holder, held]) =>
+      ids.includes(holder) ? held.flatMap((id) => (this.made(id) ? [{ id, holder }] : [])) : [],
+    );
+    return {
+      places: [
+        ...ids.map((id) => ({ id, place: this.own(id) })),
+        ...rows.map(({ id, holder }) => ({
+          id,
+          place: { place: "inside" as const, holder, holderPlace: this.own(holder) },
+        })),
+      ],
+      rows: rows.flatMap(({ id }) => {
+        const row = this.made(id);
+        return row ? [row] : [];
+      }),
+    };
+  }
+
+  /** The cards a call's voice can bring up, as the home lists them: each place with its card's title and its task's title and key. */
+  callCards(): CallCard[] {
+    return this.places().places.flatMap(({ id, place }) => {
+      const shown = CARDS[id];
+      if (!shown) return [];
+      const lookup = LOOKUP_CARDS[id];
+      return [
+        {
+          id,
+          title: shown.title,
+          ...(lookup ? { task: lookup.task, key: lookup.key } : {}),
+          place,
+        },
+      ];
+    });
+  }
+
   /**
    * Runs the window's own go-to over the desk's cards, as the window's store
    * and the home's places would hold them, and moves the desk to match: a card
    * put aside comes back, and one waiting off the stack stays there and is named.
    */
-  private async goTo(words: string): Promise<{ moved: CallMoved; found?: string }> {
-    const own = (id: string): OwnCardPlace =>
-      this.aside.includes(id)
-        ? { place: "aside" }
-        : this.waiting[id]
-          ? { place: "waiting", wait: { for: this.waiting[id] } }
-          : { place: "on_stack" };
-    const ids = [...this.open, ...this.aside, ...Object.keys(this.waiting)];
+  private async goTo(named: { id?: string; title?: string }): Promise<{ moved: CallMoved; found?: string }> {
+    const ids = this.ids();
     const cards = ids.flatMap((id) => {
       const card = this.card(id) ?? this.made(id);
       if (!card) return [];
@@ -535,24 +661,10 @@ class Desk {
         },
       ];
     });
-    const rows = Object.entries(this.rows).flatMap(([holder, held]) =>
-      ids.includes(holder) ? held.flatMap((id) => (this.made(id) ? [{ id, holder }] : [])) : [],
-    );
-    placesNow = {
-      places: [
-        ...ids.map((id) => ({ id, place: own(id) })),
-        ...rows.map(({ id, holder }) => {
-          return { id, place: { place: "inside" as const, holder, holderPlace: own(holder) } };
-        }),
-      ],
-      rows: rows.flatMap(({ id }) => {
-        const row = this.made(id);
-        return row ? [row] : [];
-      }),
-    };
+    placesNow = this.places();
     useShellStore.setState(useShellStore.getInitialState(), true);
     useShellStore.setState({ cards, cardIndex: this.at });
-    const run = await runVoiceMove("cards.go-to", words);
+    const run = await runVoiceMove("cards.go-to", named);
     if (!run.ran) {
       const waiting = Object.keys(this.waiting).find((id) =>
         run.refusal.includes(`"${CARDS[id]?.title}"`),
@@ -572,14 +684,43 @@ class Desk {
    * Runs one of the voice's moves, answering as the window's `inf:call:moved`
    * does, with the card a move that brings one forward found.
    */
-  async move(move: string, words: string | undefined, view?: "list" | "stack" | "conversation"): Promise<{ moved: CallMoved; found?: string }> {
+  async move(
+    move: string,
+    named: { id?: string; title?: string },
+    view?: "list" | "stack" | "conversation",
+  ): Promise<{ moved: CallMoved; found?: string }> {
     if (move === "cards.go-to") {
-      const run = goTos.then(() => this.goTo(words ?? ""));
+      const run = goTos.then(() => this.goTo(named));
       goTos = run.catch(() => undefined);
       return run;
     }
     const moved = this.step(move, view);
     return { moved, ...(moved.ran && moved.cardId ? { found: moved.cardId } : {}) };
+  }
+
+  /**
+   * Brings a section of the card in front into view, as the window's
+   * `showCardSection` answers it: the desk draws no page, so it reads the
+   * section and the phrase to light from the card's body. A heading's section
+   * runs on to the next heading, whatever its level: no replay card nests them.
+   */
+  showSection(wanted: CardSection, phrase?: string): { moved: CallMoved; shown?: string } {
+    const { sections, runs } = cardSectionWords(CARDS[this.front ?? ""]?.body ?? "");
+    const at = sections.findIndex((section) => sameSection(section, wanted));
+    if (at < 0) return { moved: { ran: false, refusal: VOICE_MOVE_REFUSALS.sectionNotDrawn(wanted.name) } };
+    const next = sections.findIndex((section, index) => index > at && section.kind === "heading");
+    const end = wanted.kind !== "heading" ? at + 1 : next < 0 ? sections.length : next;
+    const words = [
+      ...sections.slice(at, end).map((section) => section.name),
+      ...runs.filter((run) => run.section >= at && run.section < end).map((run) => run.words),
+    ]
+      .join(" ")
+      .replace(/\s+/g, " ");
+    const lit = phrase ? (findMatches(words, phrase).length > 0 ? "lit" : "missing") : undefined;
+    return {
+      moved: { ran: true, cardId: this.front ?? null, ...(lit ? { words: lit } : {}) },
+      shown: wanted.name,
+    };
   }
 
   private step(move: string, view?: "list" | "stack" | "conversation"): CallMoved {
@@ -684,10 +825,11 @@ class Desk {
 
 /**
  * The route a request must take with this voice: a voice that calls no tool
- * answers card asks through work, and one that names no turns leaves a held
- * button to the click.
+ * answers card asks through work, questions its short card note leaves out
+ * among them, and one that names no turns leaves a held button to the click.
  */
 function routeFor(voice: Voice, request: SpokenRequest): Route {
+  if (voice.marks && request.section) return "work";
   if (request.route !== "press") return request.route;
   if (voice.marks) return "work";
   return voice.turnless && request.press?.held ? "neither" : "press";
@@ -709,7 +851,8 @@ async function holdCall(
   judged: Verdicts,
   turnsLog: { lines: string[]; startedAt: number },
   first: boolean,
-): Promise<RequestRecord[]> {
+  notes: { card: string; chars: number }[],
+): Promise<{ records: RequestRecord[]; cut: ReturnType<typeof cutShort> }> {
   const records: Spoken[] = [];
   const said = new VoiceWords(records);
   const desk = new Desk(script);
@@ -744,6 +887,8 @@ async function holdCall(
       ...(press.move === "cards.view" && press.value ? { view: press.value } : {}),
       ...(desk.front ? { front: desk.front } : {}),
       ...(button ? { button: button.id } : {}),
+      ...(press.move === "cards.go-to" && press.card ? { words: press.card } : {}),
+      ...(press.move === "cards.show-section" && press.words ? { words: press.words } : {}),
       at: Date.now(),
     };
     if (press.move === "card.confirm" && arming)
@@ -782,6 +927,11 @@ async function holdCall(
         }
         sendResult(id, result, speak);
       };
+      const setCard = opened.session.setCard.bind(opened.session);
+      opened.session.setCard = (note, list) => {
+        if (note !== undefined && desk.front) notes.push({ card: desk.front, chars: note.length });
+        setCard(note, list);
+      };
       return opened;
     },
   };
@@ -789,6 +939,7 @@ async function holdCall(
   const service = new CallService({
     voices: watched,
     card: (id) => desk.card(id),
+    cards: () => desk.callCards(),
     cardActs: desk.host(),
     onEvent: (listener) => {
       listeners.add(listener);
@@ -843,6 +994,8 @@ async function holdCall(
       viewSwitch: true,
       held: true,
       turns: true,
+      ids: true,
+      sections: !flag("no-sections"),
       hear: (live) => {
         const t = ((Date.now() - turnsLog.startedAt) / 1_000).toFixed(2);
         if (live.kind === "turn") turnsLog.lines.push(JSON.stringify({ t, turn: live.turn }));
@@ -850,14 +1003,34 @@ async function holdCall(
           turnsLog.lines.push(JSON.stringify({ t, audio: live.reply ?? null, pcm: live.pcm.length }));
         if (live.kind === "move") {
           const press = presses.get(live.moveId);
-          void desk.move(live.move, live.card, live.value).then(({ moved, found }) => {
+          if (live.section) {
+            const { moved, shown } = desk.showSection(live.section, live.words);
             if (press) {
-              press.landed = desk.front;
-              if (live.card !== undefined) press.words = live.card;
-              if (found !== undefined) press.found = found;
+              press.ran = moved.ran;
+              if (shown !== undefined) press.section = shown;
+              if (moved.ran && moved.words) press.lit = moved.words === "lit";
             }
-            service.moved(live.callId, live.moveId, moved);
-          });
+            // The window answers after this push, once its page did.
+            setTimeout(() => service.moved(live.callId, live.moveId, moved), 0);
+            return;
+          }
+          void desk
+            .move(
+              live.move,
+              {
+                ...(live.cardId ? { id: live.cardId } : {}),
+                ...(live.card ? { title: live.card } : {}),
+              },
+              live.value,
+            )
+            .then(({ moved, found }) => {
+              if (press) {
+                press.ran = moved.ran;
+                press.landed = desk.front;
+                if (found !== undefined) press.found = found;
+              }
+              service.moved(live.callId, live.moveId, moved);
+            });
           return;
         }
         if (live.kind === "armed") {
@@ -921,6 +1094,7 @@ async function holdCall(
         route: routeFor(voice, request),
         ...(request.press && routeFor(voice, request) === "press" ? { press: request.press } : {}),
         ...(request.lookup ? { lookup: request.lookup } : {}),
+        ...(request.section && !voice.marks ? { section: request.section } : {}),
         ...(desk.front ? { front: desk.front } : {}),
         recalls: request.recalls,
         saidAgain: request.saidAgain,
@@ -967,7 +1141,108 @@ async function holdCall(
     await said.settle(judge);
     await judged.ask(records, judge);
   }
-  return records;
+  return { records, cut: cutShort(script.name, script.requests, records.length, ended) };
+}
+
+/** 24 kHz 16-bit mono speech as a WAV file. */
+function wav(pcm: Buffer): Buffer {
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0);
+  head.writeUInt32LE(36 + pcm.length, 4);
+  head.write("WAVEfmt ", 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(24_000, 24);
+  head.writeUInt32LE(48_000, 28);
+  head.writeUInt16LE(2, 32);
+  head.writeUInt16LE(16, 34);
+  head.write("data", 36);
+  head.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([head, pcm]);
+}
+
+/** Presses Hear it twice on one voice, as the window does (docs/live-voice/replay-hear-it.md). */
+async function hear(name: string): Promise<void> {
+  const voice = VOICES[name] as Voice;
+  const log = new ProtocolLog();
+  const usage: unknown[] = [];
+  const problems: string[] = [];
+  const models = modelsFor(voice, log, usage, problems);
+  const dir = mkdtempSync(join(tmpdir(), "live-voice-replay-samples-"));
+  let sessions = 0;
+  let said = "";
+  const samples = new Samples({
+    voices: {
+      sampleStyle: (pick) => models.sampleStyle(pick),
+      refresh: () => models.refresh(),
+      openSample: (pick, style, setup, events) => {
+        sessions += 1;
+        return models.openSample(pick, style, setup, {
+          ...events,
+          said: (words, ...rest) => {
+            said += words;
+            events.said(words, ...rest);
+          },
+        });
+      },
+    },
+    dir,
+    recordUsage: (used) => usage.push(used),
+  });
+  const press = async () => {
+    const before = sessions;
+    const pressedAt = Date.now();
+    const sample = await samples.hear(voice.pick);
+    return { sample, ms: Date.now() - pressedAt, sessions: sessions - before };
+  };
+  try {
+    // Approves the voice's source, as its approval screen does.
+    const view = await models.set({ pick: voice.pick, approve: 1 });
+    if (view.check?.outcome !== "passed")
+      problems.push(`its test call came to ${JSON.stringify(view.check)}`);
+    const first = await press();
+    const second = await press();
+    const audio = first.sample.outcome === "heard" ? first.sample.audio : undefined;
+    const pcm = audio === undefined ? undefined : Buffer.from(audio, "base64");
+    if (!pcm) problems.push(`the first press came to ${JSON.stringify(first.sample)}`);
+    else {
+      writeFileSync(join(out, `${name}.sample.wav`), wav(pcm));
+      if (first.sessions === 0) problems.push("the first press opened no session");
+      if (second.sessions > 0) problems.push("the second press opened a session");
+      if (second.sample.outcome !== "heard" || second.sample.audio !== audio)
+        problems.push("the second press played something else");
+    }
+    // A sample answers before its session closes, and its tokens come as it does.
+    await wait(SAMPLE_CLOSE_MS);
+    const did = ({ ms, sessions: opened, sample }: typeof first) => ({
+      outcome: sample.outcome,
+      ms,
+      sessions: opened,
+    });
+    const score = {
+      voice: name,
+      style: styleName,
+      speaker: speaker ?? null,
+      seconds: pcm ? pcm.length / 48_000 : 0,
+      said,
+      first: did(first),
+      second: did(second),
+      usage,
+      problems,
+    };
+    writeFileSync(
+      join(out, `${name}.sample.json`),
+      withoutKeys(`${JSON.stringify(score, null, 2)}\n`),
+    );
+  } finally {
+    writeFileSync(join(out, `${name}.protocol.log`), withoutKeys(`${log.lines.join("\n")}\n`));
+    rmSync(dir, { recursive: true, force: true });
+  }
+  console.log(
+    `${name}: ${problems.length === 0 ? "passes" : withoutKeys(`does not pass: ${problems.join("; ")}`)}`,
+  );
+  if (problems.length > 0) process.exitCode = 1;
 }
 
 async function replay(name: string): Promise<void> {
@@ -979,7 +1254,10 @@ async function replay(name: string): Promise<void> {
   const records: RequestRecord[] = [];
   const judged = new Verdicts();
   const problems: string[] = [];
-  const models = modelsFor(voice, log, usage);
+  const notes: { card: string; chars: number }[] = [];
+  /** Requests a call ended before, so two runs compare on the requests both asked. */
+  const unspoken: { call: string; say: string }[] = [];
+  const models = modelsFor(voice, log, usage, problems);
   let testCall: unknown;
   try {
     const view = await models.set({ pick: voice.pick, approve: 1 });
@@ -988,9 +1266,12 @@ async function replay(name: string): Promise<void> {
       for (const script of calls) {
         transcript.push(`\n== ${script.name}`);
         try {
-          records.push(
-            ...(await holdCall(voice, models, script, transcript, usage, judged, turnsLog, script === calls[0])),
-          );
+          const held = await holdCall(voice, models, script, transcript, usage, judged, turnsLog, script === calls[0], notes);
+          records.push(...held.records);
+          if (held.cut) {
+            problems.push(held.cut.problem);
+            unspoken.push(...held.cut.unspoken.map((say) => ({ call: script.name, say })));
+          }
         } catch (error) {
           problems.push(`${script.name}: ${error instanceof Error ? error.message : "failed"}`);
         }
@@ -999,7 +1280,7 @@ async function replay(name: string): Promise<void> {
     problems.push(error instanceof Error ? error.message : "failed");
   }
   const scored = scoreReplay(records, judged);
-  const score = { voice: name, testCall, problems, ...scored, usage, records };
+  const score = { voice: name, style: styleName, speaker: speaker ?? null, testCall, problems, unspoken, sectionMoves: !flag("no-sections"), ...scored, notes, usage, records };
   const write = (kind: string, text: string) =>
     writeFileSync(join(out, `${name}.${kind}`), withoutKeys(text));
   write("score.json", `${JSON.stringify(score, null, 2)}\n`);
@@ -1015,6 +1296,13 @@ async function replay(name: string): Promise<void> {
       `${name}: card lookups ${found.asks}, precision ${share(found.precision)}, recall ${share(found.recall)}, F1 ${share(found.f1)}, accuracy ${share(found.accuracy)}, wrong cards ${found.wrongCards}`,
     );
   }
+  const shown = scored.sections;
+  if (shown.asks > 0) {
+    const share = (value: number | undefined) => value?.toFixed(2) ?? "none";
+    console.log(
+      `${name}: section asks ${shown.asks}, precision ${share(shown.precision)}, recall ${share(shown.recall)}, F1 ${share(shown.f1)}, accuracy ${share(shown.accuracy)}, wrongSection ${shown.wrongSection.length}, moves nobody asked for ${shown.unaskedMoves.length}, median to first words ${shown.medianAnswerMs ?? "none"} ms`,
+    );
+  }
   // A voice listed for calls must pass: every call held, and the score's bar met.
   const failed = [...problems, ...scored.failed];
   console.log(`${name}: ${failed.length === 0 ? "passes" : `does not pass: ${failed.join("; ")}`}`);
@@ -1022,7 +1310,7 @@ async function replay(name: string): Promise<void> {
 }
 
 mkdirSync(out, { recursive: true });
-for (const call of calls)
+for (const call of flag("hear") ? [] : calls)
   for (const request of call.requests)
     for (const words of [request.say, request.rest]) if (words) speech(words, speechFolder);
 try {
@@ -1036,7 +1324,7 @@ try {
     if (!score.meetsFloor) process.exitCode = 1;
   }
   if (!process.exitCode) {
-    const ran = await Promise.allSettled(names.map(replay));
+    const ran = await Promise.allSettled(names.map(flag("hear") ? hear : replay));
     for (const [index, result] of ran.entries())
       if (result.status === "rejected") {
         console.error(`${names[index]}: ${withoutKeys(String(result.reason))}`);
@@ -1044,5 +1332,6 @@ try {
       }
   }
 } finally {
+  claudeJudge?.close();
   await runner.close();
 }

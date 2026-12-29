@@ -14,16 +14,11 @@ import { FIRST_CONTACT_TIMEOUT_MS } from "./helperContact";
 import { type HelperRun, startHelper } from "./helperRun";
 import { type LaunchedApp, launchApp } from "./launch";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
+import { failHomeReading } from "./placementMemory";
 import { promptInput } from "./prompt";
 import { expandDock, pressRow, recordCard, recordTab, taskKey } from "./rails";
 import { readSavedData } from "./savedData";
-import {
-  homeSchedulerOn,
-  LOAD_RUN_DEMAND,
-  LOAD_RUN_MARKER,
-  LOAD_RUN_RELEASE,
-  loadRun,
-} from "./scenarios/loadRun";
+import { LOAD_RUN_DEMAND, LOAD_RUN_MARKER, LOAD_RUN_RELEASE, loadRun } from "./scenarios/loadRun";
 
 /**
  * The plan for outside request #457, part heavy-runs-kept: when a declared
@@ -84,15 +79,7 @@ test("a run on the first mate's computer is kept on its task once, read as Check
   let work: string | undefined;
   try {
     const { page } = app;
-    await homeSchedulerOn(page);
-    await app.app.evaluate(() => {
-      (
-        globalThis as typeof globalThis & { keptMemory?: typeof process.getSystemMemoryInfo }
-      ).keptMemory = process.getSystemMemoryInfo;
-      process.getSystemMemoryInfo = () => {
-        throw new Error("Isolated unavailable load reading");
-      };
-    });
+    const restoreReading = await failHomeReading(app);
     await promptInput(page).fill(`${SPAWN_PROMPT_MARKER} ${LOAD_RUN_MARKER}`);
     await promptInput(page).press("Enter");
     const key = await taskKey(page, LOAD_RUN_MARKER);
@@ -118,13 +105,7 @@ test("a run on the first mate's computer is kept on its task once, read as Check
     );
     // Two seconds in line, then the real reading comes back and the run starts.
     await page.waitForTimeout(2_000);
-    await app.app.evaluate(() => {
-      const kept = (
-        globalThis as typeof globalThis & { keptMemory?: typeof process.getSystemMemoryInfo }
-      ).keptMemory;
-      if (!kept) throw new Error("Missing native memory reader");
-      process.getSystemMemoryInfo = kept;
-    });
+    await restoreReading();
     await expect.poll(async () => (await runs())[0]?.state).toBe("running");
     await page.waitForTimeout(2_000);
     writeFileSync(join(work as string, LOAD_RUN_RELEASE), "done");
@@ -241,6 +222,7 @@ test("a run that ended on a joined computer before its app started is kept on it
     live = false;
     line.observe(reading, []);
     line.dispose();
+    await line.written();
     expect(JSON.parse(readFileSync(outbox, "utf8"))).toHaveLength(1);
 
     const started = startHelper({ dataDir, say: () => {}, retryMs: [50], log: () => {} });

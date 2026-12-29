@@ -54,7 +54,8 @@ export function turnOriginOf(
         refs: facts.card.id ? [facts.card.id] : [],
       };
     }
-    case "answer-closed": {
+    case "answer-closed":
+    case "answer-chosen": {
       const { card, choice } = facts.handoff;
       const files = facts.carried?.keptFiles;
       return {

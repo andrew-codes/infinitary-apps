@@ -1,8 +1,10 @@
 import { readdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { CLAUDE_STORE_RULE, lintClaudeStore } from "../tests/lint/e2eClaudeStore.ts";
 import { FIXTURE_OWNER_RULE, lintFixtureOwners } from "../tests/lint/e2eFixtureOwners.ts";
 import { FRAME_ACTION_RULE, lintFrameActions } from "../tests/lint/e2eFrameActions.ts";
+import { LANE_CHOICE_RULE, laneChoices, lintLaneChoices } from "../tests/lint/e2eLaneChoices.ts";
 import { lintMacTag, MAC_TAG_RULE } from "../tests/lint/e2eMacTag.ts";
 import {
   lintTypedWords,
@@ -17,7 +19,20 @@ const files = readdirSync(resolve(root, "tests/e2e"), { recursive: true, encodin
   .filter((file) => file.endsWith(".ts"))
   .map((file) => resolve(root, "tests/e2e", file));
 const specs = files.filter((file) => file.endsWith(".spec.ts"));
+const journeyDir = resolve(root, "tests/e2e");
+const { APPLICATION_SUITES, RENDERER_SUITES } = await import(
+  pathToFileURL(resolve(journeyDir, "lanes.ts")).href
+);
+const { DESKTOP_SUITES } = await import(pathToFileURL(resolve(journeyDir, "desktop-suites.ts")).href);
+const choices = laneChoices(RENDERER_SUITES, APPLICATION_SUITES, DESKTOP_SUITES);
 const found = [
+  ...lintLaneChoices(specs.map((file) => relative(journeyDir, file)), choices).map((diagnostic) => ({
+    ...diagnostic,
+    file: resolve(journeyDir, diagnostic.file),
+    line: 1,
+    column: 1,
+    rule: LANE_CHOICE_RULE,
+  })),
   ...lintFixtureOwners(files).map((diagnostic) => ({ ...diagnostic, rule: FIXTURE_OWNER_RULE })),
   ...lintClaudeStore(specs).map((diagnostic) => ({ ...diagnostic, rule: CLAUDE_STORE_RULE })),
   ...lintFrameActions(files).map((diagnostic) => ({ ...diagnostic, rule: FRAME_ACTION_RULE })),
@@ -39,4 +54,5 @@ console.log(`${MAC_TAG_RULE}: ${count(MAC_TAG_RULE)} error(s), ${specs.length} s
 console.log(`${TYPED_WORDS_RULE}: ${count(TYPED_WORDS_RULE)} error(s), ${files.length} files checked`);
 console.log(`${CLAUDE_STORE_RULE}: ${count(CLAUDE_STORE_RULE)} error(s), ${specs.length} specs checked`);
 console.log(`${FIXTURE_OWNER_RULE}: ${count(FIXTURE_OWNER_RULE)} error(s), ${files.length} files checked`);
+console.log(`${LANE_CHOICE_RULE}: ${count(LANE_CHOICE_RULE)} error(s), ${specs.length} specs checked`);
 if (found.length) process.exitCode = 1;

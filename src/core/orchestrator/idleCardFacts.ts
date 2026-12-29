@@ -12,7 +12,7 @@ export function idleCardFacts(
   decisionRef: string | undefined,
   waiting: boolean,
   finished: boolean,
-  /** The plan card its Critique press sent away, which keeps the captain's turn as a card up does. */
+  /** The card its Critique or Advise press sent away, which keeps the captain's turn as a card up does. */
   away?: string,
 ) {
   let decision = false;
@@ -35,7 +35,7 @@ export function idleCardFacts(
     asks ||= holdsDecision && !mergeHeldOn(card);
     own ||= crew;
     if (holdsDecision || waiting || (finished && crew)) {
-      // A card away for its critique comes back by itself, never one he put aside.
+      // A card away for its critique or advice comes back by itself, never one he put aside.
       if (sentAway || shownToCaptain(place)) shown = true;
       else aside = true;
     }

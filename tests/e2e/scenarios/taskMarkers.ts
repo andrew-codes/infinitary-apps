@@ -67,11 +67,11 @@ export function taskMarkers(heard: string[][]): Scenario {
 }
 
 /**
- * The same, on the commands surface a release build serves a Pi crewmate
- * (docs/axi-commands.md, "The switch"): the crewmate of the task with this
- * title files through `infinitary-task-axi followup --markers` in its shell,
- * then lists by `--marker`, whose page is one row, and by `--marker-prefix`,
- * and reads the follow-up by `--key`.
+ * The same, with each command written as flags in Pi's own shell
+ * (docs/axi-commands.md): the crewmate of the task with this title files
+ * through `infinitary-task-axi followup --markers`, then lists by `--marker`,
+ * whose page is one row, and by `--marker-prefix`, and reads the follow-up by
+ * `--key`.
  */
 export const MARKERS_COMMANDS_TITLE = "Sweep the hatch's open issues through its shell";
 
@@ -80,8 +80,8 @@ export function taskMarkerCommands(heard: string[][]): Scenario {
     ({ body, isFirstmate, wantsStream, hasToolResults, anthropicMessages }) => {
       if (!wantsStream || isFirstmate || anthropicMessages) return undefined;
       if (!isTaskRequest(body, MARKERS_COMMANDS_TITLE)) return undefined;
-      const shells = providerToolCalls(body).filter((call) => call.name === "bash").length;
-      if (shells === 0)
+      const ran = providerToolCalls(body).length;
+      if (ran === 0)
         return {
           calls: [
             {
@@ -95,7 +95,7 @@ export function taskMarkerCommands(heard: string[][]): Scenario {
         };
       if (!hasToolResults) return undefined;
       const { results } = sinceLastUser(body);
-      if (shells === 1) heard.push(results.slice(-1));
+      if (ran === 1) heard.push(results.slice(-1));
       const key = /Filed follow-up ([A-Z][A-Z0-9]*-\d+)/.exec(results.join("\n"))?.[1] ?? "missing";
       // One read a step: each command is a process of its own that answers within the shell's
       // 3 seconds, and three started at once on a slow Mac all ran out of them.
@@ -103,9 +103,9 @@ export function taskMarkerCommands(heard: string[][]): Scenario {
         "infinitary-task-axi tasks --marker item:2090",
         "infinitary-task-axi tasks --marker-prefix item:209",
         `infinitary-task-axi tasks --key ${key}`,
-      ][shells - 1];
+      ][ran - 1];
       if (command) return { calls: [{ name: "bash", args: { command } }] };
-      if (shells === 4 && heard.length === 1) heard.push(results.slice(-3));
+      if (ran === 4 && heard.length === 1) heard.push(results.slice(-3));
       return { text: "Filed the follow-up through the shell and found it by its markers." };
     };
 }

@@ -109,6 +109,7 @@ describe("personal contracts", () => {
       actions: true,
       sql: true,
       integrations: true,
+      offers: true,
       storage: true,
       origin: true,
     };

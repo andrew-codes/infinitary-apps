@@ -5,6 +5,7 @@ import { assignedToFirstmate } from "@shared/routingPolicy";
 import type { CrewStop } from "@shared/tasks";
 import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
+import { firstmateReadsFiling } from "../tasks/filingPriority";
 import { blockerCleared } from "../tasks/taskHolds";
 import { TaskService } from "../tasks/taskService";
 import { keyOrId } from "../tasks/taskWriter";
@@ -44,8 +45,9 @@ export { nextMoveCardId };
  * except once when it is left as its parent's last open part (INF-6663):
  * the host then asks the captain to start it or keep it waiting.
  *
- * A crewmate's filing nobody judged (#690's plan, part 2) is read too: open
- * on request with no verdict, start, drop or captain stop, once the report
+ * A crewmate's filing the first mate reads (`firstmateReadsFiling`) and
+ * nobody judged (#690's plan, part 2) is read too: open on request with no
+ * verdict, start, drop or captain stop, once the report
  * naming it was handled or its origin closed. Its first mate hears once per
  * stay and no card follows: leaving it for the captain is one of the four
  * outcomes the wake names, so the host decides nothing about it.
@@ -277,7 +279,7 @@ export class NextMove {
     if (assignedToFirstmate(record) || record.shape?.side_effect) return undefined;
     const tasks = this.host.tasks;
     const origin = tasks.crewFilingOrigin(record.id);
-    if (!origin) return undefined;
+    if (!origin || !firstmateReadsFiling(record.priority, origin)) return undefined;
     const closed = TaskService.isClosed(origin);
     if (!closed && this.host.inbox.holdsUnhandled(FIRSTMATE_RECIPIENT, origin.id)) return undefined;
     const ended = tasks.turns.firstTurnEndAtSince(origin.id, record.createdAt);

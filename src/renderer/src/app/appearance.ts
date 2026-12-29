@@ -113,6 +113,12 @@ export type AppearanceSlice = {
   appearanceError: { choice: AppearanceChoice; message: string } | null;
   /** The core's saved look, pushed or read: the one way it reaches the window. */
   applyAppearance: (appearance: Appearance) => void;
+  /**
+   * The phone layout has no list: its pager opens the titles
+   * (docs/browser-door.md, "On a phone's screen"). While on, the stage takes
+   * the stack and the saved view stays as it is.
+   */
+  setStackOnly: (on: boolean) => void;
   /** Reads the saved look again, as each Settings view that shows it opens. */
   refreshAppearance: () => void;
   setTheme: (theme: Theme) => void;
@@ -135,7 +141,7 @@ export type AppearanceSlice = {
 };
 
 /** The window's state for a saved look. Idempotent, so an echo of its own write is a no-op. */
-function lookOf(s: ShellState, appearance: Appearance): Partial<ShellState> {
+function lookOf(s: ShellState, appearance: Appearance, stackOnly: boolean): Partial<ShellState> {
   const overlay = isCardOverlayPage();
   const look = {
     theme: appearance.theme,
@@ -151,7 +157,7 @@ function lookOf(s: ShellState, appearance: Appearance): Partial<ShellState> {
     // The card overlay always shows the stack, one card alone, whatever view
     // the window keeps (docs/card-overlay.md). A save starts from the look on
     // disk, never from these, so the overlay leaves the window's look as it is.
-    cardView: overlay ? "stack" : (appearance.cardView ?? "stack"),
+    cardView: overlay || stackOnly ? "stack" : (appearance.cardView ?? "stack"),
     sideBySideViews: overlay ? false : (appearance.sideBySideViews ?? true),
     privateDetailsShown: appearance.privateDetailsShown ?? false,
     ambientMusic: appearance.ambientMusic ?? false,
@@ -209,6 +215,7 @@ function switchCardView(s: ShellState, cardView: CardView): Partial<ShellState> 
 
 export function appearanceSlice(set: ShellSet, get: ShellGet): AppearanceSlice {
   let lookLoaded = false;
+  let stackOnly = false;
   /** The choice whose write is running, so a refusal is told beside its own control. */
   let appearanceChoice: AppearanceChoice | null = null;
 
@@ -226,7 +233,7 @@ export function appearanceSlice(set: ShellSet, get: ShellGet): AppearanceSlice {
       const appearanceError =
         state.error && appearanceChoice ? { choice: appearanceChoice, message: state.error } : null;
       const change: Partial<ShellState> = {
-        ...(!state.saving && state.value ? lookOf(s, state.value) : {}),
+        ...(!state.saving && state.value ? lookOf(s, state.value, stackOnly) : {}),
         ...(appearanceError?.choice !== s.appearanceError?.choice ||
         appearanceError?.message !== s.appearanceError?.message
           ? { appearanceError }
@@ -323,6 +330,11 @@ export function appearanceSlice(set: ShellSet, get: ShellGet): AppearanceSlice {
     fonts: NO_FONTS,
     appearanceError: null,
     applyAppearance: (appearance) => appearanceSave.apply(appearance),
+    setStackOnly: (on) => {
+      if (on === stackOnly) return;
+      stackOnly = on;
+      if (appearanceSave.state.value) appearanceSave.apply(appearanceSave.state.value);
+    },
     refreshAppearance: () => {
       void appearanceSave.refresh();
     },

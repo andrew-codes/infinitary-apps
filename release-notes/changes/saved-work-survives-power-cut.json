@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "saved-work-survives-power-cut",
+      "kind": "fix",
+      "area": "other",
+      "title": "Saved work survives a power cut",
+      "body": "If the computer lost power, your last few seconds of card answers, settings and task updates could be gone after a restart, though the app had shown them as saved. On a Mac, the app could also fail to open. The app now waits until the disk holds a change before it says the change is saved. If the disk does not confirm it, the change still goes through, and the app tells you that a power cut could undo it.",
+      "noPicture": "What changes is when a change counts as saved, which no picture shows; the one new thing to see is a sentence under the message box, only while the disk does not confirm a save.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

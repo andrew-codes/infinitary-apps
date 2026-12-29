@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "record-log-cut-at-limit",
+      "kind": "fix",
+      "area": "other",
+      "title": "The app pauses less while it saves your first mate's record",
+      "body": "Since the last release, the app could stop answering for a moment, up to about two seconds, many times an hour while it saved your first mate's record and the disk was busy. It shrank the record's change log file after every save into the record, then had to grow it again. It now shrinks that file only when it grows past 64 MB, so ordinary saves no longer wait for it. The record and knowledge may each keep up to about 60 MB more on disk.",
+      "noPicture": "Nothing on screen changes; only how often the app waits for the disk while saving changes.",
+      "provenance": {
+        "origin": "change"
+      },
+      "noDocsSite": "No docs site page describes how the app keeps its record's change log, and every view shows the same as before."
+    }
+  ],
+  "exclusions": []
+}

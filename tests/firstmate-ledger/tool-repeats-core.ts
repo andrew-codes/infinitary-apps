@@ -46,7 +46,7 @@ export default [
     // Shared cards (INF-2214): the first mate writes on the crewmate's card itself.
     rule: "a carded task is written on, never answered beside",
     home: { refusal: "a second card beside a crewmate's" },
-    says: "write on that card instead of a second one beside it. Read it with tasks card, then emit_card with id card-t1",
+    says: "write on that card instead of a second one beside it. Read it with infinitary-task-axi tasks card, then infinitary-card-axi emit with id card-t1",
   },
   {
     rule: "every action closes the card, and a revision is asked by reply",

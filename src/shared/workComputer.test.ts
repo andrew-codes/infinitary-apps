@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { failureLine } from "./i18n/saidError";
 import { resolveWorkComputer } from "./workComputer";
 
 // INF-1582: starting or placing work accepts a computer's name, without guessing a target.
@@ -32,5 +33,20 @@ describe("work computer names", () => {
   it("never guesses a partial, missing or empty name", () => {
     for (const selector of ["mini", "Missing", " "])
       expect(() => resolveWorkComputer(selector, computers)).toThrow(/No computer/);
+  });
+
+  // INF-17558: a computer removed while a record's picker stands open refuses
+  // the move in the window's own language, naming no tool only an agent has.
+  it("tells an agent which tool to look with, and a window that the computer is gone", () => {
+    let caught: unknown;
+    try {
+      resolveWorkComputer("Missing", computers, "app_state");
+    } catch (error) {
+      caught = error;
+    }
+    expect(failureLine(caught)).toEqual({
+      text: "No computer that runs work has that deviceId. Look with app_state.",
+      said: { m: "crewmateMoveNoSuchComputer" },
+    });
   });
 });

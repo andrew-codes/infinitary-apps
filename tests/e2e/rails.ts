@@ -182,7 +182,9 @@ export async function pressRow(page: Page, key: string, within?: string): Promis
   const tasks = dockFrameElement(page, "now");
   await expect(tasks).toBeVisible();
   await nowRow(page, key).waitFor({ state: "attached" });
-  await tasks.focus();
+  // In the page's own scripts: a locator's focus() runs beside them, where a paired browser's window
+  // cannot see that the move was its own and takes it for a script's (docs/browser-door.md).
+  await tasks.evaluate((frame: HTMLElement) => frame.focus());
   const pressed = await pressDrawnRow(page, key, within);
   const what = within ? `the Tasks row ${key}'s ${within}` : `the Tasks row ${key}`;
   expect(pressed, `${what} is drawn to press`).toBe(true);

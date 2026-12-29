@@ -1,6 +1,8 @@
 {
   "activityMadeAPicture": "Utworzono obraz",
+  "activityMadeAVideo": "Utworzono film",
   "activityMadePicture": "Utworzono obraz: {path}",
+  "activityMadeVideo": "Utworzono film: {path}",
   "activityPanelLinesLabel": "Wiersze aktywności",
   "activitySearchedWebWith": "Wyszukano w sieci przez {source}: „{query}”"
 }

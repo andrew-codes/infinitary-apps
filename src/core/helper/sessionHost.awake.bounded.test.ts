@@ -42,6 +42,7 @@ async function computer() {
         binding: { backend: "claude" },
         thinking: { level: "off" },
         tools: [],
+        appCommandTool: true,
         instructions: "Build the hull.",
       },
     },

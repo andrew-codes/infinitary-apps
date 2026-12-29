@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "late-first-mate-turn-cut",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Coming back to your first mate after an hour uses less allowance",
+      "body": "When you or your crew reach your first mate after an hour or more of quiet, it no longer reads its whole conversation again at full price. Long command answers and earlier copies of the app's own state become short notes for that turn and after. Your words, its replies, crew reports and the latest turns stay whole, and the full conversation stays saved. It works on every provider.",
+      "noPicture": "Nothing on screen changes: the first mate sends a smaller request.",
+      "noDocsSite": "No page describes how much of its conversation the first mate sends, and there is no setting to explain.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

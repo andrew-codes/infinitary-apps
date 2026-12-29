@@ -1,3 +1,7 @@
+import { join } from "node:path";
+import type { Card } from "@shared/cards";
+import { inLanguage } from "@shared/i18n/current";
+import { said, saidLine } from "@shared/i18n/said";
 import {
   DROPPED_BEFORE_START_ACTIVITY,
   dropReviewKeys,
@@ -5,10 +9,15 @@ import {
 } from "@shared/recordDrop";
 import { BOARD_RECENT_MS, taskBoardSchema, taskDetailSchema } from "@shared/tasks";
 import { describe, expect, it } from "vitest";
+import { EARLIER_WORD, seedEarlierWork } from "../../../tests/helpers/earlierWork";
 import { noSurfaceProof } from "../../../tests/helpers/liveValidation";
+import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { taskProtocolFixture } from "../../../tests/helpers/taskProtocol";
+import { initAttachmentsDir } from "../attachments";
+import { prepareComposerTurn } from "../composerTurn";
 import { carriesTerminalStep } from "../connection/terminalStepCompatibility";
+import { readerSavedAnswer } from "../orchestrator/readerData";
 import { DecisionStore } from "../storage/decisionStore";
 import { seedTask } from "./seedTask";
 import { exportTaskRecords, parseTaskExport } from "./taskExport";
@@ -40,6 +49,40 @@ describe("the task protocol (task-system P3)", () => {
       ["Reading the log.", ["Read the failing journey's log", "Run the journey alone"]],
     ]);
     expect(f.tasks.timeline("t")).toHaveLength(before);
+    f.protocol.dispose();
+    f.db.close();
+  });
+
+  it("lists the cards still asking, put off or not, while the task is open, which Drop task names first", () => {
+    const f = taskProtocolFixture();
+    f.tasks.create({ id: "t", title: "Publish the charts", prompt: "p", repoId: "r1" });
+    const card = (id: string, title: string, actions: Card["actions"]): Card => ({
+      id,
+      taskId: "t",
+      author: "crewmate",
+      priority: 50,
+      title,
+      meta: "",
+      body: "<p>The charts are ready.</p>",
+      actions,
+      status: "ready",
+      createdAt: f.tick(),
+    });
+    f.cards.push(
+      card("ask", "Make the charts public?", [{ id: "yes", label: "Yes", default: true }]),
+      card("note", "The charts are up", []),
+    );
+    f.putOffs.push({
+      card: card("later", "Print the charts too?", [{ id: "yes", label: "Yes", default: true }]),
+      putOff: { action: "later", until: { kind: "word" }, at: f.tick(), task: "t" },
+    });
+    const read = () => taskDetailSchema.parse(f.protocol.detail("t")).openQuestions;
+    expect(read()).toEqual([
+      { id: "ask", title: "Make the charts public?" },
+      { id: "later", title: "Print the charts too?" },
+    ]);
+    f.tasks.close("t", { status: "dropped", reason: "cancelled", actor: "captain" });
+    expect(read()).toBeUndefined();
     f.protocol.dispose();
     f.db.close();
   });
@@ -332,6 +375,86 @@ describe("the task protocol (task-system P3)", () => {
     expect(found[0]?.id).toBe("old-54");
   });
 
+  // The captain's pick of names shown whole (candidate 10 of the practice
+  // audit): an earlier match's row shows its short name, so Find reaches it.
+  it("finds closed work by the short name its row shows", async () => {
+    const { tasks, protocol } = taskProtocolFixture();
+    tasks.create({
+      id: "search",
+      kind: "question",
+      title: "Remember the last words across restarts",
+      shortTitle: "Keep last search",
+      prompt: "p",
+      repoId: null,
+    });
+    tasks.close("search", { status: "done", reason: "answered", actor: "host" });
+    expect((await protocol.search("LAST SEARCH")).map((task) => task.id)).toEqual(["search"]);
+  });
+
+  // INF-8383's approved plan, part 2: the window's search of earlier work uses
+  // part 1's index and order, and each row says where the words matched, with
+  // a snippet; a live row keeps its key and title filter.
+  it("finds finished work by a word in any part of its record, each row saying where, and no live task", async () => {
+    const { db, tasks, protocol, clock, tick } = taskProtocolFixture();
+    seedEarlierWork(db, tasks, clock);
+    tick(BOARD_RECENT_MS + 1);
+    const found = await protocol.search(EARLIER_WORD);
+    expect(Object.fromEntries(found.map((row) => [row.id, row.match?.in]))).toEqual({
+      "earlier-title": "title",
+      "earlier-goal": "goal",
+      "earlier-report": "report",
+      "earlier-card": "card",
+      "earlier-answer": "card answer",
+      "earlier-message": "captain's message",
+      "earlier-reply": "thread reply",
+    });
+    // Title and goal finds come first, as they did before the index.
+    expect(new Set(found.slice(0, 2).map((row) => row.id))).toEqual(
+      new Set(["earlier-title", "earlier-goal"]),
+    );
+    for (const row of found) {
+      if (row.match?.in === "title") expect(row.match.snippet).toBeUndefined();
+      else {
+        // The matched word shows within a narrow row, on one line.
+        expect(row.match?.snippet?.toLowerCase().indexOf(EARLIER_WORD), row.id).toBeLessThan(24);
+        expect(row.match?.snippet, row.id).toMatch(/parquet/i);
+        expect(row.match?.snippet, row.id).not.toMatch(/\n/);
+      }
+    }
+  });
+
+  it("says where the words a title lacks are, when the title holds the others", async () => {
+    const { db, tasks, protocol, clock, tick } = taskProtocolFixture();
+    seedEarlierWork(db, tasks, clock);
+    tick(BOARD_RECENT_MS + 1);
+    const report = (await protocol.search("nightly parquet")).find(
+      (row) => row.id === "earlier-report",
+    );
+    expect(report?.title).toBe("Shrink the nightly archive");
+    expect(report?.match?.in).toBe("report");
+  });
+
+  it("shows an unsafe data reader's words without the fence an agent's list keeps", async () => {
+    const { tasks, protocol, tick } = taskProtocolFixture();
+    seedTask(tasks, {
+      id: "reader",
+      title: "Read the new issues",
+      status: "running",
+      shape: { kind: "research", deliverable: "answer", unsafe_data_reader: true },
+    });
+    tasks.turns.recordReport("reader", {
+      text: readerSavedAnswer("report:reader", "The issue asks for a quokka theme."),
+      summary: "Read",
+    });
+    tasks.close("reader", { status: "done", reason: "finished", actor: "host" });
+    tick(BOARD_RECENT_MS + 1);
+    const [row] = await protocol.search("quokka");
+    expect(row?.match).toMatchObject({ in: "report" });
+    expect(row?.match?.snippet).toContain("quokka theme.");
+    expect(row?.match?.snippet).not.toContain("[[");
+    expect(row?.match).not.toHaveProperty("marked");
+  });
+
   it("finds a title with a curly apostrophe or quote from the plain one typed (FI3-930)", async () => {
     const { tasks, protocol } = taskProtocolFixture();
     const titles = {
@@ -492,6 +615,9 @@ describe("the task protocol (task-system P3)", () => {
     const alone = taskDetailSchema.parse(f.protocol.detail("alone"));
     expect(alone.parts).toBeUndefined();
     expect(alone.waits?.map((wait) => wait.kind)).toContain("backlog");
+    // INF-17245: a part's page names its parent without the parent's whole record.
+    expect(taskDetailSchema.parse(f.protocol.detail("last")).parentKey).toBe(parent.key);
+    expect(alone.parentKey).toBeUndefined();
     f.protocol.dispose();
     f.db.close();
   });
@@ -825,6 +951,23 @@ describe("the task protocol (task-system P3)", () => {
       at: expect.any(Number),
       note: "The shoal is sounded.",
     });
+
+    // INF-17311: a close the app worded carries its note's fact, so a window
+    // words the closed line in its own language.
+    tasks.create({ id: "c", title: "Read the tide", prompt: "p", repoId: "r1" });
+    const answered = saidLine(said("recordClosedCrewAnswerReported"));
+    tasks.close("c", {
+      status: "done",
+      reason: "answered",
+      actor: "host",
+      text: answered.text,
+      data: { said: answered.said },
+    });
+    expect(taskDetailSchema.parse(protocol.detail("c")).closing).toEqual({
+      at: expect.any(Number),
+      note: "its crewmate reported the answer",
+      noteSaid: { m: "recordClosedNoteAnswerReported" },
+    });
   });
 
   it("reads the record the way the popup shows it: headline, model name, condensed activity, closing and problem", () => {
@@ -931,6 +1074,13 @@ describe("the task protocol (task-system P3)", () => {
     tasks.turns.recordTurnFailure("a", "Connection error.");
     expect(protocol.detail("a").problem).toBe(
       "Could not reach the provider - your first mate is told.",
+    );
+    // INF-18136: a problem the catalog words reads in the language the core speaks.
+    tick();
+    tasks.turns.recordTurnFailure("a", "zzz");
+    expect(protocol.detail("a").problem).toBe("Something went wrong - your first mate is told.");
+    expect(inLanguage("de", () => protocol.detail("a").problem)).toBe(
+      "Etwas ist schiefgelaufen – dein erster Offizier ist informiert.",
     );
     tick();
     tasks.turns.recordTurnFailure("a", "Connection error.", undefined, {
@@ -1042,7 +1192,7 @@ describe("the task protocol (task-system P3)", () => {
       ["Captain: build it", null],
       ["Started", "NIA-1"],
       ["First mate · remembered: squash merges", null],
-      ["Reported: Built.", "NIA-1"],
+      ["Built.", "NIA-1"],
     ]);
     expect(feed.map((line) => line.kind)).toEqual(["you", "info", "info", "info"]);
     // A task line names the timeline event it was authored from; a task-less
@@ -1051,7 +1201,7 @@ describe("the task protocol (task-system P3)", () => {
     // The limit cuts the oldest, whichever table they came from.
     expect(recentFeed(tasks, activity, 2).map((line) => line.text)).toEqual([
       "First mate · remembered: squash merges",
-      "Reported: Built.",
+      "Built.",
     ]);
   });
 
@@ -1153,5 +1303,32 @@ describe("the task protocol (task-system P3)", () => {
       text: "1/29 parts done · 1 stopped · Research release questions",
     });
     expect(tasks.get("part-0")?.status).toBe("done");
+  });
+
+  // INF-18950's review: the app copies a message into new work without its own line to the first
+  // mate about the files, so the task page showed the message a second time under the words.
+  it("shows a message with a file once when the task's words are that message", () => {
+    initAttachmentsDir(join(scratchDir("infinitary-detail-asks-"), "attachments"));
+    const { tasks, protocol } = taskProtocolFixture();
+    const said = (id: string, text: string) => {
+      const { captainText: _, ...turn } = prepareComposerTurn({
+        text,
+        attachedFiles: [{ name: "report.pdf", data: Buffer.from("%PDF-1.7").toString("base64") }],
+      });
+      return tasks.capture.openAsk({ id, ...turn, images: [] });
+    };
+    const fix = said("fix", "Fix the export, see the report");
+    const later = said("later", "Here is a newer report");
+    const userWords = "Fix the export, see the report\n\n[attached file: report.pdf, 8 B]";
+    expect(fix.text).toContain(`${userWords}\n[First mate:`);
+    tasks.create({
+      id: "t",
+      title: "Fix the export",
+      prompt: "p",
+      repoId: "r1",
+      intent: { goal: "The export works", userWords, constraints: [] },
+    });
+    for (const ask of [fix, later]) tasks.capture.attachAsk(ask.id, "t", "tool:create_task", true);
+    expect(protocol.detail("t").asks.map((ask) => ask.id)).toEqual(["later"]);
   });
 });

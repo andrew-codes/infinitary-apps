@@ -129,6 +129,7 @@ it("keeps queued runs' order across an app restart when their tasks ask again 3 
   // wrapper ends (docs/heavy-runs.md, "Asking and running"), and the line goes with the app.
   first.channel.close();
   first.line.dispose();
+  await first.line.written();
   const ends = await Promise.all(waiting.map(({ child }) => once(child, "exit")));
   expect(ends.every(([code]) => code !== 0)).toBe(true);
   expect(running.child.exitCode).toBeNull();
@@ -190,6 +191,7 @@ it("gives a started run the app's end killed its place back, and a finished one 
   // The app ends and takes the run with it: its wrapper and its whole group are killed outright.
   first.channel.close();
   first.line.dispose();
+  await first.line.written();
   killed.child.kill("SIGKILL");
   process.kill(-group.pid, "SIGKILL");
   await once(killed.child, "exit");

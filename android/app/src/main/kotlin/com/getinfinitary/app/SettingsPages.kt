@@ -25,8 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -731,6 +733,17 @@ internal fun ProjectPage(project: PhoneProjectsPage.Project, settings: PhoneSett
                 }
             }
         }
+        project.mergeNotes?.let { notes ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(notes.title, style = PhoneFonts.headline, color = palette.text, modifier = Modifier.weight(1f, fill = false))
+                    InfoMark(notes.info, tag = "project-merge-notes-info")
+                }
+                SettingsSwitch(notes.on, enabled = changes, name = notes.title, tag = "project-merge-notes") { on ->
+                    if (on != notes.on) configure("mergeNotes" to JsonPrimitive(on))
+                }
+            }
+        }
         project.decisionCards?.let { cards ->
             Column(verticalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
                 ChoiceHeading(cards.title, cards.description)
@@ -792,7 +805,7 @@ private fun amountWords(usd: Double): String = if (usd == Math.rint(usd)) usd.to
 
 /**
  * Settings → Runbooks: the crew's guidance, built in, the person's own and each project's own, each with the computer's
- * own switch, and Apply beside a project runbook's waiting change.
+ * own switch, Apply beside a project runbook's waiting change, and Update, Turn back on and Remove on an added one.
  */
 @Composable
 internal fun RunbooksPage(page: PhoneRunbooksPage, settings: PhoneSettings, changes: Boolean) {
@@ -800,6 +813,7 @@ internal fun RunbooksPage(page: PhoneRunbooksPage, settings: PhoneSettings, chan
     val scope = rememberCoroutineScope()
     val changing by settings.changing.collectAsState()
     val problem by settings.problem.collectAsState()
+    var asking by remember { mutableStateOf<Pair<String, PhoneRunbooksPage.Press>?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(PhoneTheme.space4)) {
         NoteLine(page.lead)
         for (group in page.groups) {
@@ -812,6 +826,10 @@ internal fun RunbooksPage(page: PhoneRunbooksPage, settings: PhoneSettings, chan
                         apply = { commit ->
                             if (changes && book.id !in changing) scope.launch { settings.applyRunbook(book.id, commit) }
                         },
+                        press = { press ->
+                            if (press.ask != null) asking = book.id to press
+                            else if (changes && book.id !in changing) scope.launch { settings.pressAdded(book.id, press) }
+                        },
                     ) { on ->
                         if (changes && book.id !in changing && on != book.enabled) scope.launch { settings.setRunbook(book.id, on) }
                     }
@@ -821,11 +839,28 @@ internal fun RunbooksPage(page: PhoneRunbooksPage, settings: PhoneSettings, chan
         ProblemLine(problem)
         NoteLine(page.foot, tag = "runbooks-foot")
     }
+    asking?.let { (book, press) ->
+        val ask = press.ask ?: return@let
+        AlertDialog(
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
+            onDismissRequest = { asking = null },
+            containerColor = palette.panel,
+            title = { Text(ask.question, style = PhoneFonts.headline, color = palette.text) },
+            dismissButton = { PhoneButton(ask.keep, tag = "runbook-remove-keep") { asking = null } },
+            confirmButton = {
+                PhoneButton(ask.confirm, danger = true, tag = "runbook-remove-confirm") {
+                    asking = null
+                    scope.launch { settings.pressAdded(book, press) }
+                }
+            },
+        )
+    }
 }
 
 @Composable
 private fun RunbookRow(
-    book: PhoneRunbooksPage.Book, enabled: Boolean, apply: (String) -> Unit, set: (Boolean) -> Unit,
+    book: PhoneRunbooksPage.Book, enabled: Boolean, apply: (String) -> Unit,
+    press: (PhoneRunbooksPage.Press) -> Unit, set: (Boolean) -> Unit,
 ) {
     val palette = LocalPalette.current
     Row(
@@ -841,12 +876,37 @@ private fun RunbookRow(
             book.apply?.let { change ->
                 PhoneButton(change.label, enabled = enabled, tag = "runbook-apply-${book.id}") { apply(change.commit) }
             }
+            book.presses?.let { presses ->
+                Row(horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
+                    for (one in presses) PhoneButton(
+                        one.label, danger = one.kind == "remove", enabled = enabled, tag = "runbook-${one.kind}-${book.id}",
+                    ) { press(one) }
+                }
+            }
         }
         SettingsSwitch(book.enabled, enabled = enabled, name = book.name, tag = "runbook-${book.id}", set = set)
     }
 }
 
 // Parts the pages share
+
+/** What a row's words leave out, behind an info mark beside its title as the computer's row keeps it; TalkBack reads the words themselves. */
+@Composable
+private fun InfoMark(words: String, tag: String) {
+    val palette = LocalPalette.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag(tag).semantics { contentDescription = words }) {
+            Icon(PhoneIcons.info, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(18.dp))
+        }
+        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = palette.panel, modifier = Modifier.semantics { testTagsAsResourceId = true }) {
+            Text(
+                words, style = PhoneFonts.callout, color = palette.text,
+                modifier = Modifier.widthIn(max = 320.dp).padding(horizontal = PhoneTheme.space4, vertical = PhoneTheme.space2).testTag("$tag-words"),
+            )
+        }
+    }
+}
 
 /**
  * A switch the computer answers. It stays on while its change is on the way, its handler ignoring a second press, so a
@@ -977,7 +1037,7 @@ private fun Facts(facts: List<PhoneFact>, name: String) {
 
 /** Rows in one rounded group with a hairline between each, as the rest of Settings draws its groups. */
 @Composable
-private fun <T> Rows(items: List<T>, row: @Composable (T) -> Unit) {
+internal fun <T> Rows(items: List<T>, row: @Composable (T) -> Unit) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(PhoneTheme.cardRadius)
     Column(Modifier.fillMaxWidth().clip(shape).background(palette.raised).border(1.dp, palette.line, shape)) {
@@ -1005,14 +1065,14 @@ internal fun PageName(words: String) {
 }
 
 @Composable
-private fun SectionLabel(words: String) {
+internal fun SectionLabel(words: String) {
     Text(words.uppercase(), style = PhoneFonts.micro.copy(letterSpacing = PhoneFonts.micro.fontSize * 0.06f).ownDirectionFromLeading(), color = LocalPalette.current.secondary,
         modifier = Modifier.semantics { heading() })
 }
 
 /** A quiet line under a page or a group: what it is, or where the rest is done. */
 @Composable
-private fun NoteLine(words: String, color: Color = LocalPalette.current.secondary, tag: String? = null) {
+internal fun NoteLine(words: String, color: Color = LocalPalette.current.secondary, tag: String? = null) {
     Text(words, style = PhoneFonts.callout, color = color, modifier = if (tag != null) Modifier.testTag(tag) else Modifier)
 }
 

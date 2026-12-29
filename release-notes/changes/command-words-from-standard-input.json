@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "command-words-from-standard-input",
+      "kind": "improvement",
+      "title": "Give infinitary-axi your words from a file or another program",
+      "body": "End infinitary-axi note, say, card reply or task steer with - and it reads your words from standard input, such as infinitary-axi note - < note.txt. Quotes, line breaks and words that begin with a dash arrive as you wrote them. In a terminal, it tells you how to send what you type. Words typed on the line work as before.",
+      "area": "settings",
+      "picture": {
+        "dark": "command-words-from-standard-input-dark.webp",
+        "light": "command-words-from-standard-input-light.webp",
+        "alt": "The Infinitary command box in Settings, Integrations, turned on, with the command to copy and a line saying to add note - < note.txt to send your first mate the words in that file"
+      },
+      "docsSite": ["integrations"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

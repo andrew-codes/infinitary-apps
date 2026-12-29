@@ -13,6 +13,12 @@ import { history, cutoff, type Change } from "./history";
 
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const model = "claude-opus-5-5";
+/**
+ * The questions the labels were voted on with. A label says which direction
+ * covers a change, so it outlives them: a later merge question is scored on
+ * the same cases, while new votes need the questions named here.
+ */
+export const voted: { merge: string; reading: string } = { merge: "merge14", reading: "reading11" };
 export const splits = ["training", "development", "held-out"] as const;
 export type Split = (typeof splits)[number];
 export const targets = { training: 1200, development: 150, "held-out": 150 };

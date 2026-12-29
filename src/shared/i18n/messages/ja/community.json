@@ -1,0 +1,148 @@
+{
+  "communityAbout": "詳細",
+  "communityAdd": "追加",
+  "communityAddNamed": "{name} を追加",
+  "communityAdded": "追加済み",
+  "communityAddedNoPanels": "追加したパネルはまだありません。",
+  "communityAddedNoRunbooks": "追加したランブックはまだありません。",
+  "communityAllFiles": "すべてのファイル",
+  "communityAllKinds": "すべて",
+  "communityAwayAdd": "{computer} と連絡がつかないため、今は何も追加できません。",
+  "communityAwayRead": "{computer} と連絡がつきません。連絡がついたら、みんなが共有しているものが表示されます。",
+  "communityBackTo": "{tab}に戻る",
+  "communityBy": "作者 {author} · v{version}",
+  "communityByAuthor": "作者 {author}",
+  "communityCrewCare": "慎重さ",
+  "communityCrewChanges": "{files} への変更のレビュー",
+  "communityCrewCondition": "{what}：{values}",
+  "communityCrewEvery": "すべての乗組員",
+  "communityCrewFiles": "新しいプロジェクト、または {files} という名前のファイルがあるプロジェクトだけ",
+  "communityCrewInProject": "プロジェクト",
+  "communityCrewKind": "タスクの種類",
+  "communityCrewNone": "どの乗組員にも届かない",
+  "communityCrewPersonal": "個人ワークスペース",
+  "communityCrewPlace": "場所",
+  "communityCrewProject": "プロジェクト",
+  "communityCrewProjects": "次のプロジェクトだけ：{projects}",
+  "communityCrewSkills": "すべての乗組員がこのスキルを開けます。",
+  "communityCrewWho": "受け取る乗組員",
+  "communityDoorPanels": "みんなが共有しているパネル",
+  "communityDoorPanelsLine": "誰かが作ったパネルを探して追加できます。",
+  "communityDoorRunbooks": "みんなが共有しているランブック",
+  "communityDoorRunbooksLine": "誰かが書いたランブックを探して追加できます。",
+  "communityFileCount": {
+    "plural": "count",
+    "other": "{count}件のファイル"
+  },
+  "communityFind": "ランブックやパネルを検索",
+  "communityGuideWhen": "一等航海士が使うとき",
+  "communityInside": "内容",
+  "communityLicense": "ライセンス",
+  "communityMine": "自作",
+  "communityMineFailed": "作ったものを読み取れませんでした。",
+  "communityMineGone": "ファイルがあなたのリポジトリからなくなったため、コミュニティでは提供されなくなりました。",
+  "communityMineHarmful": "有害なためコミュニティから取り下げられました。",
+  "communityMineNoPanels": "作ったパネルはまだありません。一等航海士に頼んで作ってもらいましょう。",
+  "communityMineNoRunbooks": "作ったランブックはまだありません。一等航海士に頼んで作ってもらいましょう。",
+  "communityMineNotShared": "共有していません。",
+  "communityMineShared": "バージョン {version} として共有中です。",
+  "communityMineSharing": "共有の準備中です。公開する前にカードで確認します。",
+  "communityMineSignedOut": "共有されているかどうかを見るには、設定で GitHub にサインインしてください。",
+  "communityMineTakenBack": "あなたが取り下げました。追加した人の手元のコピーは残ります。",
+  "communityMineTakingBack": "取り下げの準備中です。変更する前にカードで確認します。",
+  "communityMoreBy": "{author} のほかの作品",
+  "communityNewestPanels": "新しいパネル",
+  "communityNewestRunbooks": "新しいランブック",
+  "communityNoMatch": "「{words}」に一致する共有項目はありません。",
+  "communityNoMatchPanels": "「{words}」に一致するパネルはありません。",
+  "communityNoMatchRunbooks": "「{words}」に一致するランブックはありません。",
+  "communityNoPanels": "共有されているパネルはまだありません。",
+  "communityNoRunbooks": "共有されているランブックはまだありません。",
+  "communityNotRead": "まだ読み取っていません。",
+  "communityNothing": "なし",
+  "communityOtherFiles": "テキストとして表示できないもの：{files}。",
+  "communityOutOfReach": "一覧に接続できませんでした。前回の読み取り：{ago}。",
+  "communityOutOfReachNever": "一覧に接続できませんでした。インターネット接続を確認して、もう一度お試しください。",
+  "communityPanelCount": {
+    "plural": "count",
+    "other": "{count}件のパネル"
+  },
+  "communityPanels": "パネル",
+  "communityPanelsBest": {
+    "plural": "count",
+    "other": "パネル{count}件（一致度順）"
+  },
+  "communityPanelsNewest": {
+    "plural": "count",
+    "other": "パネル{count}件（新しい順）"
+  },
+  "communityPanelsPlace": "共有パネル",
+  "communityPartCount": {
+    "plural": "count",
+    "other": "{count}件のカードパーツ"
+  },
+  "communityPlaceWords": "検索, 追加, 見て回る, ほかの人",
+  "communityReading": "一覧を読み取り中…",
+  "communityReadingFiles": "ファイルを読み取り中…",
+  "communityReport": "報告する",
+  "communityReportNamed": "{name} を報告する",
+  "communityRepository": "リポジトリ",
+  "communityRunbooks": "ランブック",
+  "communityRunbooksBest": {
+    "plural": "count",
+    "other": "ランブック{count}件（一致度順）"
+  },
+  "communityRunbooksNewest": {
+    "plural": "count",
+    "other": "ランブック{count}件（新しい順）"
+  },
+  "communityRunbooksPlace": "共有ランブック",
+  "communityShareNewVersion": "新しいバージョンを共有",
+  "communityShareNewVersionNamed": "{name} の新しいバージョンを共有",
+  "communityShared": "みんなが共有しているランブックとパネル",
+  "communityShowAllCount": {
+    "plural": "count",
+    "other": "{count}件をすべて表示"
+  },
+  "communityShowAllPanels": {
+    "plural": "count",
+    "other": "{count}件のパネルをすべて表示"
+  },
+  "communityShowAllRunbooks": {
+    "plural": "count",
+    "other": "{count}件のランブックをすべて表示"
+  },
+  "communityShowAllVersions": {
+    "plural": "count",
+    "other": "{count}件のバージョンをすべて表示"
+  },
+  "communityShowMore": "さらに表示",
+  "communityShowMoreCount": {
+    "plural": "count",
+    "other": "さらに{count}件表示"
+  },
+  "communitySkillCount": {
+    "plural": "count",
+    "other": "{count}件のスキル"
+  },
+  "communityTabFind": "検索",
+  "communityTabMine": "自作",
+  "communityTabsUpdateThere": "追加したものと作ったものを見るには、{computer} の Infinitary をアップデートしてください。",
+  "communityTakeBack": "取り下げる",
+  "communityTakeBackFailed": "取り下げを始められませんでした。もう一度お試しください。",
+  "communityTakeBackNamed": "{name} を取り下げる",
+  "communityTryAgain": "再試行",
+  "communityUnreadable": "このバージョンの Infinitary では最新の一覧を読み取れません。表示するには Infinitary をアップデートしてください。",
+  "communityUpdateThere": "みんなが共有しているものを見るには、{computer} の Infinitary をアップデートしてください。",
+  "communityVersionShared": "{version}、{day}に共有",
+  "communityVersions": {
+    "plural": "count",
+    "other": "バージョン"
+  },
+  "communityWhichKind": "種類",
+  "communityWhyGone": "もう共有されていません。",
+  "communityWhyMoved": "一覧に記載されたこのバージョンのファイルが変わったため、追加できません。",
+  "communityWhyTaken": "同じ名前のものがすでにあります。先にそれを削除してから追加してください。",
+  "communityWhyUnfetched": "ファイルを取得できませんでした。後でもう一度お試しください。",
+  "communityWhyUnusable": "このバージョンの Infinitary では追加できません。"
+}

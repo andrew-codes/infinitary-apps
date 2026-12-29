@@ -8,7 +8,7 @@ import java.util.Base64
 
 /**
  * A card's closed file-name namespace, the iPhone's `CardAssets` (`docs/ios.md`, "Cards"): the app's own copies of the
- * design system's fonts, and minted picture, project-font, recording, sound-clip, proof-log and data-file names read from
+ * design system's fonts, and minted picture, project-font, recording, sound-clip, proof-log, data-file and library names read from
  * the computer through the pinned connection. It never opens an arbitrary URL or path. One loader belongs to one card body
  * or viewer and keeps what it read in memory only, up to [CACHE_BYTES] in all; a data file's text is read each time.
  *
@@ -77,6 +77,21 @@ class PhoneCardAssets(
     }
 
     /**
+     * A piece of a code library or binary file the card's body names (`docs/card-authoring.md`, "Code and binary files by
+     * reference"), as the computer answers it: the piece and the whole file's size. No address serves it, and nothing is
+     * kept: the page asks for each piece in turn, checks the body names the file and puts it together. A name that is not
+     * minted asks the computer nothing.
+     */
+    suspend fun library(name: String, offset: Int): JsonElement {
+        if (!LIBRARY.matches(name) || offset < 0 || offset > MEDIA_BYTES) throw PhoneError.Refused(PhoneMessages.`phoneCardWebNoDataFile`())
+        val piece = read(PhoneCardRequest.`library`, listOf(JsonPrimitive(name), JsonPrimitive(offset), JsonPrimitive(PIECE_BYTES)))
+        val size = piece["size"].numeric
+        val data = piece["data"].text
+        if (size == null || size > MEDIA_BYTES || data == null) throw PhoneError.Refused(PhoneMessages.`phoneCardWebDataUnreadable`())
+        return PhoneJson.obj("size" to JsonPrimitive(size.toLong()), "data" to JsonPrimitive(data))
+    }
+
+    /**
      * A diagram the card wrote out as an SVG picture (`DRAWING_SOURCE_PREFIX`), with the app's fonts it names put inside
      * it, since a picture loads nothing; any other source comes back as it is.
      */
@@ -105,6 +120,7 @@ class PhoneCardAssets(
         private const val MEDIA = "media"
         private val FONT = Regex("^[a-z0-9-]+\\.woff2$")
         private val DATA = Regex("^[A-Za-z0-9_-]{1,64}-[0-9a-f]{32}\\.json$")
+        private val LIBRARY = Regex("^[A-Za-z0-9_-]{1,64}-[0-9a-f]{32}\\.(js|bin)$")
         private val FACE = Regex("app-frame://fonts/[a-z0-9-]+\\.woff2")
 
         /** Each host the computer serves: what it is asked with and its names' extensions. */

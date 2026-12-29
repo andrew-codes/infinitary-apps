@@ -41,6 +41,17 @@ export function isolatedWorkspace(paths: AppPaths, allowReplayMerge = false): Wo
     // nothing read from it, so a recorded review_of starts its review as the live host would.
     branchHead: async (dir: string, branch: string) =>
       createHash("sha1").update(`${dir}\0${branch}`).digest("hex"),
+    // A start from kept work (`branch_from`, a retried start) reads its version the same way.
+    baseAt: async (dir: string, ref: string) => ({
+      sha: createHash("sha1").update(`${dir}\0${ref}`).digest("hex"),
+      ref,
+      fetch: "none" as const,
+    }),
+    approvedBaseAt: async (_dir: string, head: string, branch: string) => ({
+      sha: head,
+      ref: branch,
+      fetch: "none" as const,
+    }),
     // The stand-in project holds no commit, which a runbook naming `files` reads as a new project.
     projectFileNames: async () => [],
     taskReviewBase: async () => undefined,

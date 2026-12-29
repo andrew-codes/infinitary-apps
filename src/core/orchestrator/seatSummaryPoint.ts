@@ -57,6 +57,15 @@ export class SeatSummaryPoint {
     if (saved) this.start(saved.conversation, saved, true);
   }
 
+  /**
+   * The conversation goes on under another id, in its cut copy. That is no
+   * new start: what was measured, and what is still to be, stays.
+   */
+  carried(conversation: string): void {
+    const saved = this.settings.getFirstmateReload();
+    if (saved) this.settings.setFirstmateReload({ ...saved, conversation });
+  }
+
   /** A new stretch starts from the newest reload known, a smaller one not yet taken included. */
   private start(conversation: string, last: FirstmateReload | null, measuring: boolean): void {
     this.wholeRead = false;

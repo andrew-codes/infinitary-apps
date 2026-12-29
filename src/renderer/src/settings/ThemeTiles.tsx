@@ -6,7 +6,9 @@ import {
   shownTheme,
   themeOf,
 } from "@shared/colorThemes";
+import { formatList } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
+import { LOOK_VALUES, type ThemeLook } from "@shared/themeLook";
 import { type CSSProperties, useState } from "react";
 import { mainMessageRefusal } from "../app/composer";
 import { useShellStore } from "../app/store";
@@ -15,7 +17,18 @@ import { Button } from "../design";
 /** How many tiles fill one row of the widest Settings page. */
 const ONE_ROW = 7;
 
-type Tile = { value: string; label: string; tokens: Record<string, string> };
+type Tile = { value: string; label: string; tokens: Record<string, string>; corners?: string };
+
+/** A corner of the small window, in the theme's own proportion whatever the window wears. */
+const swatchCorner = (px: number, corners = "1") => `calc(${px}px * ${corners})`;
+
+const LOOK_WORDS: Record<keyof ThemeLook, () => string> = {
+  corners: m.settingsAppearanceThemeLookCorners,
+  lines: m.settingsAppearanceThemeLookLines,
+  glow: m.settingsAppearanceThemeLookGlow,
+  quietText: m.settingsAppearanceThemeLookQuietText,
+  scrollBar: m.settingsAppearanceThemeLookScrollBar,
+};
 
 /** The unseen radio a tile holds; the tile draws its focus (design/styles.css). */
 const UNSEEN: CSSProperties = {
@@ -43,11 +56,11 @@ function tileStyle(checked: boolean): CSSProperties {
 }
 
 /**
- * A small window in the tile's own colors, drawn whatever the window wears:
- * its background, a card with a line of text, and the calm, working and
+ * A small window in the tile's own colors, corners and lines, drawn whatever
+ * the window wears: its background, a card with a line of text, and the calm, working and
  * person's colors (docs/themes.md).
  */
-function Swatch({ tokens }: { tokens: Record<string, string> }) {
+function Swatch({ tokens, corners }: Pick<Tile, "tokens" | "corners">) {
   const dot = (color: string | undefined): CSSProperties => ({
     width: 8,
     height: 8,
@@ -62,7 +75,7 @@ function Swatch({ tokens }: { tokens: Record<string, string> }) {
         alignItems: "flex-end",
         height: 44,
         padding: 6,
-        borderRadius: "var(--radius-s)",
+        borderRadius: swatchCorner(6, corners),
         background: tokens["--bg-0"],
         border: `1px solid ${tokens["--line-1"]}`,
       }}
@@ -74,11 +87,18 @@ function Swatch({ tokens }: { tokens: Record<string, string> }) {
           alignItems: "center",
           gap: 4,
           padding: "5px 6px",
-          borderRadius: 4,
+          borderRadius: swatchCorner(4, corners),
           background: tokens["--bg-2"],
         }}
       >
-        <span style={{ flex: 1, height: 3, borderRadius: 2, background: tokens["--fg-1"] }} />
+        <span
+          style={{
+            flex: 1,
+            height: 3,
+            borderRadius: swatchCorner(2, corners),
+            background: tokens["--fg-1"],
+          }}
+        />
         <span style={dot(tokens["--accent"])} />
         <span style={dot(tokens["--hot"])} />
         <span style={dot(tokens["--captain"])} />
@@ -106,9 +126,10 @@ function describeOwnTheme(): void {
  * under the name they gave it. They are native radios of one name, so the
  * arrow keys move the pick and every pick applies at once. Below them,
  * Remove takes away the own theme the window wears, and Describe your own
- * starts the ask to the first mate.
+ * starts the ask to the first mate. `picksOnly`, as on the phone layout,
+ * shows every tile and leaves those buttons out.
  */
-export function ThemeTiles() {
+export function ThemeTiles({ picksOnly = false }: { picksOnly?: boolean } = {}) {
   const theme = useShellStore((s) => s.theme);
   const colorTheme = useShellStore((s) => s.colorTheme);
   const own = useShellStore((s) => s.ownColorThemes);
@@ -119,8 +140,19 @@ export function ThemeTiles() {
   const ownChosen = own.find((saved) => saved.id === value);
   const ownTiles: Tile[] = own.flatMap((saved) => {
     const worked = themeOf(saved.id, own);
-    return worked ? [{ value: saved.id, label: saved.name, tokens: worked.tokens }] : [];
+    if (!worked) return [];
+    const { "--corners": corners } = worked.look;
+    return [
+      {
+        value: saved.id,
+        label: saved.name,
+        tokens: { ...worked.tokens, ...worked.look },
+        ...(corners === undefined ? {} : { corners }),
+      },
+    ];
   });
+  const look = ownChosen?.look;
+  const sets = look ? LOOK_VALUES.filter((value) => look[value] !== undefined) : [];
   const tiles: Tile[] = [
     { value: "dark", label: m.settingsAppearanceThemeDark(), tokens: shippedTokens("dark") },
     { value: "light", label: m.settingsAppearanceThemeLight(), tokens: shippedTokens("light") },
@@ -132,7 +164,7 @@ export function ThemeTiles() {
   ];
   const [all, setAll] = useState(false);
   // One row at the page's full width: Dark, Light, the worn theme, then the maker's order.
-  const capped = !all;
+  const capped = !all && !picksOnly;
   const worn = tiles.findIndex((tile) => tile.value === value);
   const shown = capped
     ? tiles.filter((_, index) => index < ONE_ROW - (worn >= ONE_ROW ? 1 : 0) || index === worn)
@@ -153,7 +185,7 @@ export function ThemeTiles() {
           }}
           style={UNSEEN}
         />
-        <Swatch tokens={tile.tokens} />
+        <Swatch tokens={tile.tokens} corners={tile.corners} />
         <span
           style={{
             fontFamily: "var(--font-ui)",
@@ -211,35 +243,52 @@ export function ThemeTiles() {
           </span>
         )}
         {ownTiles.map(tile)}
-      </div>
-      <div style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-3)" }}>
-        {ownChosen && (
-          <span data-theme-own-remove="">
-            <Button
-              variant="secondary"
-              aria-description={m.settingsAppearanceThemeOwnRemoveNamed({ name: ownChosen.name })}
-              onClick={() => removeOwn(ownChosen.id)}
-            >
-              {m.settingsAppearanceThemeOwnRemove()}
-            </Button>
+        {sets.length > 0 && (
+          <span
+            data-theme-look=""
+            style={{
+              gridColumn: "1 / -1",
+              fontFamily: "var(--font-ui)",
+              fontSize: "var(--text-xs)",
+              color: "var(--fg-2)",
+            }}
+          >
+            {m.settingsAppearanceThemeLook({
+              values: formatList(sets.map((value) => LOOK_WORDS[value]())),
+            })}
           </span>
         )}
-        <Button
-          variant="secondary"
-          aria-expanded={all}
-          data-theme-all=""
-          onClick={() => setAll(!all)}
-        >
-          {all
-            ? m.settingsAppearanceThemeFewer()
-            : m.settingsAppearanceThemeAll({ count: tiles.length })}
-        </Button>
-        <span data-theme-own-describe="">
-          <Button variant="secondary" onClick={describeOwnTheme}>
-            {m.settingsAppearanceThemeOwnDescribe()}
-          </Button>
-        </span>
       </div>
+      {!picksOnly && (
+        <div style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-3)" }}>
+          {ownChosen && (
+            <span data-theme-own-remove="">
+              <Button
+                variant="secondary"
+                aria-description={m.settingsAppearanceThemeOwnRemoveNamed({ name: ownChosen.name })}
+                onClick={() => removeOwn(ownChosen.id)}
+              >
+                {m.settingsAppearanceThemeOwnRemove()}
+              </Button>
+            </span>
+          )}
+          <Button
+            variant="secondary"
+            aria-expanded={all}
+            data-theme-all=""
+            onClick={() => setAll(!all)}
+          >
+            {all
+              ? m.settingsAppearanceThemeFewer()
+              : m.settingsAppearanceThemeAll({ count: tiles.length })}
+          </Button>
+          <span data-theme-own-describe="">
+            <Button variant="secondary" onClick={describeOwnTheme}>
+              {m.settingsAppearanceThemeOwnDescribe()}
+            </Button>
+          </span>
+        </div>
+      )}
     </>
   );
 }

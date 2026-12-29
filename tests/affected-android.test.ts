@@ -159,6 +159,7 @@ describe("a change to the Settings words bundle", () => {
       "shortcuts",
       "cards-swipe",
       "panels",
+      "big-home",
       "languages",
       "rest",
       "google",

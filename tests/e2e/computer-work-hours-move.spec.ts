@@ -17,7 +17,7 @@ import { seedAccountAuth, seedAccountRegistry, seedAccountStore } from "./accoun
 import { waitForFirstmateIdle } from "./crew";
 import { FIRST_CONTACT_TIMEOUT_MS } from "./helperContact";
 import { type HelperRun, startHelper } from "./helperRun";
-import { type LaunchedApp, launchApp } from "./launch";
+import { type LaunchedApp, launchApp, SHORT_TICK } from "./launch";
 import { MOCK_PROVIDER_ID, mockModelsJson } from "./mockModels";
 import {
   computerReading,
@@ -29,14 +29,13 @@ import {
 import { promptInput } from "./prompt";
 import { served } from "./providerRequest";
 import { seedQuotaFixture } from "./quotaFixtures";
-import { NIGHT_BOX } from "./scenarios/hoursMove";
 import { starterFor } from "./starters";
 import { pressWindowKey, typeInto } from "./windowKeys";
 
 /**
  * INF-16603's plan, part 1, item 5 (the captain's words: "this machine's
- * automatic routing only takes work during those hours"), re-typing the
- * hours-end-move journey for a computer's own hours: a task the app started
+ * automatic routing only takes work during those hours"), for a computer's
+ * own hours: a task the app started
  * here, while the Night box's saved hours left it out, moves to the Night
  * box at its turn's end once this computer's saved hours end and the Night
  * box's allow it, and Activity says the hours ended when the move is asked
@@ -53,6 +52,8 @@ import { pressWindowKey, typeInto } from "./windowKeys";
 
 const BUILDER = { name: "builder", uid: (process.getuid?.() ?? userInfo().uid) + 1000 };
 const GROK = starterFor("xai", "medium");
+/** The other computer's name as it joins. */
+const NIGHT_BOX = "Night box";
 const TITLE = "website footer until this computer's hours end";
 
 const runs: HelperRun[] = [];
@@ -122,7 +123,7 @@ async function homeAndNightBox() {
     userDataDir,
     withMockProvider: true,
     modelsJson: grokModels,
-    env: { INFINITARY_QUOTA_FIXTURE_DIR: quota },
+    env: { ...SHORT_TICK, INFINITARY_QUOTA_FIXTURE_DIR: quota },
   });
   apps.push(app);
   const { page } = app;

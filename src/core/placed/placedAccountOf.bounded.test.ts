@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { PROTOCOL_VERSION } from "@shared/ipc";
 import { type PlacedRosterTask, type PlacedState, workOrders } from "@shared/work";
 import { describe, expect, it } from "vitest";
 import { computerSelectors } from "../../../tests/helpers/accountSelectors";
@@ -135,6 +136,13 @@ async function misreads(order: readonly Step[], startsOpen: boolean): Promise<st
       return () => {};
     },
     onViewDevice: () => () => {},
+    welcomedNow: () => ({
+      versions: [
+        [THERE, { contract: PROTOCOL_VERSION, takesWork: true, changes: ["app-command-tool"] }],
+      ],
+      work: [],
+      views: [],
+    }),
   });
   const accountSelectors = computerSelectors(() => null);
   const placed = new PlacedSessions({
@@ -158,7 +166,13 @@ async function misreads(order: readonly Step[], startsOpen: boolean): Promise<st
       .open(
         crewmateSessionSpec(
           paths,
-          { taskId: task, machineId: THERE, cwd: `/there/${task}`, model: MODEL },
+          {
+            taskId: task,
+            machineId: THERE,
+            cwd: `/there/${task}`,
+            model: MODEL,
+            appCommandTool: true,
+          },
           fakeBinding(accountId),
         ),
       )

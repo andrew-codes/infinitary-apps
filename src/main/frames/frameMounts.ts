@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { PANEL_BYTES_CAP, PANEL_FILE_CAP } from "@core/personal/panelGraph";
 import type { PanelFiles, PanelFilesRequest, PanelLibrary } from "@shared/personal/panelFiles";
 import { frameCsp, panelFrameCsp } from "@shared/plugins/containment";
-import { guardFrameScripts } from "@shared/plugins/frameBodyGuard";
+import { cardLibraryNames, guardFrameScripts } from "@shared/plugins/frameBodyGuard";
 import {
   buildFrameDocument,
   buildPanelDocument,
@@ -31,6 +31,7 @@ import {
 } from "@shared/plugins/frameVoteScript";
 import { guardScript } from "@shared/plugins/frameWebRtc";
 import { panelCardViewModule } from "@shared/plugins/panelCards";
+import { cardLibraryTexts } from "./cardLibraries";
 
 /**
  * The live template mounts the shell serves (phase 1's frame vehicle,
@@ -53,9 +54,11 @@ import { panelCardViewModule } from "@shared/plugins/panelCards";
  * `<script>` that has no `src` and is not a data block, guard included, into
  * that mount's own CSP (`guardFrameScripts`, docs/live-prototype-security.md,
  * "WebRTC"). In a plugin template, scripts inside the markup remain unhashed
- * and never run; only its single `template.script` does. Everything else the
- * document names is refused by `default-src 'none'`: a `<script src>` left in
- * the markup never loads, and a script injected at run time has no hash.
+ * and never run; only its single `template.script` does. A card's
+ * `<script src>` naming a library the host kept is served as that library's
+ * own text, pinned as an inline script is (`mountCard`). Everything else the
+ * document names is refused by `default-src 'none'`: any other `<script src>`
+ * never loads, and a script injected at run time has no hash.
  *
  * Plain Node, no Electron: the registry is the testable half, the protocol
  * handler the thin Electron half. Bounded on purpose - a mount cap refuses
@@ -208,6 +211,8 @@ export class FrameMountRegistry {
       newId?: () => string;
       /** What a panel mount draws; absent, every panel mount is refused. */
       panels?: PanelSources;
+      /** A kept card library's bytes by its name; absent, a card that names one is not mounted. */
+      library?: (name: string) => Promise<Uint8Array>;
     } = {},
   ) {}
 
@@ -231,8 +236,29 @@ export class FrameMountRegistry {
     if (this.full(kind)) throw new FrameMountCapError(this.capOf(kind), kind);
   }
 
-  /** A template or a card body; a panel mount reads files and is `mountPanel`. */
-  mount(request: DocumentMountRequest): FrameMount {
+  /**
+   * A card body, with every code library it names read, checked and put in
+   * its place first (docs/live-prototype-security.md, "Code and binary files
+   * on a card"). The window words the cap apart from a library that could not
+   * be read, which rejects.
+   */
+  async mountCard(request: DocumentMountRequest): Promise<FrameMount | FrameMountRefused> {
+    if (this.full("card")) return { refused: "too-many-open" };
+    const { code } = cardLibraryNames(request.template.html);
+    const texts = await cardLibraryTexts(code, (name) => {
+      if (!this.options.library) throw new Error("this frame host reads no card libraries");
+      return this.options.library(name);
+    });
+    // Other cards may have taken the last place while the libraries were read.
+    if (this.full("card")) return { refused: "too-many-open" };
+    return this.mount(request, texts);
+  }
+
+  /**
+   * A template or a card body, whose libraries are in `code` (`mountCard`
+   * reads them); a panel mount reads files and is `mountPanel`.
+   */
+  mount(request: DocumentMountRequest, code?: ReadonlyMap<string, string>): FrameMount {
     const kind: Kind = request.kind ?? "template";
     this.admit(kind);
     let html = request.template.html;
@@ -243,8 +269,9 @@ export class FrameMountRegistry {
     // body draws its own SVG.
     let templateScript: string | undefined;
     let scripts: string[];
+    let webAssembly = false;
     if (request.kind === "card") {
-      ({ html, scripts } = guardFrameScripts(html));
+      ({ html, scripts, webAssembly } = guardFrameScripts(html, code));
     } else {
       // A Windows checkout can bundle this script with CRLF endings, and the browser hashes a script's text only
       // after its parser has made each CRLF or lone CR an LF, so any other bytes would pin a hash it refuses (#1539).
@@ -258,7 +285,11 @@ export class FrameMountRegistry {
     // A shared card's author vote drawing is the app's own pinned script, beside the bridge, never guarded as the
     // card's own are.
     const votes = request.kind === "card" && request.votes === true;
-    const csp = frameCsp(votes ? [...hashes, FRAME_VOTE_AUTHOR_SHA256] : hashes);
+    const csp = frameCsp(
+      votes ? [...hashes, FRAME_VOTE_AUTHOR_SHA256] : hashes,
+      undefined,
+      webAssembly,
+    );
     const body = buildFrameDocument({
       csp,
       theme: request.theme,

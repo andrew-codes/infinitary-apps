@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
 import {
   LOAD_ENDINGS,
   type LoadDemand,
@@ -117,7 +116,10 @@ export function endedRunOf(ended: LineEnded, now: number): LoadEndedRun {
 export class EndedRuns {
   private list: LineEnded[];
 
-  constructor(private readonly file: string) {
+  constructor(
+    file: string,
+    private readonly write: (text: string) => void,
+  ) {
     this.list = EndedRuns.load(file);
   }
 
@@ -155,13 +157,6 @@ export class EndedRuns {
   }
 
   private save(): void {
-    try {
-      mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-      const temporary = `${this.file}.new`;
-      writeFileSync(temporary, JSON.stringify(this.list), { mode: 0o600 });
-      renameSync(temporary, this.file);
-    } catch {
-      // Kept in memory; the next change to the list saves it again.
-    }
+    this.write(JSON.stringify(this.list));
   }
 }

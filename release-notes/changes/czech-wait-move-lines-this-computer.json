@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "czech-wait-move-lines-this-computer",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Czech lines about work moved after a long wait read correctly on this computer",
+      "body": "With Infinitary in Czech, the Activity lines for a task moved to another computer because its heavy run waited in line now read as correct sentences when either computer is the one you are using. Before, such a line could read z počítače tento počítač. The iPhone, iPad and Android apps show the same corrected lines.",
+      "noPicture": "Each line keeps its place and look; only its Czech words change.",
+      "noDocsSite": "No docs site page quotes these lines.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

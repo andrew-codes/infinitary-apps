@@ -76,9 +76,7 @@ describe("the doors that bring a card or a release note forward, driven through 
       const pastBefore = await core.dispatch("inf:cards:past", ["card-show-past"]);
       const operationsBefore = operations().length;
       // Firstmate discovers the door and how to find the id from the catalog.
-      const line = JSON.parse((await state.run({ area: "general" })).text).find(
-        (l: { action: string }) => l.action === "show-card",
-      );
+      const line = JSON.parse((await state.run({ action: "show-card" })).text);
       expect(line).toMatchObject({
         captainAllowed: true,
         firstmateAllowed: true,
@@ -159,9 +157,7 @@ describe("the doors that bring a card or a release note forward, driven through 
     try {
       supervisor.cards.hostCards.addSystemNoteCard("card-move-one", "Weekly note", "On the stage.");
       supervisor.cards.hostCards.addSystemNoteCard("card-move-two", "Second note", "Also there.");
-      const line = JSON.parse((await state.run({ area: "general" })).text).find(
-        (l: { action: string }) => l.action === "card-aside",
-      );
+      const line = JSON.parse((await state.run({ action: "card-aside" })).text);
       expect(line).toMatchObject({ tier: "asked", firstmateAllowed: true, allowedNow: true });
       expect(line.line).toContain("only when the captain asks you to");
 
@@ -274,9 +270,7 @@ describe("the doors that bring a card or a release note forward, driven through 
 
       // Firstmate finds the versions in the catalog and takes the same door,
       // with one line and no card.
-      const line = JSON.parse((await state.run({ area: "general" })).text).find(
-        (l: { action: string }) => l.action === "show-whats-new",
-      );
+      const line = JSON.parse((await state.run({ action: "show-whats-new" })).text);
       expect(line).toMatchObject({
         firstmateAllowed: true,
         allowedNow: true,

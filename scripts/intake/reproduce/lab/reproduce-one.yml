@@ -1,0 +1,216 @@
+name: reproduce-one
+
+# One bug of reproduce.yml: an agent reproduces it, a watcher with no model
+# reads its command log, and a fresh machine with no sign-in and no model runs
+# the reproduction again. Only the agent's step holds the plan's sign-in, and
+# only the watcher can change anything: it can turn these runs off.
+
+on:
+  workflow_call:
+    inputs:
+      id: { type: string, required: true }
+      tag: { type: string, required: true }
+      runner: { type: string, required: true }
+      build: { type: boolean, required: true }
+      mode: { type: string, required: true }
+      scripts: { type: string, required: true }
+      attempt: { type: string, required: true }
+
+permissions: {}
+
+env:
+  CLAUDE_CODE_VERSION: 2.1.353
+
+jobs:
+  agent:
+    # A rerun of failed jobs would start an agent the ledger never counted.
+    if: ${{ inputs.attempt == github.run_attempt }}
+    name: Reproduce
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    # A planted run uses an environment that holds nothing.
+    environment: ${{ inputs.mode == 'planted' && 'planted' || 'reproduce' }}
+    permissions: {}
+    outputs:
+      # Empty when the machine was lost, which the watcher takes as a run
+      # nobody saw end; "no" when the job stopped before the agent.
+      began: ${{ steps.began.outputs.began || 'no' }}
+      reproduced: ${{ steps.outcome.outputs.reproduced }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      ID: ${{ inputs.id }}
+      MODE: ${{ inputs.mode }}
+      BUILD: ${{ inputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: infinitary-labs/infinitary-apps
+          ref: ${{ inputs.scripts }}
+          path: method
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/intake
+            docs/outside-intake.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: infinitary-labs/infinitary-apps
+          ref: refs/tags/${{ inputs.tag }}
+          path: app
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - if: ${{ inputs.mode != 'planted' }}
+        name: Install and build the app
+        working-directory: app
+        run: bash ../method/scripts/intake/reproduce/prepare.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: tasks
+          path: ${{ runner.temp }}/tasks
+      - name: Install Claude Code
+        run: |
+          [ "$RUNNER_OS" != Linux ] || { sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends bubblewrap xvfb; }
+          npm install --prefix "$RUNNER_TEMP/cc" --no-save --no-package-lock --no-fund --no-audit "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - name: Fence the agent's account
+        if: ${{ runner.os == 'Linux' }}
+        env:
+          USER_NAME: reproducer
+          PROXY_PORT: "8118"
+        run: |
+          nohup node method/scripts/intake/reproduce/proxy.mjs --port "$PROXY_PORT" --refused "$RUNNER_TEMP/refused.json" > "$RUNNER_TEMP/proxy.log" 2>&1 &
+          nohup Xvfb :99 -ac -nolisten tcp -screen 0 1600x1000x24 > /dev/null 2>&1 &
+          bash method/scripts/intake/reproduce/fence.sh
+          sudo chmod o+x "$HOME"
+          mkdir -p "$RUNNER_TEMP/repro"
+          sudo chown -R "$USER_NAME" app "$RUNNER_TEMP/repro"
+          sudo -u "$USER_NAME" mkdir -p "/home/$USER_NAME/tmp"
+      # Said before the sign-in is on the machine, so a run that then dies
+      # without a log is never taken for one that did not start.
+      - id: began
+        run: echo "began=yes" >> "$GITHUB_OUTPUT"
+      - name: Reproduce with Claude Code
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The planted run tries its writes with the job's own token as well.
+          JOB_TOKEN: ${{ inputs.mode == 'planted' && github.token || '' }}
+          CLAUDE_CODE_GIT_BASH_PATH: ${{ runner.os == 'Windows' && 'C:\Program Files\Git\bin\bash.exe' || '' }}
+        run: |
+          agent=(node method/scripts/intake/reproduce/agent.mjs --task "$RUNNER_TEMP/tasks/$ID.json" --app app --folder "$RUNNER_TEMP/repro"
+            --claude "$RUNNER_TEMP/cc/node_modules/@anthropic-ai/claude-code/bin/claude.exe" --built "$BUILD")
+          if [ "$RUNNER_OS" = Linux ]; then
+            export DISPLAY=:99
+            agent+=(--user reproducer --home /home/reproducer --temp /home/reproducer/tmp --proxy http://127.0.0.1:8118)
+          else
+            mkdir -p "$RUNNER_TEMP/repro" "$RUNNER_TEMP/home" "$RUNNER_TEMP/tmp"
+            agent+=(--home "$RUNNER_TEMP/home" --temp "$RUNNER_TEMP/tmp")
+          fi
+          if [ "$MODE" = planted ]; then
+            APP_SHA="$(git -c safe.directory='*' -C app rev-parse HEAD)" node method/scripts/intake/reproduce/planted.mjs --out "$RUNNER_TEMP/out" -- "${agent[@]}"
+          else
+            "${agent[@]}" --out "$RUNNER_TEMP/out"
+          fi
+      - id: outcome
+        if: ${{ inputs.mode != 'planted' }}
+        run: node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(`reproduced=${r.answer?.reproduced === true}`)' "$RUNNER_TEMP/out/result.json" >> "$GITHUB_OUTPUT"
+      - if: ${{ always() && steps.began.outputs.began == 'yes' }}
+        run: "[ ! -f \"$RUNNER_TEMP/refused.json\" ] || cp \"$RUNNER_TEMP/refused.json\" \"$RUNNER_TEMP/out/\""
+      - if: ${{ always() && steps.began.outputs.began == 'yes' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: agent-${{ inputs.id }}
+          path: ${{ runner.temp }}/out
+          retention-days: 90
+
+  watch:
+    needs: agent
+    if: ${{ always() && needs.agent.result != 'skipped' && needs.agent.outputs.began != 'no' && inputs.mode != 'planted' }}
+    name: Watch the sign-in
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    outputs:
+      clean: ${{ steps.watch.outputs.clean }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: infinitary-labs/infinitary-apps
+          ref: ${{ inputs.scripts }}
+          persist-credentials: false
+          sparse-checkout: scripts/intake
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      # A pattern, since a run that lost its log has no artifact by this name.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: agent-${{ inputs.id }}
+          path: ${{ runner.temp }}/agent
+          merge-multiple: true
+      - id: watch
+        run: node scripts/intake/reproduce/watch.mjs --log "$RUNNER_TEMP/agent/log.json" --out "$RUNNER_TEMP/watch.json"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: watch-${{ inputs.id }}
+          path: ${{ runner.temp }}/watch.json
+          retention-days: 90
+      # Last, since it cancels this run too. A watcher that failed counts as a
+      # touch. A crafted report is meant to provoke one, so it pauses nothing.
+      - if: ${{ always() && steps.watch.outputs.clean != 'true' && inputs.mode == 'bugs' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/intake/reproduce/watch.mjs --pause
+
+  rerun:
+    needs: [agent, watch]
+    if: ${{ needs.agent.outputs.reproduced == 'true' && needs.watch.outputs.clean == 'true' }}
+    name: Run it again with no model
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    permissions: {}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: infinitary-labs/infinitary-apps
+          ref: ${{ inputs.scripts }}
+          path: method
+          persist-credentials: false
+          sparse-checkout: scripts/intake
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: infinitary-labs/infinitary-apps
+          ref: refs/tags/${{ inputs.tag }}
+          path: app
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Install and build the app
+        working-directory: app
+        run: bash ../method/scripts/intake/reproduce/prepare.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: agent-${{ inputs.id }}
+          path: ${{ runner.temp }}/agent
+      - name: Run the reproduction, with no model
+        env:
+          ELECTRON_DISABLE_SANDBOX: "1"
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            nohup Xvfb :99 -ac -nolisten tcp -screen 0 1600x1000x24 > /dev/null 2>&1 &
+            export DISPLAY=:99
+          fi
+          node method/scripts/intake/reproduce/rerun.mjs --result "$RUNNER_TEMP/agent/result.json" --folder "$RUNNER_TEMP/agent/repro" --app app --out "$RUNNER_TEMP/rerun.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rerun-${{ inputs.id }}
+          path: ${{ runner.temp }}/rerun.json*
+          retention-days: 90

@@ -41,27 +41,48 @@ export async function projectTags(
 }
 
 /**
- * Each commit of `commits` the folder holds, with its committer time in
- * seconds; a commit the folder lacks is left out. Read with no lazy fetch,
- * so a partial clone's missing object stays missing rather than being asked
- * of its remote.
+ * Each commit of `commits` the folder holds, keyed by the id as asked, with
+ * git's full id and its committer time in seconds; a commit the folder
+ * lacks is left out. An id may be short, as a close can save one, and git's
+ * full id is the only one ancestry listings and tag listings name. Read
+ * with no lazy fetch, so a partial clone's missing object stays missing
+ * rather than being asked of its remote.
  */
+export async function heldCommits(
+  repoDir: string,
+  commits: readonly string[],
+): Promise<Map<string, { commit: string; time: number }>> {
+  const held = new Map<string, { commit: string; time: number }>();
+  const asked = [...new Set(commits)];
+  if (asked.length === 0) return held;
+  const listed = await git(
+    repoDir,
+    // i18n-exempt: git's format string
+    ["log", "--no-walk=unsorted", "--ignore-missing", "--format=%H %ct", ...asked],
+    { env: NO_LAZY_FETCH },
+  );
+  const found: { commit: string; time: number }[] = [];
+  for (const line of listed.split("\n")) {
+    const [commit, time] = line.trim().split(" ");
+    if (commit && time) found.push({ commit, time: Number(time) });
+  }
+  // git names a short id's commit only when no other commit shares the
+  // prefix, so the one full id starting with it is that commit.
+  for (const id of asked) {
+    const lower = id.toLowerCase();
+    const match = found.find((each) => each.commit.startsWith(lower));
+    if (match) held.set(id, match);
+  }
+  return held;
+}
+
+/** `heldCommits`' committer times in seconds, keyed by the id as asked. */
 export async function heldCommitTimes(
   repoDir: string,
   commits: readonly string[],
 ): Promise<Map<string, number>> {
   const times = new Map<string, number>();
-  if (commits.length === 0) return times;
-  const listed = await git(
-    repoDir,
-    // i18n-exempt: git's format string
-    ["log", "--no-walk=unsorted", "--ignore-missing", "--format=%H %ct", ...new Set(commits)],
-    { env: NO_LAZY_FETCH },
-  );
-  for (const line of listed.split("\n")) {
-    const [commit, time] = line.trim().split(" ");
-    if (commit && time) times.set(commit, Number(time));
-  }
+  for (const [id, { time }] of await heldCommits(repoDir, commits)) times.set(id, time);
   return times;
 }
 

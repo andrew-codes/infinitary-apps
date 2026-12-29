@@ -26,7 +26,9 @@ import {
   tick,
 } from "../../../tests/helpers/crewHarness";
 import { gitRepo } from "../../../tests/helpers/crewHarnessGit";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
+import { removeOnceGitEnds } from "../../../tests/helpers/trackedGit";
 import {
   type Forge,
   type ForgeChange,
@@ -56,6 +58,9 @@ import { renderWake } from "./wakes";
 vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
+vi.mock("../workspace/gitProcess", async (importOriginal) =>
+  (await import("../../../tests/helpers/trackedGit")).trackedGitProcess(importOriginal),
+);
 
 fakeCrewTimersEachTest();
 
@@ -76,7 +81,7 @@ describe("CrewSupervisor", () => {
       repoId: repo.id,
     });
     await tick();
-    const read = sessionSpecs[0]?.tools.find((tool) => tool.name === "github_read");
+    const read = heldTools(sessionSpecs[0]).find((tool) => tool.name === "github_read");
     if (!read) throw new Error("the crewmate holds no github_read");
     const start = Date.now();
     crewmate.emit({ type: "tool_start", taskId, callId: "call-1", toolName: "github_read" });
@@ -866,7 +871,9 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
     };
     await at(minutes(120));
     expect(crewmate.promptCalls).toHaveLength(prompts + 1);
-    expect(crewmate.promptCalls.at(-1)).toContain("say so with report needs_firstmate");
+    expect(crewmate.promptCalls.at(-1)).toContain(
+      "say so with infinitary-task-axi report needs_firstmate",
+    );
     expect(await specs[0]?.onCheckChange?.()).toContain("past the app's two-hour watch");
     await endTurn();
     expect(sorts.at(-1)).toEqual({ taskId, verdict: "routine", rule: "still-moving" });
@@ -1051,7 +1058,7 @@ describe("a local-only branch merged by hand (#1074)", () => {
   it("closes the task its open merge card offered once that version is in main, and not before", async () => {
     const crewmate = fakeCrewmate();
     let story: ChangePresentation | undefined;
-    const { supervisor, tasks, repos, specs } = setup(crewmate, {
+    const { supervisor, tasks, repos, specs, realWorkspace } = setup(crewmate, {
       realWorkspace: true,
       completionPresentation: async () => ({
         title: story?.title ?? "",
@@ -1139,6 +1146,9 @@ describe("a local-only branch merged by hand (#1074)", () => {
       text: `Merged in commit ${head.slice(0, 12)}`,
     });
     await supervisor.disposeAll();
-    project.dispose();
+    // The close hands the task's working copy to the warm pool, whose reset
+    // goes on in the project's git folder after the close and the quit end.
+    await realWorkspace?.poolSettled();
+    await removeOnceGitEnds(project.dir);
   });
 });

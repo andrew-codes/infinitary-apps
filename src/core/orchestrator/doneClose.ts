@@ -8,8 +8,9 @@ import type {
 import { overridePasses, softHoldWords } from "@shared/holds";
 import { type Said, said, saidLine, saidPartSchema } from "@shared/i18n/said";
 import { TASK_CARD_VIA } from "@shared/provenance";
+import { closeDoneUnderwayRefusal } from "@shared/recordCloseDone";
 import { assignedToFirstmate } from "@shared/routingPolicy";
-import { seatTool, seatWords } from "../axi/appToolWords";
+import { appTool, inSeatCommands, seatTool } from "../axi/appToolWords";
 import { repairUnanswered } from "../batches/line";
 import type { ForgePull } from "../forge/forge";
 import { mergeResult } from "../storage/mergeReceipt";
@@ -23,6 +24,7 @@ import { cardEmitter } from "./cardEmit";
 import type { DeclaredCloses } from "./declaredCloses";
 import { gateOwnerWords } from "./gateOwner";
 import { asksOnlyPages, waitingPages } from "./integrationAsks";
+import { cardAskingCaptain } from "./keepsOpen";
 import { ownPullNumbers, ownWork } from "./reviewCopy";
 import type { SettleServiceHost } from "./settleHost";
 import type { SettleLocks } from "./settleLocks";
@@ -81,7 +83,13 @@ export function refuseStepDone(record: TaskRecord): DoneCloseResult | undefined 
   };
 }
 
-export type DoneCloseResult = { ok: boolean; text: string; refusal?: SettleRefusal };
+export type DoneCloseResult = {
+  ok: boolean;
+  text: string;
+  /** The fact `text` was worded from, on a refusal the record's own press can meet. */
+  said?: Said;
+  refusal?: SettleRefusal;
+};
 
 /** Whether two tasks deliver through the same pull request or pushed branch. */
 function sameChange(left: TaskRecord, right: TaskRecord): boolean {
@@ -203,7 +211,7 @@ export class DoneClose {
     if (record.kind !== "work") return refuse("it is not crew work.");
     const pending = this.locks.holder(record.id);
     if (pending || record.pendingSettle)
-      return refuse("another settle of it is already in progress. Wait for its outcome.");
+      return { ok: false, ...closeDoneUnderwayRefusal(record.key || record.id, record.title) };
     if (TaskService.isClosed(record)) return refuse(`it is already ${describeStatus(record)}.`);
 
     const words =
@@ -276,7 +284,7 @@ export class DoneClose {
         const proof = overridePasses(current.delivery, "proof", current.delivery?.headSha)
           ? undefined
           : this.proofHeld(current, why, carrier, read);
-        if (proof) return refuse(`${proof} ${seatWords(softHoldWords("proof", "firstmate"))}`);
+        if (proof) return refuse(`${proof} ${inSeatCommands(softHoldWords("proof", "firstmate"))}`);
       }
       const stillBusy = busy(this.host.tasks.get(record.id) ?? record);
       if (stillBusy) return stillBusy;
@@ -327,7 +335,7 @@ export class DoneClose {
     if (decision)
       return {
         ok: false,
-        text: `${decision} ${seatWords(softHoldWords("decisions", "firstmate"))}`,
+        text: `${decision} ${inSeatCommands(softHoldWords("decisions", "firstmate"))}`,
       };
     // A part of its own that carries the work on, at any depth, holds
     // nothing; its open siblings still hold the first mate's own close.
@@ -337,7 +345,7 @@ export class DoneClose {
           carrierId: why === "carried_on" ? carrier?.id : undefined,
         });
     if (parts) {
-      const text = `${parts.text} ${seatWords(softHoldWords("parts", "firstmate"))}`;
+      const text = `${parts.text} ${inSeatCommands(softHoldWords("parts", "firstmate"))}`;
       return { ok: false, text, refusal: { ...parts, text } };
     }
     const waits = reading.waitsPassed
@@ -346,18 +354,24 @@ export class DoneClose {
           carrierId: why === "carried_on" ? carrier?.id : undefined,
         });
     if (waits) {
-      const text = `${waits.text} ${seatWords(softHoldWords("waits", "firstmate"))}`;
+      const text = `${waits.text} ${inSeatCommands(softHoldWords("waits", "firstmate"))}`;
       return { ok: false, text, refusal: { ...waits, text } };
     }
     // A gate the captain does not own is a wait with an owner of its own
     // (`gateOwnerWords`), never a decision of theirs.
     if (gate?.owner === "other")
-      return { ok: false, text: `${gate.text} ${seatWords(softHoldWords("waits", "firstmate"))}` };
+      return {
+        ok: false,
+        text: `${gate.text} ${inSeatCommands(softHoldWords("waits", "firstmate"))}`,
+      };
     const unreported = overridePasses(record.delivery, "proof", record.delivery?.headSha)
       ? undefined
       : this.unreported(record, why, dropping);
     if (unreported)
-      return { ok: false, text: `${unreported} ${seatWords(softHoldWords("proof", "firstmate"))}` };
+      return {
+        ok: false,
+        text: `${unreported} ${inSeatCommands(softHoldWords("proof", "firstmate"))}`,
+      };
     return undefined;
   }
 
@@ -381,7 +395,7 @@ export class DoneClose {
     const pagesOnly = (cardId: string | undefined) =>
       cardId !== undefined && asksOnlyPages(record.delivery?.writeAsks, cardId);
     const cards = this.host.cards.snapshot().filter((card) => card.taskId === record.id);
-    const asking = cards.find((card) => card.actions.length > 0 && !pagesOnly(card.id));
+    const asking = cardAskingCaptain(cards, record);
     if (asking) return `its card "${asking.title}" still asks the captain.`;
     if (captainGate && !pagesOnly(decisionRef)) return captainGate;
     if (this.host.deliverableOf(record) !== "answer") return undefined;
@@ -523,7 +537,14 @@ export class DoneClose {
       const commit = named.commit.slice(0, 12);
       if (on === null) add("commit", "unread", said("recordDeliveredCommitNotFound", { commit }));
       else {
-        if (on) read.merged = { commit: named.commit };
+        // Saved as git's full id: tag listings and build histories name only full ids.
+        if (on)
+          read.merged = {
+            commit:
+              (await this.host.workspace
+                .fullCommit(repoDir ?? "", named.commit)
+                .catch(() => null)) ?? named.commit,
+          };
         add(
           "commit",
           "checked",
@@ -676,7 +697,7 @@ export class DoneClose {
       if (input.why !== "finished")
         // i18n-exempt: served to the first mate's settle_task, never shown to a person
         return refuse(
-          `it is assigned to you, so it closes as finished. ${seatWords(FIRSTMATE_TASK_CLOSE_WORDS)}`,
+          `it is assigned to you, so it closes as finished. ${inSeatCommands(FIRSTMATE_TASK_CLOSE_WORDS)}`,
         );
       if (!evidence)
         // i18n-exempt: served to the first mate's settle_task, never shown to a person
@@ -725,7 +746,7 @@ export class DoneClose {
     const batch = why === "carried_on" ? undefined : this.unansweredBatch(record);
     if (batch)
       // i18n-exempt: served to the first mate as the close's refusal, never shown to a person
-      return `it is the recorded repair of ${batch}, and the batch record holds no answer of its to that hold. Steer its crewmate to answer it with check_change's batch (a fix, a send-back, or a rerun that passed), or try the batch again with ${seatTool("app_change")}'s project-batch-answer; the hold also ends once its failed checks pass when run again. Closed now, it leaves the batch held with no repair.`;
+      return `it is the recorded repair of ${batch}, and the batch record holds no answer of its to that hold. Steer its crewmate to answer it with ${appTool("check_change")}'s batch (a fix, a send-back, or a rerun that passed), or try the batch again with ${seatTool("app_change")}'s project-batch-answer; the hold also ends once its failed checks pass when run again. Closed now, it leaves the batch held with no repair.`;
     const unmerged = read.held && holdsUnmergedWork(read.held);
     const elsewhere = read.merged !== undefined || why === "released" || carrier !== undefined;
     if (record.status === "open" && !elsewhere)

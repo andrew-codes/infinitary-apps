@@ -68,6 +68,8 @@ describe("CrewSupervisor", () => {
     // The answer is the recorded task; its start runs behind it (INF-3060).
     expect(name).toBe("starting");
     await started;
+    const began = supervisor.facts.turnStartedAt(taskId);
+    expect(began).toEqual(expect.any(Number));
     expect(tasks.get(taskId)?.assignee).toBe("crewmate 1");
     await tick();
 
@@ -75,6 +77,7 @@ describe("CrewSupervisor", () => {
     expect(supervisor.facts.crewCounts()).toMatchObject({ working: 1, idle: 0 });
     expect(cards()).toEqual([]);
 
+    vi.setSystemTime(Date.now() + 10 * 60_000);
     crewmate.emit({ type: "assistant_delta", taskId, text: "Refactor " });
     crewmate.emit({ type: "assistant_delta", taskId, text: "finished." });
     await tick();
@@ -94,6 +97,10 @@ describe("CrewSupervisor", () => {
     });
     expect(ops.at(-1)).toContain("reported on task");
     expect(ops.at(-1)).toContain("Refactor finished.");
+    // The standstill clock times a turn by its report (docs/automation.md): from the careful
+    // review of that clock, for a client that records its usage only as the turn ends.
+    const kept = tasks.timeline(taskId).find((event) => event.kind === "report");
+    expect(kept && tasks.turns.reportBeganAt(kept.id)).toBe(began);
 
     await supervisor.steer.steerCrewmate(taskId, "also make it blue");
     await tick();
@@ -449,12 +456,18 @@ describe("the whose-turn rule at the report's call site (S7c, R4.8)", () => {
     expect(reportWakes(ops)).toHaveLength(2);
   });
 
-  it("wakes for the follow-ups a report filed, whatever else is true", async () => {
+  // A normal follow-up leaves the sort alone; `filingWakes.test.ts` owns both.
+  it("wakes for the high follow-ups a report filed, whatever else is true", async () => {
     const crewmate = fakeCrewmate();
     const { ops, sorts, specs, taskId } = await reportedTask(crewmate, {
       hasRunningJobs: () => true,
     });
-    specs[0]?.onFollowup?.({ title: "Fix the flake", goal: "unflake it", why: "it is red" });
+    specs[0]?.onFollowup?.({
+      title: "Fix the flake",
+      goal: "unflake it",
+      why: "it is red",
+      priority: "high",
+    });
     await report(crewmate, taskId, "Filed one thing; still building.");
     expect(reportWakes(ops)).toHaveLength(1);
     expect(sorts.at(-1)).toEqual({ taskId, verdict: "captain", rule: "filed-followups" });

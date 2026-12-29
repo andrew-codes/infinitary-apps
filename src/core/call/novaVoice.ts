@@ -13,6 +13,7 @@ import {
   parse,
   recentTurns,
   type Said,
+  type SessionFields,
   toolCalled,
   toolParameters,
   VOICE_INPUT_RATE,
@@ -128,10 +129,15 @@ class NovaStream {
   /** The requests this stream made, whose results only it can take as a tool's. */
   readonly asked = new Set<string>();
 
-  constructor(setup: VoiceSetup, instructions: string, history: readonly Said[]) {
+  constructor(
+    setup: VoiceSetup,
+    instructions: string,
+    history: readonly Said[],
+    fields: Pick<SessionFields, "speaker" | "longerWait">,
+  ) {
     this.push("sessionStart", {
       inferenceConfiguration: { maxTokens: 1_024, topP: 0.9, temperature: 0.7 },
-      turnDetectionConfiguration: { endpointingSensitivity: "MEDIUM" },
+      turnDetectionConfiguration: { endpointingSensitivity: fields.longerWait ? "LOW" : "MEDIUM" },
     });
     this.push("promptStart", {
       promptName: this.prompt,
@@ -141,20 +147,24 @@ class NovaStream {
         sampleRateHertz: 24_000,
         sampleSizeBits: 16,
         channelCount: 1,
-        voiceId: "tiffany",
+        voiceId: fields.speaker ?? "tiffany",
         encoding: "base64",
         audioType: "SPEECH",
       },
-      toolUseOutputConfiguration: { mediaType: "application/json" },
-      toolConfiguration: {
-        tools: setup.tools.map((tool) => ({
-          toolSpec: {
-            name: tool.name,
-            description: tool.description,
-            inputSchema: { json: JSON.stringify(toolParameters(tool)) },
-          },
-        })),
-      },
+      ...(setup.tools.length
+        ? {
+            toolUseOutputConfiguration: { mediaType: "application/json" },
+            toolConfiguration: {
+              tools: setup.tools.map((tool) => ({
+                toolSpec: {
+                  name: tool.name,
+                  description: tool.description,
+                  inputSchema: { json: JSON.stringify(toolParameters(tool)) },
+                },
+              })),
+            },
+          }
+        : {}),
     });
     this.text("SYSTEM", instructions, false);
     for (const turn of history) this.text(turn.role, turn.text, false);
@@ -273,8 +283,10 @@ export async function openNovaVoice(input: {
   times?: NovaTimes;
   /** What a stream opened partway through the call starts from; Nova resumes nothing, so it is told. */
   carry?: Carry;
+  /** Nova takes no speed field. */
+  fields?: Pick<SessionFields, "speaker" | "longerWait">;
 }): Promise<VoiceSession> {
-  const { setup, events, carry } = input;
+  const { setup, events, carry, fields = {} } = input;
   const times = input.times ?? { moveMs: NOVA_MOVE_MS, moveByMs: NOVA_MOVE_BY_MS };
   const said: Said[] = [...(carry?.said ?? [])];
   const requests = new Map<string, string>();
@@ -294,6 +306,8 @@ export async function openNovaVoice(input: {
       : {}),
   };
   let note: string | undefined = carry?.card;
+  /** The newest cards list, which a stream opened later starts with. */
+  let list: string | undefined = carry?.cards;
   const opening = openingCard(Boolean(carry));
   let closed = false;
   let openedAt = Date.now();
@@ -373,8 +387,13 @@ export async function openNovaVoice(input: {
   };
 
   const first = carry
-    ? new NovaStream(setup, cardInstructions(setup.instructions, note), novaHistory(said))
-    : new NovaStream(setup, setup.instructions, []);
+    ? new NovaStream(
+        setup,
+        cardInstructions(setup.instructions, note, false, list),
+        novaHistory(said),
+        fields,
+      )
+    : new NovaStream(setup, setup.instructions, [], fields);
   const line = new OneStream<NovaStream, Piece>(first, (stream, piece) => stream.put(piece));
 
   /** Moves the call to a new stream; while it opens, speech and results wait, so none is lost or said twice. */
@@ -383,8 +402,9 @@ export async function openNovaVoice(input: {
     line.hold();
     const next = new NovaStream(
       setup,
-      cardInstructions(setup.instructions, note),
+      cardInstructions(setup.instructions, note, false, list),
       novaHistory(said),
+      fields,
     );
     try {
       const received = await start(next);
@@ -434,10 +454,12 @@ export async function openNovaVoice(input: {
       if (loud(pcm)) lastSpeech = lastAudioIn;
       line.send({ kind: "audio", pcm });
     },
-    setCard(next) {
+    setCard(next, cards) {
       note = next;
+      if (cards !== undefined) list = cards;
       const first = opening();
-      if (!closed) line.send({ kind: "text", text: silentCardNote(next, first), reply: false });
+      if (!closed)
+        line.send({ kind: "text", text: silentCardNote(next, first, cards), reply: false });
     },
     sendResult(id, result, speak) {
       if (closed) return;

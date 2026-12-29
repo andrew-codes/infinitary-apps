@@ -5,7 +5,7 @@ import { hostEnv } from "./hostEnv";
 import { ClaudeFiles, sessionIdsIn } from "./integrations/outsideDataFiles";
 import { TICK_PERIOD_MS, type Ticker } from "./orchestrator/ticker";
 import { capWithOverflow } from "./overflow";
-import type { AppPaths } from "./paths";
+import { type AppPaths, firstmateConversationDirs } from "./paths";
 import type { SettingsStore } from "./storage/settingsStore";
 import { sqliteEntry } from "./storage/sqliteThread";
 
@@ -273,11 +273,7 @@ export class CrewReportFiles {
         names,
         after: settings.getCrewReportsJudgedAt() ?? 0,
         database: join(paths.userData, "firstmate.db"),
-        conversations: [
-          paths.firstmateSessionsDir,
-          paths.firstmateClaudeDir,
-          paths.supervisionSessionsDir,
-        ],
+        conversations: firstmateConversationDirs(paths),
         crewmatesDir: paths.crewmatesDir,
         files: [...sessions].flatMap((id) => client.filesOf(id)),
       },

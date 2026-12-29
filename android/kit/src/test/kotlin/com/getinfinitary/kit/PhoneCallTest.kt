@@ -2,6 +2,7 @@ package com.getinfinitary.kit
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -72,8 +73,12 @@ class PhoneCallTest {
             try { CompletableDeferred<Unit>().also(opening::add).await() } catch (error: Throwable) { microphone = false; throw error }
             open = true
         }
-        override fun play(pcm: ByteArray) { played += pcm[0].toInt() }
-        override fun cut() {}
+        override fun play(pcm: ByteArray, reply: String?) { played += pcm[0].toInt(); playback.play(pcm, reply, now()) }
+        /** The clock the reply plays by, which the bench turns. */
+        var now: () -> Long = { 0 }
+        private val playback = PhoneCallPlayback()
+        override fun played(reply: String): PhoneCallPlayed? = playback.played(reply, now())
+        override fun cut() = playback.cut(now())
         override fun stop() { open = false; microphone = false }
     }
 
@@ -82,9 +87,13 @@ class PhoneCallTest {
         private val scope = CoroutineScope(StandardTestDispatcher(scheduler) + SupervisorJob())
         val home = Home()
         val sound = Sound()
-        val call = PhoneCall(scope, home) { 0 }.also { it.audio = sound }
+        @OptIn(ExperimentalCoroutinesApi::class)
+        val call = PhoneCall(scope, home, { scheduler.currentTime }).also { it.audio = sound; sound.now = { scheduler.currentTime } }
 
         fun settle() = scheduler.runCurrent()
+        /** Lets this much time pass. */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        fun passes(ms: Long) { scheduler.advanceTimeBy(ms); scheduler.runCurrent() }
         fun press(card: String? = null) { call.start(card); settle() }
         /** Answers the oldest thing owed. */
         fun answer(yes: Boolean = true) {
@@ -338,6 +347,8 @@ class PhoneCallTest {
         // INF-15533's plan, part voice-phone-calls: the home sends this phone's call the voice's moves and lights.
         assertTrue("The greeting lists the voice's moves", hello["changes"].list.any { it.text == PhoneContract.callVoiceMoves })
         assertTrue("The greeting lists held presses", hello["changes"].list.any { it.text == PhoneContract.callVoiceHeldPresses })
+        // INF-17557: the home sends this phone's call between the parts of a long board.
+        assertTrue("The greeting lists a call between parts", hello["changes"].list.any { it.text == PhoneContract.callBetweenParts })
         session.stop(); runCurrent()
     }
 
@@ -402,15 +413,16 @@ class PhoneCallTest {
         bench.close()
     }
 
-    // Go to a card matches as the window does: the title holding most of the spoken words, each a word's start.
-    @Test fun goesToTheCardWhoseTitleHoldsMostOfTheSpokenWords() {
+    // SCR-2865's approved plan, part voice-picks-card: the phone brings forward the card the call names by its id, and a
+    // home that sends no id names the card by its exact title (`call-voice-card-ids`).
+    @Test fun goesToTheCardTheCallNamesByIdOrByItsWholeTitle() {
         val cards = listOf("card-footer" to "Merge the footer fix?", "card-release" to "Pick the release day", "card-day" to "Plan the day")
-        assertEquals("card-release", PhoneVoiceMoves.goTo("the release day", cards))
-        assertEquals("card-footer", PhoneVoiceMoves.goTo("footer", cards))
-        assertEquals("card-release", PhoneVoiceMoves.goTo("Rel", cards))
-        // A tie goes to the first card in the list.
-        assertEquals("card-release", PhoneVoiceMoves.goTo("day", cards))
-        assertNull(PhoneVoiceMoves.goTo("budget", cards))
+        fun move(title: String?, id: String? = null) = PhoneVoiceMove("m", "cards.go-to", title, id)
+        assertEquals("card-day", PhoneVoiceMoves.goTo(move("Pick the release day", "card-day"), cards))
+        assertNull(PhoneVoiceMoves.goTo(move("Plan the day", "card-gone"), cards))
+        assertEquals("card-release", PhoneVoiceMoves.goTo(move(" pick the RELEASE day "), cards))
+        assertNull(PhoneVoiceMoves.goTo(move("release day"), cards))
+        assertNull(PhoneVoiceMoves.goTo(move(null), cards))
     }
 
     // The home reads `inf:call:moved` strictly (`callMovedSchema`), so each answer has exactly the window's shape.
@@ -536,38 +548,111 @@ class PhoneCallTest {
         assertEquals(listOf(2, 3), bench.sound.played)
     }
 
+    /** What a call through a home that sends no turns shows: what was heard, then what is said back. */
+    private fun captions(bench: Bench) = bench.call.turns.value.map { PhoneCallTurns.words(it.turn).text to it.said }
+    private fun turn(json: String) = PhoneLastTurn.read(PhoneJson.parse(json))
+
+    // INF-15922's plan, part call-turns-phones: "a phone on an older home keeps today's captions".
     @Test fun theCaptionGivesWayToTheRoundItsWordsBecame() {
-        val captions = PhoneCallCaptions()
-        captions.heard(" What is waiting? "); captions.said("Two "); captions.said("cards.")
-        assertEquals(PhoneCallCaption("What is waiting?", "Two cards."), captions.shown)
-        captions.round(spoken = true)
+        val bench = Bench()
+        bench.connect()
+        bench.push(PhoneCallLive.Heard(" What is waiting? ")); bench.push(PhoneCallLive.Said("Two ")); bench.push(PhoneCallLive.Said("cards."))
+        assertEquals(listOf("What is waiting?" to "Two cards."), captions(bench))
+        assertTrue(bench.call.turns.value.single().captions)
+        bench.push(PhoneCallLive.Working(1))
+        bench.call.turned(null, turn("""{"you":"What is waiting?","askId":"a","reply":null,"spoken":true}"""))
         // The provider often writes the words out after the request they became.
-        captions.heard("Start the top one")
-        assertNull(captions.shown)
-        captions.answered()
-        captions.heard("And the next?")
-        assertEquals(PhoneCallCaption("And the next?", ""), captions.shown)
+        bench.push(PhoneCallLive.Heard("Start the top one"))
+        assertEquals(emptyList<Pair<String, String>>(), captions(bench))
+        bench.push(PhoneCallLive.Working(0))
+        bench.push(PhoneCallLive.Heard("And the next?"))
+        assertEquals(listOf("And the next?" to ""), captions(bench))
     }
 
     @Test fun onlyAMessageSaidOnTheCallTakesTheWordsHeardAfterIt() {
-        fun turn(json: String) = PhoneLastTurn.read(PhoneJson.parse(json))
         val typed = turn("""{"you":"Typed","askId":"a","reply":null}""")
         val said = turn("""{"you":"Start it","askId":"b","reply":null,"spoken":true,"previous":{"you":"Typed","reply":null}}""")
         val answered = turn("""{"you":"Start it","askId":"b","reply":{"text":"Started."},"spoken":true,"previous":{"you":"Typed","reply":null}}""")
+        val none = emptyList<Pair<String, String>>()
         val bench = Bench()
         bench.connect()
         bench.push(PhoneCallLive.Heard("Start"))
         bench.call.turned(null, typed)
-        assertNull(bench.call.shown.value.caption)
+        assertEquals(none, captions(bench))
         bench.push(PhoneCallLive.Heard("Start it"))
-        assertEquals(PhoneCallCaption("Start it", ""), bench.call.shown.value.caption)
+        assertEquals(listOf("Start it" to ""), captions(bench))
         bench.call.turned(typed, said)
         bench.push(PhoneCallLive.Heard("Start it"))
-        assertNull(bench.call.shown.value.caption)
+        assertEquals(none, captions(bench))
         bench.push(PhoneCallLive.Said("Started."))
         bench.push(PhoneCallLive.Heard("Thanks"))
         bench.call.turned(said, answered)
-        assertEquals(PhoneCallCaption("Thanks", ""), bench.call.shown.value.caption)
+        assertEquals(listOf("Thanks" to ""), captions(bench))
+    }
+
+    /** A turn as the home sends it. */
+    private fun heard(words: String, settled: Boolean = false, voice: PhoneCallTurn.Voice? = null) = PhoneCallLive.Turn(
+        PhoneCallTurn("c.1", words = listOf(PhoneCallTurn.Word("w", words, settled, sent = false)), voice = voice),
+    )
+
+    // INF-15922's plan, rule 1: a home that sends turns sends the words too, for older phones, and they draw no second row.
+    @Test fun aHomeThatSendsTurnsHasItsWordsDrawnOnceAndNoRowGoesWhenTheRequestIsRecorded() {
+        val bench = Bench()
+        bench.connect()
+        bench.push(heard("What is waiting?"))
+        bench.push(PhoneCallLive.Heard("What is waiting?")); bench.push(PhoneCallLive.Said("Two cards."))
+        assertEquals(listOf("call:c.1"), bench.call.turns.value.map { it.id })
+        bench.call.turned(null, turn("""{"you":"What is waiting?","askId":"a","reply":null,"spoken":true,"callTurn":"c.1"}"""))
+        assertEquals(listOf("call:c.1"), bench.call.turns.value.map { it.id })
+        assertEquals("What is waiting?", PhoneCallTurns.words(bench.call.turns.value.single().turn).text)
+    }
+
+    // Rule 6: the voice's words "appear in step with the device's playback clock and stop at the last word played when the
+    // captain cuts in".
+    @Test fun theVoicesWordsFollowTheSoundAndStopWhereTheCaptainCutsIn() {
+        val bench = Bench()
+        val voice = PhoneCallTurn.Voice("v", "All calm here. Three tasks are running.")
+        val said = { bench.call.turns.value.single().said }
+        bench.press()
+        repeat(3) { bench.answer() }
+        // Three seconds of sound.
+        bench.push(PhoneCallLive.Audio(ByteArray(144_000), "v"))
+        bench.push(heard("How are we?", settled = true, voice = voice))
+        bench.passes(1_000)
+        assertEquals("Nothing is said before the loudspeaker opens", "", said())
+        bench.answer()
+        assertEquals("", said())
+        // Nothing more comes from the home: the phone's own clock brings the words.
+        bench.passes(1_200)
+        assertEquals("All calm here.", said())
+        bench.push(PhoneCallLive.Cut)
+        bench.push(heard("How are we?", settled = true, voice = voice.copy(ended = PhoneCallTurn.Voice.End.Cut)))
+        bench.passes(5_000)
+        assertEquals(PhoneTurnLine.Said("All calm here.", arriving = false), PhoneCallTurns.line(bench.call.turns.value.single()))
+    }
+
+    // Rules 7 and 10: a turn closes with the call, its words stay for the 15 seconds of reading and then dissolve; the next
+    // call starts clean.
+    @Test fun anEndedCallsTurnsSettleStayToBeReadAndGo() {
+        val bench = Bench()
+        bench.connect()
+        bench.push(heard("Never mind"))
+        bench.call.hangUp()
+        assertEquals(listOf(true), bench.call.turns.value.map { it.turn.closed })
+        assertFalse(PhoneCallTurns.words(bench.call.turns.value.single().turn).arriving)
+        bench.passes(14_900)
+        assertFalse(bench.call.turnsLeaving.value)
+        bench.passes(200)
+        assertTrue(bench.call.turnsLeaving.value)
+        assertEquals(1, bench.call.turns.value.size)
+        bench.passes(700)
+        assertEquals(emptyList<PhoneDrawnTurn>(), bench.call.turns.value)
+        assertFalse(bench.call.turnsLeaving.value)
+        bench.connect()
+        bench.push(heard("Never mind"))
+        bench.call.hangUp()
+        bench.press()
+        assertEquals(emptyList<PhoneDrawnTurn>(), bench.call.turns.value)
     }
 
     /** The frames as `src/shared/liveVoice.ts` writes them. */
@@ -576,6 +661,16 @@ class PhoneCallTest {
         assertEquals(PhoneCallLive.Connecting, read("""{"callId":"c","kind":"state","state":"connecting"}"""))
         assertEquals(PhoneCallLive.Ended("busy"), read("""{"callId":"c","kind":"state","state":"ended","ended":"busy"}"""))
         assertArrayEquals(byteArrayOf(1, 2), (read("""{"callId":"c","kind":"audio","pcm":"AQI="}""") as PhoneCallLive.Audio).pcm)
+        assertEquals("v", (read("""{"callId":"c","kind":"audio","pcm":"AQI=","reply":"v"}""") as PhoneCallLive.Audio).reply)
+        assertEquals(
+            PhoneCallLive.Turn(PhoneCallTurn(
+                key = "c.1", words = listOf(PhoneCallTurn.Word("w1", "Merge it", settled = true, sent = false)),
+                requests = listOf(PhoneCallTurn.Request("r1", "ask-1", "Merge the footer fix", open = true)), presses = listOf("card.press"),
+                hearing = true, working = true, voice = PhoneCallTurn.Voice("v", "Aye.", PhoneCallTurn.Voice.End.Cut), answer = "Merged.", closed = true,
+            )),
+            read("""{"callId":"c","kind":"turn","turn":{"key":"c.1","words":[{"id":"w1","text":"Merge it","settled":true,"sent":false}],"requests":[{"id":"r1","ask":"ask-1","text":"Merge the footer fix","open":true}],"presses":[{"id":"p1","move":"card.press"}],"hearing":true,"working":true,"voice":{"reply":"v","text":"Aye.","ended":"cut"},"answer":"Merged.","closed":"answered"}}"""),
+        )
+        assertNull(read("""{"callId":"c","kind":"turn","turn":{"words":[]}}"""))
         assertEquals(PhoneCallLive.Cut, read("""{"callId":"c","kind":"cut"}"""))
         assertEquals(PhoneCallLive.Heard("Hi"), read("""{"callId":"c","kind":"words","who":"captain","text":"Hi"}"""))
         assertEquals(PhoneCallLive.Said("Aye"), read("""{"callId":"c","kind":"words","who":"first-mate","text":"Aye"}"""))
@@ -583,6 +678,10 @@ class PhoneCallTest {
         assertEquals(
             PhoneCallLive.Move(PhoneVoiceMove("m", "cards.go-to", "release")),
             read("""{"callId":"c","kind":"move","moveId":"m","move":"cards.go-to","card":"release"}"""),
+        )
+        assertEquals(
+            PhoneCallLive.Move(PhoneVoiceMove("m", "cards.go-to", "Release", "card-r")),
+            read("""{"callId":"c","kind":"move","moveId":"m","move":"cards.go-to","card":"Release","cardId":"card-r"}"""),
         )
         assertEquals(PhoneCallLive.Move(PhoneVoiceMove("m", "cards.next")), read("""{"callId":"c","kind":"move","moveId":"m","move":"cards.next"}"""))
         assertEquals(

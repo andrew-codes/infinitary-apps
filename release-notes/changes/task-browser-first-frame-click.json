@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "task-browser-first-frame-click",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's first click lands in a newly opened browser",
+      "body": "A crewmate's first click, hover or drag in a task's built-in browser could be lost when it came before the page had finished drawing, most often on Linux desktops that use X11, though the crewmate was told it had clicked. The first one on each new page now waits until the page has drawn, so it lands, and drags stay as fast as before.",
+      "noPicture": "The page looks the same; what changed is that a crewmate's first click on a new page is no longer lost.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

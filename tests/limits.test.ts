@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type LimitEntry, limitProblems, namedLimitsIn, readsFile } from "../scripts/limits";
+import {
+  joinedLedger,
+  type LimitEntry,
+  limitProblems,
+  namedLimitsIn,
+  readsFile,
+} from "../scripts/limits";
 
 /**
  * The limits ledger (INF-484 move 8, the captain's approved plan: "a ledger
@@ -58,7 +64,23 @@ describe("the limits ledger", () => {
     const problems = limitProblems([...limits, ...added], ledger, baseline);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("src/shared/composer.ts:1: PASTE_FILES_MAX");
+    expect(problems[0]).toContain("add it to LIMITS in scripts/limits-ledger.ts");
     expect(problems[0]).toContain("give that judgment to the agent");
+    // The core's entries have their own file.
+    expect(limitProblems(limits, ledger, {})).toEqual([
+      expect.stringContaining("add it to CORE_LIMITS in scripts/limits-ledger-core.ts"),
+    ]);
+  });
+
+  // In one file, TypeScript refuses a path written twice (TS1117); across files only this does.
+  it("joins the ledger's files, and refuses a path two of them hold", () => {
+    const shared: Record<string, Record<string, LimitEntry>> = {
+      "src/shared/writeAsk.ts": { WRITE_ASK_CAP: { rests: "physical limit", way: "ask again" } },
+    };
+    expect(Object.keys(joinedLedger(shared, ledger))).toEqual(["src/shared/writeAsk.ts", API]);
+    expect(() => joinedLedger(ledger, shared, { [API]: {} })).toThrow(
+      `two ledger files hold ${API}`,
+    );
   });
 
   it("refuses an entry the code no longer declares, so the baseline shrinks with the code", () => {

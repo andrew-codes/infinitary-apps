@@ -42,12 +42,12 @@ export async function secretsArea(page: Page, area: (typeof SECRETS_AREAS)[numbe
 /** Test-owned host resources only; the app, controller, IPC, native chrome and sealed files are real. */
 export type SecretsJourney = {
   custody: DisposableCustody;
-  core: Core;
   /**
    * Runs `work` with the core on an event-loop turn of its own and gives back
    * what it returns. Playwright's `evaluate` can arrive inside a query the
    * app is still reading, where any read or write of the saved data throws
-   * (docs/e2e-contracts.md, "A probe in the main process").
+   * (docs/e2e-contracts.md, "A probe in the main process"). The core is
+   * reachable only here, so no probe can reach it on the interrupted turn.
    */
   onTurn: <T>(work: (core: Core) => T) => Promise<Awaited<T>>;
   confirmation: boolean;
@@ -184,9 +184,10 @@ export async function secretsEntry(
         globalThis[Symbol.for('infinitary.probeContext')] = AsyncLocalStorage.snapshot();
         installMainProcessErrorHandlers();
         app.setAppPath(${JSON.stringify(root)});
-        const fixture = { custody: disposableCustody(), confirmation: true, canConfirm: true, confirmations: 0, core: null, httpBroker: httpSecretBroker,
+        let core = null;
+        const fixture = { custody: disposableCustody(), confirmation: true, canConfirm: true, confirmations: 0, httpBroker: httpSecretBroker,
           onTurn: work => new Promise((resolve, reject) => setImmediate(() => {
-            try { resolve(work(fixture.core)); } catch (error) { reject(error); }
+            try { resolve(work(core)); } catch (error) { reject(error); }
           })),
           clipboard: { held: null, writes: 0, clears: 0 },
           recovery: { archive: ${JSON.stringify(join(dir, "fixture-archive"))}, key: ${JSON.stringify(join(dir, "fixture-key"))}, cancel: false }
@@ -229,7 +230,7 @@ export async function secretsEntry(
             ...(approver ? { approver } : {}),
             ...(fixture.keyring ? { keyringPassword: fixture.keyring } : {})
           },
-          started: core => { fixture.core = core; }
+          started: started => { core = started; }
         });
       `,
       loader: "ts",

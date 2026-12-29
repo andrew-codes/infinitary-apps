@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "android-merge-card-status-line",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Android merge cards show their status line",
+      "body": "A merge card on an Android phone now shows its status line above the reply and buttons, as on your computer, iPhone and iPad: its checks, review, pull request, lines, rigor and what merging closes. Before, Android left the line out, so you could not see there whether checks or a review had passed.",
+      "picture": {
+        "dark": "android-merge-card-status-line-dark.webp",
+        "light": "android-merge-card-status-line-light.webp",
+        "alt": "An Android merge card for a contributor's pull request, with its status line reading Review passed, the pull request number, Careful rigor and Merging closes this task above the reply field and the Review carefully and Merge buttons."
+      },
+      "noDocsSite": "The docs site describes a merge card's Review line without naming a device, so no page needs to change now that Android shows it too.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

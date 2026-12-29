@@ -4,8 +4,9 @@ package com.getinfinitary.kit
  * A card thread's reply split at the addresses it writes as words, as the computer splits it (`splitCardBodyUrls` in
  * src/shared/linkify.ts) and the iPhone kit's `PhoneLinkedWords` does. The pattern, punctuation and hosts are the
  * computer's own, generated into [PhoneAddressRule]; the trimming and opener logic are twins of
- * `trimTrailingUrlPunctuation` and `isSafeCardHref`, held to the computer's split of the same replies by
- * `PhoneLinkedWordsTest`.
+ * `trimTrailingUrlPunctuation`, `isSafeCardHref`, `listsPrivateSite` and `isWrittenOutHost`, held to the computer's
+ * split of the same replies and its opener's answer on the same addresses by `PhoneLinkedWordsTest`. `sites` is the
+ * captain's Private sites list as the phone heard it from the computer.
  */
 object PhoneLinkedWords {
     sealed interface Part {
@@ -14,7 +15,7 @@ object PhoneLinkedWords {
     }
 
     /** The reply's words in order, each address the opener takes a part of its own; positions count UTF-16 units. */
-    fun parts(text: String): List<Part> {
+    fun parts(text: String, sites: List<String> = emptyList()): List<Part> {
         val parts = mutableListOf<Part>()
         var cursor = 0
         val matcher = pattern.matcher(text)
@@ -22,7 +23,7 @@ object PhoneLinkedWords {
             val start = matcher.start()
             val raw = matcher.group()
             val address = trimmed(raw)
-            if (address.isEmpty() || !opens(address)) continue
+            if (address.isEmpty() || !opens(address, sites)) continue
             if (start > cursor) parts += Part.Text(text.substring(cursor, start))
             parts += Part.Address(address)
             cursor = start + address.length
@@ -59,9 +60,10 @@ object PhoneLinkedWords {
 
     /**
      * The safe opener's rule and the thread's length cap: any https address, and http only to this device's own loopback
-     * names. The length counts UTF-16 units, as the computer's string length does.
+     * names or to a name the Private sites list covers, never a written-out address that way. The length counts UTF-16
+     * units, as the computer's string length does.
      */
-    fun opens(address: String): Boolean {
+    fun opens(address: String, sites: List<String> = emptyList()): Boolean {
         if (address.length > PhoneAddressRule.openMax) return false
         val schemeEnd = address.indexOf("://").takeIf { it > 0 } ?: return false
         val scheme = address.substring(0, schemeEnd).lowercase()
@@ -72,7 +74,36 @@ object PhoneLinkedWords {
         if (authority.startsWith("[") && !authority.contains(']')) return false
         val host = (if (authority.startsWith("[")) authority.substringBefore(']') + "]" else authority.substringBefore(':')).lowercase()
         if (host.isEmpty() || host == "[]") return false
+        // The computer's URL parser reads a host ending in a number as an IPv4 address and refuses one that is not.
+        if (!host.startsWith("[") && endsInNumber(host) && !isIPv4(host)) return false
         if (scheme == "https") return true
-        return scheme == "http" && (host in PhoneAddressRule.loopbackHosts || host.endsWith(PhoneAddressRule.localhostSuffix))
+        if (scheme != "http") return false
+        if (host in PhoneAddressRule.loopbackHosts || host.endsWith(PhoneAddressRule.localhostSuffix)) return true
+        return !writtenOut(host) && listed(sites, host)
+    }
+
+    /** Whether a private sites entry covers a host: its name, or a name under a suffix entry (`.corp.example`). */
+    internal fun listed(sites: List<String>, hostname: String): Boolean {
+        val host = hostname.lowercase().removeSuffix(".")
+        if (host.isEmpty()) return false
+        return sites.any { if (it.startsWith(".")) host.endsWith(it) else host == it }
+    }
+
+    /** Whether a host is a written-out address: an IPv6 address, or one whose last part is a number. */
+    internal fun writtenOut(hostname: String): Boolean {
+        val host = hostname.lowercase().removeSuffix(".")
+        if (host.contains(':') || host.startsWith("[")) return true
+        return endsInNumber(host)
+    }
+
+    private fun endsInNumber(hostname: String): Boolean = number(hostname.removeSuffix(".").substringAfterLast('.'))
+
+    private fun number(part: String): Boolean =
+        (part.isNotEmpty() && part.all { it in '0'..'9' }) || (part.startsWith("0x") && part.drop(2).all { it in '0'..'9' || it in 'a'..'f' })
+
+    /** Every part a number, as the computer's parser reads an IPv4 address's parts. */
+    private fun isIPv4(hostname: String): Boolean {
+        val parts = hostname.removeSuffix(".").split('.')
+        return parts.size in 1..4 && parts.all(::number)
     }
 }

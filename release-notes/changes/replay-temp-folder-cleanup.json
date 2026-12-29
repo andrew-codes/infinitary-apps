@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "replay-temp-folder-cleanup",
+      "reason": "The replay harness, a developer tool, now waits for its first mate and crew to finish closing before it removes its temporary folder, and removes it when its recording cannot be read; nothing in the app changes."
+    }
+  ]
+}

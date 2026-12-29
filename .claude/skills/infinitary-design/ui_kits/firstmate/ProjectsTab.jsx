@@ -131,7 +131,7 @@ function ProjectPage({project,onBack,onPatch,onRemove}){
             <div style={groupLabel}>Changes</div>
             {changes}
             <div style={groupLabel}>Details</div>
-            <PolicyRow title="Folder" description="Move it first, and finish or drop its tasks." control={<span style={{...mono,color:"var(--fg-2)"}}>{p.path}</span>}/>
+            <PolicyRow title="Folder" description="Move the folder first, then enter its new location. Its open tasks come with it." control={<span style={{...mono,color:"var(--fg-2)"}}>{p.path}</span>}/>
             <RemoveLine project={p} onRemove={onRemove}/>
           </>}
         </div>

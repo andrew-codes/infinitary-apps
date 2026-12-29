@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "freeze-recorder-test-held-pipe",
+      "reason": "Test-only repair: two freeze recorder cases read their record through the pipe that held its first write, so a thread that starts late on a busy runner no longer leaves the check waiting for its whole hour. No case is weakened and no app behavior changes."
+    }
+  ]
+}

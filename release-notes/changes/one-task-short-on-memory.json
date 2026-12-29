@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "one-task-short-on-memory",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Tasks start on a Mac that is short on memory",
+      "body": "When macOS warns that memory is low, a Mac that runs work on Automatic now starts one task at a time instead of none. The next task's waiting line says so. Nothing new starts there while memory is critical.",
+      "noPicture": "Only the words of a task's existing waiting line change; no view looks different.",
+      "docsSite": ["troubleshooting"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

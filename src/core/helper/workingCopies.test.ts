@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -25,7 +26,7 @@ import {
   SEEDED_REF,
   WorkspaceService,
 } from "../workspace/workspaceService";
-import { WorkingCopies } from "./workingCopies";
+import { RuntimeNotReady, WorkingCopies } from "./workingCopies";
 
 /**
  * The working copies a computer that runs work keeps for its home
@@ -363,6 +364,39 @@ describe("the working copies a computer that runs work keeps", () => {
     const again = await copies.prepare("t-one", { origin });
     expect(again).toEqual({ dir: first.dir, branch: "fm/task-t-one", cloned: false });
     expect(copies.list()).toEqual(["t-one", "t-two"]);
+  });
+
+  // INF-18976's goal: "A missing runtime refuses the start, says what passes and never falls back
+  // to a working copy", on every computer that runs work.
+  it("makes nothing for a task whose container runtime is not ready, and a clone of its own once it is", async () => {
+    const { origin } = await project();
+    const dataDir = scratchDir("infinitary-copies-computer-");
+    let state: "stopped" | "ready" = "stopped";
+    const copies = new WorkingCopies(dataDir, {
+      pool: false,
+      runtimeFact: async (runtime) => ({ runtime, state }),
+    });
+    const prepare = () =>
+      copies.prepare(
+        "t-one",
+        { origin },
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        "podman",
+      );
+    const refused = await prepare().catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(RuntimeNotReady);
+    expect((refused as RuntimeNotReady).fact).toEqual({ runtime: "podman", state: "stopped" });
+    expect(copies.list()).toEqual([]);
+    state = "ready";
+    const made = await prepare();
+    expect(lstatSync(join(made.dir, ".git")).isDirectory()).toBe(true);
+    // A task in a working copy beside it still shares the project's one clone.
+    const beside = await copies.prepare("t-two", { origin });
+    expect(lstatSync(join(beside.dir, ".git")).isFile()).toBe(true);
   });
 
   // A task saved a stand-in name with a plain `git config` in its working

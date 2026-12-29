@@ -19,6 +19,7 @@ import {
   cardLinkResultSchema,
   cardLinksViewSchema,
   cardShareStateSchema,
+  linkPostSchema,
   shareChoicesSchema,
   shareLookSchema,
   sharePreviewResultSchema,
@@ -259,6 +260,28 @@ export const cardChannels = {
       data: z.string(),
     }),
   },
+  // A piece of a card's kept code library or binary file by its file name
+  // (docs/card-authoring.md, "Code and binary files by reference"): how a
+  // view's or a phone's page gets a library it runs, and how any window or
+  // phone answers a frame that asks for a binary file its body names. Only a
+  // minted name, at most `CARD_MEDIA_PIECE_BYTES` from an offset; the answer
+  // says the whole file's size.
+  "inf:cards:library": {
+    effect: "read",
+    surface: "core",
+    reach: "views",
+    request: z.tuple([
+      z.string().min(1).max(128),
+      z.number().int().nonnegative(),
+      z.number().int().nonnegative().max(CARD_MEDIA_PIECE_BYTES),
+    ]),
+    response: z.object({
+      /** The whole file's size in bytes. */
+      size: z.number().int().nonnegative(),
+      /** The piece, base64. */
+      data: z.string(),
+    }),
+  },
   // A piece of a file for the captain a card carries (docs/card-authoring.md,
   // "Files for the captain"): how the window whose Save the captain clicked,
   // or the phone whose Open the captain pressed, gets the file, wherever its
@@ -480,6 +503,22 @@ export const cardChannels = {
     reach: "views",
     request: z.tuple([z.string().min(1).max(128), shareChoicesSchema.nullable(), shareLookSchema]),
     response: sharePreviewResultSchema,
+  },
+  // What a post or chat would show for the link, drawn on the first mate's computer; it sends nothing of the card.
+  "inf:card-links:post": {
+    effect: "read",
+    surface: "core",
+    reach: "views",
+    request: z.tuple([z.string().min(1).max(128), shareChoicesSchema, shareLookSchema]),
+    response: linkPostSchema,
+  },
+  // Preview in posts and chats, kept as every next link's start; an open link changes only on Update link.
+  "inf:card-links:post-switch": {
+    effect: "change",
+    surface: "core",
+    reach: "views",
+    request: z.tuple([z.boolean()]),
+    response: okSchema,
   },
   "inf:card-links:create": {
     effect: "change",

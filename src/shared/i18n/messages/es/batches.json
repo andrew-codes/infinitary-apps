@@ -13,12 +13,14 @@
   "batchesControlStopUnconfirmed": "La fusión de {label} ya se envió, así que ya no se puede detener.",
   "batchesControlStopUnread": "La app pidió cerrar {label}, pero no pudo volver a leerlo donde vive el proyecto, así que no sabe si se cerró. Los lotes nuevos están en pausa, y la app lo vuelve a leer en su próxima pasada.",
   "batchesPanelAfter": "tras el #{number}",
+  "batchesPanelBatchName": "Lote #{number}",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "one": "Lote #{number} · {count} cambio",
     "many": "Lote #{number} · {count} cambios",
     "other": "Lote #{number} · {count} cambios"
   },
+  "batchesPanelChangeClashesKey": "Choca con {key}",
   "batchesPanelChangeClashesTrial": "Choca en la ejecución anticipada de #{number}",
   "batchesPanelChangeClashesWith": "Choca con {branch}",
   "batchesPanelChangeFits": "Encaja",
@@ -26,39 +28,40 @@
   "batchesPanelChangeMoved": "Cambió desde la aprobación",
   "batchesPanelChangeRebuilding": "Reconstruyendo",
   "batchesPanelChangeRebuildingAhead": "Reconstruyendo, conflicto con {key}",
+  "batchesPanelChangeRefused": "No puede entrar: {reason}",
+  "batchesPanelChangeTrying": "Probándose ahora",
   "batchesPanelChangeUnchecked": "Sin comprobar aún",
   "batchesPanelChangeWaitsBatchCombine": "Espera a que #{number} se combine de nuevo",
   "batchesPanelChangeWaitsBatchRepair": "Espera la reparación de #{number}",
   "batchesPanelChangeWaitsFor": "Espera a {key}",
   "batchesPanelChangeWaitsRepair": "Espera una reparación anterior",
   "batchesPanelChangeWaitsRepairAhead": "Espera la reparación de {key}",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "one": "{count} cambio",
+    "many": "{count} cambios",
+    "other": "{count} cambios"
+  },
   "batchesPanelChecking": "comprobando {duration}",
   "batchesPanelCheckingFix": "las comprobaciones se ejecutan con la corrección {key} antes de su aprobación",
   "batchesPanelCheckingFixFor": "comprobando corrección {duration}",
-  "batchesPanelChecksFull": "Comprobaciones: {passed} superadas, {failed} fallidas, {running} en curso, leídas a las {time}",
+  "batchesPanelChecks": "Comprobaciones",
   "batchesPanelChecksUnread": "comprobaciones aún sin leer",
   "batchesPanelClosed": "cerrado",
   "batchesPanelClosedNumber": "#{number} cerrado",
-  "batchesPanelColumnBatch": "Lote",
   "batchesPanelColumnChange": "Cambio",
   "batchesPanelColumnChanges": "Cambios",
   "batchesPanelColumnEnded": "Terminó",
   "batchesPanelColumnFormed": "Formado",
   "batchesPanelColumnHeld": "Veces retenido",
   "batchesPanelColumnJoins": "Entra",
-  "batchesPanelColumnNext": "Siguiente paso",
   "batchesPanelColumnState": "Estado",
   "batchesPanelColumnTook": "Duración",
-  "batchesPanelColumnWhy": "Por qué",
   "batchesPanelCombining": "combinando",
-  "batchesPanelCountFailed": "{count} fallidas",
-  "batchesPanelCountPassed": "{count} superadas",
   "batchesPanelCountQueued": "{count} esperando en la cola de su CI",
   "batchesPanelCountQueuedFor": "esperando en la cola de su CI desde hace {duration}",
-  "batchesPanelCountRunning": "{count} en curso",
   "batchesPanelEmpty": "No hay lotes en este proyecto",
   "batchesPanelEndedTook": "{time} · duró {took}",
-  "batchesPanelFailedNames": "Comprobaciones fallidas: {names}",
   "batchesPanelFix": "corrección {keys}",
   "batchesPanelFixRunFailed": "comprobaciones con la corrección {key} fallidas antes de su aprobación",
   "batchesPanelFixRunPassed": "comprobaciones con la corrección {key} superadas antes de su aprobación",
@@ -101,6 +104,7 @@
     "other": "{count} min"
   },
   "batchesPanelNeedsYou": "te necesita {duration}",
+  "batchesPanelNewBatch": "Lote nuevo",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "one": "Lote nuevo · {count} cambio",
@@ -134,7 +138,6 @@
   "batchesPanelOpenSettings": "Abrir en Configuración",
   "batchesPanelOpenTask": "Abrir {key}",
   "batchesPanelOpening": "abriendo",
-  "batchesPanelPassedOnRerun": "Superada al repetir: {names}",
   "batchesPanelPause": "Pausar",
   "batchesPanelPausedFor": "en pausa {duration}",
   "batchesPanelPausedHeading": "Lotes nuevos en pausa",
@@ -145,6 +148,12 @@
     "one": "{count} choca",
     "many": "{count} chocan",
     "other": "{count} chocan"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "one": "{count} choca con {key}",
+    "many": "{count} chocan con {key}",
+    "other": "{count} chocan con {key}"
   },
   "batchesPanelPracticeClashesWith": {
     "plural": "count",
@@ -173,7 +182,19 @@
     "many": "{count} reconstruyendo",
     "other": "{count} reconstruyendo"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "one": "{count} no puede entrar",
+    "many": "{count} no pueden entrar",
+    "other": "{count} no pueden entrar"
+  },
   "batchesPanelPracticeTrialNote": "Comprobado en la ejecución anticipada del lote detenido #{number}. Un cambio que choca ahí debe reconstruirse solo cuando esa ejecución pase a ser la versión del lote.",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "one": "{count} probándose ahora",
+    "many": "{count} probándose ahora",
+    "other": "{count} probándose ahora"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "one": "{count} sin comprobar aún",
@@ -277,6 +298,8 @@
   "batchesPanelWhoSentBack": "{key} sacó los cambios que fallaron y está corrigiendo el resto.",
   "batchesPanelWhoStalled": "Nada está moviendo este lote: {key} se detuvo y no hay comprobaciones en curso.",
   "batchesPanelWhoUnconfirmed": "Donde se aloja tu proyecto, no se confirmó la fusión. No se volvió a enviar nada: Volver a intentar envía una fusión nueva.",
+  "batchesPanelWhyShort": "Mostrar menos",
+  "batchesPanelWhyWhole": "Mostrar el motivo completo",
   "batchesReadWords": "tus lotes de cambios aprobados",
   "batchesRetryApprovalEnded": "{label} no se combinó de nuevo, así que no se envió nada: la aprobación de {keys} terminó mientras el lote estaba retenido en {head}. Vuelve a aprobar {keys} en esa versión o devuelve el cambio cuya aprobación terminó; una versión aprobada después espera en la fila para el siguiente lote."
 }

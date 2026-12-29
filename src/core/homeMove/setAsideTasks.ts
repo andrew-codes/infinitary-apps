@@ -1,6 +1,6 @@
 import type { Dirent } from "node:fs";
 import { join } from "node:path";
-import { removeCrewSignIns } from "../antigravity/antigravityHomes";
+import { crewStore, removeStore } from "../antigravity/antigravityHomes";
 import { readdir } from "../plainFs";
 import { MOVED_AWAY_DIR } from "./record";
 
@@ -55,12 +55,32 @@ export async function setAsideTasks(homeData: string): Promise<SetAsideTask[]> {
   return found;
 }
 
+/** The Antigravity folder of a first mate that an earlier version ran there; nothing opens it now. */
+const FIRSTMATE_STORE = ["firstmate", "antigravity"] as const;
+
 /**
- * Removes the Antigravity sign-in from every set-aside task folder, an open
- * task's too: no run opens the folder where it is, and one a move puts back
- * makes its link anew when its task runs.
+ * Removes the Antigravity program's own folders nothing opens any more, with
+ * the conversations and sign-ins they hold: every set-aside task's, an open
+ * one's too, and the first mate's old one, where it stands and where a move
+ * set it aside. A task a move puts back starts a new conversation. One that
+ * could not go is said and tried again at the next start.
  */
-export async function removeSetAsideSignIns(homeData: string): Promise<void> {
-  for (const { dir } of await setAsideTasks(homeData))
-    await removeCrewSignIns(join(dir, "sessions"));
+export async function removeLeftStores(
+  homeData: string,
+  log: (line: string) => void,
+): Promise<void> {
+  const moves = await foldersIn(join(homeData, MOVED_AWAY_DIR));
+  const stores = [
+    ...(await setAsideTasks(homeData)).map(({ dir }) => crewStore(join(dir, "sessions"))),
+    join(homeData, ...FIRSTMATE_STORE),
+    ...moves.map((move) => join(homeData, MOVED_AWAY_DIR, move, ...FIRSTMATE_STORE)),
+  ];
+  for (const store of stores)
+    try {
+      await removeStore(store);
+    } catch (error) {
+      log(
+        `[antigravity] ${store} stays until the next start: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
 }

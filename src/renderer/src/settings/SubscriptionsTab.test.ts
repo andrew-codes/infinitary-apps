@@ -10,7 +10,7 @@ import {
 import { CLAUDE_CLIENT_MISSING_TEXT, claudeClientOutdatedText } from "@shared/claudeClient";
 import { formatNumber } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
-import type { QuotaProviderView } from "@shared/quota";
+import type { QuotaCreditsView, QuotaProviderView } from "@shared/quota";
 import { KEYCHAIN_VALUE_FAILURE_DETAIL } from "@shared/quota";
 import { describe, expect, it } from "vitest";
 import { accountSettingItems, keepGoingItem } from "./AccountRow";
@@ -810,6 +810,45 @@ describe("Subscriptions rowView: credits past the allowance (INF-4104 piece 1)",
         () => {},
       ),
     ).toMatchObject({ label: m.settingsSubscriptionsMenuKeepGoing(), checked: true });
+  });
+
+  // The approved plan for OpenCode Go's credits: only its answers say what
+  // the balance does, so the row says what is not known and what a refusal
+  // said, and the item is never dim for a refusal.
+  describe("an OpenCode Go account", () => {
+    const go = { ...account, providerId: "opencode-go" };
+    const on = { ...go, keepGoingOnCredits: true };
+    const line = (view: typeof go, credits: QuotaCreditsView | undefined) =>
+      rowView(view, reading("opencode-go", credits), now).credits;
+
+    it("says nothing with the switch off and nothing known, and that it is not known with it on", () => {
+      expect(line(go, undefined)).toBeUndefined();
+      expect(line(on, undefined)).toBe("Use balance not known yet · keeps going on credits");
+      expect(line(on, { state: "available", inUse: true })).toBe(
+        "Answering on your OpenCode balance now · keeps going on credits",
+      );
+    });
+
+    it("says what a refusal said and where to change it, and to press Refresh while the switch is on", () => {
+      expect(line(go, { state: "off" })).toBe("Use balance off · change it on opencode.ai");
+      expect(line(go, { state: "spent" })).toBe(
+        "OpenCode balance or budget used up · change it on opencode.ai",
+      );
+      expect(line(on, { state: "off" })).toBe(
+        "Use balance off · change it on opencode.ai, then press Refresh",
+      );
+      expect(line(on, { state: "spent" })).toBe(
+        "OpenCode balance or budget used up · change it on opencode.ai, then press Refresh",
+      );
+    });
+
+    it("offers the switch, never dim after a refusal", () => {
+      expect(offersKeepGoing(go)).toBe(true);
+      for (const state of ["off", "spent"] as const) {
+        const item = keepGoingItem(go, reading("opencode-go", { state }), () => {});
+        expect(item, state).not.toHaveProperty("disabled", true);
+      }
+    });
   });
 
   it("says nothing when the fact is unknown or the row is not a reading", () => {

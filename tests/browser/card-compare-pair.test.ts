@@ -59,8 +59,12 @@ function inFrame<T, A>(read: (argument: A) => T, argument: A): Promise<Awaited<T
   return commands.evaluateInFrame(FRAME, read.toString(), argument) as Promise<Awaited<T>>;
 }
 
-/** Draws the card, with its own click-swallowing script unless the test needs the browser's clicks. */
+/**
+ * Draws the card with no mouse resting on it, and with its own
+ * click-swallowing script unless the test needs the browser's clicks.
+ */
 async function mounted(script = SCRIPT): Promise<Heard[]> {
+  await commands.parkMouse();
   const heard: Heard[] = [];
   const frame = document.createElement("iframe");
   frame.name = FRAME;

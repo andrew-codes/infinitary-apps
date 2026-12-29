@@ -8,6 +8,7 @@ import { englishOf, type Said, type SaidPart, said } from "@shared/i18n/said";
 import { plainProblemSaid, type TypedFailure } from "@shared/plainProblem";
 import { isPlanCritique } from "@shared/planCritique";
 import { opensPullRequest } from "@shared/repos";
+import { isReviewAdvice } from "@shared/reviewAdvice";
 import type { TaskDeliveryMode } from "@shared/tasks";
 import { retireClosedCopy } from "../computers/copyClose";
 import { recordsCopy } from "../computers/recordsCopy";
@@ -21,10 +22,14 @@ import { clickedMergeCards, writeCancelledLines } from "./cancelledOnCard";
 import type { AnswerTaskClosedPayload } from "./captainWakes";
 import { escapeCardText } from "./cardText";
 import type { PrOutcome } from "./changeMerge";
+import { standsForClose } from "./endedWithTask";
+import { liveAdviceUnder } from "./intakeAdvice";
 import { PULL_REPAIR_TITLE } from "./intentBrief";
 import type { KeptApproval } from "./keptApproval";
+import { keepLostQuestions, openQuestionsOf } from "./lostQuestions";
 import { endedAuthorization, standingAuthorization } from "./mergeAuthorization";
 import { refreshPlanCard } from "./planCritiques";
+import { adviceAfterClose } from "./reviewAdvices";
 import type { SettleServiceHost } from "./settleHost";
 import type { SettleLocks } from "./settleLocks";
 import {
@@ -203,6 +208,9 @@ export class TaskClosing {
    *   card of the task is up, and a finish stays quiet;
    * - otherwise the first mate's sentence goes up as the app's one closing
    *   note, marked as the answer.
+   * A question this close took down in front of the captain stands in for
+   * that closing note, marked ended with the same sentence, and answers the
+   * message when the note would have (`standsForClose`).
    * Work no message of the captain's covers - work the fleet started on
    * its own - puts a note up only when code merged or was released, only
    * when nothing of the task is still on their stack, and only when they
@@ -276,6 +284,10 @@ export class TaskClosing {
       this.host.cards.closedByCaptain(record.id).some(toldOutcome)
     )
       return;
+    // Its repository's merge notes are off (docs/card-authoring.md, "Merge
+    // notes turned off"): the sentence stays on the task's record.
+    if (outcome === "merged" && this.host.askEnding.leavesNoNote(record.id)) return;
+    if (standsForClose(this.host.cards.ended, this.host.tasks, record.id, !beside)) return;
     const closed = this.host.tasks.get(record.id) ?? record;
     const prUrl = closed.delivery?.prUrl;
     const prNumber = closed.delivery?.prNumber;
@@ -554,6 +566,9 @@ export class TaskClosing {
     const planner = record && isPlanCritique(record.shape) ? record.parentId : undefined;
     if (planner)
       step("close-critique", () => refreshPlanCard(this.host.tasks, this.host.cards, planner));
+    // So does advice on a review's findings, and a closed reviewer leaves its advice to the card.
+    if (record?.shape?.kind === "review")
+      step("close-advice", () => adviceAfterClose(this.host.tasks, this.host.cards, record));
     step("close-asks", () => this.host.asksMoved?.());
     step("close-broadcast", () => {
       this.host.cards.scheduleBroadcast();
@@ -575,7 +590,10 @@ export class TaskClosing {
         // Every close keeps a copy whose work cannot be saved (INF-3169's one
         // drop); only dropping the closed task again removes it.
         const { retiring } = step("close-worktree", () => ({
-          retiring: this.retireClosedCopyOf(closed, { force: close.removeKept === true }),
+          retiring: this.underWay(
+            taskId,
+            this.retireClosedCopyOf(closed, { force: close.removeKept === true }),
+          ),
         }));
         await retiring;
       }
@@ -663,9 +681,20 @@ export class TaskClosing {
    * idling against a closed builder was the bug this exists to end.
    */
   async retireDeliveryChildren(parentId: string, parentTitle?: string): Promise<void> {
-    const live = this.host.tasks.graph
+    const { graph } = this.host.tasks;
+    // Advice on a reviewer's findings outlives its review's passing close, as
+    // the card it reads does, and goes when the builder that card asks about does.
+    const passed = this.host.tasks.get(parentId);
+    const keepsAdvice = passed?.shape?.kind === "review" && passed.status === "done";
+    const live = graph
       .children(parentId)
-      .filter((child) => !TaskService.isClosed(child) && TaskService.isDeliveryChild(child));
+      .flatMap((child) =>
+        child.shape?.kind === "review" && TaskService.isClosed(child)
+          ? liveAdviceUnder(this.host.tasks, child.id)
+          : [child],
+      )
+      .filter((child) => !TaskService.isClosed(child) && TaskService.isDeliveryChild(child))
+      .filter((child) => !keepsAdvice || !isReviewAdvice(child.shape));
     for (const child of live) {
       await this.closeTask(child.id, {
         status: "dropped",
@@ -798,11 +827,34 @@ export class TaskClosing {
     taskId: string,
     options: { keepAlways?: boolean; noteKept?: boolean } = {},
   ): Promise<"removed" | "kept" | "none"> {
-    const retirement = this.retireClosedWorkspace(taskId, options).finally(() => {
-      if (this.retirements.get(taskId) === retirement) this.retirements.delete(taskId);
-    });
-    this.retirements.set(taskId, retirement);
-    return retirement;
+    return this.underWay(taskId, this.retireClosedWorkspace(taskId, options));
+  }
+
+  /**
+   * Keeps a retire findable by its task until it has settled. One that fails
+   * is found as `kept`, since a start waiting on it goes on either way; only
+   * the close that began it hears the error.
+   */
+  private underWay(
+    taskId: string,
+    retiring: Promise<"removed" | "kept" | "none">,
+  ): Promise<"removed" | "kept" | "none"> {
+    const settled = retiring
+      .catch(() => "kept" as const)
+      .finally(() => {
+        if (this.retirements.get(taskId) === settled) this.retirements.delete(taskId);
+      });
+    this.retirements.set(taskId, settled);
+    return retiring;
+  }
+
+  /**
+   * Resolves once the retire under way for this task has settled, however it
+   * ended, and at once when there is none. It begins none, unlike
+   * `finishWorkspaceRetirement`.
+   */
+  async workspaceRetired(taskId: string): Promise<void> {
+    await this.retirements.get(taskId);
   }
 
   /** A replacement waits for the close's save before reading its predecessor's work. */
@@ -875,7 +927,8 @@ export class TaskClosing {
    * queued wake about it, so no reader ever sees a closed task with a live
    * wake. Background jobs are killed right before, synchronously - a
    * process is not a row - and a job that still exits later becomes a feed
-   * line, never a wake (deliverJobResult).
+   * line, never a wake (deliverJobResult). A question the close takes down
+   * unanswered keeps its line in the same commit (`keepLostQuestions`).
    */
   closeAndPurge<T>(taskIds: string[], close: () => T, stopping?: Promise<unknown>): T {
     for (const id of taskIds) this.host.killJobs?.(id);
@@ -885,8 +938,16 @@ export class TaskClosing {
     for (const id of taskIds)
       this.host.cards.hostCards.withdrawHostCard(mergePendingCardId(id), "task-closed");
     const closed = this.host.inbox.transaction(() => {
+      const { tasks, cards } = this.host;
+      const asking = taskIds.flatMap((id) => {
+        const record = tasks.get(id);
+        if (!record || TaskService.isClosed(record)) return [];
+        return [{ id, open: openQuestionsOf(cards.asking, id, tasks) }];
+      });
       for (const id of taskIds) this.host.inbox.purgeTask(id);
-      return close();
+      const result = close();
+      for (const { id, open } of asking) keepLostQuestions(tasks, id, open);
+      return result;
     });
     // What each closed task left running stops once its crewmate has: begun
     // as the record closes, so its working copy's retirement and its

@@ -24,6 +24,7 @@ import { APP_CATALOG_PROMPT_MARKER } from "./mockProvider";
 import { seedPersonalWorkspace } from "./personalFixtures";
 import { windowShot } from "./pictures";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
+import { joinByLink } from "./replacedPage";
 import { readSavedData } from "./savedData";
 import { clickInBody } from "./stack";
 
@@ -79,10 +80,7 @@ test("the first mate changes the named Mac's own usage unit and key reminder at 
     );
     const studio = await launchApp({ env: { INFINITARY_DEVICE_NAME: "Studio" } });
     opened.push(studio);
-    // Joining starts the window over, so its answer may never return to this page.
-    await studio.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(studio.page, invite.link);
     await expect(studio.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",
@@ -260,10 +258,7 @@ test("a Mac that controls the first mate's changes the settings its panels were 
     );
     const studio = await launchApp({ env: { INFINITARY_DEVICE_NAME: "Studio" } });
     opened.push(studio);
-    // Joining starts the window over, so its answer may never return to this page.
-    await studio.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(studio.page, invite.link);
     await expect(studio.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

@@ -49,6 +49,10 @@ export const secretRecipientFactsSchema = z.strictObject({
   cwd: z.string().min(1),
   env: z.record(z.string(), z.string()),
   delivery: z.literal("environment"),
+  /** The task's own environment there (`secret-runs-inside.md`), and who keeps its machine when it is not the person's. */
+  environment: z
+    .strictObject({ name: z.string().min(1), provider: z.string().min(1).optional() })
+    .optional(),
 });
 
 /**
@@ -214,8 +218,44 @@ export const placedSecretAskInputSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("cancel"), id: z.string().min(1) }),
   /** Reads a task's ask by its id, from a computer whose home lists `secret-ask-status`. */
   z.strictObject({ op: z.literal("status"), id: z.string().min(1) }),
+  /**
+   * Hands a kept secret to one of the home's connections (docs/secrets.md,
+   * "Handing a kept secret to a connection"), by references and names, its
+   * status read and its withdrawal, from a computer whose home lists
+   * `secret-gives-elsewhere`; to a key field by its place, only while the
+   * home lists `secret-give-places`.
+   */
+  z.strictObject({
+    op: z.literal("give"),
+    id: z.string().min(1),
+    reason: z.string().min(1),
+    secret: z.string().min(1),
+    to: z.union([
+      z.strictObject({
+        connection: z.string().min(1),
+        variable: z.string().min(1),
+        runs: z.string().min(1).optional(),
+      }),
+      z.strictObject({
+        place: z.string().min(1),
+        name: z.string().min(1).optional(),
+        field: z.string().min(1).optional(),
+        with: z.record(z.string(), z.string()).optional(),
+      }),
+    ]),
+  }),
+  z.strictObject({ op: z.literal("give-status"), id: z.string().min(1) }),
+  z.strictObject({ op: z.literal("give-cancel"), id: z.string().min(1) }),
 ]);
 export type PlacedSecretAskInput = z.infer<typeof placedSecretAskInputSchema>;
+const placedSecretGiveStatusSchema = z.strictObject({
+  give: z.string(),
+  state: z.enum(["waiting", "given", "not-given", "failed", "changed", "withdrawn", "unknown"]),
+  secret: z.string().optional(),
+  place: z.string().optional(),
+  connection: z.string().optional(),
+  variable: z.string().optional(),
+});
 /**
  * What the home answers at once: the ask waiting for the captain, already
  * kept with its references, or unavailable with the home's words; whether
@@ -250,6 +290,19 @@ export const placedSecretAskAnswerSchema = z.union([
       ])
       .nullable(),
   }),
+  /** A give waiting or ended, or why none was asked, in the home's words. */
+  z.strictObject({
+    give: z.union([
+      placedSecretGiveStatusSchema,
+      z.strictObject({
+        give: z.string(),
+        state: z.literal("unavailable"),
+        refused: z.string(),
+        help: z.string(),
+      }),
+    ]),
+  }),
+  z.strictObject({ giveStatus: placedSecretGiveStatusSchema.nullable() }),
 ]);
 export type PlacedSecretAskAnswer = z.infer<typeof placedSecretAskAnswerSchema>;
 

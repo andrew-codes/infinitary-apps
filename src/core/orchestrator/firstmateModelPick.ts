@@ -12,6 +12,7 @@ import type { LocalOrchestratorSeat } from "./localOrchestrator";
 type ModelPickOptions = Pick<
   FirstmateAgentOptions,
   | "availableModels"
+  | "onlyComputerKeyServed"
   | "listedModels"
   | "slotsOf"
   | "quotaModels"
@@ -62,9 +63,22 @@ export function preflightModel(
   options: ModelPickOptions,
   localSeat: LocalOrchestratorSeat | undefined,
 ): ModelRef | undefined {
-  return (
-    localSeat?.model ?? options.settings.getFirstmateModel() ?? resolveModel(options, localSeat)
-  );
+  return localSeat?.model ?? savedPick(options) ?? resolveModel(options, localSeat);
+}
+
+/**
+ * The saved model, unless only a key set on the computer ever served it: an
+ * earlier version took OPENAI_API_KEY from the environment and could save an
+ * OpenAI model as the automatic pick. Pi still knows such a provider, so a
+ * session would open on it and fail for want of a key. The caller replaces
+ * what this drops for good, so a model that merely cannot answer now stays.
+ */
+function savedPick(options: ModelPickOptions): ModelRef | undefined {
+  const saved = options.settings.getFirstmateModel();
+  if (!saved) return undefined;
+  const neverTheirs =
+    !catalogEntry(saved.provider) && options.onlyComputerKeyServed?.(saved.provider);
+  return neverTheirs ? undefined : saved;
 }
 
 /**
@@ -81,7 +95,7 @@ export function resolveModel(
   localSeat: LocalOrchestratorSeat | undefined,
 ): ModelRef | undefined {
   if (localSeat) return localSeat.model;
-  const chosen = options.settings.getFirstmateModel();
+  const chosen = savedPick(options);
   // Leftover Anthropic sessions stay on disk; they are not offered until
   // API-key support lands, so pick a new default rather than crashing.
   // A pin onto a provider this build no longer offers (Cursor), has off for

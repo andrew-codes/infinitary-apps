@@ -10,17 +10,18 @@
 
 /** Why a line is not plain commands: nothing on it runs. */
 export class NotPlainCommand extends Error {
+  readonly opened: number | undefined;
+  readonly apostrophe: number | undefined;
+
   /**
    * For a quote that never closes, `opened` is where it opens, and `apostrophe` is where the last
    * single-quoted text before it ended between two letters, as an apostrophe ends it: an index
    * into the line each.
    */
-  constructor(
-    message: string,
-    readonly opened?: number,
-    readonly apostrophe?: number,
-  ) {
+  constructor(message: string, opened?: number, apostrophe?: number) {
     super(message);
+    this.opened = opened;
+    this.apostrophe = apostrophe;
   }
 }
 

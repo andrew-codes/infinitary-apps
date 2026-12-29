@@ -36,12 +36,12 @@ const OWN_DOINGS: ReadonlySet<FmEvent["type"]> = new Set([
 /**
  * `tasks.detail` as the working row reads it: re-read on its own
  * crewmate's events alone. The catalog's entry also re-reads on board
- * moves that touch its rows, on every card push and on a model response
- * of a task under it, which the record needs for its Cards row and its
- * family's spend. A long-running crewmate's whole record can be 4 MB and
- * take 50 to 100 ms of the home's main thread to build and answer, and a
- * busy computer pushes about once a second, so each such re-read would be a
- * stall there for as long as the crewmate works.
+ * moves that touch its rows, on a push that changed one of its own cards
+ * and on a model response of a task under it, which the record needs for
+ * its Cards row and its family's spend. A long-running crewmate's whole
+ * record can be 4 MB and take 50 to 100 ms of the home's processor time to
+ * build and answer, and a busy computer pushes about once a second, so each
+ * such re-read would cost that again for as long as the crewmate works.
  */
 export const replyDoingReads = {
   "tasks.detail": {

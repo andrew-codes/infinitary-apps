@@ -1,79 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { APP_TOOL_COMMANDS } from "./appToolRegistry";
 import {
   appTool,
-  appToolWordsMode,
   BRIDGED_APP_TOOL_NAMES,
   DISTINCTIVE_BRIDGED_APP_TOOLS,
   inSeatCommands,
-  keepAppToolMentions,
   renderAppToolMentions,
-  renderKeptAppToolMentions,
-  withAppToolWords,
+  renderSavedAppToolMentions,
 } from "./appToolWords";
 
 /**
- * INF-9584 part 3 (`served-words`): every served mention of the 27 bridged
- * crewmate app tools goes through one helper, naming tools until a runtime's
- * switch is on and `<command> <verb>` once it is on.
+ * INF-9584 part 3 (`served-words`): every served mention of the 28 bridged
+ * crewmate app tools goes through one helper. Direction d:d-ujycf8 then left
+ * commands as the only way a seat reaches them, so it names `<command> <verb>`.
  */
 describe("appToolWords (INF-9584 part 3)", () => {
-  it("defaults to tools mode and maps every bridged tool to itself", () => {
-    expect(appToolWordsMode()).toBe("tools");
-    expect(BRIDGED_APP_TOOL_NAMES).toHaveLength(27);
+  it("names every bridged tool by a command and verb of its own", () => {
+    expect(BRIDGED_APP_TOOL_NAMES).toHaveLength(28);
     expect(DISTINCTIVE_BRIDGED_APP_TOOLS).toHaveLength(20);
-    for (const tool of BRIDGED_APP_TOOL_NAMES) {
-      expect(appTool(tool)).toBe(tool);
-      expect(appTool(tool, "tools")).toBe(tool);
-    }
+    const named = BRIDGED_APP_TOOL_NAMES.map((tool) => appTool(tool));
+    for (const words of named) expect(words).toMatch(/^infinitary-[a-z]+-axi [a-z-]+$/);
+    expect(new Set(named).size).toBe(28);
+    expect(appTool("emit_card")).toBe("infinitary-card-axi emit");
+    expect(appTool("note_progress")).toBe("infinitary-task-axi progress");
   });
 
-  it("maps every bridged tool to its registry command and verb in commands mode", () => {
-    const expected = new Map<string, string>();
-    for (const entry of APP_TOOL_COMMANDS) {
-      for (const { verb, tool } of entry.verbs) {
-        expected.set(tool, `${entry.command} ${verb}`);
-      }
-    }
-
-    withAppToolWords("commands", () => {
-      expect(appToolWordsMode()).toBe("commands");
-      for (const tool of BRIDGED_APP_TOOL_NAMES) {
-        expect(appTool(tool)).toBe(expected.get(tool));
-      }
-      expect(appTool("emit_card", "tools")).toBe("emit_card");
-    });
-
-    expect(appToolWordsMode()).toBe("tools");
-  });
-
-  it("propagates mode across async boundaries and restores nested modes", async () => {
-    const seen = await withAppToolWords("commands", async () => {
-      await Promise.resolve();
-      const outer = appTool("check_change");
-      const inner = await withAppToolWords("tools", async () => {
-        await Promise.resolve();
-        return appTool("check_change");
-      });
-      const afterInner = appTool("check_change");
-      return { outer, inner, afterInner };
-    });
-
-    expect(seen).toEqual({
-      outer: "infinitary-change-axi check",
-      inner: "check_change",
-      afterInner: "infinitary-change-axi check",
-    });
-    expect(appTool("check_change")).toBe("check_change");
-  });
-
-  it("expands {{tool:...}} placeholders in both modes and refuses unknown names", () => {
-    const sample = "Call {{tool:prepare_change}}, then {{tool:open_change}} and {{tool:report}}.";
-    expect(renderAppToolMentions(sample)).toBe("Call prepare_change, then open_change and report.");
-    expect(renderAppToolMentions(sample, "commands")).toBe(
-      "Call infinitary-change-axi prepare, then infinitary-change-axi open and infinitary-task-axi report.",
-    );
-    expect(withAppToolWords("commands", () => renderAppToolMentions(sample))).toBe(
+  it("expands {{tool:...}} placeholders and refuses unknown names", () => {
+    expect(
+      renderAppToolMentions(
+        "Call {{tool:prepare_change}}, then {{tool:open_change}} and {{tool:report}}.",
+      ),
+    ).toBe(
       "Call infinitary-change-axi prepare, then infinitary-change-axi open and infinitary-task-axi report.",
     );
     expect(renderAppToolMentions("Plain text without placeholders")).toBe(
@@ -86,24 +42,17 @@ describe("appToolWords (INF-9584 part 3)", () => {
 });
 
 // The captain's answer on INF-9705's review (fix-here): a brief one task
-// files for another is kept whole and read in its reader's words.
-describe("a kept brief", () => {
-  it("keeps every mention a placeholder until its reader renders it", () => {
-    const kept = keepAppToolMentions(
-      () =>
-        `Show it with ${appTool("emit_card")}; ${renderAppToolMentions("then {{tool:report}}")}.`,
-    );
-    expect(kept).toBe("Show it with {{tool:emit_card}}; then {{tool:report}}.");
-    expect(renderKeptAppToolMentions(kept, "tools")).toBe("Show it with emit_card; then report.");
-    expect(withAppToolWords("commands", () => renderKeptAppToolMentions(kept))).toBe(
-      "Show it with infinitary-card-axi emit; then infinitary-task-axi report.",
-    );
+// files for another is kept whole. A version that also served tools by name
+// kept its mentions as placeholders, which a task it left open still holds.
+describe("a brief an earlier version saved", () => {
+  it("reads each kept placeholder as its command", () => {
+    expect(
+      renderSavedAppToolMentions("Show it with {{tool:emit_card}}; then {{tool:report}}."),
+    ).toBe("Show it with infinitary-card-axi emit; then infinitary-task-axi report.");
   });
 
   it("leaves a placeholder the captain's own words hold that names no tool", () => {
-    expect(renderKeptAppToolMentions("They typed {{tool:x}}.", "commands")).toBe(
-      "They typed {{tool:x}}.",
-    );
+    expect(renderSavedAppToolMentions("They typed {{tool:x}}.")).toBe("They typed {{tool:x}}.");
   });
 });
 
@@ -135,6 +84,18 @@ describe("fixed text in the first mate's commands", () => {
       expect(inSeatCommands(tools)).toBe(commands);
       expect(inSeatCommands(commands)).toBe(commands);
     }
+  });
+
+  // Intent: INF-16001's approved plan, part one-call-handover: the first mate's "fixed text shows
+  // that whole command", so a call shown with its arguments is served as the line that makes it.
+  it("writes a whole call shown with its arguments as the command line that makes it", () => {
+    expect(
+      inSeatCommands(
+        'Start it with spawn_crewmate with args {"title": "<title>", "short_title": "<short_title>", "ask_id": "<id>"}. Then stop.',
+      ),
+    ).toBe(
+      'Start it with infinitary-crew-axi spawn --title "<title>" --short-title "<short_title>" --ask-id "<id>". Then stop.',
+    );
   });
 
   it("leaves the same words alone where they are prose", () => {

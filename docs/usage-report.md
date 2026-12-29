@@ -42,6 +42,9 @@ The address is reached the way an MCP server's is (`docs/integrations.md`): its 
 Over gRPC each send resolves the name again, holds every answer to the saved class and makes a channel for that send alone that connects only to those addresses, follows no proxy, and still checks the certificate against the address's name and sends it as `:authority`.
 Header names and values follow a custom API's rules (`assertCustomHeaders`).
 Each header value is a hidden Secrets entry marked as the connection's (`consumer` `usage-report`; `docs/secrets.md`, "App sign-ins"), and `userData/usage-connection.json` keeps only the address, its network class, the format, `protocol` `grpc` over gRPC, each header's name and reference, and `words` while prompts and replies are on.
+A secret already kept there can be a header's value instead, given with one Allow (`docs/secrets.md`, "The other places a key goes").
+The collector takes an empty report with it first.
+Such a give may add the connection, with prompts and replies off.
 An edit at the same address keeps a header whose value is left blank; a new address takes every value again.
 A save that names no protocol, as a window built before the choice sends, keeps the protocol saved at the same address and takes OTLP/HTTP at a new one.
 A save that changes the address or the format drops what waits, which was built for the old one, and so does one that turns prompts and replies off, so words already gathered are never sent; an edit of the headers alone keeps it, and it leaves with the new headers.

@@ -1,12 +1,14 @@
 import { expect, type Page, test } from "@playwright/test";
 import { SEAT_COMMAND_TOOL_NAME } from "../../src/core/axi/seatCommands";
 import { captainTurn, renderWake } from "../../src/core/orchestrator/wakes";
+import { parseTasksFieldPage } from "../../src/core/pi/taskTools";
 import { CLAUDE_SEAT_TOOL_PREFIX } from "../../src/core/storage/sessionReader";
+import { namedFields, readPagedTaskQuery } from "../helpers/taskQueryText";
 import { claudeSeatRequests, launchClaudeSeat, otherSeatRequests } from "./claudeSeat";
 import { askFirstmate } from "./lastTurn";
 import { type LaunchedApp, launchApp } from "./launch";
 import { type MockProviderServer, startMockProvider } from "./mockProvider";
-import { requestToolNames, served } from "./providerRequest";
+import { latestServedTurn, requestToolNames, served, wholeAnswers } from "./providerRequest";
 import { shownCard } from "./stack";
 
 /**
@@ -16,21 +18,18 @@ import { shownCard } from "./stack";
  * runs nothing else. Each runtime's own client carries the calls: Pi's, and
  * the Claude client through the app's in-process tool server.
  */
-const COMMANDS_ON = { INFINITARY_APP_TOOL_COMMANDS: "all" };
-
 const RUNTIMES = [
   {
     runtime: "Pi",
     prefix: "",
     launch: (mockProvider: MockProviderServer) =>
-      launchApp({ withMockProvider: true, reuseMockProvider: mockProvider, env: COMMANDS_ON }),
+      launchApp({ withMockProvider: true, reuseMockProvider: mockProvider }),
     requests: otherSeatRequests,
   },
   {
     runtime: "Claude",
     prefix: CLAUDE_SEAT_TOOL_PREFIX,
-    launch: (mockProvider: MockProviderServer) =>
-      launchClaudeSeat({ mockProvider, env: COMMANDS_ON }),
+    launch: (mockProvider: MockProviderServer) => launchClaudeSeat({ mockProvider }),
     requests: claudeSeatRequests,
   },
 ] as const;
@@ -45,6 +44,17 @@ test.afterEach(async () => {
   app = undefined;
   await mockProvider.close();
 });
+
+/** The filed card's choices, in the order and form a card read gives them. */
+const CHOICES = [
+  {
+    id: "folder",
+    label: "Choose folder",
+    default: true,
+    effect: { kind: "open", target: "projects", folder: true },
+  },
+  { id: "wait", label: "Leave it waiting" },
+];
 
 /** The captain sends `words`, the first mate answers with `lines`, and each line's answer comes back. */
 async function runLines(page: Page, words: string, lines: readonly string[]): Promise<string[]> {
@@ -89,7 +99,7 @@ for (const { runtime, prefix, launch, requests } of RUNTIMES) {
     await page.screenshot({ path: test.info().outputPath("command-card.png") });
 
     const [both, wrong] = await runLines(page, "File the gauge repair and tell me when it is in", [
-      `infinitary-task-axi create --title 'Repair the gauge' --short-title 'Gauge repair' --goal 'The gauge reads true again.' && infinitary-card-axi emit --title 'Gauge repair filed' --body '<p>It waits in the backlog.</p>'`,
+      `infinitary-task-axi create --title 'Repair the gauge' --short-title 'Gauge repair' --goal 'The gauge reads true again.' && infinitary-card-axi emit --title 'Gauge repair filed' --body '<p>It waits in the backlog.</p>' --actions '${JSON.stringify(CHOICES)}'`,
       "infinitary-task-axi create --title 'No such field' --goal 'Never filed.' --colour red",
     ]);
     expect(both).toContain("[infinitary-task-axi create]");
@@ -125,12 +135,96 @@ for (const { runtime, prefix, launch, requests } of RUNTIMES) {
     expect(kept.filter((title) => title === "Repair the gauge")).toHaveLength(1);
     expect(kept.filter((title) => /^Leaked|^No such/.test(title))).toEqual([]);
 
+    // The first mate's overview and card read say each fact once and name the read for the rest,
+    // on open work and on closed work (the approved plan, "every read the first mate makes").
+    const filed = await page.evaluate(async () =>
+      (await window.infinitary.cards.list()).find((card) => card.title === "Gauge repair filed"),
+    );
+    const reads = [
+      `infinitary-task-axi tasks --key ${gauge?.key}`,
+      `infinitary-task-axi open-work --card ${filed?.id}`,
+      `infinitary-task-axi open-work --card ${filed?.id} --markup`,
+    ];
+    const whole = async (words: string, lines: readonly string[]) => {
+      const clipped = await runLines(page, words, lines);
+      const steps = requests(mockProvider).map((body) => latestServedTurn(body)?.toolResults ?? []);
+      return wholeAnswers(steps, clipped);
+    };
+    const fieldReads = (words: string, overview = "") =>
+      whole(
+        words,
+        namedFields(overview).map(
+          (field) => `infinitary-task-axi tasks --key ${gauge?.key} --field ${field}`,
+        ),
+      );
+    const open = await whole("What do that task and card say?", [
+      ...reads,
+      "infinitary-task-axi open-work --markup",
+    ]);
+    const openFields = await fieldReads("What did that leave out?", open[0]);
+    const ended = await runLines(page, "The gauge reads true, so end both", [
+      `infinitary-card-axi close --card-id ${filed?.id} --reason 'The gauge reads true.'`,
+      `infinitary-task-axi update --task ${gauge?.key} --drop --reason 'The gauge reads true.'`,
+    ]);
+    const closed = await whole("What do they say now that they ended?", reads);
+    const closedFields = await fieldReads("What did that leave out now?", closed[0]);
+    expect(open[3]).toContain("markup reads one card's body: pass card with it.");
+    for (const [state, status, [overview = "", words, markup], fields] of [
+      ["open", "open", open, openFields],
+      ["closed", "dropped", closed, closedFields],
+    ] as const) {
+      expect(namedFields(overview), state).toContain("policies");
+      expect(overview, state).toContain('"title":"Repair the gauge"');
+      expect(overview, state).toContain(`"status":"${status}"`);
+      // The rebuild below leaves a named field short when its read was refused, so count them here.
+      expect(
+        fields.map((read) => parseTasksFieldPage(read)?.field),
+        state,
+      ).toEqual(namedFields(overview));
+      // It throws when a field's read stops short of the whole.
+      const [row] = readPagedTaskQuery([overview, ...fields]);
+      expect(row, state).toMatchObject({
+        policies: { delivery: { source: expect.any(String) } },
+        // A task's folder and computer are named once it has left the backlog.
+        ...(state === "closed"
+          ? {
+              computer: expect.stringMatching(/./),
+              evidence_folder: expect.stringContaining(gauge?.id ?? "no task"),
+            }
+          : {}),
+      });
+      expect(words, state).toContain(`"state":"${state}"`);
+      expect(words, state).toContain('"body":"It waits in the backlog."');
+      for (const choice of CHOICES) expect(words, state).toContain(JSON.stringify(choice));
+      expect(words, state).toContain(
+        "infinitary-task-axi open-work with card and markup true reads it",
+      );
+      expect(markup, state).toContain("<p>It waits in the backlog.</p>");
+    }
+
     const names = requestToolNames(requests(mockProvider).at(-1) ?? "").filter((name) =>
       name.startsWith(prefix),
     );
     expect(names.sort()).toEqual([`${prefix}${SEAT_COMMAND_TOOL_NAME}`, `${prefix}read_more`]);
     await test.info().attach("command-answers", {
-      body: JSON.stringify({ card, record, help, both, wrong, refusals, names }, null, 2),
+      body: JSON.stringify(
+        {
+          card,
+          record,
+          help,
+          both,
+          wrong,
+          refusals,
+          open,
+          openFields,
+          ended,
+          closed,
+          closedFields,
+          names,
+        },
+        null,
+        2,
+      ),
       contentType: "application/json",
     });
   });

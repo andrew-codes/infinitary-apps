@@ -1,4 +1,6 @@
 import Database from "better-sqlite3";
+import { attachTaskSearch } from "../storage/taskSearchFile";
+import { openTaskSearchIndex } from "../storage/taskSearchIndex";
 import type { RecordChild, RecordParent } from "./protocol";
 import { RecordReadEngine } from "./recordEngine";
 
@@ -18,8 +20,15 @@ function receive(message: RecordParent): void {
   if (message.type === "open") {
     try {
       const db = new Database(message.path, { readonly: true, fileMustExist: true });
+      // The writer opens first of the two on the index's file: it makes the
+      // file, which a read-only connection can only attach as it stands.
+      // Its connection may make files, unlike the first, since an attached
+      // file opens as its connection did; the record itself is there already.
+      const writer = new Database(message.path);
+      const index = openTaskSearchIndex(writer, { remake: false });
+      if (index) attachTaskSearch(db, writer);
       db.pragma("query_only = ON");
-      engine = new RecordReadEngine(db);
+      engine = new RecordReadEngine(db, index);
       send({ type: "ready" });
     } catch (error) {
       send({ type: "failed", message: String(error) });

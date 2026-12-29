@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-browser-look-dots-fields",
+      "reason": "Finishes two changes no release has shipped yet, a theme's own look and the phone layout in a phone's browser: in that layout a look's square corners now leave status dots round and its missing lines leave the amount field and an unused account stop outlined, as the look's own note already promises. Dark, Light and built-in themes draw as before."
+    }
+  ]
+}

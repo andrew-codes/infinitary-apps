@@ -24,6 +24,7 @@ export function channelFixture(bundleAxiProcess: () => Promise<string>) {
   async function openChannel(
     keysDir = join(scratchDir("infinitary-axi-channel-"), "task-channel"),
     answering?: (shell: string) => void,
+    onDisk?: () => Promise<void>,
   ) {
     const channel = await AxiChannel.open({
       spawner: forkChildProcess(entry),
@@ -31,6 +32,7 @@ export function channelFixture(bundleAxiProcess: () => Promise<string>) {
       version: "9.9.9-test",
       keysDir,
       ...(answering ? { answering } : {}),
+      ...(onDisk ? { onDisk } : {}),
     });
     channels.push(channel);
     return channel;

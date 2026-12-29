@@ -8,6 +8,7 @@
   "pastEndingFirstmateChose": "Your first mate chose {label}",
   "pastEndingHostWithdrawal": "Taken down by the app",
   "pastEndingPutOffByReply": "Put off by your reply",
+  "pastEndingQuietMerge": "Not shown: notes for work that merges on its own are off",
   "pastEndingSettledByReply": "Settled by your reply",
   "pastEndingTaskRetired": "Taken down when the task ended",
   "pastEndingUnknown": "Closed",

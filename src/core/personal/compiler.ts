@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
-import { builtinModules, createRequire } from "node:module";
+import { builtinModules } from "node:module";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { ownHostModule } from "@shared/codeNames";
 import {
@@ -15,6 +15,7 @@ import {
   panelCardViewSource,
 } from "@shared/plugins/panelCards";
 import type TypeScript from "typescript";
+import { loadTypeScript } from "./typescriptModule";
 
 /**
  * The personal-extension compiler (talk-to-personalize Step 2, report
@@ -106,18 +107,7 @@ const LOCAL_EXTENSIONS = [".tsx", ".ts", ".jsx", ".js", ".mjs"];
 const STYLESHEET_EXTENSION = ".css";
 const HASH_LENGTH = 16;
 
-/**
- * The TypeScript compiler, loaded at the first compile rather than with the
- * app's code: it is one of the largest files the app would otherwise read at
- * every start, and a start that compiles no panel never needs it
- * (docs/architecture.md, "Loading the main code").
- */
 let ts: typeof TypeScript;
-function loadTypeScript(): void {
-  // Required, not imported: the build's own panel compile runs this module
-  // in a module runner that is closed by the time it compiles.
-  ts ??= createRequire(import.meta.url)("typescript") as typeof TypeScript;
-}
 
 function transpileOptions(): TypeScript.CompilerOptions {
   return {
@@ -143,7 +133,7 @@ type GraphModule = {
 };
 
 export async function compilePersonalModule(options: CompileOptions): Promise<CompiledModule> {
-  loadTypeScript();
+  ts = loadTypeScript();
   const extensionRoot = await realDir(options.extensionDir);
   const entry = join(extensionRoot, PERSONAL_ENTRY_FILES[options.kind]);
   const views = options.kind === "panel" ? await cardViews(options.extensionId, extensionRoot) : [];

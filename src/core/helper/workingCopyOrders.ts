@@ -1,13 +1,13 @@
 import { join } from "node:path";
-import { englishOf, said } from "@shared/i18n/said";
+import { saidLine, saidPart } from "@shared/i18n/said";
 import { cutText } from "@shared/textCut";
 import type { WorkOrderChannel, WorkOrderRequest, WorkOrderResponse } from "@shared/work";
 import type { ModelSession } from "../session/session";
 import { HANDOVER_IN_DIR_NAME } from "../tasks/handoverFiles";
-import { ForgeAuthRequiredError } from "../workspace/forgeAuth";
+import { ForgeAuthRequiredError, OrganizationBlocksError } from "../workspace/forgeAuth";
 import type { MovedFolders } from "../workspace/workMove";
 import type { PlacedTaskState, PlacedTasks } from "./placedTasks";
-import type { WorkingCopies } from "./workingCopies";
+import { RuntimeNotReady, type WorkingCopies } from "./workingCopies";
 
 /** What a working copy's order reads and writes of a conversation `SessionHost` holds here. */
 export type CopyingConversation = {
@@ -68,6 +68,7 @@ export async function workingCopyOrder<H extends CopyingConversation>(
           fileStats,
           countFrom,
           landed,
+          ownEarlier,
         },
       ] = request as WorkOrderRequest<"inf:working-copy:revision">;
       return copies.revision(
@@ -83,6 +84,7 @@ export async function workingCopyOrder<H extends CopyingConversation>(
           head,
           landed: landed?.find(({ version }) => version === head)?.merge,
         })),
+        ownEarlier,
       );
     }
     case "inf:working-copy:status": {
@@ -120,7 +122,7 @@ export async function workingCopyOrder<H extends CopyingConversation>(
         return {
           outcome: "refused",
           kind: "closed",
-          text: englishOf(said("crewmateMoveRefusedClosed")),
+          ...saidLine(saidPart("crewmateMoveRefusedClosed")),
         } satisfies WorkOrderResponse<"inf:working-copy:move-check">;
       return copies.rehearseMoveIn(check);
     }
@@ -159,6 +161,7 @@ export async function workingCopyOrder<H extends CopyingConversation>(
             prepare.branch,
             prepare.workingBranch,
             prepare.local,
+            prepare.runsIn,
           );
         } catch (caught) {
           // The host wants this computer's own sign-in: a typed answer, so
@@ -172,6 +175,8 @@ export async function workingCopyOrder<H extends CopyingConversation>(
             answer = {
               refused: "preparation-failed",
               message: cutText(caught instanceof Error ? caught.message : String(caught), 2000),
+              ...(caught instanceof RuntimeNotReady ? { runtime: caught.fact } : {}),
+              ...(caught instanceof OrganizationBlocksError ? { block: caught.block } : {}),
             };
             break;
           }

@@ -3,7 +3,7 @@ import type {
   PanelKnowledgeEntryConnection,
   PanelKnowledgeGraph,
 } from "@infinitary/contracts";
-import { Button, focusWithRing } from "@infinitary/ui";
+import { Button, focusWithRing, IconButton } from "@infinitary/ui";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -49,8 +49,8 @@ import { connectionKindLine } from "./words";
 
 type ReadyGraph = Extract<PanelKnowledgeGraph, { state: "ready" }>;
 
-/** The drawing's height; its width is the pane's. */
-export const GRAPH_HEIGHT = 360;
+/** The drawing's height, whole with its controls in a 14-inch laptop's window; its width is the pane's. */
+export const GRAPH_HEIGHT = 336;
 
 export type GraphViewProps = {
   graph: ReadyGraph;
@@ -103,6 +103,38 @@ function countLine(graph: ReadyGraph): string {
   return `${concepts} · ${connections} · 3D`;
 }
 
+/** One of the camera's icon buttons, its name and key in the label on rest. */
+function CameraButton({
+  label,
+  keys,
+  mark,
+  onPress,
+}: {
+  label: string;
+  keys: string;
+  /** The icon's path, on a 24px box. */
+  mark: string;
+  onPress: () => void;
+}) {
+  return (
+    <IconButton label={label} keys={keys} size={24} tone="quiet" onClick={onPress}>
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d={mark} />
+      </svg>
+    </IconButton>
+  );
+}
+
 type Drag = {
   pointer: number;
   x: number;
@@ -131,13 +163,27 @@ export function GraphView({
 }: GraphViewProps) {
   const holderRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
+  const controlsRef = useRef<HTMLDivElement>(null);
+  /** Where the camera's controls sit over the drawing, which no label may take. */
+  const [controls, setControls] = useState<Box | null>(null);
   useLayoutEffect(() => {
     const holder = holderRef.current;
     if (!holder) return;
-    const measure = () => setWidth(Math.max(260, Math.round(holder.clientWidth)));
+    const measure = () => {
+      setWidth(Math.max(260, Math.round(holder.clientWidth)));
+      const box = controlsRef.current;
+      if (box)
+        setControls({
+          x: box.offsetLeft,
+          y: box.offsetTop,
+          width: box.offsetWidth,
+          height: box.offsetHeight,
+        });
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(holder);
+    if (controlsRef.current) observer.observe(controlsRef.current);
     return () => observer.disconnect();
   }, []);
 
@@ -378,6 +424,7 @@ export function GraphView({
     width: point.radius * 2 + 4,
     height: point.radius * 2 + 4,
   }));
+  if (controls) taken.push(controls);
   // Labels in the order they matter, each where it covers nothing placed
   // before it: the selected connection's predicate (or the selected
   // concept's own claims'), then the lit concepts' names, then the
@@ -634,65 +681,61 @@ export function GraphView({
             ))}
           </svg>
         </div>
+        <div className="fm-kg-camera" data-knowledge-camera-controls="" ref={controlsRef}>
+          <CameraButton
+            label={m.knowledgePanelOrbitLeft()}
+            keys="⇧←"
+            mark="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"
+            onPress={() =>
+              step(
+                (from) => orbitStep(from, "left"),
+                () => m.knowledgePanelCameraOrbitedLeft(),
+              )
+            }
+          />
+          <CameraButton
+            label={m.knowledgePanelOrbitRight()}
+            keys="⇧→"
+            mark="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"
+            onPress={() =>
+              step(
+                (from) => orbitStep(from, "right"),
+                () => m.knowledgePanelCameraOrbitedRight(),
+              )
+            }
+          />
+          <CameraButton
+            label={m.knowledgePanelZoomOut()}
+            keys="−"
+            mark="M5 12h14"
+            onPress={() => step((from) => zoomStep(from, "out"), zoomWords)}
+          />
+          <span className="fm-kb-count" data-knowledge-zoom="">
+            {Math.round(camera.zoom * 100)}%
+          </span>
+          <CameraButton
+            label={m.knowledgePanelZoomIn()}
+            keys="+"
+            mark="M5 12h14M12 5v14"
+            onPress={() => step((from) => zoomStep(from, "in"), zoomWords)}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              step(
+                () => HOME_CAMERA,
+                () => m.knowledgePanelCameraReset(),
+              )
+            }
+          >
+            {m.knowledgePanelResetView()}
+          </Button>
+        </div>
       </div>
       <p className="fm-kb-legend">{m.knowledgePanelGraphLegend()}</p>
-      <div className="fm-kb-controls">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            step(
-              (from) => orbitStep(from, "left"),
-              () => m.knowledgePanelCameraOrbitedLeft(),
-            )
-          }
-        >
-          {m.knowledgePanelOrbitLeft()}
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            step(
-              (from) => orbitStep(from, "right"),
-              () => m.knowledgePanelCameraOrbitedRight(),
-            )
-          }
-        >
-          {m.knowledgePanelOrbitRight()}
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => step((from) => zoomStep(from, "in"), zoomWords)}
-        >
-          {m.knowledgePanelZoomIn()}
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => step((from) => zoomStep(from, "out"), zoomWords)}
-        >
-          {m.knowledgePanelZoomOut()}
-        </Button>
-        <span className="fm-kb-count" data-knowledge-zoom="">
-          {Math.round(camera.zoom * 100)}%
-        </span>
-        <span className="fm-kb-spacer" />
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            step(
-              () => HOME_CAMERA,
-              () => m.knowledgePanelCameraReset(),
-            )
-          }
-        >
-          {m.knowledgePanelResetView()}
-        </Button>
-      </div>
-      <p id="fm-kg-keys" className="fm-kb-hint">
+      {/* The drawing's accessible description: read with its name, never drawn. */}
+      <p id="fm-kg-keys" hidden>
         {m.knowledgePanelPointerHint()}
         <br />
         {m.knowledgePanelKeyHint()}

@@ -33,6 +33,9 @@ export type HomePersonal = {
   onChange: (listener: () => void) => () => void;
 };
 
+/** A computer that reports its own administrator policy at each contact (`managed-policy.md`). */
+const MANAGED_POLICY = contractChange("managed-policy");
+
 const keepAnswerSchema = workOrders["inf:session:personal"].response;
 
 /**
@@ -61,6 +64,12 @@ export class PersonalSync {
        * set goes without its plugin files.
        */
       policy?: (deviceId: string) => EffectivePolicy;
+      /**
+       * Whether that computer reported its policy in this contact: one that
+       * reports it is sent nothing before the report, since until then
+       * `policy` reads its own keys as none (`SaidPolicies.reportedInContact`).
+       */
+      policyReported?: (deviceId: string) => boolean;
     },
   ) {}
 
@@ -99,6 +108,13 @@ export class PersonalSync {
   }
 
   private allowed(deviceId: string): EffectivePolicy | undefined {
+    const reported = this.options.policyReported;
+    if (
+      reported &&
+      listsChange(this.options.devices.version(deviceId)?.changes, MANAGED_POLICY) &&
+      !reported(deviceId)
+    )
+      return undefined;
     const policy = this.options.policy?.(deviceId) ?? NO_POLICY;
     return policy.disablePersonalResources ? undefined : policy;
   }

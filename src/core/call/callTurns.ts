@@ -232,7 +232,9 @@ export class CallTurns {
       }
       case "said": {
         const turn = this.reply && this.byKey(this.reply.turn);
-        if (turn?.voice?.reply === this.reply?.id && turn?.voice) turn.voice.text += event.text;
+        // A new response's space before its first words falls away when they open a reply.
+        if (turn?.voice?.reply === this.reply?.id && turn?.voice)
+          turn.voice.text += turn.voice.text ? event.text : event.text.trimStart();
         return;
       }
       case "reply-cut":
@@ -568,6 +570,14 @@ function snapshot(turn: Turn): CallTurn {
   };
 }
 
+type PlayingReply = {
+  id: string;
+  playsUntil: number;
+  audible?: true;
+  /** The reply's last words so far, held ones included. */
+  tail?: string;
+};
+
 /**
  * Where each of the voice's replies starts and ends, from its audio
  * (docs/live-voice.md, "Turns"): a reply starts with the first audio or
@@ -580,11 +590,19 @@ function snapshot(turn: Turn): CallTurn {
  * replay, 270 to 490 ms after playout). Audio inside the spare puts them in
  * the reply it continues; the spare running out, or a cut, starts a reply
  * of their own, which audio soon after then joins.
+ *
+ * A new response's first words get a space when they join a reply whose
+ * words end without one: Grok writes "Going to card four." and "No card is
+ * titled card four." as two responses, with no space between. Only the
+ * response's start decides it, since words inside one response, such as
+ * "1." and "5", are joined as they come.
  */
 export class ReplyClock {
   private count = 0;
-  private current: { id: string; playsUntil: number; audible?: true } | undefined;
+  private current: PlayingReply | undefined;
   private held: string[] = [];
+  /** The last words `said` took, with the space it gave them; what the words push sends. */
+  words = "";
   /**
    * The reply that played out last, until the next starts: a provider's cut
    * can come after the audio it stops ran out here, and still names it.
@@ -612,15 +630,22 @@ export class ReplyClock {
     return events;
   }
 
-  /** Words of the voice; a reply whose words come before its audio starts with them. */
-  said(at: number, text: string): CallTurnEvent[] {
+  /**
+   * Words of the voice, `opens` when they start a new response; a reply
+   * whose words come before its audio starts with them.
+   */
+  said(at: number, piece: string, opens?: boolean): CallTurnEvent[] {
     const events = this.pass(at);
     const current = this.current;
+    const text =
+      opens && /\S$/.test(current?.tail ?? "") && /^\S/.test(piece) ? ` ${piece}` : piece;
+    this.words = text;
+    if (current) current.tail = text;
     if (current?.audible && at >= current.playsUntil) {
       this.held.push(text);
       return events;
     }
-    this.start(at, events);
+    this.start(at, events).tail = text;
     events.push({ at, kind: "said", text });
     return events;
   }
@@ -668,12 +693,9 @@ export class ReplyClock {
     this.held = [];
   }
 
-  private start(
-    at: number,
-    events: CallTurnEvent[],
-  ): { id: string; playsUntil: number; audible?: true } {
+  private start(at: number, events: CallTurnEvent[]): PlayingReply {
     if (this.current) return this.current;
-    const reply = { id: `${this.prefix}r${++this.count}`, playsUntil: at };
+    const reply: PlayingReply = { id: `${this.prefix}r${++this.count}`, playsUntil: at };
     this.current = reply;
     delete this.last;
     events.push({ at, kind: "reply-start", reply: reply.id });

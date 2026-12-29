@@ -18,6 +18,7 @@ Reading once per piece would read the transcript and write the adjunct below for
 `visitSessionDelta` in the existing session reader visits only appended whole lines and retains only a copy of an incomplete current line, not accumulated history.
 A first activation checkpoints completed existing history without scanning it; later activations recover the uncheckpointed suffix.
 An incomplete or unavailable source supplies no positive repetition evidence.
+What a source that cannot be read on does to the task's others is in "A stuck conversation".
 
 `SessionCompletionStore` owns the derived `completions.sqlite` adjunct in the task root, outside the copied session-record folder, including its source cursors, in-flight argument digests and pending compact observations.
 Its database is on the database thread (`src/core/storage/sqliteThread.ts`), and so are its reads of the transcript, at most 1 MiB a read, and the follower's other looks at the disk: no commit and no read holds the main thread, which only splits and parses the lines the thread hands back.
@@ -35,6 +36,25 @@ The operation digest covers the tool name and canonical arguments; the result di
 Hashing uses bounded pieces of the existing strings without decoding or rereading image files.
 Beside the result digest, each completed observation carries whether that call's own result said it failed, a typed fact read from the transcript's error flag.
 After pairing and hashing, only compact digests and references remain in the detector's records.
+
+## A stuck conversation
+
+A task's conversations share one adjunct,
+and a conversation is stuck when a scan of it fails:
+a whole line that does not parse,
+a record that cannot be read,
+a write the database refuses or an observation its owner does not take.
+A stuck conversation keeps its checkpoint and holds up none of the task's others:
+a follower's first pass tries every conversation the adjunct holds,
+in the order first activated,
+then the current one,
+and each later pass tries the current one and those still stuck.
+So one that can be read again is caught up without a restart, and a line that never parses keeps only its own conversation's later work unobserved.
+A database that cannot be opened holds up them all, since it holds every checkpoint.
+
+`followCompletions` logs each stuck place once while it lasts: the conversation's file name, the byte its checkpoint stands at and the failure.
+The place is logged again only when that byte or failure changes, when the conversation was read on in between, or after a restart.
+The log line never quotes the conversation: a parser's message does, so such an error is given by its name alone.
 
 ## Task state and delivery
 
@@ -77,3 +97,4 @@ Period retirement deletes the previous period's derived operation rows; session 
 
 The behavior and deterministic work checks live in `src/core/pi/repetition.contract.test.ts`, including actual read-tool picture results, both source dialects, interleaving, changed errors, guidance, compaction, ordering, duplicate delivery and crash/restart.
 `src/core/storage/sessionCompletionStore.test.ts` checks the adjunct's order with a crash or a failed write at every one of a conversation's writes and hand-ons, and every ordered pair of them.
+`src/core/session/followCompletions.stuck.test.ts` checks a stuck conversation beside others, for every mix of up to three conversations.

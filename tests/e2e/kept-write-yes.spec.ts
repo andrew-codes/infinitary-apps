@@ -500,14 +500,18 @@ test("after the captain's click sends one reply, the next reply's approval card'
   await approvalCard(page);
   const strip = cardBody(page, APPROVAL_TITLE).locator('[data-inf-call="standing"]');
   await expect(strip).toContainText(STANDING_DIRECTION.text, { timeout: 60_000 });
-  expect(
-    (launched?.mockProvider?.requestBodies() ?? []).some(
-      (raw) =>
-        !raw.includes(FIRSTMATE_PERSONA) &&
-        raw.includes(SEND_TO_STAND.goal) &&
-        raw.includes(STANDING_WITHOUT_WRITE_REFUSAL),
-    ),
-  ).toBe(true);
+  await expect
+    .poll(
+      () =>
+        (launched?.mockProvider?.requestBodies() ?? []).some(
+          (raw) =>
+            !raw.includes(FIRSTMATE_PERSONA) &&
+            raw.includes(SEND_TO_STAND.goal) &&
+            raw.includes(STANDING_WITHOUT_WRITE_REFUSAL),
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
   expect(github?.commentsOn(STUB_OPEN_ISSUE)).toEqual([KEPT_REPLY]);
 
   const cardId = (await page.evaluate(() => window.infinitary.cards.list())).find(

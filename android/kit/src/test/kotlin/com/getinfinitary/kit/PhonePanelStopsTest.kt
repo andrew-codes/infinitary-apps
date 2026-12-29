@@ -13,7 +13,7 @@ import org.junit.Test
  * "Panels"). The iPhone's `PhonePanelStopsTests` runs the same cases.
  */
 class PhonePanelStopsTest {
-    private enum class Event { Hide, Decide, Show, End, Stop, Answer, Steady, Retry }
+    private enum class Event { Hide, Decide, Fold, Show, End, Stop, Answer, Steady, Retry }
 
     /** One event, the panel's sight after it, what the panel did about a stop, and whether it drew a new page. */
     private class Step(val event: Event, val sight: Sight, val next: Next?, val drew: Boolean)
@@ -28,7 +28,12 @@ class PhonePanelStopsTest {
     /** What the panel owes an end or a stop now, read back from all that happened to it. */
     private fun owed(event: Event, sight: Sight, past: List<Step>): Next = when (sight) {
         Sight.Hidden -> Next.Wait
-        Sight.Deciding -> if (sinceHidden(past).any { it.sight == Sight.Deciding && it.next == Next.Redraw }) Next.Wait else Next.Redraw
+        Sight.Deciding, Sight.Header -> {
+            // Once each time the app or the tab comes back, and once each time the captain folds the panel.
+            val since = sinceHidden(past)
+            val folded = since.indices.lastOrNull { it > 0 && since[it].event == Event.Fold && since[it - 1].sight == Sight.InView } ?: 0
+            if (since.drop(folded).any { it.sight != Sight.InView && it.next == Next.Redraw }) Next.Wait else Next.Redraw
+        }
         Sight.InView -> {
             val fresh = past.indexOfLast { it.event == Event.Steady || it.event == Event.Retry }
             val counted = past.indices.any { index ->
@@ -43,6 +48,7 @@ class PhonePanelStopsTest {
     private fun PhonePanelStops.take(event: Event): Pair<Next?, Boolean> = when (event) {
         Event.Hide -> null to see(Sight.Hidden)
         Event.Decide -> null to see(Sight.Deciding)
+        Event.Fold -> null to see(Sight.Header)
         Event.Show -> null to see(Sight.InView)
         Event.End -> ended().let { it to (it == Next.Redraw) }
         Event.Stop -> stopped().let { it to (it == Next.Redraw) }
@@ -57,7 +63,7 @@ class PhonePanelStopsTest {
             if (past.size == 8) return
             val sight = past.lastOrNull()?.sight ?: Sight.Hidden
             for (event in Event.entries) {
-                val seen = when (event) { Event.Hide -> Sight.Hidden; Event.Decide -> Sight.Deciding; Event.Show -> Sight.InView; else -> null }
+                val seen = when (event) { Event.Hide -> Sight.Hidden; Event.Decide -> Sight.Deciding; Event.Fold -> Sight.Header; Event.Show -> Sight.InView; else -> null }
                 val possible = if (seen != null) seen != sight else if (event == Event.Retry) offered else page
                 if (!possible) continue
                 // The rule's object cannot be copied, so each order starts a new one from the first event.

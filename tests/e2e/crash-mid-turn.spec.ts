@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { seatTool } from "../../src/core/axi/appToolWords";
 import { CRASH_HELD_WORDS } from "../../src/core/orchestrator/outageWakes";
 import { RESTART_REPLAY_NOTE } from "../../src/core/orchestrator/wakes";
 import { FIRSTMATE_PERSONA } from "../../src/core/pi/piResources";
@@ -9,7 +10,7 @@ import { resizeWindow } from "./layout";
 import { SPAWN_PROMPT_MARKER, startMockProvider } from "./mockProvider";
 import { heroShot, regionShot } from "./pictures";
 import { promptInput } from "./prompt";
-import { providerMessages, requestToolNames } from "./providerRequest";
+import { crewmateToolNames, providerMessages } from "./providerRequest";
 import { openRecord, recordCard } from "./rails";
 import { readSavedData } from "./savedData";
 import { CRASH_REPLAY_PROMPT_MARKER, crashReplay } from "./scenarios/crashReplay";
@@ -53,7 +54,7 @@ test("a crewmate turn the app stops under twice in a row is held with its messag
         (body) =>
           body.includes(CRASH_REPLAY_PROMPT_MARKER) &&
           !body.includes(FIRSTMATE_PERSONA) &&
-          requestToolNames(body).includes("report") &&
+          crewmateToolNames(body).includes("report") &&
           providerMessages(body).at(-1)?.role === "user",
       );
   /** The first mate's model calls that carry the held lane's wake. */
@@ -139,8 +140,8 @@ test("a crewmate turn the app stops under twice in a row is held with its messag
 
     await test.step("the first mate hears it once, with the ways on", async () => {
       const wake = toldFirstmate()[0] ?? "";
-      expect(wake).toContain(`update_task task ${task.key} unstick restart`);
-      expect(wake).toContain("steer_crewmate");
+      expect(wake).toContain(`${seatTool("update_task")} task ${task.key} unstick restart`);
+      expect(wake).toContain(seatTool("steer_crewmate"));
       // Told once: a later first mate turn does not carry the same wake again.
       const held = providerMessages(toldFirstmate().at(-1) ?? "").filter(
         (message) => message.role === "user" && message.text.includes(CRASH_HELD_WORDS),

@@ -5,6 +5,7 @@ import { type CardRowEnding, declaredChoice, readsNote } from "../storage/cardRo
 import type { CardResolution, DuplicateResult, ResolutionHead } from "../storage/cardStore";
 import type { CardEvidence } from "./cardEvidence";
 import type { CardServiceHost } from "./cardStackTypes";
+import type { AnswerClose } from "./keepsOpen";
 
 /**
  * What a card's resolution does and records: its task's `card_resolved`, the
@@ -76,13 +77,15 @@ export class CardResolutions {
    * On an ANSWER task the captain's choice is also the CLOSE (Task B,
    * captain F2 A): the card was the deliverable, and answering it closes
    * the row `done/answered`, unless its crewmate declared the card
-   * `continues` (INF-1226). Explicit Done also receipts a marked saved
+   * `continues` (INF-1226) or another card on the task still asks
+   * (`cardHoldingAnswer`). Explicit Done also receipts a marked saved
    * answer. The corner never ends work: aside and saved-answer reads send
    * no author notification. Only an ordinary read or duplicate closure
    * reaches the live author, through the separate `tellCardClosed` path;
    * only the ordinary read acknowledges its note.
    * Returns whether it closed, because the click's ordinary round-trip to a
-   * still-running crewmate has nowhere to go once the task is closed.
+   * still-running crewmate has nowhere to go once the task is closed, or the
+   * card it stays open for, which that crewmate is told.
    * `observation` is the card evidence's record of the same resolution,
    * which the task's event names as that occurrence (its alias on
    * the unified timeline, docs/task-record.md).
@@ -115,7 +118,7 @@ export class CardResolutions {
     answers?: CardAnswer[],
     observation?: string,
     carried?: ChoiceCarriedRecord,
-  ): boolean {
+  ): AnswerClose {
     const tasks = this.host.tasks;
     const { how, action } = resolved;
     const chosen = how === "chose" ? card.actions.find((entry) => entry.id === action) : undefined;
@@ -131,7 +134,7 @@ export class CardResolutions {
       ...(observation ? { observation } : {}),
       ...(carried ? { carried } : {}),
     };
-    let closedAnswer = false;
+    let closedAnswer: AnswerClose = false;
     if (card.taskId && tasks.get(card.taskId)?.delivery?.captainAction) {
       // The required-action card's own Not now (`requiredActionCard.ts`).
       if (how === "chose" && action === "defer") tasks.delivery.deferCaptainAction(card.taskId);

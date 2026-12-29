@@ -6,6 +6,11 @@ import type { CardPicture } from "@shared/cards";
 import { placedTaskFolders } from "@shared/work";
 import { describe, expect, it } from "vitest";
 import { fillMapPart, MAP_DATA } from "../../../tests/helpers/architectureMap";
+import {
+  ADDING_ENGINE,
+  HARBOUR_LIBRARY,
+  keptLibraryName,
+} from "../../../tests/helpers/cardLibraryFixture";
 import { expectBytesEqual } from "../../../tests/helpers/expectBytes";
 import { projectFontBytes } from "../../../tests/helpers/fontFixture";
 import { gif } from "../../../tests/helpers/gifFixture";
@@ -18,6 +23,7 @@ import {
   sessionHostHooks,
   TASK,
 } from "../../../tests/helpers/sessionHostWorld";
+import { APP_COMMAND_TOOL_NAME } from "../axi/names";
 import { CREWMATE_TOOLS } from "../pi/crewmateTaskTools";
 
 sessionHostHooks();
@@ -68,7 +74,8 @@ describe("a conversation held on a computer that runs work", () => {
       `${picture?.request.id}.png`,
     );
     const toolEnd = at.home.events.find(
-      (record) => record.event.type === "tool_end" && record.event.toolName === "emit_card",
+      (record) =>
+        record.event.type === "tool_end" && record.event.toolName === APP_COMMAND_TOOL_NAME,
     );
     expect(toolEnd?.event).toMatchObject({ isError: false });
   });
@@ -247,7 +254,8 @@ describe("a conversation held on a computer that runs work", () => {
 
     expect(at.home.effects.map((effect) => effect.channel)).toEqual([]);
     const toolEnd = at.home.events.find(
-      (record) => record.event.type === "tool_end" && record.event.toolName === "emit_card",
+      (record) =>
+        record.event.type === "tool_end" && record.event.toolName === APP_COMMAND_TOOL_NAME,
     );
     expect(toolEnd?.event).toMatchObject({ isError: true });
     // The crewmate reads why, and what to do instead, in the tool's answer.
@@ -310,6 +318,67 @@ describe("a conversation held on a computer that runs work", () => {
       expectBytesEqual(at.home.recordings.get(id) as Buffer, clip);
       const card = at.home.effects.at(-1)?.request.card as { body: string };
       expect(card.body).toContain(`data-inf-sound="app-frame://media/${id}.wav"`);
+    },
+  );
+
+  // INF-17658's plan, section 3: a card a crewmate shows from another computer brings its library
+  // and engine home before it, and an older home, which would never run them, gets no such card.
+  it.each([
+    { homeChanges: ["card-libraries"], keeps: true },
+    { homeChanges: [], keeps: false },
+  ])(
+    "sends a card's code library and engine before the card only to a home that keeps them ($homeChanges)",
+    async ({ homeChanges, keeps }) => {
+      const at = await placed({ homeChanges });
+      await at.open();
+      const folders = placedTaskFolders(join(at.dataDir, "tasks"), TASK);
+      // Past one piece, so the engine crosses in two.
+      const engine = Buffer.concat([ADDING_ENGINE, Buffer.alloc(CARD_MEDIA_PIECE_BYTES)]);
+      writeFileSync(join(folders.evidence, "harbour.js"), HARBOUR_LIBRARY);
+      writeFileSync(join(folders.evidence, "engine.wasm"), engine);
+      model([
+        {
+          tools: [
+            {
+              name: "emit_card",
+              args: {
+                title: "An engine from another Mac",
+                body: `<p>Six boats.</p><script src="${join(folders.evidence, "harbour.js")}"></script><script type="application/octet-stream" src="${join(folders.evidence, "engine.wasm")}"></script>`,
+              },
+            },
+          ],
+        },
+        { text: "Done." },
+      ]);
+      await at.order("inf:session:prompt", [
+        { orderId: "rows:code", task: TASK, text: "Show it." },
+      ]);
+      await at.ended(1);
+
+      if (!keeps) {
+        expect(at.home.effects.map((effect) => effect.channel)).toEqual([]);
+        expect(JSON.stringify(api.requests.at(-1)?.body?.messages)).toContain(
+          "runs an older Infinitary that cannot keep a card's code library or binary file",
+        );
+        return;
+      }
+      expect(at.home.effects.map((effect) => effect.channel)).toEqual([
+        "inf:work:media",
+        "inf:work:media",
+        "inf:work:media",
+        "inf:work:card",
+      ]);
+      const code = keptLibraryName(TASK, HARBOUR_LIBRARY, "js");
+      const binary = keptLibraryName(TASK, engine, "bin");
+      expectBytesEqual(
+        at.home.recordings.get(code.slice(0, -3)) as Buffer,
+        Buffer.from(HARBOUR_LIBRARY),
+      );
+      expectBytesEqual(at.home.recordings.get(binary.slice(0, -4)) as Buffer, engine);
+      const card = at.home.effects.at(-1)?.request.card as { body: string };
+      expect(card.body).toBe(
+        `<p>Six boats.</p><script src="app-frame://code/${code}"></script><script type="application/octet-stream" src="app-frame://binary/${binary}"></script>`,
+      );
     },
   );
 
@@ -521,7 +590,8 @@ describe("a conversation held on a computer that runs work", () => {
       await at.ended(1);
 
       const toolEnd = at.home.events.find(
-        (record) => record.event.type === "tool_end" && record.event.toolName === "emit_card",
+        (record) =>
+          record.event.type === "tool_end" && record.event.toolName === APP_COMMAND_TOOL_NAME,
       );
       expect(toolEnd?.event).toMatchObject({ isError: false });
       expect(at.home.effects.map((effect) => effect.channel)).toEqual([

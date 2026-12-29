@@ -33,6 +33,13 @@ Nothing else from your project goes with them.
 Turn **Image generation** off in Settings → **Intelligence** and nothing goes.
 See [Image generation](/subscriptions-and-quota/#image-generation).
 
+## Videos your crew makes
+
+When a crewmate makes a video, its prompt and the starting picture it names, if any, leave to xAI through your Grok subscription, and the video comes back.
+Nothing else from your project goes with them.
+Turn **Video generation** off in Settings → **Intelligence** and nothing goes.
+See [Video generation](/subscriptions-and-quota/#video-generation).
+
 ## Your projects go where they live
 
 A crewmate works in a working copy of your project on your computer.
@@ -47,6 +54,9 @@ The computers and phones you add talk to the computer where your first mate live
 Settings → **Devices** says how they find it.
 **Over the internet** reads "Never. Infinitary does not open this computer to the internet."
 
+When you turn on notifications in a browser you paired, your computer sends each new card's title and first words to that browser's own push service, run by Google, Mozilla, Microsoft or Apple.
+They are end-to-end encrypted, so only that browser can read them: the service can tell one arrived, but never what it says.
+
 A sign-in you type for another computer goes to that computer once.
 The computer where your first mate lives keeps no copy.
 See [Your other computers](/your-other-computers/).
@@ -56,6 +66,7 @@ See [Your other computers](/your-other-computers/).
 When you press **Create link** or **Update link** in a card's Share panel, that card leaves for our share service, sealed on your computer with a key that is part of the link, so we cannot read it.
 It carries only what the panel showed you: what you hid stays hidden, and the thread, the task and attached files stay on your computer.
 Votes and notes on the page are sealed the same way, and your computer reads them back to show them on the card.
+The picture and title the panel shows under **Preview in posts and chats** are the exception: anyone who sees the link sees them, and our share service can read them while it answers a request for the link.
 **End link** deletes it all.
 See [Share a card as a link](/share-a-card/).
 
@@ -130,15 +141,17 @@ That check sends no content of yours and no ID.
 The first check each day, and the first each month, also says that it is the first, so Infinitary Labs can count how many computers use Infinitary.
 This happens whatever the **Diagnostics** switch says, and a copy installed with Homebrew does not send it.
 It downloads a new version only when you choose to update.
+If that download is slow or breaks off, Infinitary may get the same file from GitHub, which then sees the internet address the request comes from, as any website does.
 You can also press **Check for updates** yourself.
 See [Update and remove Infinitary](/update-and-remove/).
 
 ## Shared panels and runbooks
 
-Infinitary reads the public list of panels and runbooks people share, one file on GitHub, once a day, and again when you ask to add one.
-The request is the same from every computer: it carries no account, no ID and no count, and nothing about you or your work.
+Infinitary reads the public list of panels and runbooks people share, one file on GitHub, once a day, and again when you open **Community** in Settings or ask to add one.
+The request names the version of the list it already has, so an unchanged list is not sent again.
+It carries no account, no ID and no count, and nothing about you, your work or what you search for.
 GitHub sees the internet address it comes from, as any website does.
-When you ask to add one from the list, its files come from its author's public repository on GitHub.
+When you open one in the list or ask to add it, its files come from its author's public repository on GitHub.
 
 ## Dictation
 
@@ -147,11 +160,20 @@ The first time you use it, it asks before a one-time download of its speech mode
 Even when your first mate runs on another computer, the computer you speak into keeps the audio to itself.
 Each computer has its own dictation key, switch and speech model.
 
+## A card that uses your camera or microphone
+
+What a card sees or hears through a camera or microphone you allowed stays on that computer until you press something in the card.
+A press can send a little of it as part of your answer, such as a score, a movement or a moment of sound.
+It goes to your first mate or the crewmate who wrote the card, and so to the provider they think through.
+See [A card that uses your camera or microphone](/cards-and-decisions/#a-card-that-uses-your-camera-or-microphone).
+
 ## Calls with your first mate
 
-A call is the one time your voice leaves your computer.
-While a call you started is on, what you say, the title, words and choices of the card in front of you, and your first mate's spoken replies go to the live voice model you picked, with your own sign-in or key: to xAI for Grok Voice, Google for Gemini, OpenAI for GPT-Live and GPT-Realtime, Amazon for Nova Sonic, or OpenRouter, which passes them on to xAI.
+A call sends your voice out as you speak.
+While a call you started is on, what you say, the title, words and choices of the card in front of you, the title, task title and task key of each of your open cards, and your first mate's spoken replies go to the live voice model you picked, with your own sign-in or key: to xAI for Grok Voice, Google for Gemini, OpenAI for GPT-Live and GPT-Realtime, Amazon for Nova Sonic, or OpenRouter, which passes them on to xAI.
+GPT-Live, which only talks, gets no list of your open cards.
 Picking a model also holds one short test call, which sends fixed words, not your voice.
+**Hear it** in the voice's settings also sends fixed words, not your voice, and only the first time for each voice and pace.
 Nothing goes until you accept that provider's approval screen in Settings → **Intelligence** → **Live voice**.
 A call from your phone or tablet sends your voice to your computer over the same connection as the rest of its work ([Your other computers and your phone](#your-other-computers-and-your-phone)), and your computer sends it on.
 Infinitary keeps the words heard and said as text on your computer, and never keeps the sound.
@@ -198,6 +220,16 @@ Your click on **Submit feedback** publishes it, publicly, under your own GitHub 
 - Before your click, one thing goes to GitHub: a search for similar issues, whose words pass the same check.
 
 See [Get help](/get-help/#send-feedback-from-the-app).
+
+## A panel or runbook you share
+
+You start a share yourself: press **Share** on a panel or runbook you made, or ask your first mate.
+One card shows every file, the listing and the GitHub account, and your click on **Share it publicly** publishes them for anyone to read.
+
+- The files go to a public GitHub repository of yours, and a pull request lists them in Infinitary's public project.
+- Your GitHub account also gets a copy of that project, which GitHub needs for the pull request.
+- Infinitary stops a share that holds a key, a path to your home folder or a personal detail it knows, unless you say that detail is meant to be public.
+- Before your click, Infinitary only reads from GitHub: your account, your repository of that name and the listings already there.
 
 ## A report you send from your phone
 

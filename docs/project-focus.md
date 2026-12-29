@@ -70,7 +70,12 @@ The focus the rule reads is the held one, so an id of an archived or removed pro
 - **Off its rail.**
   A panel off for the focus leaves its rail as a panel its own code takes off it does (`data-side-panel-off-rail`), and stays out of the More row: its page runs out of sight until it is let go (`docs/ui-plugins.md`, "A panel let go"), and its place, its collapse and the More pick stay, so it comes back where it was; a rail left empty closes.
 - **Settings → Panels.**
-  A row on Selected projects carries a quiet tag counting them, naming them on rest; its Projects button, or P on the row, opens the projects picker under it (the design skill's `ProjectsPicker`), and a row off for the focus reads "Off in" the project.
+  A row on Selected projects carries a quiet tag counting them,
+  naming them on rest;
+  Projects in its ⋯ menu,
+  or P on the row,
+  opens the projects picker under it (the design skill's `ProjectsPicker`),
+  and a row off for the focus reads "Off in" the project.
   Reset to defaults keeps every panel's projects.
 - **The first mate.**
   The `app_change` `panel` action takes `projects`, a list of project names, keys or ids, or `"all"` (`src/shared/panelActions.ts`, resolved by `panelProjectIds` in `src/core/pi/appTools.ts`), and its feed line names the projects.

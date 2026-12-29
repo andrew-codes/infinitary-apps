@@ -1,6 +1,6 @@
 import type { TimelineEntry } from "@shared/timeline";
 import { timelineSummaryLine } from "@shared/timelineWords";
-import { withReaderDataReminder } from "../orchestrator/readerData";
+import { holdsReaderData, withReaderDataReminder } from "../orchestrator/readerData";
 import { servedTypedReply } from "../orchestrator/readerReplies";
 import type { AskRecord } from "../storage/askStore";
 import type { TaskEvent } from "../storage/taskEventStore";
@@ -8,7 +8,7 @@ import type { TaskTimeline, TimelineRecord } from "./taskTimeline";
 
 type AskTasks = {
   get(id: string): { shape?: { unsafe_data_reader?: boolean } | null } | undefined;
-  capture: { getAsk(id: string): Pick<AskRecord, "typedUnder"> | undefined };
+  capture: { getAsk(id: string): Pick<AskRecord, "typedUnder" | "text"> | undefined };
 };
 
 type ReplyUnder = Pick<TaskTimeline, "replyUnder">;
@@ -30,6 +30,24 @@ function servedAsk(
   if (!typed) return undefined;
   const served = servedTypedReply(tasks, typed, event.text, cards.replyUnder(typed));
   return served && { event: { ...event, text: served.text }, mark: served.mark };
+}
+
+/**
+ * Whether an agent reads any words of a captain's message as a reader's
+ * (`servedTypedReply`), for a read that serves only a cut of it: the cut can
+ * no longer be told apart into the captain's words and the card's, so its
+ * caller marks it whole.
+ */
+export function askHoldsReaderWords(
+  askId: string,
+  tasks: AskTasks,
+  cards: ReplyUnder | undefined,
+): boolean {
+  const ask = tasks.capture.getAsk(askId);
+  if (!ask?.typedUnder) return false;
+  const under = cards?.replyUnder(ask.typedUnder) ?? {};
+  const served = servedTypedReply(tasks, ask.typedUnder, ask.text, under);
+  return served !== undefined && holdsReaderData(served.text);
 }
 
 /**

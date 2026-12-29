@@ -100,7 +100,8 @@
   box-sizing: border-box;
   max-width: 82%;
   padding: 3px 10px;
-  border-radius: 11px 11px 4px 11px;
+  border-radius: calc(11px * var(--corners, 1)) calc(11px * var(--corners, 1))
+    calc(4px * var(--corners, 1)) calc(11px * var(--corners, 1));
   background: color-mix(in srgb, var(--fg-1) 8%, transparent);
   color: var(--fg-1);
   font-size: var(--text-sm);

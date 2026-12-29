@@ -1,4 +1,5 @@
 import { CARD_DRAFTS, type CardDraft, type CardDraftChange } from "@shared/cardDrafts";
+import { OPENED_TEXT_ANSWER } from "@shared/cards";
 import type { FrameAnswer, FrameAnswers } from "@shared/plugins/bridge";
 import type { StoredReviewModelPick } from "@shared/reviewModelPick";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -187,6 +188,27 @@ describe("startCardDrafts", () => {
     await vi.advanceTimersByTimeAsync(DRAFT_QUIET_MS * 2);
     expect(at.draft).toHaveBeenCalledTimes(1);
     expect(at.draft.mock.calls[0]?.[1]).toMatchObject({ words: "Start after the tide" });
+  });
+
+  // Intent (INF-18817's approved plan: "Your ticks and your place stay"): an
+  // opened text the draft keeps is no pick, so the footer and the question
+  // before a close count only the captain's one untick.
+  it("counts no opened text as a pick before the body reads", async () => {
+    vi.useFakeTimers();
+    stubStorage();
+    const home = draftStandIn([]);
+    const at = windowWith([CARD_DRAFTS]);
+    at.stack([{ id: "card-1" }]);
+    await vi.runAllTimersAsync();
+    at.live(
+      home.elsewhere("card-1", {
+        answers: [
+          { name: "allow_ia-mail-3", values: [], changed: true },
+          { name: `${OPENED_TEXT_ANSWER}ia-mail-3/1`, values: [], changed: true },
+        ],
+      }),
+    );
+    expect(at.state().cardAnswers["card-1"]).toMatchObject({ picked: 1, changed: 1 });
   });
 
   // Intent (the captain's choice on this change's review: "Share the pick with

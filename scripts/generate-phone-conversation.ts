@@ -1,8 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openModuleRunner, REPO_ROOT } from "./moduleRunner.ts";
-import { staleGeneratedFile } from "./github-errors.ts";
 import { ANDROID_APP_FIXTURES, ANDROID_KIT_FIXTURES, keepGenerated } from "./phone-android.ts";
 
 /**
@@ -245,18 +244,14 @@ try {
         if (!stable.has(id)) stable.set(id, `00000000-0000-4000-8000-${String(stable.size + 1).padStart(12, "0")}`);
         return stable.get(id)!;
       });
-    if (process.argv.includes("--check")) {
-      let current = "";
-      try { current = readFileSync(OUT, "utf8"); } catch {}
-      if (current !== text) throw staleGeneratedFile(OUT, "node scripts/generate-phone-conversation.ts");
-    } else writeFileSync(OUT, text);
+    writeFileSync(OUT, text);
     // The Android kit's tests replay the same readings (docs/android-build.md, "Generated files").
-    keepGenerated(`${ANDROID_KIT_FIXTURES}/PhoneConversation.generated.json`, text, "node scripts/generate-phone-conversation.ts");
+    keepGenerated(`${ANDROID_KIT_FIXTURES}/PhoneConversation.generated.json`, text);
     const readingDb = freshDatabase();
     const readingTasks = new TaskService({ db: readingDb, strict: true, now: () => clock });
     seedReplyReading(readingTasks);
     const replyReading = { lastTurn: readingTasks.capture.lastTurn(), page: readConversation(readingDb) };
-    keepGenerated(REPLY_READING, `${JSON.stringify(replyReading, null, 2)}\n`, "node scripts/generate-phone-conversation.ts");
+    keepGenerated(REPLY_READING, `${JSON.stringify(replyReading, null, 2)}\n`);
   } finally {
     Date.now = realNow;
   }

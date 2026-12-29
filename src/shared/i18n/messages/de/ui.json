@@ -32,10 +32,10 @@
     "one": "{count} Karte",
     "other": "{count} Karten"
   },
-  "uiCardListLabel": "Karten, die auf dich warten",
+  "uiCardListLabel": "Offene Karten",
   "uiCardListShow": "Liste",
   "uiCardListStack": "Stapel",
-  "uiCardListTitle": "Wartet auf dich",
+  "uiCardListTitle": "Offene Karten",
   "uiCardListWorking": "Crewmitglied arbeitet",
   "uiCardMaximize": "Karte maximieren",
   "uiCardNextQuestion": "Nächste Frage",
@@ -54,6 +54,39 @@
   "uiCardStackShowNew": "Nächste neue Karte anzeigen",
   "uiCardTaskRecord": "Aufgabenprotokoll",
   "uiCardViews": "Ansichten",
+  "uiChecksCancelledHeading": "Abgebrochen, bevor sie fertig waren",
+  "uiChecksCountCancelled": "{count} abgebrochen",
+  "uiChecksCountFailed": "{count} fehlgeschlagen",
+  "uiChecksCountNotPassed": "{count} nicht bestanden",
+  "uiChecksCountPassed": "{count} erfolgreich",
+  "uiChecksCountRunning": "{count} laufen",
+  "uiChecksFailed": "{check} ist fehlgeschlagen",
+  "uiChecksFailedCount": {
+    "plural": "count",
+    "one": "{count} Überprüfung ist fehlgeschlagen",
+    "other": "{count} Überprüfungen sind fehlgeschlagen"
+  },
+  "uiChecksFailedFirst": "{check} ist zuerst fehlgeschlagen",
+  "uiChecksFailedFirstMore": {
+    "plural": "count",
+    "one": "{check} ist zuerst fehlgeschlagen, danach {count} weitere",
+    "other": "{check} ist zuerst fehlgeschlagen, danach {count} weitere"
+  },
+  "uiChecksFailedList": "Fehlgeschlagene Überprüfungen",
+  "uiChecksFailedRunning": "{check} ist fehlgeschlagen. Die anderen Überprüfungen laufen noch.",
+  "uiChecksFold": "Überprüfungen",
+  "uiChecksNoneFailed": {
+    "plural": "count",
+    "one": "Keine Überprüfung ist fehlgeschlagen. {count} wurde abgebrochen, bevor sie fertig war.",
+    "other": "Keine Überprüfung ist fehlgeschlagen. {count} wurden abgebrochen, bevor sie fertig waren."
+  },
+  "uiChecksNotPassed": {
+    "plural": "count",
+    "one": "{count} Überprüfung hat nicht bestanden",
+    "other": "{count} Überprüfungen haben nicht bestanden"
+  },
+  "uiChecksNotPassedList": "Nicht bestandene Überprüfungen",
+  "uiChecksPassedOnRerun": "Bei Wiederholung bestanden",
   "uiConsentNotNow": "Nicht jetzt",
   "uiFileViewerNextPage": "Nächste Seite",
   "uiFileViewerNotViewable": "Diese Datei ist kein PDF, keine Aufnahme, kein Bild und kein Ton, den der Betrachter zeigen kann. Sichere sie, um sie zu öffnen.",
@@ -63,6 +96,12 @@
   "uiFileViewerUnreadable": "Diese Datei konnte nicht gezeigt werden. Sichere sie, um sie zu öffnen.",
   "uiFileViewerZoomIn": "Vergrößern",
   "uiFileViewerZoomOut": "Verkleinern",
+  "uiListShowFewer": "Weniger anzeigen",
+  "uiListShowMore": {
+    "plural": "count",
+    "one": "{count} weitere anzeigen",
+    "other": "{count} weitere anzeigen"
+  },
   "uiLogReaderClose": "Log schließen",
   "uiLogReaderDone": "Fertig",
   "uiLogReaderFrom": "Log aus {title}",
@@ -118,6 +157,10 @@
   "uiTaskFactsBrowser": "Browser",
   "uiTaskFactsBudget": "Budget: {spent}",
   "uiTaskFactsChecks": "Überprüfungen",
+  "uiTaskFactsChecksAfter": "{checks} nach {duration}",
+  "uiTaskFactsChecksFor": "{checks} seit {duration}",
+  "uiTaskFactsChecksIn": "{checks} in {duration}",
+  "uiTaskFactsChecksStarted": "Gestartet {started}",
   "uiTaskFactsDifficulty": "Schwierigkeit",
   "uiTaskFactsFoldedDone": {
     "plural": "count",
@@ -164,6 +207,7 @@
   "uiTaskPriorityLow": "Niedrig",
   "uiTaskPriorityNormal": "Normal",
   "uiTaskPriorityUrgent": "Dringend",
+  "uiTaskResourceGraphics": "{percent} % des Grafikchips",
   "uiTaskResourceMemoryGb": "{size} GB Arbeitsspeicher",
   "uiTaskResourceMemoryMb": "{size} MB Arbeitsspeicher",
   "uiTaskResourceRun": "Lauf",
@@ -193,6 +237,7 @@
     "other": "Programm auf diesem Computer beendet · {processes} Prozesse übrig"
   },
   "uiTaskResourceRunReadingsUnavailable": "keine Messwerte verfügbar",
+  "uiTaskResourceRunRebuild": "hat Vorrang: baut eine freigegebene Änderung neu",
   "uiTaskResourceRunRunning": "Läuft auf {computer}",
   "uiTaskResourceRunRunningHere": "Läuft auf diesem Computer",
   "uiTaskResourceRunUnavailable": "Laufstatus auf {computer} nicht verfügbar",

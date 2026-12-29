@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "purge-command-still-running",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Purge task data also lets go of what your first mate had under way",
+      "body": "After Purge task data, the new conversation could still be told the answer to a command your first mate had started before it, or about a turn that was cut short. Neither reaches the new conversation now.",
+      "noPicture": "Settings and the first mate look the same; what changed is what a purge leaves behind.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

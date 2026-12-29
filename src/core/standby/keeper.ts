@@ -36,6 +36,7 @@ import {
 } from "@shared/standby";
 import { z } from "zod";
 import { writePrivate } from "../devices/identity";
+import { clearSignInsIn } from "../homeMove/ownSignIns";
 import { splitPack, unpackBytes } from "../homeMove/packs";
 import { hashFile } from "../homeMove/record";
 import { lstat, mkdir, readdir, rm, rmdir } from "../plainFs";
@@ -181,6 +182,11 @@ export class StandbyKeeper {
     this.access = options.access ?? new CopyAccess();
     this.recover();
     this.sweepLeft();
+    // Ahead of every order and other reader: a sign-in is no part of a copy (`signInStays`).
+    void this.inTurn(async () => {
+      for (const folder of [STANDBY_COPY, INCOMING])
+        await clearSignInsIn(this.at(folder), options.log);
+    });
   }
 
   answer(channel: StandbyOrderChannel, args: unknown): Promise<unknown> {

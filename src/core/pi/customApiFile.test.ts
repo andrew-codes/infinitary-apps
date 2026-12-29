@@ -162,6 +162,41 @@ describe("a connection file in Pi's models.json format", () => {
     expect(connection?.definition?.models[0]?.cost).toEqual({ input: 1 });
   });
 
+  // Outside issue #1945: a file that already asks Pi for Claude's cache marks.
+  it("follows Pi's mark format on Chat, and lists it as not used where it says nothing", () => {
+    const marks = { compat: { cacheControlFormat: "anthropic" } };
+    const line = (provider: object, model: object) => {
+      const [connection] = read({
+        gateway: { ...base, ...provider, models: [{ id: "claude", ...model }] },
+      }).connections;
+      const { cacheRetention, statedReasoning } = connection?.definition?.models[0] ?? {};
+      return {
+        cacheRetention,
+        statedReasoning,
+        unused: connection?.warnings.map(({ key }) => key),
+      };
+    };
+    const none = { statedReasoning: undefined, unused: [] };
+    expect(line({}, marks)).toEqual({ ...none, cacheRetention: "short" });
+    expect(line(marks, {})).toEqual({ ...none, cacheRetention: "short" });
+    expect(line({}, { ...marks, reasoning: true })).toEqual({
+      cacheRetention: "short",
+      statedReasoning: {},
+      unused: [],
+    });
+    expect(line({}, { ...marks, infinitary: { cacheRetention: "none" } })).toEqual({
+      ...none,
+      cacheRetention: "none",
+    });
+
+    const unused = { cacheRetention: undefined, unused: ["compat.cacheControlFormat"] };
+    expect(line({ api: "anthropic-messages" }, marks)).toMatchObject(unused);
+    expect(line({}, { compat: { cacheControlFormat: "other" } })).toMatchObject(unused);
+    const profile = { reasoningProfile: "openrouter/anthropic/claude-opus-5.5:batch" };
+    expect(line({}, { ...marks, infinitary: profile })).toMatchObject(unused);
+    expect(line({}, {})).toMatchObject({ cacheRetention: undefined, unused: [] });
+  });
+
   it("reads header values as Pi does: a reference anywhere is never sent, and an escaped mark is plain", () => {
     const [connection] = read({
       gateway: {

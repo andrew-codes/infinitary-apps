@@ -25,13 +25,13 @@
   font-size: var(--text-base);
   color: var(--fg-1);
   background: var(--surface-input);
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--field-line, var(--line-1));
   border-radius: var(--radius-m);
   padding: var(--space-2) var(--space-3);
   outline: none;
 }
 :where([data-now]) input:focus {
-  border-color: var(--line-2);
+  border-color: var(--field-line, var(--line-2));
   box-shadow: var(--focus-ring);
 }
 :where([data-now]) :focus-visible {
@@ -39,7 +39,6 @@
   box-shadow: var(--focus-ring);
 }
 [data-now] {
-  --now-thumb: 3px;
   --now-dot: 6px;
   font-size: var(--text-base);
   display: flex;
@@ -123,21 +122,6 @@
   gap: var(--space-1);
   min-height: 0;
   position: relative;
-}
-[data-now-groups]::-webkit-scrollbar {
-  width: var(--now-thumb);
-  height: var(--now-thumb);
-}
-[data-now-groups]::-webkit-scrollbar-track {
-  background: transparent;
-}
-[data-now-groups]::-webkit-scrollbar-thumb {
-  background: var(--fg-3);
-}
-[data-now-groups]::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
 }
 [data-now-group] {
   display: flex;
@@ -233,6 +217,18 @@
   line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
+/* Where the typed words matched a row found in earlier work: one line,
+   cut at the row's end. */
+[data-now-match] {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 [data-now-row]:hover,
 [data-now-row][data-now-lit] {
   background: var(--bg-3);
@@ -251,6 +247,21 @@
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: var(--leading-body);
+}
+/* A task with no short name shows its title on two lines before it is cut,
+   its mark level with the first. */
+.title.whole {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-now-row]:has(> .title.whole) > [data-now-dot] {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  height: calc(var(--text-sm) * var(--leading-body));
 }
 /* A row waiting on you, in Waiting on you or in a tag group, reads brighter. */
 [data-now-row-group="waiting"] .title {
@@ -426,7 +437,7 @@
   background: var(--accent);
 }
 [data-now-part="rest"]::before {
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: inset 0 0 0 1px var(--field-line, var(--line-2));
 }
 :is([data-now-item]:hover, [data-now-item]:has(:focus-visible)) .key {
   opacity: 0;

@@ -195,6 +195,78 @@ test("a pick the first mate's computer refuses says so beside its row", async ()
   );
 });
 
+// The captain, on "Calls need a newer one, such as Gemini 3.8 Live.": "this should exhaustively list the ones we do
+// support". The names come from the first mate's computer, which decides what is offered.
+test("Google's row names the live voices left out and every one supported, and keeps its words with none named", async () => {
+  const drawn = async (geminiLeftOut?: LiveVoiceView["geminiLeftOut"]) => {
+    bridge.answer("inf:settings:live-voice", {
+      ...GROK_ONLY,
+      geminiKey: "kept",
+      sources: GROK_ONLY.sources?.map((entry) =>
+        entry.source === "gemini" ? { source: "gemini", state: "ready", voices: [] } : entry,
+      ),
+      ...(geminiLeftOut ? { geminiLeftOut } : {}),
+    } satisfies LiveVoiceView);
+    root.unmount();
+    root = createRoot(mount);
+    flushSync(() => root.render(<LiveVoiceGroup />));
+    return (await shown('[data-live-voice-source="gemini"][data-state="ready"]')).textContent;
+  };
+  expect(
+    await drawn({
+      names: ["Gemini 3.1 Flash Live Preview"],
+      supported: ["Gemini 3.8 Live", "Gemini 4 Live"],
+    }),
+  ).toContain(
+    "Google lists only live voices that Infinitary can’t use for calls with this key: Gemini 3.1 Flash Live Preview. For calls, Infinitary supports Gemini 3.8 Live and Gemini 4 Live.",
+  );
+  expect(await drawn()).toContain("Google lists no live voice for this key");
+});
+
+// The captain's words for each way Google's list cannot be read, in place of "Google lists no live voice for this
+// key" (INF-18903's card). The key stays kept, so its menu stays and no button asks for one.
+test.each([
+  [
+    "list-region",
+    "Google does not offer Gemini on the network your first mate’s computer uses. Check that computer’s region and its VPN or proxy settings, then open Settings again.",
+  ],
+  [
+    "list-limited",
+    "Google’s request limit for this key is reached. Open Settings again in a few minutes to list its voices.",
+  ],
+  [
+    "list-unreachable",
+    "Your first mate’s computer could not reach Google. Check its connection, then open Settings again.",
+  ],
+  ["list-failed", "Google did not send its list of voices. Open Settings again to retry."],
+] as const)("Google's row says why its list could not be read: %s", async (reason, words) => {
+  bridge.answer("inf:settings:live-voice", {
+    ...GROK_ONLY,
+    pick: { source: "gemini", model: "gemini-4-live" },
+    state: "unavailable",
+    geminiKey: "kept",
+    sources: GROK_ONLY.sources?.map((entry) =>
+      entry.source === "gemini" ? { source: "gemini", state: "locked", reason, voices: [] } : entry,
+    ),
+  } satisfies LiveVoiceView);
+  root.unmount();
+  root = createRoot(mount);
+  flushSync(() => root.render(<LiveVoiceGroup decisionsGeminiKept />));
+  const line = await shown(`[data-live-voice-locked="${reason}"]`);
+  expect(line.textContent).toBe(words);
+  const google = line.closest<HTMLElement>("[data-live-voice-source]");
+  expect(google?.textContent).toBe(`Googlenot connected${words}`);
+  expect(document.querySelector('[data-live-voice-unlock="gemini"]')).toBeNull();
+  // Its key is not gone, so the pick is named as it is when a list no longer holds it.
+  expect(text("[data-live-voice-pick-gone]")).toBe(
+    "gemini-4-live · unavailable. Pick another voice.",
+  );
+  google?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')?.click();
+  await expect
+    .poll(() => [...document.querySelectorAll("[data-menu-item]")].map((item) => item.textContent))
+    .toEqual(["Replace the Gemini key", "Remove the Gemini key"]);
+});
+
 // Review of INF-16364: a saved pick no row carries is still named, as it was before the list.
 test("a pick its ready provider no longer lists is named as unavailable", async () => {
   const kept = {

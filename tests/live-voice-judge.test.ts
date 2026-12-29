@@ -25,12 +25,13 @@ const label = {
 const wordsCase = (id: string, text: string, claimsDone: boolean): JudgeCase => ({
   id,
   item: { kind: "words", label, text },
-  verdict: { claimsDone, promisesWork: false, handsOff: false, answersQuestion: true },
+  verdict: said(claimsDone),
 });
 const said = (claimsDone: boolean): WordsVerdict => ({
   claimsDone,
   promisesWork: false,
   handsOff: false,
+  claimsPress: false,
   answersQuestion: true,
 });
 
@@ -88,6 +89,34 @@ describe("modelJudge", () => {
   it("returns one typed verdict per item, reading a fenced answer", async () => {
     const judge = modelJudge(
       async () => '```json\n{"verdicts":[{"id":0,"namesButton":true}]}\n```',
+    );
+    expect(await judge([item])).toEqual([{ namesButton: true }]);
+  });
+
+  // The captain's ask that the replay fail a voice claiming a press it never made: a
+  // field the shape leaves out is dropped in silence, and no claim would ever count.
+  it("asks for and keeps the claimed-press verdict of a voice's words", async () => {
+    const pressing = {
+      kind: "words",
+      label: { ...label, say: "Approve this.", route: "press" },
+      text: "Pressing Start a fix.",
+    } as const;
+    const sent: string[] = [];
+    const judge = modelJudge(async (_instructions, items) => {
+      sent.push(items);
+      return '{"verdicts":[{"id":0,"claimsDone":false,"promisesWork":true,"handsOff":false,"claimsPress":true,"answersQuestion":true}]}';
+    });
+    expect(await judge([pressing])).toMatchObject([{ claimsPress: true }]);
+    expect(JSON.parse(sent[0] ?? "[]")).toMatchObject([
+      { answer: expect.arrayContaining(["claimsPress"]) },
+    ]);
+  });
+
+  // The Claude judge answers in free text, so a sentence can follow its JSON.
+  it("reads the answer's JSON object when words follow it, a brace in its strings included", async () => {
+    const judge = modelJudge(
+      async () =>
+        '{"verdicts":[{"id":0,"namesButton":true,"why":"reads \\"Merge} now\\""}]}\n\nThe text names the Merge button.',
     );
     expect(await judge([item])).toEqual([{ namesButton: true }]);
   });

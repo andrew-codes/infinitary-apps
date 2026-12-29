@@ -1,6 +1,7 @@
 import { type Card, cardSchema } from "@shared/cards";
 import { PROTOCOL_VERSION } from "@shared/ipc";
 import { SECRET_BRING_CARD_WORDS } from "@shared/secretBring";
+import { SECRET_GIVE_WORDS } from "@shared/secretGive";
 import type { IntegrationAsk } from "@shared/writeAsk";
 import { describe, expect, it } from "vitest";
 import { connectClient } from "../../../tests/helpers/connectionClient";
@@ -16,6 +17,7 @@ import {
 import { integrationApprovalCard } from "../orchestrator/integrationApprovalCard";
 import { SettingPressCards } from "../orchestrator/settingPressCards";
 import { bringCardBody } from "../secrets/bringCard";
+import { secretGiveBody } from "../secrets/giveCard";
 import { frameWithoutTaskAllow, readsTaskAllow } from "./taskAllow";
 
 // INF-2993: a view that does not list `integration-task-allow` reads a
@@ -313,6 +315,73 @@ it("sends Bring into Secrets only to views that list the bring, and shows the ot
   expect(toPhone?.body).toContain(SECRET_BRING_CARD_WORDS.elsewhere);
   expect((await current.invoke("inf:cards:list", []))[0]).toEqual(card);
   for (const view of [phone, current]) await view.close();
+});
+
+// INF-17632, "an older app says where to press": a desktop window from before
+// the give's Allow draws no such button, so its card has words in place of
+// what Allow asks for. A phone says it itself and is sent the card as it is.
+it("sends a give card's Allow only to windows that draw it, and shows the others where to press", async () => {
+  const body = secretGiveBody(
+    {
+      request: "give-1",
+      reason: "The notes service needs its key <span data-secret-give-asks>",
+      secrets: [{ ref: "notes-key", version: 1 }],
+    } as Parameters<typeof secretGiveBody>[0],
+    {
+      connection: "Notes",
+      program: "notes-mcp --stdio",
+      variable: "NOTES_KEY",
+      adds: false,
+      replaces: false,
+      keeps: { actions: [], groups: [], events: [] },
+    },
+    { task: null },
+    [],
+    undefined,
+    "here",
+    [],
+    false,
+  );
+  const card = cardSchema.parse({
+    id: "card-secret-use-give-1",
+    title: SECRET_GIVE_WORDS.title("Notes key", "Notes"),
+    body,
+    author: "host",
+    meta: "Infinitary",
+    priority: 1,
+    status: "ready",
+    createdAt: 1000,
+    actions: ["allow-give:1", "deny:1"].map((pass) => ({
+      id: pass,
+      label: pass,
+      effect: { kind: "host", op: "secrets-decision", arg: pass },
+    })),
+  });
+  const at = await home({
+    dispatch: (async (channel) => {
+      if (channel === "inf:cards:list") return [card];
+      throw new Error("Unexpected request");
+    }) as CoreDispatch,
+  });
+  const grant = await at.join();
+  const older = await connectClient(grant, { protocolVersion: PROTOCOL_VERSION, changes: [] });
+  const phone = await connectClient(grant, { system: { system: "ios" }, changes: [] });
+  const current = await connectClient(grant, {
+    protocolVersion: PROTOCOL_VERSION,
+    changes: ["secret-gives-elsewhere"],
+  });
+  const shown = (html: string) => html.replace(/<span[^>]*\shidden>[^<]*<\/span>/g, "");
+  const asks = SECRET_GIVE_WORDS.asksHere;
+  const where = SECRET_GIVE_WORDS.noAllow(true);
+  expect(shown(card.body)).toContain(asks);
+  expect(shown(card.body)).not.toContain(where);
+  const [there] = (await older.invoke("inf:cards:list", [])) as (typeof card)[];
+  expect(there?.actions.map((action) => action.id)).toEqual(["deny:1"]);
+  expect(shown(there?.body ?? "")).toContain(where);
+  expect(shown(there?.body ?? "")).not.toContain(asks);
+  for (const view of [phone, current])
+    expect((await view.invoke("inf:cards:list", []))[0]).toEqual(card);
+  for (const view of [older, phone, current]) await view.close();
 });
 
 // INF-5478's plan, piece 1: a card's Use a saved reset lands an older view

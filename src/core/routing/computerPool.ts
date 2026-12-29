@@ -333,6 +333,22 @@ export function catalogWhereUnlisted(
   };
 }
 
+/**
+ * A task's pool with the models Use on alone keeps from it there
+ * (`RoutingPool.leftOut`): those of `whole`, the same pool read whatever
+ * each account's Use on (`choiceWhateverUseOn`), that it does not offer.
+ */
+export function withLeftOut<Pool extends ComputerPool>(
+  pool: Pool,
+  whole: Pick<ComputerPool, "available"> | null,
+): Pool {
+  const kept = new Set(pool.available.map((model) => `${model.provider}/${model.id}`));
+  const leftOut = (whole?.available ?? []).filter(
+    (model) => !kept.has(`${model.provider}/${model.id}`),
+  );
+  return leftOut.length > 0 ? { ...pool, leftOut } : pool;
+}
+
 /** Automatic placement never expands a sign-in into the home's provider catalog. */
 export function actualComputerPool(
   who: string,

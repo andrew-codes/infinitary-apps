@@ -76,6 +76,44 @@ describe("spentAllowanceOf", () => {
   });
 });
 
+describe("heldAgainst for OpenCode Go", () => {
+  // The captain's plan: hold until the latest reset among the spent meters.
+  const session = {
+    id: "five_hour",
+    label: "session",
+    percentRemaining: 0,
+    resetsAtMs: NOW + 3 * 3_600_000,
+  };
+  const weekly = {
+    id: "weekly",
+    label: "weekly",
+    percentRemaining: 0,
+    resetsAtMs: NOW + 70 * 3_600_000,
+  };
+  const monthly = {
+    id: "monthly",
+    label: "monthly",
+    percentRemaining: 40,
+    resetsAtMs: NOW + 400 * 3_600_000,
+  };
+  const held = (windows: QuotaSnapshotView["providers"][number]["windows"]) =>
+    heldAgainst({ class: "no_headroom" }, "opencode-go", snapshot(windows), "acct_grok", NOW);
+
+  it("holds until the spent meter that resets last, never one with allowance left", () => {
+    expect(held([session, weekly, monthly])?.resetsAt).toBe(weekly.resetsAtMs);
+    expect(held([session, { ...weekly, percentRemaining: 5 }, monthly])?.resetsAt).toBe(
+      session.resetsAtMs,
+    );
+  });
+
+  it("holds against the meter with the least left while the reading lags the refusal", () => {
+    expect(
+      held([{ ...session, percentRemaining: 60 }, { ...weekly, percentRemaining: 2 }, monthly])
+        ?.resetsAt,
+    ).toBe(weekly.resetsAtMs);
+  });
+});
+
 describe("heldAgainst", () => {
   const reading = snapshot([credits]);
 

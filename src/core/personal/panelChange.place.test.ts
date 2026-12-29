@@ -2,11 +2,10 @@ import type { ActionActor } from "@shared/actions";
 import { ACTIONS } from "@shared/actions";
 import { englishOf, said } from "@shared/i18n/said";
 import { invokeContract } from "@shared/ipc";
-import { PANEL_CHANGE_NAMES } from "@shared/panelChanges";
+import { PANEL_CHANGE_NAMES, panelChangeLabel } from "@shared/panelChanges";
 import { isWindowChannel } from "@shared/windowAsks";
 import { describe, expect, it, vi } from "vitest";
 import type { CoreDispatch } from "../dispatcher";
-import { panelChangeLabel } from "../plugins/consentWords";
 import { type PanelChangeAsker, panelChange, type WindowOfView } from "./panelChange";
 
 // Each line's value shape is its own; this check is about where a change goes,

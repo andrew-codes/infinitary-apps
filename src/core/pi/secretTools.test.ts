@@ -1,4 +1,5 @@
 import type { Card } from "@shared/cards";
+import { SECRET_GIVE_WORDS } from "@shared/secretGive";
 import { SECRET_ASK_CARD_WORDS } from "@shared/secrets";
 import { describe, expect, it } from "vitest";
 import { disposableCustody } from "../../../tests/helpers/disposableCustody";
@@ -13,7 +14,9 @@ import { createSecretTools } from "./secretTools";
 // words it can act on. INF-5516 with the captain's write-in: the first mate
 // may lay out how to get it, and a how-to the card cannot take is refused in
 // words saying why, with nothing asked. The Secrets controller is real, over
-// disposable custody.
+// disposable custody. INF-17632: the first mate hands a kept secret to a
+// connection with its own tool, whose card counts as the turn's answer; the
+// connection side is a stand-in with one connection, Notes.
 function tool() {
   const custody = disposableCustody();
   const dir = scratchDir("secret-tool-");
@@ -33,17 +36,35 @@ function tool() {
     },
     withdraw: () => {},
     changed: () => {},
+    connections: () => ({
+      target: ({ connection }) =>
+        connection === "Notes"
+          ? {
+              name: "Notes",
+              program: "npx notes-server",
+              at: { id: "mcp-notes", ref: "c-notes", revision: "1" },
+              keeps: { actions: [], groups: [] },
+              keyed: [],
+            }
+          : { refused: "connection", help: `There is no connection named ${connection}.` },
+      stands: () => true,
+      give: async () => {},
+      holding: () => [],
+      restart: async () => {},
+    }),
   });
   const raised: string[] = [];
-  const [ask] = createSecretTools(
+  const [ask, give] = createSecretTools(
     {
       ask: (input) => settings.askToKeep(null, input),
       cancel: (id) => settings.cancelAsk(null, id),
+      give: settings.firstMateAsks().give,
+      cancelGive: settings.firstMateAsks().cancelGive,
     },
     (id) => raised.push(id),
   );
-  if (!ask) throw new Error("No ask tool.");
-  return { ask, cards, raised };
+  if (!ask || !give) throw new Error("A tool is missing.");
+  return { ask, give, settings, cards, raised };
 }
 
 describe("the first mate's ask_secret", () => {
@@ -93,5 +114,81 @@ describe("the first mate's ask_secret", () => {
     expect(body).toContain(SECRET_ASK_CARD_WORDS.how(false));
     expect(body).toContain(SECRET_ASK_CARD_WORDS.by(null));
     expect(body).toContain("<code>read:repository:bitbucket</code>");
+  });
+});
+
+describe("the first mate's give_secret", () => {
+  const GIVE = {
+    id: "notes",
+    reason: "The notes service needs its key",
+    secret: "notes-key",
+    connection: "Notes",
+    variable: "NOTES_API_KEY",
+  };
+  const kept = async () => {
+    const t = tool();
+    await t.settings.put({
+      ref: "notes-key",
+      label: "Notes key",
+      value: "invented-notes-key",
+      expectedVersion: 0,
+      expectedRevision: null,
+      environment: "",
+    });
+    return t;
+  };
+
+  it("raises the app's card and counts it as the turn's answer, and withdraws it", async () => {
+    const t = await kept();
+    const out = await t.give.run(GIVE);
+    expect(JSON.parse(out.text)).toMatchObject({ give: "notes", state: "waiting" });
+    expect(t.raised).toEqual(["notes"]);
+    expect(t.cards.at(-1)?.title).toBe(SECRET_GIVE_WORDS.title("Notes key", "Notes"));
+    expect(t.cards.at(-1)?.taskId).toBeUndefined();
+    expect(JSON.parse((await t.give.run({ id: "notes", cancel: true })).text)).toEqual({
+      give: "notes",
+      cancelled: true,
+    });
+  });
+
+  // Intent: INF-17634, the same ask for the other key fields: the tool carries a place's own settings.
+  it("names another key field with its settings, and refuses a mix of the two ways to name one", async () => {
+    const t = await kept();
+    const asked: unknown[] = [];
+    t.settings.registerPlace({
+      id: "usage-report",
+      takes: "with: address",
+      reads: ["field"],
+      settings: ["address"],
+      find: (to) => {
+        asked.push(to);
+        return { refused: "no collector answers there" };
+      },
+      holding: () => [],
+    });
+    const { connection, variable: _variable, ...secret } = GIVE;
+    const field = {
+      place: "usage-report",
+      field: "x-api-key",
+      with: { address: "https://collector.example.com" },
+    };
+    const out = await t.give.run({ ...secret, ...field });
+    expect(JSON.parse(out.text)).toMatchObject({ state: "unavailable", refused: "place" });
+    expect(asked).toEqual([{ field: field.field, with: field.with }]);
+    expect((await t.give.run({ ...secret, ...field, connection })).text).toMatch(/^Refused: /);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("says why nothing was asked, with no card", async () => {
+    const t = await kept();
+    const { secret: _secret, ...unnamed } = GIVE;
+    expect((await t.give.run(unnamed)).text).toContain("the kept secret's reference");
+    const elsewhere = await t.give.run({ ...GIVE, connection: "Calendar" });
+    expect(JSON.parse(elsewhere.text)).toMatchObject({
+      state: "unavailable",
+      refused: "connection",
+    });
+    expect(t.cards).toEqual([]);
+    expect(t.raised).toEqual([]);
   });
 });

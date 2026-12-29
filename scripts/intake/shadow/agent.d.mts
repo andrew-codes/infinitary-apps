@@ -1,6 +1,6 @@
 export const METHOD_PATH: string;
 export const INPUT_DIR: string;
-export const ROLES: Record<"reader" | "drafter" | "judge" | "checker", { model: string; tools: string[]; sections: string[] }>;
+export const ROLES: Record<"reader" | "drafter" | "judge" | "checker", { model: string; tools: string[]; answer?: string; sections: string[] }>;
 export const FORBIDDEN_TOOLS: string[];
 export const AGENT_TIMEOUT_MS: number;
 export function methodSections(markdown: string, titles: string[]): string;
@@ -26,7 +26,9 @@ export type AgentResult = {
   denials?: { count: number; tools: string[] };
 };
 export function noResultReason(stderr: string): string;
-export function readResult(stdout: string, stderr?: string): AgentResult;
+export const UNREADABLE: string;
+export function readAnswer(text: string, key?: string | null): unknown;
+export function readResult(stdout: string, stderr?: string, key?: string | null): AgentResult;
 export function prepareRun(role: string, folders: { cwd: string; home: string }): string[];
 export function runClaude(run: {
   claude: string;
@@ -34,4 +36,5 @@ export function runClaude(run: {
   env: Record<string, string>;
   cwd: string;
   input: string;
+  timeoutMs?: number;
 }): Promise<{ stdout: string; stderr: string; code: number | null }>;

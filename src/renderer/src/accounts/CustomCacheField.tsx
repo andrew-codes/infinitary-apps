@@ -1,4 +1,5 @@
 import {
+  CUSTOM_PROTOCOL_NAMES,
   type CustomApiView,
   type CustomCacheReason,
   type CustomCapabilityProfile,
@@ -7,24 +8,17 @@ import {
   customUnprofiledRetentions,
 } from "@shared/customApi";
 import * as m from "@shared/i18n/messages.generated";
-import { useId } from "react";
+import { useId, useRef } from "react";
+import { Button } from "../design";
 
 type Retention = "none" | "short" | "long";
-
-/** The API protocols' own names, as the form's protocol field shows them. */
-const PROTOCOL_NAMES: Record<CustomApiView["protocol"], string> = {
-  // i18n-exempt: the API protocols' own names
-  "openai-completions": "Chat Completions",
-  // i18n-exempt: the API protocols' own names
-  "openai-responses": "Responses",
-  // i18n-exempt: the API protocols' own names
-  "anthropic-messages": "Anthropic Messages",
-};
 
 function reasonWords(reason: CustomCacheReason, protocol: CustomApiView["protocol"]): string {
   switch (reason.kind) {
     case "needs-caching-profile":
-      return m.accountsCustomApiCacheNeedsProfile({ protocol: PROTOCOL_NAMES[protocol] });
+      return m.accountsCustomApiCacheNeedsProfile({ protocol: CUSTOM_PROTOCOL_NAMES[protocol] });
+    case "short-marks":
+      return m.accountsCustomApiCacheShortMarks();
     case "needs-long-profile":
       return m.accountsCustomApiCacheNeedsLongProfile();
     case "profile-lacks":
@@ -40,7 +34,8 @@ function reasonWords(reason: CustomCacheReason, protocol: CustomApiView["protoco
  * A model line's Cache retention field. The options its protocol and picked
  * profile do not allow stay listed but off, and one line under the field
  * names what would turn them on (docs/custom-api.md, "Checked reasoning and
- * cache settings").
+ * cache settings"). A check whose cache marks the server refused is told
+ * here too, with one press to None.
  */
 export function CustomCacheField({
   name,
@@ -49,6 +44,7 @@ export function CustomCacheField({
   profiles,
   protocol,
   locked,
+  refused,
   onChange,
 }: {
   name: string;
@@ -57,9 +53,12 @@ export function CustomCacheField({
   profiles: readonly CustomCapabilityProfile[];
   protocol: CustomApiView["protocol"];
   locked: boolean;
+  /** The server refused the marks this field sends: what the check says of it. */
+  refused?: string;
   onChange: (retention: Retention) => void;
 }) {
   const reasonId = useId();
+  const field = useRef<HTMLSelectElement>(null);
   const profileRetentions = profiles.find(
     (profile) => profile.id === reasoningProfile,
   )?.cacheRetentions;
@@ -70,6 +69,7 @@ export function CustomCacheField({
       <label className="fm-custom-field">
         <span>{m.accountsCustomApiCache()}</span>
         <select
+          ref={field}
           aria-label={m.accountsCustomApiCacheFor({ name })}
           aria-describedby={reason ? reasonId : undefined}
           disabled={locked}
@@ -90,6 +90,24 @@ export function CustomCacheField({
       {reason && (
         <p className="fm-custom-hint" id={reasonId} data-custom-cache-reason>
           {reasonWords(reason, protocol)}
+        </p>
+      )}
+      {refused && (
+        <p role="alert" className="fm-custom-field-error" data-custom-cache-refused>
+          {refused}
+          {!locked && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                onChange("none");
+                // The press takes its own button away, so the keyboard goes on from the field it set.
+                field.current?.focus();
+              }}
+            >
+              {m.accountsCustomApiCacheUseNone()}
+            </Button>
+          )}
         </p>
       )}
     </>

@@ -51,10 +51,13 @@ const ERROR_INSUFFICIENT_BUFFER = 122;
 /** One `MIB_TCPROW_OWNER_PID`: state, local address and port, remote address and port, owner. */
 const TCP_ROW_BYTES = 24;
 
+/** What `GetExitCodeProcess` says of a program that has not exited. */
+const STILL_ACTIVE = 259;
 const PROCESS_TERMINATE = 0x0001;
 const PROCESS_VM_READ = 0x0010;
 const PROCESS_DUP_HANDLE = 0x0040;
 const PROCESS_SET_QUOTA = 0x0100;
+const PROCESS_QUERY_INFORMATION = 0x0400;
 const PROCESS_SUSPEND_RESUME = 0x0800;
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 /** `JOB_OBJECT_TERMINATE`, so a task can cancel its own run's job. */
@@ -390,6 +393,9 @@ type Native = {
   ) => number;
   currentProcess: () => Handle;
   resumeProcess: (process: Handle) => number;
+  cycleTime: (process: Handle, cycles: Buffer) => number;
+  debuggerPresent: (process: Handle, present: number[]) => number;
+  exitCode: (process: Handle, code: number[]) => number;
   createJob: (attributes: null, name: string) => Handle;
   openJob: (access: number, inherit: number, name: string) => Handle;
   assign: (job: Handle, process: Handle) => number;
@@ -446,6 +452,18 @@ function system(): Native {
     currentProcess: kernel32.func("void * __stdcall GetCurrentProcess()"),
     // i18n-exempt: a native function signature, never shown to a person.
     resumeProcess: ntdll.func("int32_t __stdcall NtResumeProcess(void *process)"),
+    // i18n-exempt: a native function signature, never shown to a person.
+    cycleTime: kernel32.func(
+      "int32_t __stdcall QueryProcessCycleTime(void *process, _Out_ void *cycles)",
+    ),
+    // i18n-exempt: a native function signature, never shown to a person.
+    debuggerPresent: kernel32.func(
+      "int32_t __stdcall CheckRemoteDebuggerPresent(void *process, _Out_ int32_t *present)",
+    ),
+    // i18n-exempt: a native function signature, never shown to a person.
+    exitCode: kernel32.func(
+      "int32_t __stdcall GetExitCodeProcess(void *process, _Out_ uint32_t *code)",
+    ),
     createJob: kernel32.func(
       "void * __stdcall CreateJobObjectW(void *attributes, const char16_t *name)",
     ),
@@ -660,6 +678,22 @@ export function ownWindowsBirth(): string | null {
   }
 }
 
+/** The birth of the program under `pid` now, or null where Windows would not say. */
+export function windowsBirthOf(pid: number): string | null {
+  try {
+    const native = system();
+    const process = native.openProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+    if (!process) return null;
+    try {
+      return birthOf(process) ?? null;
+    } finally {
+      native.closeHandle(process);
+    }
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Whether the program under `pid` is still the one born at `birth`: false
  * once another program holds the number, null where Windows would not open
@@ -689,24 +723,70 @@ export function windowsRunHolds(pid: number, birth: string): boolean | null {
  * none; `unknown` where Windows would not open it or let it go on.
  */
 export function resumeWindowsRun(pid: number, birth: string): "resumed" | "other" | "unknown" {
+  return onRun(
+    pid,
+    birth,
+    PROCESS_SUSPEND_RESUME | PROCESS_QUERY_LIMITED_INFORMATION,
+    "unknown",
+    (process, native) => (native.resumeProcess(process) === 0 ? "resumed" : "unknown"),
+  );
+}
+
+/**
+ * The processor cycles the program born at `birth` has used, in the system's
+ * own count, and whether a debugger holds it (docs/run.md, "When the system
+ * pauses it"). `ended` once it exited, which Windows keeps under its number
+ * while any program holds a handle to it; `other` where the number names
+ * another program now; null where Windows would not say.
+ */
+export function readWindowsRun(
+  pid: number,
+  birth: string,
+): { cycles: bigint; debugged: boolean } | "ended" | "other" | null {
+  return onRun(pid, birth, PROCESS_QUERY_INFORMATION, null, (process, native) => {
+    const cycles = Buffer.alloc(8);
+    const present = [0];
+    const code = [0];
+    if (!native.exitCode(process, code)) return null;
+    if (code[0] !== STILL_ACTIVE) return "ended";
+    if (!native.cycleTime(process, cycles) || !native.debuggerPresent(process, present))
+      return null;
+    return { cycles: cycles.readBigUInt64LE(0), debugged: present[0] !== 0 };
+  });
+}
+
+/** Ends the program born at `birth`, and no later one under its number. */
+export function endWindowsRun(pid: number, birth: string): "ended" | "other" | "unknown" {
+  return onRun(
+    pid,
+    birth,
+    PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+    "unknown",
+    (process, native) => (native.terminateProcess(process, 1) ? "ended" : "unknown"),
+  );
+}
+
+/** Runs `act` on a handle to the program born at `birth`, which no later program can take over. */
+function onRun<T, U>(
+  pid: number,
+  birth: string,
+  access: number,
+  unknown: U,
+  act: (process: Handle, native: Native) => T,
+): T | U | "other" {
   try {
     const native = system();
-    const process = native.openProcess(
-      PROCESS_SUSPEND_RESUME | PROCESS_QUERY_LIMITED_INFORMATION,
-      0,
-      pid,
-    );
-    if (!process) return "unknown";
+    const process = native.openProcess(access, 0, pid);
+    if (!process) return unknown;
     try {
       const born = birthOf(process);
-      if (born === undefined) return "unknown";
-      if (born !== birth) return "other";
-      return native.resumeProcess(process) === 0 ? "resumed" : "unknown";
+      if (born === undefined) return unknown;
+      return born === birth ? act(process, native) : "other";
     } finally {
       native.closeHandle(process);
     }
   } catch {
-    return "unknown";
+    return unknown;
   }
 }
 

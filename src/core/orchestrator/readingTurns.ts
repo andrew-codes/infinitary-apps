@@ -2,8 +2,8 @@ import { setImmediate } from "node:timers";
 
 /**
  * Hands the main thread to one reading per event-loop turn, in the order
- * their answers came: the minute's check readings and run watch readings
- * share one line, since one tick sets both off. They ask the host together,
+ * their answers came: a look's check readings and run watch readings
+ * share one line, since one look sets both off. They ask the host together,
  * so the answers land together, and each sets off up to four record writes
  * and all that hears them: run back to back, 48 check readings held the main
  * thread for a second on the captain's record (INF-17159).

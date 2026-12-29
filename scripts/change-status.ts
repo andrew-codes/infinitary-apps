@@ -1,15 +1,16 @@
 import { execFileSync } from "node:child_process";
 
 /**
- * What the branch check's holding statuses share (scripts/journey-status.ts,
- * scripts/linux-package-status.ts): GitHub's reads and writes for one commit
- * status, and the fetch of an earlier proved version.
+ * What the branch check's kept proofs share (scripts/journey-status.ts,
+ * scripts/linux-package-status.ts, scripts/job-order-status.ts): GitHub's
+ * reads and writes, and the fetch of an earlier proved version.
  */
 
 export type Status = { context: string; state: string; description?: string | null; target_url?: string | null };
 export type Run = { id: number; head_sha: string; conclusion: string | null; html_url: string };
 
-export function statusApi(context: string, workflow: string) {
+/** The run's own token and repository, and one call of GitHub's API with them. */
+export function githubApi() {
   const token = process.env.GITHUB_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY;
   if (!token || !repo) throw new Error("GITHUB_TOKEN and GITHUB_REPOSITORY name where the status goes");
@@ -26,7 +27,7 @@ export function statusApi(context: string, workflow: string) {
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
-    // Every call reads or sets one status, so asking again changes nothing
+    // Every call reads, or sets one status, so asking again changes nothing
     // twice. It asks again after a connection the server closed while a
     // proved version was weighed, and after a server error, which GitHub
     // answers on run lists several times a week, waiting 1, 4 and 9 seconds
@@ -43,6 +44,11 @@ export function statusApi(context: string, workflow: string) {
       return response.json() as Promise<unknown>;
     }
   };
+  return { token, call };
+}
+
+export function statusApi(context: string, workflow: string) {
+  const { token, call } = githubApi();
   return {
     token,
     status: async (sha: string) => {

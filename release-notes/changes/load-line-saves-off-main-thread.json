@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "load-line-saves-off-main-thread",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A busy disk no longer freezes the app while it saves the heavy-run line",
+      "body": "The app saves which of your crew's heavy runs, such as installs, builds and checks, are waiting or running, so a restart keeps their places. While other programs kept the disk busy, one of those saves could freeze the whole app, once for 15 seconds. The app now saves them in the background, so your window keeps answering. A heavy run is still told to start only once its place is saved, and which run starts next is the same as before.",
+      "noPicture": "Nothing on screen changes; the same places are saved without making the app wait.",
+      "noDocsSite": "No docs site page describes how the line is saved, and every view shows the same as before.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

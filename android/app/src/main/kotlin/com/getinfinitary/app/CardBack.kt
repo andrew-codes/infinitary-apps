@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -443,6 +444,7 @@ private fun ThreadLine(session: PhoneSession, message: JsonElement, onNote: (sus
     val files = if (who == "captain") PhoneSentFile.list(message["files"]) else emptyList()
     val text = PhoneSentLine.words(message)
     val notes = message["notes"].list
+    val sites by session.privateSites.collectAsState()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
             Text(PhoneCardWords.threadWho[who] ?: who, style = PhoneFonts.mono, color = whoColor(who), modifier = Modifier.alignByBaseline())
@@ -454,7 +456,7 @@ private fun ThreadLine(session: PhoneSession, message: JsonElement, onNote: (sus
             }
         }
         if (text.isNotEmpty() || (notes.isEmpty() && sent == null && files.isEmpty())) {
-            Text(linkedWords(text, palette.accent), style = PhoneFonts.callout.ownDirectionFromLeading(), color = if (who == "host") palette.secondary else palette.text,
+            Text(linkedWords(text, palette.accent, sites), style = PhoneFonts.callout.ownDirectionFromLeading(), color = if (who == "host") palette.secondary else palette.text,
                 modifier = Modifier.testTag("thread-words"))
         }
         if (notes.isNotEmpty()) ThreadNotes(notes, onNote)
@@ -474,9 +476,10 @@ private fun ThreadLine(session: PhoneSession, message: JsonElement, onNote: (sus
 /**
  * A reply's words with each address the safe opener takes a link, split where the computer splits them
  * (`PhoneLinkedWords`), as the iPhone's `linkedWords`; a press, or Enter on a focused link, opens it in the default browser.
+ * `sites` is the computer's Private sites list, so plain http to a name it covers opens as on the computer.
  */
-internal fun linkedWords(text: String, accent: Color): AnnotatedString = buildAnnotatedString {
-    for (part in PhoneLinkedWords.parts(text)) when (part) {
+internal fun linkedWords(text: String, accent: Color, sites: List<String> = emptyList()): AnnotatedString = buildAnnotatedString {
+    for (part in PhoneLinkedWords.parts(text, sites)) when (part) {
         is PhoneLinkedWords.Part.Text -> append(part.value)
         is PhoneLinkedWords.Part.Address -> withLink(
             LinkAnnotation.Url(part.value, TextLinkStyles(SpanStyle(color = accent, textDecoration = TextDecoration.Underline))),

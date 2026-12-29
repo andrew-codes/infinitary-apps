@@ -7,10 +7,12 @@ package com.getinfinitary.kit
  */
 class PhonePanelStops {
     enum class Sight {
-        /** The panel is folded or on a tab that is not showing, or the app is not active. */
+        /** The panel is on a tab that is not showing, or the app is not active. */
         Hidden,
         /** Nothing shows it, but its own code must run to say whether it shows (`rail.show`). */
         Deciding,
+        /** It is folded in the column: nothing shows its page, whose words its header shows ([PhonePanelSaid]). */
+        Header,
         InView,
     }
 
@@ -28,8 +30,11 @@ class PhonePanelStops {
         private set
     /** It drew afresh for a stop in view: the next one offers Retry. */
     private var redrawn = false
-    /** It drew afresh out of sight since it last left [Sight.Hidden], so a page that keeps ending there cannot draw in a loop. */
-    private var redrawnDeciding = false
+    /**
+     * It drew afresh out of view since it last left [Sight.Hidden] or was last folded, so a page that keeps ending there
+     * cannot draw in a loop.
+     */
+    private var redrawnUnseen = false
     /**
      * A page made before the panel left [Sight.Hidden] that has not answered since. iOS and Android can deliver the end
      * of a process they ended while the app was away only after the app is active again, so that end is not one in view.
@@ -42,7 +47,8 @@ class PhonePanelStops {
         val from = sight
         sight = next
         if (next == Sight.Hidden) { unheard = false; return false }
-        if (from == Sight.Hidden) { redrawnDeciding = false; unheard = true }
+        if (from == Sight.Hidden) { redrawnUnseen = false; unheard = true }
+        if (from == Sight.InView && next == Sight.Header) redrawnUnseen = false
         if (!waiting) return false
         made()
         return true
@@ -67,7 +73,7 @@ class PhonePanelStops {
     fun stopped(): Next = when {
         sight == Sight.InView && redrawn -> Next.OfferRetry
         sight == Sight.InView -> { redrawn = true; made(); Next.Redraw }
-        sight == Sight.Deciding && !redrawnDeciding -> { redrawnDeciding = true; made(); Next.Redraw }
+        sight != Sight.Hidden && !redrawnUnseen -> { redrawnUnseen = true; made(); Next.Redraw }
         else -> { waiting = true; Next.Wait }
     }
 }

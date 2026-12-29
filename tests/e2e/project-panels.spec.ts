@@ -5,7 +5,6 @@ import { expect, type Page, test } from "@playwright/test";
 import { panelConsentTitle } from "../../src/core/plugins/consentWords";
 import * as m from "../../src/shared/i18n/messages.generated";
 import { projectPanelItemId, projectPanelShownId } from "../../src/shared/projectPanels";
-import { READ_WORDS } from "../../src/shared/vocabulary";
 import { scratchDir } from "../helpers/scratchDirs";
 import { cardBody, panelBody } from "./frames";
 import { launchApp } from "./launch";
@@ -139,7 +138,7 @@ test("a project's own panel arrives off, draws only in its project, and asks bef
         name: "Deploys",
       });
       await pressKey(control, "Space");
-      const title = panelConsentTitle("Deploys", "harbour");
+      const title = panelConsentTitle("Deploys", { project: "harbour" });
       await expect(shownCard(page, title)).toBeVisible();
       const rows = cardBody(page, title).locator("dl").first();
       await expect(rows).toContainText(
@@ -212,10 +211,11 @@ test("a project's own panel arrives off, draws only in its project, and asks bef
       await expect(section).toContainText(m.panelAsksMore({ project: "harbour" }));
       await regionShot(details, testInfo.outputPath("project-panels-asks-more.png"));
       await pressKey(section.getByRole("button", { name: m.panelAllow() }), "Enter");
-      const title = panelConsentTitle("Deploys", "harbour", true);
+      const title = panelConsentTitle("Deploys", { project: "harbour" }, true);
       await expect(shownCard(page, title)).toBeVisible();
       await expect(cardBody(page, title).locator("dl").first()).toContainText(
-        READ_WORDS["feed.recent"] as string,
+        m.panelReadsActivity(),
+        { ignoreCase: true },
       );
       await pressKey(page.getByRole("button", { name: "Update it", exact: true }), "Enter");
       await expectNoCard(page, title);

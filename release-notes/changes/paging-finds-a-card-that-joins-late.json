@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "paging-finds-a-card-that-joins-late",
+      "reason": "Test-only: the helper that pages a journey to a card goes round again when a card joins the stack meanwhile, and the journey for changes tried before their checks pass waits until its four cards are on the stage. The app is the same."
+    }
+  ]
+}

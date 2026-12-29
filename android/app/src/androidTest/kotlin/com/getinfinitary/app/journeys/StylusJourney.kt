@@ -247,12 +247,13 @@ class StylusJourney {
      * busy emulator. On such a tap Gboard may open its own stylus lesson, "Try out your stylus", over the app a second or
      * two later, a window whose own text field then takes every key, so Ctrl+Shift+K never reaches the app. A stroke ends
      * in the keyboard's handwriting session, which takes the handwriting window's SPY flag away (`handwritingWindowFlags`),
-     * or in Gboard's answer to the tap: the lesson, closed here with its Cancel, or a line in its log saying it shows none.
-     * No public call tells an app either, and only the log tells when Gboard has decided against the lesson.
+     * or in Gboard's decision on the lesson: it shows, closed here with its Cancel, or its log tells that none is coming
+     * (`noLessonComingSince`). A session can also start and end before the first look here, which leaves only the log.
+     * No public call tells an app either.
      */
     private fun closeStylusLesson(strokeAt: Long) {
         waitFor("the stroke to start a handwriting session or Gboard to answer the stylus tap") {
-            handwritingWindowFlags()?.contains("SPY") == false || stylusLessonCancel() != null || lessonDeclinedSince(strokeAt)
+            handwritingWindowFlags()?.contains("SPY") == false || stylusLessonCancel() != null || noLessonComingSince(strokeAt)
         }
         stylusLessonCancel()?.let { cancel ->
             cancel.tapWhenStill()
@@ -261,17 +262,19 @@ class StylusJourney {
     }
 
     /**
-     * Whether Gboard logged, since `at` (the device's wall clock in milliseconds), that it shows no stylus lesson: handwriting
-     * started, the lesson's wait was cancelled, or it was not shown. A tap that schedules the lesson logs "Schedule" first.
+     * Whether Gboard's log tells, since `at` (the device's wall clock in milliseconds), that no stylus lesson is coming. A tap
+     * that schedules the lesson logs "Schedule", and then shows it or logs that it does not. Gboard shows the lesson once
+     * and keeps that in its settings; from then on most strokes log nothing about it. What every stroke logs is Gboard
+     * taking the field, which it does on the same thread right after it decides on the lesson, so a field taken with
+     * nothing scheduled has no lesson to wait for.
      */
-    private fun lessonDeclinedSince(at: Long): Boolean {
-        val lines = UiDevice.getInstance(instrumentation).executeShellCommand("logcat -d -v epoch -s $LESSON_LOG:I").lineSequence()
+    private fun noLessonComingSince(at: Long): Boolean {
+        val lines = UiDevice.getInstance(instrumentation).executeShellCommand("logcat -d -v epoch -s $LESSON_LOG:I $KEYBOARD_LOG:I").lineSequence()
             .filter { line -> line.trim().substringBefore(" ").toDoubleOrNull()?.let { it * 1000 >= at } == true }
             .toList()
         val scheduled = lines.indexOfLast { "Schedule to show" in it }
-        return lines.withIndex().any { (index, line) ->
-            index > scheduled && LESSON_DECLINED.any { it in line }
-        }
+        if (scheduled < 0) return lines.any { FIELD_TAKEN in it }
+        return lines.drop(scheduled + 1).any { line -> LESSON_DECLINED.any { it in line } }
     }
 
     /** The Cancel of Gboard's stylus lesson, the one Gboard window that names a dialog's close button, or null. */
@@ -321,8 +324,11 @@ class StylusJourney {
         /** The name Android gives the handwriting window on the default display. */
         const val HANDWRITING_WINDOW = "stylus-handwriting-event-receiver-0"
         const val GBOARD = "com.google.android.inputmethod.latin"
-        /** Gboard's log tag for its stylus lesson, and its words when it shows none. */
+        /** Gboard's log tag for its stylus lesson, and its words when it drops a lesson it scheduled. */
         const val LESSON_LOG = "StylusEducationPopupDialog"
         val LESSON_DECLINED = listOf("not shown", "future cancelled")
+        /** Gboard's log tag for its keyboard, and its words when it takes a field. */
+        const val KEYBOARD_LOG = "AndroidIME"
+        const val FIELD_TAKEN = "LatinIme.onActivate()"
     }
 }

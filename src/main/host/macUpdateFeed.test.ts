@@ -11,6 +11,9 @@ import { ACTIVE_MARK_HEADER } from "../../core/update/activeMark";
 import { releaseSource } from "../../core/update/releaseSource";
 import { createMacUpdateDriver } from "./macUpdates";
 
+/** These read and download only; nothing here restarts the app. */
+const NO_RESTART = { prepare: async () => false, notReplaced: async () => {} };
+
 // The alpha feed as the download host served it, read from it unchanged.
 const FEED = {
   version: "0.8.3-alpha.639",
@@ -177,7 +180,7 @@ function packagedCopy(): void {
 // data folder, with every feed read, whatever the Diagnostics switch said.
 describe("the Mac update check's feed read", () => {
   it("sends no per-install identifier and keeps none in the data folder", async () => {
-    const driver = createMacUpdateDriver(async () => {});
+    const driver = createMacUpdateDriver(NO_RESTART);
     expect(await driver.check("alpha")).toMatchObject({ version: FEED.version });
     // One read of the release feed; the library names its channel file by the system it runs on.
     expect(feed.asked.map((url) => new URL(".", url).href)).toEqual([releaseSource.feedUrl]);
@@ -193,7 +196,7 @@ describe("the Mac update check's feed read", () => {
     // before its staged-rollout check, so this feed names none to reach that check anywhere.
     const { minimumSystemVersion: _minimum, ...staged } = FEED;
     feed.body = JSON.stringify({ ...staged, stagingPercentage: 10 });
-    const driver = createMacUpdateDriver(async () => {});
+    const driver = createMacUpdateDriver(NO_RESTART);
     expect(await driver.check("alpha")).toMatchObject({ version: FEED.version });
     expect(feed.received).toHaveLength(1);
     expect(readdirSync(feed.userData)).toEqual([]);
@@ -210,7 +213,7 @@ describe("the Mac update check's feed read", () => {
     const [kept] = readdirSync(feed.userData);
     if (!kept) throw new Error("the library must keep its identifier in the data folder");
     expect(readFileSync(join(feed.userData, kept), "utf8")).toBe(minted);
-    createMacUpdateDriver(async () => {});
+    createMacUpdateDriver(NO_RESTART);
     await vi.waitFor(() => expect(readdirSync(feed.userData)).toEqual([]));
   });
 });
@@ -227,7 +230,7 @@ describe("the Mac update check's active mark", () => {
     // which no stand-in reaches: off a Mac it would refuse the download before any request.
     const { minimumSystemVersion: _onMacOnly, ...anySystem } = FEED;
     feed.body = JSON.stringify(anySystem);
-    const driver = createMacUpdateDriver(async () => {});
+    const driver = createMacUpdateDriver(NO_RESTART);
     const first = mark("day, month");
     const offer = await driver.check("alpha", first);
     expect(offer).toMatchObject({ version: FEED.version });
@@ -247,7 +250,7 @@ describe("the Mac update check's active mark", () => {
 
   it("keeps the mark when the channel's feed is missing", async () => {
     feed.status = 404;
-    const driver = createMacUpdateDriver(async () => {});
+    const driver = createMacUpdateDriver(NO_RESTART);
     const unspent = mark("day");
     expect(await driver.check("alpha", unspent)).toBeNull();
     expect(feed.received.map((headers) => headers[header])).toEqual(["day"]);
@@ -278,7 +281,7 @@ describe("reading one exact version", () => {
 
   it("reads that version's manifest, then the channel's feed again on the next check", async () => {
     feed.body = JSON.stringify(MANIFEST);
-    const driver = createMacUpdateDriver(async () => {});
+    const driver = createMacUpdateDriver(NO_RESTART);
     expect(await driver.checkVersion?.(MANIFEST.version)).toMatchObject({
       version: MANIFEST.version,
     });
@@ -309,7 +312,7 @@ describe("reading one exact version", () => {
     packagedCopy();
     const zip = Buffer.from("PK\u0003\u0004 the exact release ".repeat(512));
     exactRelease(zip);
-    const driver = createMacUpdateDriver(async () => {});
+    const driver = createMacUpdateDriver(NO_RESTART);
     const offer = await driver.checkVersion?.(MANIFEST.version);
     if (!offer) throw new Error("the published version must be offered");
     const progress: number[] = [];
@@ -328,7 +331,7 @@ describe("reading one exact version", () => {
     packagedCopy();
     const zip = Buffer.from("PK\u0003\u0004 the exact release ".repeat(512));
     exactRelease(zip, createHash("sha512").update("another file").digest("base64"));
-    const driver = createMacUpdateDriver(async () => {});
+    const driver = createMacUpdateDriver(NO_RESTART);
     const offer = await driver.checkVersion?.(MANIFEST.version);
     if (!offer) throw new Error("the published version must be offered");
     await expect(driver.download(offer, () => {}, new AbortController().signal)).rejects.toThrow(
@@ -339,13 +342,13 @@ describe("reading one exact version", () => {
 
   it("answers nothing for a version the release source never published", async () => {
     feed.status = 404;
-    const driver = createMacUpdateDriver(async () => {});
+    const driver = createMacUpdateDriver(NO_RESTART);
     expect(await driver.checkVersion?.("0.8.4-dev.1")).toBeNull();
   });
 
   it("refuses a manifest that names another version", async () => {
     feed.body = JSON.stringify(MANIFEST);
-    const driver = createMacUpdateDriver(async () => {});
+    const driver = createMacUpdateDriver(NO_RESTART);
     await expect(driver.checkVersion?.("0.8.3-alpha.640")).rejects.toThrow();
   });
 });

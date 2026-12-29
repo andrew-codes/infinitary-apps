@@ -116,7 +116,7 @@ describe("an intake shadow run started again", { timeout: 20_000 }, () => {
     dirs.push(temp);
     const known = {
       github: { event_name: "issues", token: "" },
-      inputs: { items: Array.from({ length: 21 }, (_, i) => i + 300).join(",") },
+      inputs: { items: Array.from({ length: 40 }, (_, i) => i + 300).join(",") },
     };
     const recorded = JOBS.map(([run_attempt, index, made, started]) => ({
       name: workflowString(jobs[index ? "read" : "list"]!.name, {

@@ -102,7 +102,7 @@ function threeComputers(state: Case, offered: ComputerChoiceComputer[][]) {
       alone: () => true,
       pick: async (_record, _repo, _shape, computers) => {
         offered.push(computers);
-        return { pick: state.pick, depends: { clock: false, someone: false } };
+        return { pick: state.pick, depends: { notNow: false, someone: false } };
       },
     },
     resources: {

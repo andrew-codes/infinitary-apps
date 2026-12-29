@@ -1,5 +1,6 @@
 import type { FmEvent } from "@shared/events";
 import { saidLine } from "@shared/i18n/said";
+import type { CoreEventSink } from "./events";
 import type { CrewSupervisor } from "./orchestrator/crewSupervisor";
 import type { FirstmateAgent } from "./orchestrator/firstmateAgent";
 import type { Scheduler } from "./orchestrator/scheduler";
@@ -24,6 +25,8 @@ export function startHomeProjects({
   forgeFor,
   supervisor,
   broadcastEvent,
+  emit,
+  onDisk,
   notify,
   scheduler,
   projectRunbooks,
@@ -37,6 +40,8 @@ export function startHomeProjects({
     ConstructorParameters<typeof TeamQueueLeft>[0]["forgeFor"];
   supervisor: Pick<CrewSupervisor, "cards" | "hostOps">;
   broadcastEvent: (event: FmEvent) => void;
+  emit: CoreEventSink;
+  onDisk: () => Promise<void>;
   notify: (notice: Parameters<FirstmateAgent["notifyOp"]>[0]) => void;
   /** Started after this; asked how many automations a move card says move with a project (INF-5005). */
   scheduler: () => Pick<Scheduler, "rules" | "fileRules">;
@@ -61,8 +66,16 @@ export function startHomeProjects({
     withdraw: (id, reason) => supervisor.cards.hostCards.withdrawHostCard(id, reason),
     note: (text, outcome) => {
       const line = typeof text === "string" ? { text } : saidLine(text);
-      broadcastEvent({ type: "firstmate_note", ...line });
-      notify({ facts: { kind: "project-change", outcome, title: line.text } });
+      const say = () => {
+        broadcastEvent({ type: "firstmate_note", ...line });
+        notify({ facts: { kind: "project-change", outcome, title: line.text } });
+      };
+      if (outcome === "failed") return say();
+      // The card's press answered before this choice was saved, so its own wait does not cover it
+      // (docs/architecture.md, "An answer waits for the disk").
+      void onDisk()
+        .catch(() => emit("inf:save:unconfirmed", {}))
+        .then(say);
     },
   });
   const projectSetups = new ProjectSetups({

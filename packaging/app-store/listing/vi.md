@@ -36,13 +36,11 @@ Chưa có máy tính? Chạm Xem thử bản mẫu để dùng thử ứng dụn
 
 ## What's New
 
-- Ứng dụng và tiện ích trên Màn hình chính lại mở được trên iPhone và iPad chạy iOS 18 đến 25.
-- Tác vụ giờ có tab Dòng thời gian cho thấy thời gian đã đi đâu: đang làm, kiểm tra, rà soát, chờ bạn và hơn thế.
-- Thẻ kế hoạch đã sẵn sàng để duyệt giờ có nút Phản biện: một người rà soát độc lập đọc kế hoạch và kế hoạch được chỉnh lại trước khi bạn quyết định.
-- Khi không kết nối được với máy tính, mục Máy tính của bạn trong Cài đặt cho phép thử một địa chỉ khác.
-- Khi bạn tập trung vào một dự án, tab Bảng bỏ qua những bảng bạn đã dành cho dự án khác.
-- Thủy thủ đoàn giờ có thể tạo hình ảnh, như biểu tượng và hình minh họa, bằng gói Codex trả phí hoặc gói thuê bao Grok của bạn.
-- Vuốt trên các thẻ giờ chuyển được thẻ ngay cả khi điện thoại đang bận.
+- Đã sửa lỗi khiến ứng dụng có thể bị đơ khoảng một lần mỗi phút khi không thao tác.
+- Tìm và thêm sổ tay quy trình và bảng điều khiển được chia sẻ trong mục Cộng đồng của Cài đặt.
+- Tìm các tác vụ trước đây bằng từ ngữ trong tin nhắn, thẻ và báo cáo của chúng.
+- Khi bạn vuốt để trả lời thẻ hợp nhất, lựa chọn của bạn được giữ nguyên nếu chỉ trạng thái kiểm tra thay đổi.
+- Khi hủy ghi chú, phần văn bản được chọn trên thẻ sẽ không còn được tô sáng.
 
 Một số thay đổi cần phiên bản Infinitary mới nhất trên máy tính của bạn.
 

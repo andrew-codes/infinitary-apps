@@ -19,7 +19,7 @@ import { ForgeError, type WorkflowRun } from "../forge";
 import { openInMemoryDatabase } from "../storage/db";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
-import { RUN_WATCH_BOUND_MS, RUN_WATCH_TICK_MS, type RunReading, RunWatcher } from "./runWatch";
+import { RUN_WATCH_BOUND_MS, type RunReading, RunWatcher } from "./runWatch";
 import type { TypedWake } from "./wakes";
 
 const START = Date.parse("2026-12-25T22:51:36Z");
@@ -168,7 +168,7 @@ it("wakes for everything but a run a newer one replaced, once each, in every cha
       newerRun: async (taskId, id) => of(taskId).newerRun(id),
       steer: async (taskId, wake) => of(taskId).wakes.push(wake),
     }).poll(now);
-    now += RUN_WATCH_TICK_MS;
+    now += 60_000;
   };
   // Three runs of three reads each, a minute apart, all end within twelve minutes.
   for (let minute = 0; minute < 12; minute++) await poll();

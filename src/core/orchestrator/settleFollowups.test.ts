@@ -80,11 +80,13 @@ describe("the follow-up rows on a merge card", () => {
       ["backlog", "SCR-2", "backlog"],
     ]);
     // Each crew filing's hover adds where it stands with the first mate, as
-    // its Backlog wait does: unread, or the first mate's verdict (#690).
+    // its Backlog wait does: unread, or the first mate's verdict (#690). A
+    // normal one with no verdict owes them no reading, so it adds nothing.
     const titles = Object.fromEntries(rows.map((row) => [row[3], row[2]]));
     expect(titles["SCR-4"]).toBe(
-      "It waits for this to merge, then for your Start. It does not hold this merge up. Your first mate has not looked at it yet.",
+      "It waits for this to merge, then for your Start. It does not hold this merge up.",
     );
+    expect(titles["SCR-3"]).toMatch(/ Your first mate has not looked at it yet\.$/);
     expect(titles["SCR-2"]).toBe(
       "It waits for your word to start. It does not hold this merge up. Your first mate’s verdict: Worth a look after the meter rewrite.",
     );

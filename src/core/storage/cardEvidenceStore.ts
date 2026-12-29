@@ -10,6 +10,7 @@ import {
   cardObservationPayloadSchemas,
 } from "@shared/cards";
 import { cardWrittenText } from "@shared/cardWrittenText";
+import { atOnce, type Parts } from "../turnParts";
 import type { AppDatabase } from "./db";
 import { prepared } from "./statements";
 
@@ -22,6 +23,10 @@ export const OFFER_OBSERVATION =
 // i18n-exempt: SQL, never shown to a person
 const TASK_OBSERVATIONS =
   "SELECT * FROM card_observations WHERE task_id = ? AND seq <= ? ORDER BY seq";
+
+const TASK_OBSERVATIONS_MARK =
+  // i18n-exempt: SQL, never shown to a person
+  "SELECT COUNT(*) || ':' || COALESCE(MAX(seq), 0) FROM card_observations WHERE task_id = ?";
 
 // i18n-exempt: SQL, never shown to a person
 const CARD_OBSERVATIONS = "SELECT * FROM card_observations WHERE card_id = ? ORDER BY seq";
@@ -319,6 +324,14 @@ export class CardEvidenceStore {
    * never change them.
    */
   observationsForTask(taskId: string, upTo = Number.MAX_SAFE_INTEGER): CardObservation[] {
+    return atOnce(this.observationsForTaskParts(taskId, upTo));
+  }
+
+  /** The same observations, resting between them: one not read before is parsed and checked whole. */
+  *observationsForTaskParts(
+    taskId: string,
+    upTo = Number.MAX_SAFE_INTEGER,
+  ): Parts<CardObservation[]> {
     const rows = prepared(this.db, TASK_OBSERVATIONS).all(taskId, upTo) as ObservationRow[];
     const held = this.converted.get(taskId);
     // This read's rows replace what the task kept, so a row gone since goes too.
@@ -329,15 +342,27 @@ export class CardEvidenceStore {
       const oldest = this.converted.keys().next().value;
       if (oldest !== undefined) this.converted.delete(oldest);
     }
-    return rows.flatMap((row) => {
+    const observations: CardObservation[] = [];
+    for (const row of rows) {
       const prior = held?.get(row.seq);
       const converted =
         prior?.kind === row.kind && prior.json === row.payload_json
           ? prior
           : { kind: row.kind, json: row.payload_json, payload: payloadOf(row) ?? null };
       kept.set(row.seq, converted);
-      return converted.payload ? [observationWith(row, converted.payload)] : [];
-    });
+      if (converted.payload) observations.push(observationWith(row, converted.payload));
+      yield;
+    }
+    return observations;
+  }
+
+  /**
+   * A mark that moves whenever one of the task's observations is written or
+   * erased, read from the index alone. A thread line is written with an
+   * observation of its own, so it moves with those too.
+   */
+  observationsMark(taskId: string): string {
+    return prepared(this.db, TASK_OBSERVATIONS_MARK).pluck().get(taskId) as string;
   }
 
   /** One observation by its id; undefined when it is gone or its payload no longer reads. */
@@ -463,6 +488,19 @@ export class CardEvidenceStore {
          ORDER BY seq DESC LIMIT 1`,
     ).get(cardId, lifecycleId, except ?? null) as { offer_id: string | null } | undefined;
     return row?.offer_id ?? undefined;
+  }
+
+  /** The task's newest story note a quiet merge closed unshown, by its exit. */
+  quietNote(taskId: string): string | undefined {
+    const row = this.db
+      .prepare(
+        // i18n-exempt: SQL, never shown
+        `SELECT card_id FROM card_observations
+          WHERE task_id = ? AND kind = 'exit' AND json_extract(payload_json, '$.quietMerge') = 1
+          ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(taskId) as { card_id: string } | undefined;
+    return row?.card_id;
   }
 
   /**

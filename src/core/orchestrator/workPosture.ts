@@ -61,6 +61,12 @@ export function deriveWorkPosture(record: TaskRecord, gather: () => PostureFacts
       reason: "job",
       critique: critique.model ? { model: critique.model } : {},
     };
+  // So does the advice on its reviewer's findings, which the row of the work they ask about says.
+  const advice = record.delivery?.reviewAdvice?.find(
+    (entry) => entry.run?.state === "running",
+  )?.run;
+  if (advice)
+    return { state: "active", reason: "job", advice: advice.model ? { model: advice.model } : {} };
   if (facts.pendingSettle) return { state: "active", reason: "settlement" };
   // A held lane is not evidence that its queued delivery can proceed.
   if (facts.accountHeld)

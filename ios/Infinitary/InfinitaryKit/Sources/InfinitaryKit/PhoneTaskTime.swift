@@ -1,15 +1,18 @@
 import Foundation
 
 /// A task record's Timeline tab (docs/ios.md, "Talk and tasks"; the Mac's `TaskTimelineView` and `taskTimeWords`,
-/// src/renderer/src/cards/): where the task's time went, as the detail read's `time` sends it. The computer works the
-/// lanes out; the phone only draws them. The read stays raw JSON on `PhoneTask.time`, so a newer computer's shape the
-/// phone cannot read leaves out the tab, never the record, and a lane the phone does not know is left out of the tab.
+/// src/renderer/src/cards/): where the task's time went, as the detail read's `splitTime` sends it, or `time` from a
+/// computer on an older app. The computer works the lanes out; the phone only draws them. The read stays raw JSON on
+/// `PhoneTask`, so a newer computer's shape the phone cannot read leaves out the tab, never the record, and a lane the
+/// phone does not know is left out of the tab.
 /// `PhoneRecordRulesTests` replays the Mac's own words for the same lengths and lanes.
 public struct PhoneTaskTime: Equatable, Sendable {
     /// The lanes in the order the Mac draws them (`TASK_TIME_LANES`, src/shared/taskTime.ts).
     public enum Lane: String, CaseIterable, Sendable {
         case working, checks, review
         case waitingOnYou = "waiting-on-you"
+        case waitingOnWork = "waiting-on-work"
+        case waitingForStart = "waiting-for-start"
         case waitingInLine = "waiting-in-line"
         case merging
         case nothingRecorded = "nothing-recorded"
@@ -21,6 +24,8 @@ public struct PhoneTaskTime: Equatable, Sendable {
             case .checks: PhoneMessages.taskTimeLaneChecks()
             case .review: PhoneMessages.taskTimeLaneReview()
             case .waitingOnYou: PhoneMessages.taskTimeLaneWaitingOnYou()
+            case .waitingOnWork: PhoneMessages.taskTimeLaneWaitingOnWork()
+            case .waitingForStart: PhoneMessages.taskTimeLaneWaitingForStart()
             case .waitingInLine: PhoneMessages.taskTimeLaneWaitingInLine()
             case .merging: PhoneMessages.taskTimeLaneMerging()
             case .nothingRecorded: PhoneMessages.taskTimeLaneNothingRecorded()

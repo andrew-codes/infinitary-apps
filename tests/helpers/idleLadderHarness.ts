@@ -8,7 +8,9 @@
  */
 
 import type { SpawnIntent } from "@core/orchestrator/intentBrief";
+import { JOB_ASK_MS } from "@core/orchestrator/jobBound";
 import { FIRSTMATE_RECIPIENT } from "@core/storage/inboxStore";
+import type { ReplyRefused } from "@shared/customReplyRules";
 import { beforeEach, vi } from "vitest";
 import {
   endTurn,
@@ -57,7 +59,12 @@ export async function failTurn(
   crewmate: FakeCrewmate,
   taskId: string,
   error = "upstream 529",
-  typed: { refused?: { category?: string }; bypassWithheld?: true; serverReason?: string } = {},
+  typed: {
+    refused?: { category?: string };
+    bypassWithheld?: true;
+    serverReason?: string;
+    replyRefused?: ReplyRefused;
+  } = {},
 ) {
   crewmate.emit({ type: "turn_failed", taskId, error, ...typed });
   crewmate.emit({ type: "turn_end", taskId });
@@ -89,18 +96,20 @@ export function idleLadderHarness() {
     const { taskId } = await harness.supervisor.intake.commission({ title: "Job", intent });
     await settle();
     await endTurn(crewmate, taskId, "Done with step one.");
-    // A job running at that end earns its one check-back ask (INF-1244),
-    // which the crewmate answers without naming one.
-    if (harness.tasks.get(taskId)?.activity === "running") {
-      await endTurn(crewmate, taskId, "Not waiting on it.");
-    }
     const idleSince = harness.tasks.get(taskId)?.idleSince ?? 0;
     const at = async (ms: number) => {
       clock.now = idleSince + ms;
       harness.supervisor.watch.reconcileIdle(clock.now);
       await settle();
     };
-    return { ...harness, crewmate, taskId, idleSince, at };
+    /** The one question about a job the last turn left running comes, and its crewmate names no time. */
+    const answersJobAsk = async () => {
+      clock.now += JOB_ASK_MS;
+      harness.supervisor.watch.reconcileIdle(clock.now);
+      await settle();
+      await endTurn(crewmate, taskId, "Not waiting on it.");
+    };
+    return { ...harness, crewmate, taskId, idleSince, at, answersJobAsk };
   }
 
   async function sweepWhenDue(harness: ReturnType<typeof setup>, taskId: string) {

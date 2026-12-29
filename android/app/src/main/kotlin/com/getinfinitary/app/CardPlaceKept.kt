@@ -76,6 +76,16 @@ internal fun KeepCardPlace(scroll: ScrollState, typing: Boolean, holdsKeyboard: 
         }
         kept.following = null
     }
+    // A revision in place can grow the head, as its first "Revised" line does; the words being read stay where they are.
+    LaunchedEffect(scroll) {
+        var top = 0
+        snapshotFlow { span().first }.collect { now ->
+            val from = top
+            top = now
+            // A raw move, so a scroll under the finger goes on through it.
+            if (from in 1..scroll.value && kept.following == null) scroll.dispatchRawDelta((now - from).toFloat())
+        }
+    }
 }
 
 /** The place a page made again follows, or null once the card moved; `now` reads the place the card shows. */

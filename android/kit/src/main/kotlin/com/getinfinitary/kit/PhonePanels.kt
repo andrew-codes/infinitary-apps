@@ -74,6 +74,15 @@ data class PhonePanel(
     /** Its page can change what the phone shows while nobody sees it: it says whether it shows, or puts a card on Home. */
     val actsOutOfSight: Boolean get() = ownPresence || cardViews.isNotEmpty()
 
+    /**
+     * Whether its page has a use for this push: one of the reads it declares hears it ([PhonePanelRequest.readPushes]), or
+     * it is a change to the panel's own store. A page is handed no other.
+     */
+    fun hears(push: PhonePanelPush): Boolean {
+        if (push.channel == PhonePanelPush.STORE) return push.payload["extensionId"].text == id
+        return (if (sql.isEmpty()) reads else reads + "sql").any { push.channel in PhonePanelRequest.readPushes[it].orEmpty() }
+    }
+
     /** One of the app's own panels, whose files come from `inf:plugins:app-panel-files`. */
     val isApp: Boolean get() = source == PhoneAppPanelList.SOURCE
 
@@ -331,7 +340,18 @@ object PhoneAppPanelList {
 }
 
 /** One of the computer's pushes a panel's page hears (`PhonePanelRequest.pushes`). */
-data class PhonePanelPush(val channel: String, val payload: JsonElement)
+data class PhonePanelPush(val channel: String, val payload: JsonElement) {
+    /**
+     * The push as JSON, written once however many pages are handed it. A card list takes tens of milliseconds, so never on
+     * the UI thread ([PhonePanelHandover]).
+     */
+    internal val written: String by lazy { PhoneJson.write(PhoneJson.obj("channel" to JsonPrimitive(channel), "payload" to payload)) }
+
+    companion object {
+        /** The channel of a change to a panel's store, which names its panel (`extensionId`). */
+        internal const val STORE = "inf:plugins:db"
+    }
+}
 
 /** One file the phone serves a panel's frame: its bytes and the `sha256-<base64>` pin its import map carries. */
 class PhonePanelFile(val data: ByteArray, val integrity: String) {

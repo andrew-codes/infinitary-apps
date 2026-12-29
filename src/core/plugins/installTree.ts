@@ -33,7 +33,10 @@ import { lintPanelSources } from "./pluginLint";
  */
 
 export type CheckedPlugin = {
-  manifest: PersonalManifest & { name: string; version: string };
+  manifest: PersonalManifest;
+  /** Who its manifest says made it; null only where the caller allows none (`PanelTreeOptions`). */
+  maker: string | null;
+  version: string | null;
   capabilities: PluginCapabilities;
   /** The compiled panel graph's version (its hash). */
   panelVersion: string;
@@ -56,7 +59,14 @@ export type TreeRefusal = {
 /** A panel or runbook whose id has passed, before the rest of its files are judged. */
 export type InstallItem = { kind: "panel" | "runbook"; id: string };
 
-export type InstallablePanel = { kind: "panel"; id: string; checked: CheckedPlugin };
+export type InstallablePanel<Checked = CheckedPlugin> = {
+  kind: "panel";
+  id: string;
+  checked: Checked;
+};
+
+/** A panel from anywhere but a person's folder, which always names both. */
+type NamedPanel = CheckedPlugin & { maker: string; version: string };
 
 export type InstallableRunbook = {
   kind: "runbook";
@@ -76,9 +86,25 @@ export type InstallTreeOptions = {
    * asked once its id passes and before a panel compiles.
    */
   settled?: (item: InstallItem) => string | undefined;
+  /**
+   * The person adds it from a folder of their computer, so a panel may name no
+   * maker or version. The caller says so: the listing check reads a folder too,
+   * and what it lists must name both.
+   */
+  fromFolder?: boolean;
 };
 
 /** Judges the folder at `dir`; a panel's id is `suggestedId`, a runbook's is in its manifest. */
+export async function checkInstallTree(
+  dir: string,
+  suggestedId: string,
+  options: InstallTreeOptions & { fromFolder?: undefined },
+): Promise<InstallablePanel<NamedPanel> | InstallableRunbook | TreeRefusal | { answer: string }>;
+export async function checkInstallTree(
+  dir: string,
+  suggestedId: string,
+  options: InstallTreeOptions,
+): Promise<InstallablePanel | InstallableRunbook | TreeRefusal | { answer: string }>;
 export async function checkInstallTree(
   dir: string,
   suggestedId: string,
@@ -102,7 +128,9 @@ export async function checkInstallTree(
   }
   const answer = options.settled?.({ kind: "panel", id });
   if (answer !== undefined) return { answer };
-  const checked = await checkInFreshCache(dir, id, options.cacheRoot);
+  const checked = await checkInFreshCache(dir, id, options.cacheRoot, {
+    fromFolder: options.fromFolder === true,
+  });
   return "refusal" in checked ? checked : { kind: "panel", id, checked };
 }
 
@@ -194,13 +222,34 @@ async function checkInFreshCache(
   dir: string,
   id: string,
   cacheRoot: string,
-  options?: { inRunbook: true },
+  options: PanelTreeOptions,
 ): Promise<CheckedPlugin | TreeRefusal> {
   const cache = join(cacheRoot, randomUUID());
   return checkPluginTree(dir, id, cache, options).finally(() =>
     rm(cache, { recursive: true, force: true }),
   );
 }
+
+/** A character that draws something: U+2800, the blank Braille cell, is a symbol to Unicode yet draws nothing. */
+const DRAWN = /[^\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
+/** The maker a manifest names. A name that draws nothing names nobody: its header would show an empty place. */
+function visibleMaker(name: string | undefined): string | null {
+  return name !== undefined && DRAWN.test(name) ? name.trim() : null;
+}
+
+/** Where a panel's tree is from, when it may leave out its maker and version. */
+export type PanelTreeOptions = {
+  /** A panel inside a runbook, whose runbook names its author and version. */
+  inRunbook?: boolean;
+  /**
+   * A panel from a repository's own `.infinitary` folder, whose repository
+   * and commit name its maker and version (docs/project-files.md, "Panels").
+   */
+  inProject?: boolean;
+  /** A panel the person added from a folder of their computer, which reads as their own when it names no maker. */
+  fromFolder?: boolean;
+};
 
 /**
  * Whether a plugin tree is one this version can hold, and what it asks
@@ -212,15 +261,7 @@ export async function checkPluginTree(
   dir: string,
   id: string,
   cacheRoot: string,
-  options: {
-    /** A panel inside a runbook, whose runbook names its author and version. */
-    inRunbook?: boolean;
-    /**
-     * A panel from a repository's own `.infinitary` folder, whose repository
-     * and commit name its maker and version (docs/project-files.md, "Panels").
-     */
-    inProject?: boolean;
-  } = {},
+  options: PanelTreeOptions = {},
 ): Promise<CheckedPlugin | TreeRefusal> {
   let raw: unknown;
   try {
@@ -241,7 +282,10 @@ export async function checkPluginTree(
     };
   }
   const manifest = parsed.data;
-  if (!options.inRunbook && !options.inProject && (!manifest.name || !manifest.version)) {
+  const maker = visibleMaker(manifest.name);
+  const version = manifest.version ?? null;
+  const mayNameNone = options.inRunbook || options.inProject || options.fromFolder;
+  if (!mayNameNone && (maker === null || version === null)) {
     return {
       refusal: "its manifest.json names no author name and version, which adding one needs.",
       file: MANIFEST,
@@ -258,6 +302,21 @@ export async function checkPluginTree(
           : "it ships server code (server.ts), and a panel added from elsewhere may not run code of its own in the app.",
       file: PERSONAL_ENTRY_FILES.server,
       fix: "Take server.ts out and read through the manifest's reads, sql or integrations instead.",
+    };
+  }
+  if (manifest.offers?.length) {
+    return {
+      // i18n-exempt: a refusal served to the agent and shown in the developer-only Observe view, which stays English
+      refusal: `its manifest.json offers actions to the crew ("offers"), and only one of your own panels may, since ${
+        options.inProject
+          ? "a panel from a project's folder"
+          : options.inRunbook
+            ? "a panel inside a runbook"
+            : "a panel added from elsewhere"
+      } may not run code of its own in the app.`,
+      file: MANIFEST,
+      // i18n-exempt: a fix served to the agent and shown in the developer-only Observe view, which stays English
+      fix: 'Take "offers" out of manifest.json.',
     };
   }
   if (!(await isFile(join(dir, PERSONAL_ENTRY_FILES.panel)))) {
@@ -311,7 +370,9 @@ export async function checkPluginTree(
         fix: "Name only cards, buttons and commands the panel has.",
       };
     return {
-      manifest: manifest as CheckedPlugin["manifest"],
+      manifest,
+      maker,
+      version,
       capabilities,
       panelVersion: compiled.hash,
       views: compiled.views,

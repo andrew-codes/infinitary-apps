@@ -1,3 +1,4 @@
+import type { PanelComputerResources } from "./computerContracts";
 import type {
   PanelKnowledgeCollections,
   PanelKnowledgeConcepts,
@@ -65,7 +66,7 @@ export type PanelTheme = "dark" | "light";
 /**
  * The reads a panel may declare in `manifest.json` (`reads`) and subscribe
  * to through `PanelProps.reads`: the app's own quota reading, its live task
- * board, one task in full, closed work found by a key or title, its
+ * board, one task in full, closed work found by its words, its
  * activity feed, the captain's open pull requests where their projects
  * live, and - in alpha and development builds only - what the crew learned
  * (`knowledge.*`). Declared and least-privilege: a panel is served exactly
@@ -92,55 +93,7 @@ export type PanelReadName =
   | "knowledge.direction"
   | "settings.current";
 
-/**
- * Physical-system observations, not task limits or available scheduling capacity.
- * A panel sees installed memory, the one memory-used figure, Mac pressure and known disks.
- * It does not see the raw counts, so it cannot compute its own RAM used.
- * Unknown never means zero usage. A missing figure is unknown, never zero.
- * Ages come from the home's receiver, not a computer's wall clock.
- * Live readings stay in memory and are not history.
- */
-export type PanelComputerResourceReading =
-  | {
-      status: "fresh";
-      ageMs: number;
-      /** Bytes of installed memory counted as used. Absent means unknown, never zero. */
-      memoryUsedBytes?: number;
-      /** The localized startup disk name and working-copy disk names with their byte counts. A missing list or disk means unknown, never zero. */
-      disks?: { name: string; freeBytes: number; totalBytes: number }[];
-      observation: {
-        status: "sampled";
-        epoch: string;
-        sequence: number;
-        sampleMs: number;
-        cpu: { logicalCpus: number; idleFraction: number };
-        memory: {
-          totalBytes: number;
-          /** Absent when this reading did not carry a Mac pressure level. */
-          memoryPressure?: "normal" | "warning" | "critical";
-        };
-      };
-    }
-  | {
-      status: "unknown";
-      reason:
-        | "missing"
-        | "stale"
-        | "out-of-reach"
-        | "unsupported"
-        | "unavailable"
-        | "invalid"
-        | "timeout";
-    };
-
-/** computers.resources: the home (null) and each paired work computer. */
-export type PanelComputerResources = {
-  computers: {
-    computerId: string | null;
-    label: string;
-    reading: PanelComputerResourceReading;
-  }[];
-};
+export type * from "./computerContracts";
 
 /** One window of one account's quota, as the app's own sensor reads it. */
 export type PanelQuotaWindow = {
@@ -282,7 +235,7 @@ export type PanelTaskRow = {
    */
   waitChain?: { on: string; end?: string; until?: number; update?: true };
   /** The home’s dated start-wait line, also read by the first mate. */
-  queueWait?: { line: string; since?: number };
+  queueWait?: { line: string; since?: number; starts?: number };
   /**
    * Started work that went back to the backlog: when it went. It waits for Start with its work
    * kept. Absent otherwise, and on an older home.
@@ -432,6 +385,8 @@ export type PanelTaskDetail = PanelTaskRow & {
     waiting: PanelDropEffect[];
     underway: PanelDropEffect[];
   };
+  /** The cards still asking the captain that go down unanswered if the open task is dropped, oldest first. */
+  openQuestions?: { id: string; title: string }[];
 };
 
 /** `feed.recent`: one line of the activity feed, oldest first in the array. */
@@ -550,11 +505,33 @@ export type * from "./projectBatchContracts";
 
 /**
  * `tasks.search` (`reads.subscribe("tasks.search", { query }, listener)`): closed work the board no
- * longer lists - done before its seven days, or dropped - whose key or title holds the words,
- * newest first, at most 50: an answer of 50 may have been cut, so ask for narrower words. Nothing
+ * longer lists - done before its seven days, or dropped - that the words find anywhere in its record,
+ * each with where they matched: a key typed whole first, then keys, titles and goals holding the text,
+ * newest first, then tasks ranked by the words in their reports, cards, answers, messages and replies.
+ * Keep that order. At most 50: an answer of 50 may have been cut, so ask for narrower words. Nothing
  * is read for empty words.
  */
-export type PanelTaskSearch = PanelTaskRow[];
+export type PanelTaskSearch = PanelFoundTask[];
+/** One row `tasks.search` found. */
+export type PanelFoundTask = PanelTaskRow & {
+  /**
+   * Why it was found: the place, that place's id where it has one, and outside the key and title a
+   * snippet of its words on one line (`taskMatchLine` in `@infinitary/ui` words it). Absent on an older home.
+   */
+  match?: {
+    in:
+      | "key"
+      | "title"
+      | "goal"
+      | "report"
+      | "card"
+      | "card answer"
+      | "captain's message"
+      | "thread reply";
+    ref?: string;
+    snippet?: string;
+  };
+};
 
 /**
  * Where a merged or landed task stands in a release. `build`: the project's history holds the
@@ -752,7 +729,7 @@ export type SqlAnswer = SqlRows | SqlRefusal;
  * by the id `tasks.board` gave it, again whenever it changes.
  *
  * `subscribe("tasks.search", { query }, listener)` finds closed work the
- * board no longer lists by a key or the words of a title.
+ * board no longer lists by a key or by words anywhere in its record.
  *
  * `subscribe("settings.current", { names }, listener)` reads the named app
  * settings (`PanelSettingValues`), again whenever one changes.
@@ -1146,6 +1123,7 @@ export type PanelChangeSetting =
   | "integration-settings"
   | "kept-job-check"
   | "language"
+  | "live-voice-style"
   | "model-pins"
   | "models-check"
   | "notifications"
@@ -1565,6 +1543,28 @@ export type PanelCommandDeclaration = {
   words?: string[];
 };
 
+/** One action of a panel's `server.ts` that the crew may call (`PersonalManifest.offers`). */
+export type PanelOffer = {
+  /**
+   * The name `server.ts` exports it under in `actions`: lowercase words
+   * joined by underscores, such as `add_meal`, at most 48 characters.
+   */
+  id: string;
+  /** One line of what it does and when to use it; the caller reads it. */
+  description: string;
+  /** `reads` changes nothing; `changes` writes the panel's store or anything else. */
+  effect: "reads" | "changes";
+  /**
+   * The JSON Schema of its input, checked before the action runs. Its root is
+   * `"type": "object"`, and it takes `type`, `properties`, `required`,
+   * `additionalProperties`, `items`, `enum`, `const`, `minimum`, `maximum`,
+   * `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`,
+   * `minItems`, `maxItems`, `format` (date, date-time, email or uri), `title`
+   * and `description`; anything else is refused.
+   */
+  input: Record<string, StoreValue>;
+};
+
 /**
  * `manifest.json`, every field optional: the ONE plugin manifest, whether
  * the panel is the captain's own (their personal workspace) or one they added
@@ -1584,10 +1584,11 @@ export type PersonalManifest = {
   api?: 1 | 2;
   /**
    * Who a plugin is by, at most 40 characters: the name on the header of a
-   * panel the captain added (their own always read "yours"). Required to add one.
+   * panel the captain added. Required to add one, except from a folder of
+   * their own: without it the header shows nothing after the title.
    */
   name?: string;
-  /** Semver (`1.2.0`). Required to add a plugin; an update is a new version. */
+  /** Semver (`1.2.0`). Required to add a plugin, except from a folder; an update is a new version. */
   version?: string;
   /** Host-rendered panel title, sentence case, at most 40 characters; defaults to the id. */
   title?: string;
@@ -1637,6 +1638,15 @@ export type PersonalManifest = {
    * your projects is reached only through an integration.
    */
   integrations?: PanelIntegrationUse[];
+  /**
+   * The actions of its own `server.ts` it offers the first mate, the crew and
+   * the automation rules. They see the panel in the integrations list with
+   * these actions and no other, each asking the captain until
+   * Settings -> Integrations says otherwise. Only the captain's own panel may
+   * offer; a panel added from elsewhere, in a runbook or in a project's
+   * folder is refused with one.
+   */
+  offers?: PanelOffer[];
   /**
    * How much of its own store it may keep, in bytes of JSON, at most
    * 1,048,576 (the default and the cap).

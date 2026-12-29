@@ -1,4 +1,5 @@
 import { COMMITS_UNDER_READ, type WorkOrderResponse } from "@shared/work";
+import type { OwnEarlierAt } from "@shared/workCopies";
 import type { CrewMachines } from "../placed/crewMachines";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { TaskService } from "../tasks/taskService";
@@ -13,8 +14,9 @@ type Reading = WorkOrderResponse<"inf:working-copy:revision">;
  * facts"). The work under the change is left out: every version there that a
  * merge approval of another task covers, since that work merges on its own,
  * the version the change's record says it started on, whether or not its
- * approval still stands, and the batch the change was rebuilt on. What is
- * left is counted from the default branch as the change took it
+ * approval still stands, and the batch the change was rebuilt on, less
+ * the change's own earlier versions that batch carried (`changeCountFrom`).
+ * What is left is counted from the default branch as the change took it
  * (`stackedBase`), so taking in newer commits from it, or a rebase that
  * replays the work under the change, moves no line into the count.
  *
@@ -35,13 +37,15 @@ export async function ownChangeLines(
   read: {
     head: string;
     batchBases: readonly string[];
+    /** Those of `batchBases` that carried the change's own earlier versions (`changeCountFrom`). */
+    ownEarlier?: readonly OwnEarlierAt[];
     /** The branch counted from in place of the project's own (`WorkspaceService.taskReviewBase`). */
     defaultBranch?: string;
     there?: { machine: string; reading: Reading };
   },
 ): Promise<ChangeLineCount | Reading["changeLines"] | null> {
   const { tasks, workspace, machines } = options;
-  const { head, batchBases, defaultBranch, there } = read;
+  const { head, batchBases, ownEarlier = [], defaultBranch, there } = read;
   const startedOn = tasks.graph.startedOn(record)?.head;
   const commits = there
     ? (there.reading.commitsUnder ?? [])
@@ -60,11 +64,29 @@ export async function ownChangeLines(
   ])
     if (version.landed || !versions.has(version.head)) versions.set(version.head, version);
   const named = [...versions.values()].slice(0, COMMITS_UNDER_READ);
-  if (!there) return workspace.changeLines(record.repoDir, head, named, defaultBranch, batchBases);
+  if (!there)
+    return workspace.changeLines(
+      record.repoDir,
+      head,
+      named,
+      defaultBranch,
+      batchBases,
+      ownEarlier,
+    );
   const { machine, reading } = there;
   if (named.every((version) => version.head === reading.builtOn)) return reading.changeLines;
   const again = await machines
-    ?.revision(machine, record.id, head, startedOn, batchBases, undefined, undefined, named)
+    ?.revision(
+      machine,
+      record.id,
+      head,
+      startedOn,
+      batchBases,
+      undefined,
+      undefined,
+      named,
+      ownEarlier,
+    )
     .catch(() => undefined);
   return again?.changeLines;
 }

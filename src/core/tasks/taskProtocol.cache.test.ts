@@ -351,6 +351,8 @@ describe("the task protocol (task-system P3)", () => {
           repairs: [],
         },
       });
+      // Each write is taken into the word index once, by the first search after it; a search's own reads are counted after that.
+      f.tasks.searchIndex?.catchUpAll();
       // With no record process the search reads in this process, within the call.
       let searched: ReturnType<typeof f.protocol.search> | undefined;
       const rows = {

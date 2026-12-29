@@ -533,14 +533,10 @@ async function readAnswered(
   throw new Error(`The read question's answer never finished. Requests: ${asked.join(", ")}.`);
 }
 
-/** The first mate's commands on, as an alpha build serves them (docs/axi-commands.md, "The switch"). */
-const COMMANDS_ON = { INFINITARY_APP_TOOL_COMMANDS: "all" };
-
 /**
  * The requests a hello and the read question cost, with the first mate on
  * the seat named: Claude through its own client, or the stand-in's own
- * provider through Pi, its commands on, since only then does it read a
- * project itself.
+ * provider through Pi.
  */
 async function messages(seat: "claude" | "pi") {
   const question = readQuestion();
@@ -549,12 +545,10 @@ async function messages(seat: "claude" | "pi") {
     seat === "claude"
       ? launchClaudeSeat({
           mockProvider: provider,
-          env: COMMANDS_ON,
           ...(userDataDir ? { userDataDir } : {}),
         })
       : launchApp({
           reuseMockProvider: provider,
-          env: COMMANDS_ON,
           ...(userDataDir ? { userDataDir } : {}),
         });
   try {
@@ -568,7 +562,7 @@ async function messages(seat: "claude" | "pi") {
     seedReadProject(userDataDir);
     const launched =
       seat === "claude"
-        ? await launchClaudeSeat({ mockProvider: provider, userDataDir, homeDir, env: COMMANDS_ON })
+        ? await launchClaudeSeat({ mockProvider: provider, userDataDir, homeDir })
         : await open(userDataDir);
     try {
       const hello = await requestsFor(launched.page, provider, HELLO);

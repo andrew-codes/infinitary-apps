@@ -1,7 +1,10 @@
 import { type AbilityChoice, type DeviceAbility, grantOf } from "@shared/deviceAbilities";
 import {
+  browserFirewallWords,
   type DeviceAddresses,
+  type DeviceFirewall,
   type DeviceInvite,
+  type FirewallWords,
   firewallWords,
   type HomeFirewall,
   LINK_SAY,
@@ -45,27 +48,36 @@ export function panelForAnotherComputer(panel: LinkPanel | null): boolean {
   return panel?.state === "open" && panel.make !== "user-command";
 }
 
+/** What the line says of what the home's look found at each port, or null when it found nothing. */
+function foundWords(
+  firewall: HomeFirewall | undefined,
+  browsers: DeviceFirewall | undefined,
+): (FirewallWords & { name: HomeFirewall["name"] }) | null {
+  if (firewall) return { name: firewall.name, ...firewallWords(firewall, browsers) };
+  return browsers ? { name: browsers.name, ...browserFirewallWords(browsers) } : null;
+}
+
 /**
- * A home's firewall that may keep its other computers out (design
- * skill `components/devices/DevicesTab`, "A home's firewall"): two
- * lines in `--warn`, and the way to let them in.
+ * A home's firewall that may keep its other computers out, or browsers on
+ * other devices, or both (design skill `components/devices/DevicesTab`, "A
+ * home's firewall"): two lines in `--warn`, and the one way to let them in.
+ * Nothing where neither is kept out.
  */
 export function FirewallLine({
   firewall,
+  browsers,
   under = "panel",
 }: {
-  firewall: HomeFirewall;
+  firewall?: HomeFirewall | undefined;
+  browsers?: DeviceFirewall | undefined;
   under?: "panel" | "address";
 }) {
   const here = useHereAs();
-  const { lines, way } = firewallWords(firewall);
+  const found = foundWords(firewall, browsers);
+  if (!found) return null;
+  const { name, lines, way } = found;
   return (
-    <div
-      className="fm-devices-firewall"
-      data-device-firewall={firewall.name}
-      data-under={under}
-      role="note"
-    >
+    <div className="fm-devices-firewall" data-device-firewall={name} data-under={under} role="note">
       <div className="fm-devices-firewall-say">{here(lines.join(" "))}</div>
       <code className="fm-devices-firewall-way">{way}</code>
     </div>

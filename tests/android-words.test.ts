@@ -2,10 +2,13 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { journeyReach, onDefault } from "../scripts/android-test-plan.ts";
 import {
+  ANDROID_CATALOG,
   ANDROID_MESSAGE_FILLS,
   ANDROID_MESSAGES,
+  androidWordsFile,
   androidWordsReach,
 } from "../scripts/android-words.ts";
+import { before } from "../scripts/words-diff.ts";
 
 // Fix 4 of the Dec 22 phone check waste review (the captain's "Android gets the words reach iPhone has"): a regenerated
 // Android words file reaches only what each file calling a changed message reaches, as INF-6223's answer has the iPhone
@@ -144,4 +147,55 @@ describe("a regenerated Android card host", () => {
       every,
     );
   });
+});
+
+// INF-16784's part 2 (the captain's "unnecessary coupling"): the words left both hosts for one catalog file per app,
+// which each chooser reads as the catalog. These are the iPhone chooser's recorded catalog changes, read at the Android
+// copies' paths, since scripts/generate-phone-cards.ts writes the same messages for both apps.
+describe("a regenerated Android card catalog file", () => {
+  const ios = "ios/Infinitary/InfinitaryApp/CardAssets/";
+  const android = "android/app/src/main/assets/cards/";
+  const { hosts, cases } = JSON.parse(
+    readFileSync("tests/fixtures/phone-changes/inf-16784-catalog-file.json", "utf8"),
+  ) as { hosts: Record<string, string>; cases: Record<string, { diff: string; after: string }> };
+  const read = new Map(
+    Object.entries(hosts).map(([path, text]) => [path.replace(ios, android), text]),
+  );
+  const reach = (name: string, given: ReadonlyMap<string, string> = read) => {
+    const { diff, after } = cases[name]!;
+    return androidWordsReach(
+      diff.replaceAll(ios, android),
+      after,
+      new Map(),
+      ANDROID_CATALOG,
+      given,
+    );
+  };
+
+  it("reaches no part for new messages no host calls", () => {
+    // bc8e70320cb added the draft review card's words, which only the desktop calls.
+    expect(androidWordsFile(ANDROID_CATALOG)).toBe(true);
+    expect(reach("bc8e70320cb")).toEqual([]);
+  });
+
+  it("reaches what a change to each host calling a changed message reaches", () => {
+    // 0cb81e42694 reworded "Decline every choice on the card" in every language, which both hosts' command lists call.
+    expect(reach("0cb81e42694")).toEqual(every);
+  });
+
+  it("keeps the file's own reach when no host could be read", () => {
+    expect(reach("0cb81e42694", new Map())).toBeUndefined();
+  });
+});
+
+// INF-16798: the change that took the whole catalog out of the hosts in one hunk crashed the iPhone chooser with
+// "Maximum call stack size exceeded", which would have failed its phone request. Both choosers read this undo.
+it("reads back a host that lost the whole catalog in one hunk", () => {
+  const cards = "android/app/src/main/assets/cards/";
+  const host = readFileSync(`${cards}CardHost.generated.js`, "utf8");
+  const catalog = readFileSync(`${cards}CardCatalog.generated.js`, "utf8");
+  const end = host.indexOf("\n");
+  const hunk = { oldStart: 2, removed: catalog.split("\n"), newStart: 2, added: 0 };
+  // Compared as a boolean, since a failure would otherwise print 17 MB.
+  expect(before(host, [hunk]) === `${host.slice(0, end)}\n${catalog}${host.slice(end)}`).toBe(true);
 });

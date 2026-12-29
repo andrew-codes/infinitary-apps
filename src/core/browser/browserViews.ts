@@ -1,5 +1,13 @@
+import { type CoreInvokeChannel, parseInvokeRequest } from "@shared/ipc";
 import type { CallLive } from "@shared/liveVoice";
-import type { TaskBrowserFrame, TaskBrowserSize } from "@shared/taskBrowser";
+import type { TaskBrowserFrame, TaskBrowserSize, TaskBrowserWatch } from "@shared/taskBrowser";
+import {
+  type BrowserWatchWants,
+  type PagePicture,
+  PicturePace,
+  type PictureTimer,
+  wantsOf,
+} from "./pagePictures";
 import type { BrowserFrameSink } from "./taskBrowsers";
 
 /**
@@ -8,7 +16,8 @@ import type { BrowserFrameSink } from "./taskBrowsers";
  * controls it. Its pictures go to it alone.
  */
 export type BrowserViewer = {
-  show(frame: TaskBrowserFrame): void;
+  /** A promise it answers settles once the picture is written, which a paced watch waits for. */
+  show(frame: TaskBrowserFrame): unknown;
   /**
    * Hears it go once: its window loads another document or closes, its
    * connection drops. A viewer that watches again afterwards is heard again.
@@ -23,15 +32,46 @@ export type BrowserViewer = {
   readonly changes?: readonly string[];
   /** A phone, by its kept pairing record, for a viewer on a connection. */
   readonly phone?: boolean;
+  /** A paired browser's id, for a viewer on that browser's connection (docs/browser-door.md). */
+  readonly browser?: string | undefined;
 };
 
 /** The browsers a viewer watches: this computer's and those of tasks on other computers. */
 export type WatchedBrowsers = {
-  watch(taskId: string, sink: BrowserFrameSink): () => void;
+  watch(taskId: string, sink: BrowserFrameSink, wants?: BrowserWatchWants): () => void;
   sizeView(taskId: string, sink: BrowserFrameSink, size: TaskBrowserSize | null): void;
 };
 
-type Watch = { sink: BrowserFrameSink; unwatch: () => void };
+type Watch = {
+  sink: BrowserFrameSink;
+  unwatch: () => void;
+  /** What a small view asked for; none for one that takes the page's stream. */
+  options?: TaskBrowserWatch;
+  pace: PicturePace<PagePicture>;
+  /** The last picture sent with options, so the same one is not sent twice. */
+  last?: TaskBrowserFrame;
+};
+
+function sameFrame(a: TaskBrowserFrame | undefined, b: TaskBrowserFrame): boolean {
+  return a?.data === b.data && JSON.stringify(a.field) === JSON.stringify(b.field);
+}
+
+/** The picture a watch with options gets: the sharp one where it asked for stills. */
+function pictureFor(
+  taskId: string,
+  options: TaskBrowserWatch,
+  { data, width, height, still, field }: PagePicture,
+): TaskBrowserFrame {
+  const sharp = options.still ? still : undefined;
+  return {
+    taskId,
+    data: sharp ?? data,
+    width,
+    height,
+    ...(field === undefined ? {} : { field }),
+    ...(sharp ? { sharp: true } : {}),
+  };
+}
 
 /**
  * The one path every view watches a task's browser by (`inf:browser:watch`,
@@ -43,10 +83,21 @@ type Watch = { sink: BrowserFrameSink; unwatch: () => void };
 export class BrowserViews {
   private readonly watches = new Map<BrowserViewer, Map<string, Watch>>();
 
-  constructor(private readonly browsers: () => WatchedBrowsers | undefined) {}
+  constructor(
+    private readonly browsers: () => WatchedBrowsers | undefined,
+    private readonly timer: PictureTimer = (ms, fn) => {
+      const handle = setTimeout(fn, ms);
+      handle.unref?.();
+      return () => clearTimeout(handle);
+    },
+  ) {}
 
-  /** Starts sending the task's pictures to the viewer; false when there are no task browsers. */
-  watch(viewer: BrowserViewer, taskId: string): { watching: boolean } {
+  /**
+   * Starts sending the task's pictures to the viewer; false when there are no
+   * task browsers. A viewer that asks again changes its options, and one with
+   * options is sent the page as it is now.
+   */
+  watch(viewer: BrowserViewer, taskId: string, options?: TaskBrowserWatch): { watching: boolean } {
     const browsers = this.browsers();
     if (!browsers) return { watching: false };
     let mine = this.watches.get(viewer);
@@ -55,17 +106,69 @@ export class BrowserViews {
       this.watches.set(viewer, mine);
       viewer.onGone(() => this.forget(viewer));
     }
-    if (!mine.has(taskId)) {
-      const sink: BrowserFrameSink = (frame) => viewer.show({ taskId, ...frame });
-      mine.set(taskId, { sink, unwatch: browsers.watch(taskId, sink) });
-    }
+    const held = mine.get(taskId);
+    if (held && !held.options && !options) return { watching: true };
+    const watch = held ?? this.newWatch(viewer, taskId);
+    watch.options = options;
+    watch.last = undefined;
+    watch.pace.retime();
+    mine.set(taskId, watch);
+    // A task that moved to another computer since is still watched where it was: both end together.
+    const before = watch.unwatch;
+    const now = browsers.watch(taskId, watch.sink, wantsOf(options));
+    watch.unwatch = () => {
+      now();
+      before();
+    };
     return { watching: true };
+  }
+
+  /** A viewer's watch or unwatch, or undefined for any other request. */
+  answer(
+    channel: CoreInvokeChannel,
+    rawArgs: unknown,
+    viewer: BrowserViewer,
+  ): { watching: boolean } | { ok: true } | undefined {
+    if (channel === "inf:browser:watch")
+      return this.watch(viewer, ...parseInvokeRequest("inf:browser:watch", rawArgs));
+    if (channel !== "inf:browser:unwatch") return undefined;
+    this.unwatch(viewer, ...parseInvokeRequest("inf:browser:unwatch", rawArgs));
+    return { ok: true };
   }
 
   unwatch(viewer: BrowserViewer, taskId: string): void {
     const mine = this.watches.get(viewer);
-    mine?.get(taskId)?.unwatch();
+    const watch = mine?.get(taskId);
+    if (watch) this.endWatch(watch);
     mine?.delete(taskId);
+  }
+
+  private newWatch(viewer: BrowserViewer, taskId: string): Watch {
+    const pace = new PicturePace<PagePicture>(
+      () => watch.options?.everyMs ?? 0,
+      async (picture) => {
+        if (!watch.options) return;
+        const frame = pictureFor(taskId, watch.options, picture);
+        if (sameFrame(watch.last, frame)) return;
+        watch.last = frame;
+        await viewer.show(frame);
+      },
+      this.timer,
+    );
+    const watch: Watch = {
+      sink: (picture, paced) => {
+        if (paced) pace.push(picture);
+        else void viewer.show({ taskId, ...picture });
+      },
+      unwatch: () => undefined,
+      pace,
+    };
+    return watch;
+  }
+
+  private endWatch(watch: Watch): void {
+    watch.pace.end();
+    watch.unwatch();
   }
 
   /** The room the viewer's maximized view gives the page; only a watch it holds may ask. */
@@ -75,7 +178,7 @@ export class BrowserViews {
   }
 
   private forget(viewer: BrowserViewer): void {
-    for (const watch of this.watches.get(viewer)?.values() ?? []) watch.unwatch();
+    for (const watch of this.watches.get(viewer)?.values() ?? []) this.endWatch(watch);
     this.watches.delete(viewer);
   }
 }

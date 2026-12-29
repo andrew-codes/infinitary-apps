@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "left-record-copy-deleted",
+      "kind": "fix",
+      "area": "devices",
+      "title": "An old copy of your first mate's record no longer stays behind",
+      "body": "A computer that kept a copy of your first mate's record, and that your first mate later moved to, could keep that old copy for good. It held old conversations and your first mate's private key. Infinitary now deletes it the next time your first mate starts there. Your first mate's own record is untouched.",
+      "noPicture": "The change deletes a leftover folder on disk; no screen changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

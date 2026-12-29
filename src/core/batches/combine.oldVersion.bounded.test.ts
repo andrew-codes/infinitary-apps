@@ -3,10 +3,14 @@ import type { RepoView } from "@shared/repos";
 import { describe, expect, it, vi } from "vitest";
 import { AT, change, type Host, host, run, write } from "../../../tests/helpers/combineHost";
 import { practiceAt } from "../../../tests/helpers/practiceAt";
+import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import type { Forge } from "../forge";
+import { appPathsFor } from "../paths";
+import { WorkspaceService } from "../workspace/workspaceService";
 import { withBatchVersions } from "./branchVersions";
 import { type Combined, combine, LEFT_OUT_WORDS, pushBatch } from "./combine";
 import { batchCombineInput } from "./combineInput";
+import { changeCountFrom } from "./countFrom";
 import {
   abandoned,
   asChange,
@@ -589,6 +593,51 @@ describe("a change approved on a version its batch has left", () => {
     expect(home.told.map(({ taskId, reason }) => [taskId, reason])).toEqual([
       ["task-legend", LEFT_OUT_WORDS.departedWork(version)],
     ]);
+  });
+});
+
+// Intent: a bug being fixed, as it was filed: the merge card's line count for a change built on a
+// batch version counts what the batch carries of it, in both directions. Built on a version no pass
+// offers any more, it counted from where the branch meets the default branch, with the work of the
+// other changes that version carried, which the batch leaves out; built on a version that carried
+// its own earlier version, it left out that earlier version's files, which the batch carries
+// (docs/forge.md, "Line counts on merge cards"). The record steps, the count's bases and the
+// count are the app's own, over real git.
+describe("the merge card's count of a change approved on a batch version", () => {
+  const workspace = new WorkspaceService(appPathsFor(scratchDir("infinitary-batch-count-")));
+  /** The legend's lines as the merge card counts them at `head`, read in the crewmate's copy. */
+  const counted = async (at: World, head: string) => {
+    const { bases, ownEarlier } = changeCountFrom(at.record, "task-legend", head);
+    const lines = await workspace.changeLines(at.at.work, head, [], undefined, bases, ownEarlier);
+    return lines && { added: lines.added, deleted: lines.deleted };
+  };
+  // Its own work in every case: the legend and key files, a line each, and its one labels line.
+  const OWN = { added: 3, deleted: 1 };
+
+  const cases = [
+    ...(Object.keys(ROUTES) as Route[]).flatMap((route) =>
+      LEAVING[route].map((left) => ({ route, left, leaves: left.join(" and ") || "nothing" })),
+    ),
+    { route: "the open batch still stands at it", left: [], leaves: "nothing" },
+  ] satisfies {
+    route: Route | "the open batch still stands at it";
+    left: readonly Other[];
+    leaves: string;
+  }[];
+
+  it.each(cases)("counts its own work alone: $route, $leaves gone", async ({ route, left }) => {
+    const empties =
+      route !== "the open batch still stands at it" &&
+      left.length === OTHERS.length &&
+      GOES_ON.includes(route);
+    const stays = route === "the open batch still stands at it";
+    for (const carriesOwn of empties || stays ? [true] : left.length ? [true, false] : [false]) {
+      const where = `that version carried ${carriesOwn ? "its earlier version" : "none of it"}`;
+      const { at, version } = await world(carriesOwn ? NAMES : OTHERS);
+      if (route !== "the open batch still stands at it") await ROUTES[route](at, left);
+      const again = at.approvedOn(version);
+      expect(await counted(at, again.head), where).toEqual(OWN);
+    }
   });
 });
 

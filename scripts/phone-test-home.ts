@@ -24,6 +24,10 @@ process.env.INFINITARY_LOCAL_CODESIGN_DIR = join(home, "signing-unused");
 // The homes and helpers it starts read an administrator policy only from a
 // folder no source is in, never this Mac's own (docs/managed-policy.md).
 process.env.INFINITARY_MANAGED_POLICY_DIR = join(root, "no-managed-policy");
+// GitHub's API at a closed local port: the core reads it at start, so a sign-in a part writes (the cards-merge
+// part's someone-else's card) reads as unavailable on each health tick and never reaches GitHub with an invented
+// token, whose refusal would raise a sign-in card on the phone's deck mid-step.
+process.env.INFINITARY_GITHUB_API_URL = "http://127.0.0.1:9";
 const runner = await openModuleRunner();
 const { startPhoneHome } = await runner.import<typeof import("../tests/helpers/phoneHome")>(
   join(REPO_ROOT, "tests/helpers/phoneHome.ts"),

@@ -1,0 +1,148 @@
+{
+  "communityAbout": "关于",
+  "communityAdd": "添加",
+  "communityAddNamed": "添加 {name}",
+  "communityAdded": "已添加",
+  "communityAddedNoPanels": "你还没有添加面板。",
+  "communityAddedNoRunbooks": "你还没有添加操作手册。",
+  "communityAllFiles": "所有文件",
+  "communityAllKinds": "全部",
+  "communityAwayAdd": "{computer} 无法连接，现在无法添加任何内容。",
+  "communityAwayRead": "{computer} 无法连接。它恢复连接后，会显示大家分享的内容。",
+  "communityBackTo": "返回{tab}",
+  "communityBy": "作者 {author} · v{version}",
+  "communityByAuthor": "作者 {author}",
+  "communityCrewCare": "把关",
+  "communityCrewChanges": "对 {files} 的更改所做的审查",
+  "communityCrewCondition": "{what}：{values}",
+  "communityCrewEvery": "所有船员",
+  "communityCrewFiles": "仅限新项目，或有名为 {files} 的文件的项目",
+  "communityCrewInProject": "项目",
+  "communityCrewKind": "任务类型",
+  "communityCrewNone": "没有船员",
+  "communityCrewPersonal": "你的个人工作区",
+  "communityCrewPlace": "位置",
+  "communityCrewProject": "项目",
+  "communityCrewProjects": "仅限这些项目：{projects}",
+  "communityCrewSkills": "所有船员都可以打开它的技能。",
+  "communityCrewWho": "哪些船员会收到",
+  "communityDoorPanels": "大家分享的面板",
+  "communityDoorPanelsLine": "查找别人制作的面板并添加。",
+  "communityDoorRunbooks": "大家分享的操作手册",
+  "communityDoorRunbooksLine": "查找别人编写的操作手册并添加。",
+  "communityFileCount": {
+    "plural": "count",
+    "other": "{count} 个文件"
+  },
+  "communityFind": "查找操作手册或面板",
+  "communityGuideWhen": "大副何时使用",
+  "communityInside": "包含内容",
+  "communityLicense": "许可证",
+  "communityMine": "我的",
+  "communityMineFailed": "无法读取你制作的内容。",
+  "communityMineGone": "它的文件已不在你的仓库中，因此社区不再提供。",
+  "communityMineHarmful": "因有害已从社区撤下。",
+  "communityMineNoPanels": "你还没有制作面板。可以请大副做一个。",
+  "communityMineNoRunbooks": "你还没有制作操作手册。可以请大副做一个。",
+  "communityMineNotShared": "未分享。",
+  "communityMineShared": "已分享，版本 {version}。",
+  "communityMineSharing": "正在分享。公开任何内容之前，会有卡片先问你。",
+  "communityMineSignedOut": "请在设置中登录 GitHub，以查看它是否已分享。",
+  "communityMineTakenBack": "你已撤回。添加过它的人会保留自己的副本。",
+  "communityMineTakingBack": "正在撤回。更改任何内容之前，会有卡片先问你。",
+  "communityMoreBy": "{author} 的更多分享",
+  "communityNewestPanels": "最新面板",
+  "communityNewestRunbooks": "最新操作手册",
+  "communityNoMatch": "没有与“{words}”匹配的分享内容。",
+  "communityNoMatchPanels": "没有与“{words}”匹配的面板。",
+  "communityNoMatchRunbooks": "没有与“{words}”匹配的操作手册。",
+  "communityNoPanels": "还没有人分享面板。",
+  "communityNoRunbooks": "还没有人分享操作手册。",
+  "communityNotRead": "尚未读取。",
+  "communityNothing": "无",
+  "communityOtherFiles": "未以文本显示：{files}。",
+  "communityOutOfReach": "无法访问列表。上次读取：{ago}。",
+  "communityOutOfReachNever": "无法访问列表。请检查网络连接，然后重试。",
+  "communityPanelCount": {
+    "plural": "count",
+    "other": "{count} 个面板"
+  },
+  "communityPanels": "面板",
+  "communityPanelsBest": {
+    "plural": "count",
+    "other": "{count} 个面板，最匹配在前"
+  },
+  "communityPanelsNewest": {
+    "plural": "count",
+    "other": "{count} 个面板，最新在前"
+  },
+  "communityPanelsPlace": "分享的面板",
+  "communityPartCount": {
+    "plural": "count",
+    "other": "{count} 个卡片部件"
+  },
+  "communityPlaceWords": "查找, 添加, 浏览, 其他人",
+  "communityReading": "正在读取列表…",
+  "communityReadingFiles": "正在读取文件…",
+  "communityReport": "举报",
+  "communityReportNamed": "举报 {name}",
+  "communityRepository": "仓库",
+  "communityRunbooks": "操作手册",
+  "communityRunbooksBest": {
+    "plural": "count",
+    "other": "{count} 个操作手册，最匹配在前"
+  },
+  "communityRunbooksNewest": {
+    "plural": "count",
+    "other": "{count} 个操作手册，最新在前"
+  },
+  "communityRunbooksPlace": "分享的操作手册",
+  "communityShareNewVersion": "分享新版本",
+  "communityShareNewVersionNamed": "分享 {name} 的新版本",
+  "communityShared": "大家分享的操作手册和面板",
+  "communityShowAllCount": {
+    "plural": "count",
+    "other": "显示全部 {count} 个"
+  },
+  "communityShowAllPanels": {
+    "plural": "count",
+    "other": "显示全部 {count} 个面板"
+  },
+  "communityShowAllRunbooks": {
+    "plural": "count",
+    "other": "显示全部 {count} 个操作手册"
+  },
+  "communityShowAllVersions": {
+    "plural": "count",
+    "other": "显示全部 {count} 个版本"
+  },
+  "communityShowMore": "显示更多",
+  "communityShowMoreCount": {
+    "plural": "count",
+    "other": "再显示 {count} 个"
+  },
+  "communitySkillCount": {
+    "plural": "count",
+    "other": "{count} 个技能"
+  },
+  "communityTabFind": "查找",
+  "communityTabMine": "我的",
+  "communityTabsUpdateThere": "请更新 {computer} 上的 Infinitary，以查看你添加和制作的内容。",
+  "communityTakeBack": "撤回",
+  "communityTakeBackFailed": "无法开始撤回。请重试。",
+  "communityTakeBackNamed": "撤回 {name}",
+  "communityTryAgain": "重试",
+  "communityUnreadable": "此版本的 Infinitary 无法读取最新列表。请更新 Infinitary 后查看。",
+  "communityUpdateThere": "请更新 {computer} 上的 Infinitary，以查看大家分享的内容。",
+  "communityVersionShared": "{version}，{day}分享",
+  "communityVersions": {
+    "plural": "count",
+    "other": "版本"
+  },
+  "communityWhichKind": "类型",
+  "communityWhyGone": "它已不再分享。",
+  "communityWhyMoved": "列表中此版本对应的文件已改变，因此无法添加。",
+  "communityWhyTaken": "这里已有同名的内容。请先移除它，再添加此项。",
+  "communityWhyUnfetched": "无法获取它的文件。请稍后重试。",
+  "communityWhyUnusable": "此版本的 Infinitary 无法添加它。"
+}

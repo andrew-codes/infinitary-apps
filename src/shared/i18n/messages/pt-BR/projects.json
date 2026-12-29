@@ -7,8 +7,17 @@
     "many": "{count} tarefas em {project} agora são feitas localmente, sem solicitação de pull.",
     "other": "{count} tarefas em {project} agora são feitas localmente, sem solicitação de pull."
   },
+  "projectsFolderCopyStranded": "A cópia de trabalho em {copy} pertence a uma pasta de projeto que não está mais em {folder}, então ficou como está. Se a pasta foi movida, informe o novo local em Configurações → Projetos.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "one": "{project} agora usa a pasta movida. {count} tarefa aberta foi junto.",
+    "many": "{project} agora usa a pasta movida. {count} tarefas abertas foram junto.",
+    "other": "{project} agora usa a pasta movida. {count} tarefas abertas foram junto."
+  },
   "projectsFolderHoldsSignIns": "{path} contém logins ou chaves do próprio app, que nunca são copiados: indique uma pasta que não os contenha.",
   "projectsFolderIsFile": "{path} é um arquivo, não uma pasta: indique a pasta do projeto.",
+  "projectsFolderLacksWork": "Esta pasta não contém o trabalho de {tasks}, então nada mudou. Escolha a pasta que foi movida, não outra cópia do projeto.",
+  "projectsFolderMoveFirst": "Mova a pasta do projeto primeiro; mudar a pasta aqui nunca move arquivos.",
   "projectsFolderNotBundled": "Não foi possível empacotar {path}: {reason}.",
   "projectsForgeAccountUpdate": "{name} precisa ser atualizado antes de poder trabalhar em um projeto que usa uma de várias contas no host de código dele.",
   "projectsHost": "o host do projeto",

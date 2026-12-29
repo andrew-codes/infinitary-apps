@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-panels-read-pressed-pause",
+      "reason": "Internal: the stand-in computer the phone tests run against now reads a project's batch pause as the app does, so the Pause and Resume checks no longer fail while a batch step is running. Nothing in the app changes."
+    }
+  ]
+}

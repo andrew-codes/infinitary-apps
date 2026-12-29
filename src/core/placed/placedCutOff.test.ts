@@ -626,6 +626,7 @@ async function world(options: { api?: boolean } = {}) {
           },
           signOut: () => {},
           checkHealth: async () => {},
+          projectBlock: async () => undefined,
           git: { gitSignIn: async () => undefined, rejected: () => {} },
           close: () => {},
         }),

@@ -15,7 +15,7 @@ import { shownCard } from "./stack";
  * command from the person's own Claude settings too"). The throwaway HOME
  * holds a Claude settings file naming a token command and the mock
  * provider's address, as a company's gateway hands them out, and no Claude
- * login at all. The boxed client is handed neither a key nor an address
+ * login at all. The box adds neither a key nor an address
  * (`credential: "settings"`), so the first mate's turn reaches the mock only
  * through what the app took from that file.
  *

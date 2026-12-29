@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "work-elsewhere-answers-write-aside",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "The app pauses less while a busy disk saves work from another computer",
+      "body": "While crewmates work on another computer, your first mate's computer saves each thing it does for them before it answers. Saving no longer holds up the app when the disk is busy, so your window and phone keep answering instead of pausing, sometimes for seconds. If the app crashes in the moment between doing something for a crewmate and saving that answer, the crewmate is told it may already be done and checks first, as before; that moment is now slightly longer.",
+      "noPicture": "Nothing on screen changes; the app waits for the disk out of the way of the window instead of in front of it.",
+      "provenance": {
+        "origin": "change"
+      },
+      "noDocsSite": "No docs site page describes how the app saves its answers to a crewmate on another computer, and every view shows the same as before."
+    }
+  ],
+  "exclusions": []
+}

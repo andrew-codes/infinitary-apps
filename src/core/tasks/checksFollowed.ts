@@ -13,7 +13,7 @@ import type { TaskDelivery } from "../storage/taskRecords";
  */
 export function checksFollowed(
   delivery: TaskDelivery | null | undefined,
-): { head: string; since: number; nextAt?: number } | undefined {
+): { head: string; since: number } | undefined {
   if (delivery?.ciWatch) return delivery.ciWatch;
   const told = delivery?.ciToldRunning;
   if (!told || told.over || told.head !== delivery?.headSha) return undefined;

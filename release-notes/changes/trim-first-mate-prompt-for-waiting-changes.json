@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "trim-first-mate-prompt-for-waiting-changes",
+      "reason": "Internal text only the first mate reads: removes repeats and shortens one passage so its prompt stays under its size budget once changes waiting to merge land. No screen, setting or visible behavior changes."
+    }
+  ]
+}

@@ -6,7 +6,6 @@ import {
   holdState,
   leftOutNext as panelLeftOutNext,
   practiceSummary,
-  shortCheckName,
   stateFull,
   stateShort,
   toneOf,
@@ -220,14 +219,9 @@ describe("who has a held batch's next step", () => {
     for (const state of others) expect(crewHolds(state)).toBe(false);
   });
 
-  // Intent: INF-9564 approved plan part 1: a failed check shows the part after its last " / ",
-  // and a passed rerun names how many other checks are still running or the app's next look.
-  it("shows a check's job name after the last ' / ' and words a passed rerun by running checks", () => {
-    expect(shortCheckName("Batch checks / Integration tests (Linux; group 2/2)")).toBe(
-      "Integration tests (Linux; group 2/2)",
-    );
-    expect(shortCheckName("CI / Batch / Unit tests")).toBe("Unit tests");
-    expect(shortCheckName("unit-tests")).toBe("unit-tests");
+  // Intent: INF-9564 approved plan part 1: a passed rerun names how many other checks are still
+  // running or the app's next look. A check's short name is `checkNames.test.ts`'s.
+  it("words a passed rerun by running checks", () => {
     const open = {
       number: 31,
       url: null,
@@ -758,9 +752,12 @@ describe("the controls the Batches panel offers", () => {
 // checked yet (the captain's ask "why is that one not checked?", INF-11415's answer). While the
 // held batch ahead is stale, a change clashing on its early run, or waiting for that batch with no
 // early run to count on, is counted apart (the captain's ask "usually the waiting batch should
-// show how many fits", INF-11973). A change a finished check left out is counted under its reason,
+// show how many fits", INF-11973). A change its check left out is counted under its reason,
 // and a saved result ends with its age, which counts nothing (the captain's ask why "30+ changes
-// already fit" read "52 not checked yet", INF-17282's approved plan). A bounded check runs every line of up to five changes over the
+// already fit" read "52 not checked yet", INF-17282's approved plan). A change whose own try ended
+// is counted by the change it clashes with or as one the batch cannot take, and one on try now
+// apart from those whose turn has not come (the captain's ask "why the 7 not checked stay not
+// checked for a long time?", INF-19268's approved plan). A bounded check runs every line of up to five changes over the
 // states a waiting change can be in on the default branch or a held snapshot, waiting for one of
 // two changes among them, and every line of up to four over those and the stale batch's states,
 // practiced on the default branch, a held snapshot or an early run, read live or as a saved result.
@@ -776,7 +773,11 @@ describe("the Batches panel's waiting counts", () => {
     | "clashes"
     | "waits-batch"
     | "clashes-main"
-    | "moved";
+    | "clashes-INF-1"
+    | "clashes-INF-2"
+    | "moved"
+    | "refused"
+    | "trying";
   const SETTLED: readonly State[] = [
     "fits",
     "rebuilding",
@@ -786,7 +787,17 @@ describe("the Batches panel's waiting counts", () => {
     "waits-INF-1",
     "waits-INF-2",
   ];
-  const STATES: readonly State[] = [...SETTLED, "clashes", "waits-batch", "clashes-main", "moved"];
+  const STATES: readonly State[] = [
+    ...SETTLED,
+    "clashes",
+    "waits-batch",
+    "clashes-main",
+    "clashes-INF-1",
+    "clashes-INF-2",
+    "moved",
+    "refused",
+    "trying",
+  ];
   type On = "line" | "held" | "trial";
   // Each part's English words, by the state it counts; a fix is named by key, not counted.
   const PART: ReadonlyArray<[RegExp, State]> = [
@@ -799,7 +810,11 @@ describe("the Batches panel's waiting counts", () => {
     [/^(\d+) clash(es)?$/, "clashes"],
     [/^(\d+) waits? for #1142’s repair$/, "waits-batch"],
     [/^(\d+) clash(?:es)? with main$/, "clashes-main"],
+    [/^(\d+) clash(?:es)? with INF-1$/, "clashes-INF-1"],
+    [/^(\d+) clash(?:es)? with INF-2$/, "clashes-INF-2"],
     [/^(\d+) changed since approval$/, "moved"],
+    [/^(\d+) can’t join$/, "refused"],
+    [/^(\d+) being tried now$/, "trying"],
   ];
   const lines = function* (max: number, from: readonly State[]): Generator<State[]> {
     yield [];
@@ -853,7 +868,12 @@ describe("the Batches panel's waiting counts", () => {
       ...(state === "clashes" ? { practiceClashes: true } : {}),
       ...(state === "waits-batch" ? { practiceWaitsBatch: true } : {}),
       ...(state === "clashes-main" ? { practiceClashesWith: "main" } : {}),
+      ...(state.startsWith("clashes-INF")
+        ? { practiceClashesKey: state.slice("clashes-".length) }
+        : {}),
       ...(state === "moved" ? { practiceMoved: true } : {}),
+      ...(state === "refused" ? { practiceRefused: "it changes nothing" } : {}),
+      ...(state === "trying" ? { practiceTrying: true } : {}),
     })),
     open,
     leftOut: [],
@@ -908,12 +928,12 @@ describe("the Batches panel's waiting counts", () => {
           cases++;
           countsOnce(states, on, saved);
         }
-    // 1 + 11 + 121 + 1331 + 14641 lines, each on the default branch, a held snapshot or an early
+    // 1 + 15 + 225 + 3375 + 50625 lines, each on the default branch, a held snapshot or an early
     // run, live and saved.
-    expect(cases).toBe(96630);
+    expect(cases).toBe(325446);
   });
 
-  it("writes a saved result's reasons in the approved words and order", () => {
+  it("writes each result's reasons in the approved words and order", () => {
     const states: State[] = ["moved", "clashes-main", "fits", "unchecked", "clashes-main", "fits"];
     const now = CHECKED_AT + 8 * 60_000;
     expect(practiceSummary(repoOf(states, "held", true), true, now)).toEqual([
@@ -928,6 +948,22 @@ describe("the Batches panel's waiting counts", () => {
     expect(repo.line.slice(0, 2).map((each) => waitCells(repo, each))).toMatchObject([
       { state: "Changed since approval", joins: "Once approved again" },
       { state: "Clashes with main", joins: "Once rebuilt" },
+    ]);
+    const tries: State[] = ["trying", "unchecked", "refused", "clashes-INF-1", "fits"];
+    const midway = repoOf(tries, "line", false);
+    expect(practiceSummary(midway)).toEqual([
+      "1 fits",
+      "1 clashes with INF-1",
+      "1 can’t join",
+      "1 being tried now",
+      "1 not checked yet",
+    ]);
+    expect(midway.line.map((each) => waitCells(midway, each))).toMatchObject([
+      { state: "Being tried now", joins: "After #1142" },
+      { state: "Not checked yet", joins: "After #1142" },
+      { state: "Can’t join: it changes nothing", joins: "" },
+      { state: "Clashes with INF-1", joins: "Once rebuilt" },
+      { state: "Fits", joins: "After #1142" },
     ]);
   });
 });

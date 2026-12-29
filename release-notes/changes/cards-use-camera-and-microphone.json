@@ -1,0 +1,24 @@
+{
+  "entries": [
+    {
+      "id": "cards-use-camera-and-microphone",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Cards can use your camera and microphone",
+      "body": "A card can now react to your face, movement or sound as it happens, such as a small game you play with your hands. A row above the card asks first: nothing turns on until you pick Allow, and Stop, leaving the card or locking your computer turns it off. Windows and Linux offer both; a Mac offers the microphone.",
+      "picture": {
+        "dark": "cards-use-camera-and-microphone-dark.webp",
+        "light": "cards-use-camera-and-microphone-light.webp",
+        "alt": "A card with a row above its body: Camera and microphone on, the sound level, the time and Stop."
+      },
+      "docsSite": [
+        "cards-and-decisions",
+        "what-leaves-your-computer"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

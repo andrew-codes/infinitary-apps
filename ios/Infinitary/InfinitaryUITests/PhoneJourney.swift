@@ -25,8 +25,8 @@ import XCTest
     /// INF-5183: the test home presses `key` once, as an attached keyboard does and naming no display
     /// (scripts/phone-hinge.ts), and answers where BackBoard sent it; the key must reach Infinitary before the journey
     /// reads what the app did with it. On the open Duo, typeKey's key reaches no app, and on any device XCTest's typist
-    /// sends no event at all for Escape. Only the Duo's parts and a part marked `keys` (scripts/phone-test-plan.ts)
-    /// have the route.
+    /// sends no event at all for Escape, and an open UIKit menu ignores the arrows and Return it types. Only the Duo's
+    /// parts and a part marked `keys` (scripts/phone-test-plan.ts) have the route.
     func pressKeyThroughHome(_ key: String) async throws {
         let result = try await home("key-\(key)")
         XCTAssertEqual(result["outcome"] as? String, "delivered", "The \(key) key must reach Infinitary: \(result)")
@@ -764,7 +764,7 @@ import XCTest
         // holds still. The touch owner records delivery but is forbidden to repeat this press.
         waitForSteadyTarget(setUp)
         picture("secrets-settings")
-        tapOnPhone(setUp, repeatDiscarded: false)
+        toggleOnPhone(setUp, repeatDiscarded: false)
         let code = app.staticTexts["approval-code"]
         XCTAssertTrue(code.waitForPresence(timeout: 20), app.debugDescription)
         let shown = code.label.replacingOccurrences(of: "Code ", with: "")
@@ -1017,6 +1017,38 @@ import XCTest
         XCTAssertEqual(remote.count, remoteBefore + 1, "\(state)")
         XCTAssertTrue(remote.allSatisfy { $0["device"] as? String == enrolled }, "\(remote)")
         XCTAssertEqual(state["confirmed"] as? Int, asked, "A Bring approved on this phone asks for no confirmation on the computer")
+
+        // INF-17632: a card that gives a kept secret to a connection carries one Allow, which asks for Face ID once; the
+        // computer starts the connection's program with the secret on that signed Allow.
+        let give = try await home("secrets-give")
+        let giveTitle = try XCTUnwrap(give["title"] as? String)
+        showCard(giveTitle)
+        waitForShownBodyRevealed()
+        let allowGive = app.buttons["card-action-\(try XCTUnwrap(give["pass"] as? String))"]
+        XCTAssertTrue(allowGive.waitForPresence(timeout: 20), app.debugDescription)
+        XCTAssertFalse(app.buttons["approval-allow"].exists, "A give is for every start, so it offers no Only this time")
+        waitUntilEnabled(allowGive)
+        reveal(allowGive)
+        try await appearances("secrets-give-card", showing: allowGive)
+        tapOnPhone(allowGive, repeatDiscarded: false)
+        _ = waitForPhonePredicate(NSPredicate { _, _ in confirmationRefused() || permitted.exists }, object: nil, timeout: 10)
+        if permitted.exists { tapOnPhone(permitted, repeatDiscarded: false) }
+        _ = try await home("face-in-view")
+        let giveEnded = waitForPhonePredicate(NSPredicate { _, _ in
+            confirmationRefused() || !self.cardHeading(giveTitle).exists
+        }, object: nil, timeout: 30)
+        _ = try await home("face-away")
+        XCTAssertNil(confirmationProblem, "The phone did not confirm the give: \(confirmationProblem ?? "")")
+        XCTAssertEqual(giveEnded, .completed, app.debugDescription)
+        _ = try await home("secrets-request-ended")
+        let given = try await home("secrets-give-state", method: "GET")
+        XCTAssertEqual(given["state"] as? String, "given", "\(given)")
+        XCTAssertEqual(given["health"] as? String, "ok", "The program answers only with the key")
+        state = try await home("secrets-state", method: "GET")
+        let giveEnd = try XCTUnwrap((state["history"] as? [[String: Any]])?.first { $0["request"] as? String == give["request"] as? String })
+        XCTAssertEqual(giveEnd["approval"] as? String, "remote")
+        XCTAssertEqual(giveEnd["device"] as? String, enrolled)
+        XCTAssertEqual(state["confirmed"] as? Int, asked, "A give allowed on this phone asks for no confirmation on the computer")
 
         // INF-4241 removed the damaged-record relaunch and the computer stopping approvals from this journey: the phone's
         // side is PhoneSecretsTests' and ApprovalStorageTests', and the damaged key ApprovalKeyTests', on the same rules.

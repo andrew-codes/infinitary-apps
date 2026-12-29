@@ -25,15 +25,15 @@ Three choices follow, each saying what it does:
 - **Another computer**: your first mate runs on another computer, and you control it from this one.
 - **One already running**: you connect to a first mate that already runs on another computer, and control it from here.
 
-<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="The first launch: the first mate in the middle of the window, the welcome words, the question of where it should live, and the three choices This computer, Another computer and One already running above the message box." width="995" height="560" />
-<img class="picture-light" src="/pictures/first-launch-light.webp" alt="The first launch: the first mate in the middle of the window, the welcome words, the question of where it should live, and the three choices This computer, Another computer and One already running above the message box." width="995" height="560" />
+<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="The first launch: the first mate in the middle of the window, the welcome words, the question of where it should live, and the three choices This computer, Another computer and One already running." width="995" height="650" />
+<img class="picture-light" src="/pictures/first-launch-light.webp" alt="The first launch: the first mate in the middle of the window, the welcome words, the question of where it should live, and the three choices This computer, Another computer and One already running." width="995" height="650" />
 
 Pick a choice to open it.
 From the keyboard, Tab reaches each choice, the arrow keys move between them, and Enter or Space opens one.
 **‹ Where I live**, above an opened choice, takes you back to all three.
 Under the choices, your first mate says you can move it to another computer later, in Settings → Devices.
 
-The message box at the bottom takes no typing yet and reads "connect a subscription first".
+The message box is not on screen yet; it appears once you have connected a subscription.
 Nothing else works until a subscription can answer your first mate.
 
 ### On a computer your organization manages

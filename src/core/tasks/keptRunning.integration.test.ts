@@ -159,6 +159,27 @@ describe("kept running", () => {
     expect(existsSync(marker)).toBe(true);
   });
 
+  // `keptJobViewSchema`: the id is the kept folder's own name, then `@` and the computer's id.
+  it("names a job kept on a Windows computer by its kept folder's own name", async () => {
+    const jobs = new KeptJobs(join(scratchDir("infinitary-kept-running-"), "jobs.json"));
+    jobs.record(
+      [
+        {
+          id: "s1",
+          label: LABEL,
+          check: 'schtasks /query /tn "Notes backup"',
+          remove: 'schtasks /delete /tn "Notes backup" /f',
+          folder: "C:\\Users\\sam\\AppData\\Roaming\\infinitary\\work\\kept\\task-1-s1",
+          account: "sam",
+        },
+      ],
+      { computer: "pc", task: "task-1", key: "INF-7" },
+    );
+    const running = here(jobs);
+    expect(running.list().jobs.map((job) => job.id)).toEqual(["task-1-s1@pc"]);
+    expect((await running.check("task-1-s1@pc")).label).toBe(LABEL);
+  });
+
   it("tells apart a job kept here and one kept there under the same folder name", async () => {
     // A task that moved computers counts its keeps from 1 again there.
     const there = join(scratchDir("infinitary-kept-there-"), "kept");

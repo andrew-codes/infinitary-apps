@@ -196,7 +196,11 @@ it.each(["unchanged", "changed", "clash"] as const)(
         inbox,
         forgeFor: () => forge,
         ticker: { now: () => AT, register: () => () => {} },
-        presentations: { batchRegion: vi.fn() },
+        presentations: {
+          batchRegion: vi.fn(),
+          batchSubject: () => undefined,
+          confirmedOnBranch: () => undefined,
+        },
         firstmate: () => undefined,
         note: () => {},
         late: () => ({
@@ -223,6 +227,7 @@ it.each(["unchanged", "changed", "clash"] as const)(
       );
       if (boot === 0) ladder.followBase(tasks.get(later.id)!);
       await batches.pass(project.id);
+      await batches.fitted(project.id);
       ladder.followBase(tasks.get(later.id)!);
       ladder.followBase(tasks.get(later.id)!);
       const wakes = inbox.pending(later.id);
@@ -290,7 +295,11 @@ it.each(["unchanged", "changed", "clash"] as const)(
       });
       tasks.close(parent.taskId, { status: "done", reason: "merged", actor: "host" });
       put([admitted]);
-      for (let boot = 0; boot < 2; boot++) await start().pass(project.id);
+      for (let boot = 0; boot < 2; boot++) {
+        const batches = start();
+        await batches.pass(project.id);
+        await batches.fitted(project.id);
+      }
       const [wake, ...extra] = inbox.pending(child.taskId);
       expect(extra).toEqual([]);
       expect(wake?.facts).toMatchObject({

@@ -61,9 +61,11 @@ export async function harness(
     fetch?: PluginFetcher;
     listings?: ListingIndex;
     gitAddress?: (address: string) => Promise<string>;
+    /** Makes the folder everything here lives in: `checkoutScratchDir` for a test on hosted Windows. */
+    scratch?: (prefix: string) => string;
   } = {},
 ): Promise<InstallerHarness> {
-  const root = realpathSync(scratchDir("infinitary-plugin-install-"));
+  const root = realpathSync((options.scratch ?? scratchDir)("infinitary-plugin-install-"));
   const paths = appPathsFor(join(root, "user-data"));
   const db: Database.Database = freshDatabase();
   const store = new PersonalStore(db);
@@ -81,6 +83,7 @@ export async function harness(
     () => true,
     options.locks,
     (computer) => records.blocked(computer),
+    { stopped: () => records.stopped(), view: (id) => records.view(id) },
   );
   const tasks = new TaskService({ db, strict: true });
   const events: FmEvent[] = [];

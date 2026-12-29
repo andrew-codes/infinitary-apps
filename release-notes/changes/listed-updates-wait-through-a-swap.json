@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "listed-updates-wait-through-a-swap",
+      "reason": "Internal: a test of updating an added panel or runbook now keeps waiting while the update has the item's folder moved away. The app is unchanged."
+    }
+  ]
+}

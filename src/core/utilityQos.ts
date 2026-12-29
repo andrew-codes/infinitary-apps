@@ -7,9 +7,9 @@ import { hostPlatform } from "./platform";
  * shell jobs, deleting a retired worktree - runs below the UI.
  *
  * On macOS a child inherits the scheduling class of the thread that spawns
- * it, and the core spawns from Electron's main thread, which a Dock-launched
- * app runs at user-interactive QoS: the same band as the renderer and GPU
- * threads that draw the character. `taskpolicy -c utility` clamps the child,
+ * it, and the core spawns most of this from Electron's main thread, which a
+ * Dock-launched app runs at user-interactive QoS: the same band as the
+ * renderer and GPU threads that draw the character. `taskpolicy -c utility` clamps the child,
  * and everything it starts, to utility QoS, so it still gets every idle
  * core but yields to the drawing when they compete (character-jank scout,
  * fm3000-character-anim-jank-s1: spawn-time frame drops 19.6% -> 8.2% with

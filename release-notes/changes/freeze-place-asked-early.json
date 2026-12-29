@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "freeze-place-asked-early",
+      "reason": "Alpha builds only: the freeze recorder asks where the app was a few milliseconds sooner, so short freezes keep their place in the record; nothing a person sees changes."
+    }
+  ]
+}

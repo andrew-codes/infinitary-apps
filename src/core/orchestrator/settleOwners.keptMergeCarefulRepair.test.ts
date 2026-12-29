@@ -13,6 +13,7 @@
 
 import { EMPTY_BATCH_RECORD } from "@shared/batches";
 import { describe, expect, it, vi } from "vitest";
+import { run } from "../../../tests/helpers/combineHost";
 import { fakeCrewTimersEachTest } from "../../../tests/helpers/crewHarness";
 import {
   APPROVED,
@@ -24,8 +25,10 @@ import {
   repairTurn,
 } from "../../../tests/helpers/crewHarnessGit";
 import { noSurfaceProof } from "../../../tests/helpers/liveValidation";
+import { standingApproval } from "../../../tests/helpers/settleHarness";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import type { ForgeChange } from "../forge";
+import { seedTask } from "../tasks/seedTask";
 import {
   currentCarefulApproval,
   recordCarefulApproval,
@@ -46,8 +49,8 @@ const ATTESTATION = "current-version Careful attestation requires review and acc
 /** The captain's kept approval of a reviewed, proven Careful version, then its repair declared. */
 async function declared(
   story: "names the record" | "asked for the record",
-  /** Where the repair sits: the default branch's newest commit, or a version of a batch that has ended. */
-  sits: "the default branch" | "an ended batch" = "the default branch",
+  /** Where the repair sits: the default branch's newest commit, a version of a batch that has ended, or another task's repaired version its approval covers. */
+  sits: "the default branch" | "an ended batch" | "another task's version" = "the default branch",
 ) {
   const h = await kept();
   editPolicies(h, { rigor: "reviewed" });
@@ -74,16 +77,63 @@ async function declared(
     changeFor: async () => ({ ...(change as ForgeChange), headSha: REPAIRED, base: "main" }),
     branchHead: async () => (sits === "the default branch" ? NEW_BASE : "mainmovedon004"),
   });
+  // Other work the project's folder holds, on its main branch. The checkout names the project's
+  // own address, which this computer's git reads from the folder itself.
+  const dir = h.repos.get(record.repoId as string)?.path as string;
+  run(dir, "config", `url.${dir}.insteadOf`, run(dir, "config", "remote.origin.url"));
+  const author = ["-c", "user.name=Ada Crew", "-c", "user.email=ada@example.com"];
+  const written = ["commit-tree", "main^{tree}", "-p", "main", "-m", "feat: add an export"];
+  const theirs = run(dir, ...author, ...written);
   if (sits === "an ended batch")
     h.repos.recordBatch(record.repoId as string, {
       ...EMPTY_BATCH_RECORD,
-      endedVersions: [{ head: NEW_BASE, at: Date.now(), tasks: [] }],
+      endedVersions: [{ head: theirs, at: Date.now(), tasks: [] }],
     });
+  if (sits === "another task's version") {
+    const other = seedTask(h.tasks, {
+      id: "export",
+      title: "Export the meter",
+      status: "completed",
+      repoId: record.repoId as string,
+      branch: "inf/export",
+    });
+    const approval = standingApproval();
+    seedDelivery(h.tasks, other.id, {
+      headSha: theirs,
+      prNumber: 31,
+      prBase: "main",
+      mergeAuthorization: {
+        ...approval,
+        target: {
+          ...approval.target,
+          repoId: record.repoId as string,
+          name: "r",
+          prNumber: 31,
+          branch: "inf/export",
+        },
+        approvedHead: "exportfirst05",
+        lineage: [
+          {
+            fromHead: "exportfirst05",
+            toHead: theirs,
+            newBase: "batchversion6",
+            impact: "none",
+            changedPaths: [],
+            evidence: "rebuilt on the batch's version",
+            validation: "the unit tests",
+            generation: 1,
+            at: 2,
+          },
+        ],
+      },
+    });
+  }
   let said: string | undefined;
   let deferred = false;
   await repairTurn(h, async () => {
     h.forge.headSha = REPAIRED;
-    said = await h.declare(repair("none"));
+    const base = sits === "the default branch" ? NEW_BASE : theirs;
+    said = await h.declare(repair("none", APPROVED, [], base));
     const now = h.tasks.get(h.taskId);
     deferred = Boolean(now && routineRepairReviewDeferred(now, REPAIRED));
   });
@@ -113,6 +163,17 @@ describe("an approved Careful repair declared where the checks name the record",
     expect(d.said).toContain(
       "could not verify the repaired head and its base at the approved destination",
     );
+    expect(d.said).toContain("is not approved to go into main");
     expect(d.approval?.repair).toBeUndefined();
+  });
+
+  // Intent: INF-18671: a change its crewmate moved onto another task's approved version by itself
+  // declares that version as its repair's base, though no record of the change names it (INF-17660
+  // on INF-17917's repaired version was refused twice, so its approval could not carry).
+  it("covers a repair that sits on another task's approved version no record of the change names", async () => {
+    const d = await declared("names the record", "another task's version");
+    expect(d.said).toContain("Repair accepted");
+    expect(d.approval?.repair).toMatchObject({ toHead: REPAIRED, impact: "none" });
+    expect(d.deferred).toBe(true);
   });
 });

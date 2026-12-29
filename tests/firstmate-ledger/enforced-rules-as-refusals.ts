@@ -16,12 +16,7 @@ export default [
   {
     rule: "the captain's Start applies his directions, then starts",
     home: { wake: "captain start" },
-    says: "Apply every standing direction that bears on it with update_task (delivery, care, model, runs_on; merging when the merge decision use is off, or while it is on only from a heard direction naming this task's kind, with direction_item), passing direction with each direction's id, then update_task start_now.",
-  },
-  {
-    rule: "the captain's Start does not pin a computer for a direction Automatic follows",
-    home: { wake: "captain start" },
-    says: "A direction about which computer runs it, or at which hours, needs no runs_on from you while it is automatic, which follows it. Never decline their Start",
+    says: "Apply every standing direction that bears on it with infinitary-task-axi update (delivery, care, model, runs_on; merging when the merge decision use is off, or while it is on only from a heard direction naming this task's kind, with direction_item), passing direction with each direction's id, then infinitary-task-axi update start_now.",
   },
   {
     rule: "a task the captain queued gets its directions and no start",
@@ -31,6 +26,6 @@ export default [
   {
     rule: "a queued task's first start gets the directions, held only on a direction about when",
     home: { wake: "ready start" },
-    says: "Otherwise hold it only when a direction says when such work starts: update_task start_policy on-request with that reason, or link it to the task it waits on.",
+    says: "Hold it only when a direction says when such work starts: infinitary-task-axi update start_policy on-request with that reason, or link it to the task it waits on.",
   },
 ] satisfies LedgerEntry[];

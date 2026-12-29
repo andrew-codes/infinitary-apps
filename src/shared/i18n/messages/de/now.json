@@ -12,7 +12,6 @@
   "nowPanelBoardAskStart": "{key} jetzt starten? Das verbraucht das Kontingent deines Tarifs; worauf sie wartet, wird vorher noch einmal geprüft.",
   "nowPanelBoardAskStartAgain": "{key} erneut starten? Ihr Crewmitglied macht in derselben Unterhaltung weiter und verbraucht das Kontingent deines Tarifs.",
   "nowPanelBoardAskedAt": "Du hast gefragt · {when}",
-  "nowPanelBoardAsksHint": "Pfeile bewegen · {enter} öffnet",
   "nowPanelBoardAsksLabel": {
     "plural": "count",
     "one": "Deine Anfragen, {count} Nachricht",
@@ -36,12 +35,7 @@
   "nowPanelBoardDragStarted": "Zieh sie in eine Spalte. Jede sagt, was das Ablegen bewirken würde.",
   "nowPanelBoardDropAsks": "„Aufgabe aufgeben“ fragt einmal. Abbrechen schreibt nichts.",
   "nowPanelBoardDropChanged": "{key} hat sich geändert. Sieh sie dir noch einmal an, bevor du sie ablegst.",
-  "nowPanelBoardDroppedToggle": {
-    "plural": "count",
-    "one": "Aufgegeben · {count}",
-    "other": "Aufgegeben · {count}"
-  },
-  "nowPanelBoardEarlierCapped": "Die Suche endet bei ihren neuesten Treffern. Tipp mehr von einem Schlüssel oder Titel, um sie einzugrenzen.",
+  "nowPanelBoardEarlierCapped": "Die Suche endet bei ihren ersten Treffern. Tipp ein weiteres Wort, um sie einzugrenzen.",
   "nowPanelBoardEarlierReading": "Frühere Aufgaben werden gesucht …",
   "nowPanelBoardEarlierUnavailable": "Frühere Ergebnisse sind gerade nicht verfügbar. „Fertig · 7 T.“ listet weiterhin die dieser Woche.",
   "nowPanelBoardEmptyAsks": "Keine deiner Nachrichten hat Arbeit auf dem Board",
@@ -54,7 +48,6 @@
   "nowPanelBoardEmptyWorking": "Nichts in Arbeit",
   "nowPanelBoardFindLabel": "Auf dem Aufgabenboard suchen",
   "nowPanelBoardFindPlaceholder": "Aufgabe suchen",
-  "nowPanelBoardHint": "Pfeile bewegen · {enter} öffnet · {space} Menü",
   "nowPanelBoardKeyList": "{keys} und {last}",
   "nowPanelBoardLabel": "Aufgabenboard",
   "nowPanelBoardLandedAsks": "Die Kachel wurde abgelegt und fragt einmal. Abbrechen bringt sie zurück.",
@@ -150,7 +143,6 @@
   "nowPanelBoardViewLanded": "Fertig · 7 T.",
   "nowPanelBoardViews": "Ansichten des Aufgabenboards",
   "nowPanelBoardWaitRecorded": "Warten erfasst {when}",
-  "nowPanelBoardWaitingNote": "Karten, die auf dich warten",
   "nowPanelCloseSearch": "Suche schließen",
   "nowPanelFilterLabel": "Aufgaben filtern",
   "nowPanelFilterPlaceholder": "Schlüssel oder Titel",

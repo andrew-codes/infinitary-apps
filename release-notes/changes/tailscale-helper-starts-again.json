@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "tailscale-helper-starts-again",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Built-in Tailscale comes back by itself after it stops",
+      "body": "When built-in Tailscale stopped on its own on your first mate's computer, it stayed off until someone at that computer turned it on again, so your phone and other computers could not reach your first mate from another network. Infinitary now starts it again within seconds and keeps trying when it cannot, on every computer where built-in Tailscale is on.",
+      "noPicture": "Nothing new is drawn; the Built-in Tailscale row in Settings goes back to how it reads while on.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

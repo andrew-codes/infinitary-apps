@@ -2,7 +2,7 @@ import type { CardPlaces } from "@shared/cardPlace";
 import { type Card, onStage } from "@shared/cards";
 import { inLanguage } from "@shared/i18n/current";
 import { SOURCE_LANGUAGE } from "@shared/i18n/languages";
-import type { VoiceMovePlace } from "@shared/liveVoice";
+import type { CallSection, VoiceMovePlace } from "@shared/liveVoice";
 import { VOICE_MOVE_REFUSALS, type VoiceMove } from "@shared/voiceMoves";
 import { bringForwardHeld } from "../app/bringForwardHeld";
 import { cardSearchRefusal } from "../app/cardSearchRows";
@@ -11,6 +11,7 @@ import { runWindowCommand, windowCommandRefusal } from "../app/shellCommands";
 import { type CenterView, centerView, shownEntry } from "../app/stack";
 import { cardsPutAside } from "../app/stackActions";
 import { type ShellState, useShellStore } from "../app/store";
+import { showCardSection } from "../cards/cardSection";
 import { changesOff, changesOffWords, isView } from "../devices/viewWords";
 import { isCardOverlayPage } from "../overlay/overlayPage";
 
@@ -30,6 +31,8 @@ export type VoiceMoveRun =
       from?: VoiceMovePlace;
       leaves?: string;
       brings?: string[];
+      /** Whether the phrase asked for in a section was lit there. */
+      words?: "lit" | "missing";
     };
 
 const refused = (refusal: string): VoiceMoveRun => ({ ran: false, refusal });
@@ -45,8 +48,9 @@ const english = <T>(word: () => T): T => inLanguage(SOURCE_LANGUAGE, word);
  */
 export async function runVoiceMove(
   move: VoiceMove,
-  card: string | undefined,
+  card: { id?: string; title?: string } = {},
   value?: string,
+  asked?: { section: CallSection; words?: string },
 ): Promise<VoiceMoveRun> {
   if (move === "cards.view" && isCardOverlayPage())
     return refused(VOICE_MOVE_REFUSALS.noViewSwitch);
@@ -58,9 +62,11 @@ export async function runVoiceMove(
     return scrollShownCard(move === "message.scroll-card-down" ? 1 : -1)
       ? RAN
       : refused(VOICE_MOVE_REFUSALS.scrollsNoFurther);
-  // Go to a card opens command search to type in; the voice names the card instead,
+  // Go to a card opens command search to type in; the call names the card instead,
   // and reaches a card off the stack too.
-  if (move === "cards.go-to") return goToCard(card ?? "");
+  if (move === "cards.go-to") return goToCard(card);
+  // The key opens command search to choose from; the call names the section instead.
+  if (move === "cards.show-section") return showSection(asked);
   const refusal = english(() => windowCommandRefusal(move));
   if (refusal !== null) return refused(refusal);
   if (move === "cards.view") {
@@ -90,6 +96,31 @@ export async function runVoiceMove(
   return leaves === undefined ? RAN : { ran: true, leaves };
 }
 
+/** Brings the section the call named into view (docs/live-voice/sections.md), or says why nothing moved. */
+async function showSection(
+  asked: { section: CallSection; words?: string } | undefined,
+): Promise<VoiceMoveRun> {
+  if (!asked) return refused(VOICE_MOVE_REFUSALS.sayWhichSection);
+  if (isCardOverlayPage()) return refused(VOICE_MOVE_REFUSALS.noSectionsHere);
+  const { cardId, version, ...section } = asked.section;
+  const shown = await showCardSection({
+    cardId,
+    version,
+    section,
+    ...(asked.words ? { words: asked.words } : {}),
+  });
+  if (!shown.shown)
+    return refused(
+      shown.why === "changed"
+        ? VOICE_MOVE_REFUSALS.sectionCardChanged
+        : VOICE_MOVE_REFUSALS.sectionNotDrawn(section.name.slice(0, SECTION_REFUSED_NAME)),
+    );
+  return shown.words ? { ran: true, words: shown.words } : RAN;
+}
+
+/** How much of a section's name its refusal says, so the answer fits the wire (`callMovedSchema`). */
+const SECTION_REFUSED_NAME = 120;
+
 /** Whether every card in `ids` has left the put-aside list, as a bring-back saves them. */
 export function broughtBack(ids: readonly string[]): boolean {
   return !cardsPutAside(useShellStore.getState()).some((card) => ids.includes(card.id));
@@ -102,15 +133,9 @@ export function shownCardArriving(): boolean {
   return id !== undefined && !cardReadyForCommands(shell, id);
 }
 
-/** The words a title is matched by: lowercase, letters and digits of any script. */
-function wordsOf(text: string): string[] {
-  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-}
-
 /**
- * Where every open card stands, with the rows automation cards draw, which the
- * window's own list leaves out; nothing when the home cannot say, and the
- * voice then reaches only the window's cards.
+ * Where every open card stands; nothing when the home cannot say, and the
+ * window then reads only its own cards.
  */
 async function placesNow(): Promise<CardPlaces | undefined> {
   try {
@@ -121,40 +146,29 @@ async function placesNow(): Promise<CardPlaces | undefined> {
 }
 
 /**
- * Brings forward the open card whose title holds most of the spoken words,
- * wherever it stands (docs/live-voice.md, "Moving through the cards"): on the
- * stack it is shown, put aside it comes back through the minus's own request,
- * held back by the project focus it is let through, and a row brings the
- * automation card drawing it. A crewmate's card held for its close-out comes
- * forward through the bring forward request; one waiting for its author's
- * answer or its change's merge moves nothing, and the voice hears where it is.
- * The first card in the window's card list wins a tie, then the rows.
+ * Brings forward the card the call named (docs/live-voice.md, "Moving
+ * through the cards"), by its id, or by its exact title from a home that
+ * sends no id; the call already took a row to the automation card that
+ * draws it. On the stack it is shown, put aside it comes back through the
+ * minus's own request, and held back by the project focus it is let
+ * through. A crewmate's card held for its close-out comes forward through
+ * the bring forward request; one waiting for its author's answer or its
+ * change's merge moves nothing, and the voice hears where it is.
  */
-async function goToCard(spoken: string): Promise<VoiceMoveRun> {
-  const said = wordsOf(spoken);
-  if (said.length === 0) return refused(VOICE_MOVE_REFUSALS.sayWhichCard);
-  const placed = await placesNow();
+async function goToCard(named: { id?: string; title?: string }): Promise<VoiceMoveRun> {
+  const title = named.title?.trim() ?? "";
+  if (!named.id && !title) return refused(VOICE_MOVE_REFUSALS.sayWhichCard);
   const shell = useShellStore.getState();
-  const placeOf = new Map(placed?.places.map((entry) => [entry.id, entry.place]));
-  let best: { card: Card; score: number } | undefined;
-  for (const card of [...shell.cards, ...(placed?.rows ?? [])]) {
-    if (card.ended) continue;
-    const title = wordsOf(card.title);
-    const score = said.filter((word) => title.some((part) => part.startsWith(word))).length;
-    if (score > (best?.score ?? 0)) best = { card, score };
-  }
-  if (!best) return refused(VOICE_MOVE_REFUSALS.noTitleMatches(spoken.trim()));
-  const named = placeOf.get(best.card.id);
-  // The views draw a row only inside its automation card, so the voice goes to that card.
-  const card =
-    named?.place === "inside"
-      ? shell.cards.find((open) => open.id === named.holder && !open.ended)
-      : best.card;
-  if (!card) return refused(VOICE_MOVE_REFUSALS.noTitleMatches(spoken.trim()));
-  const place = named?.place === "inside" ? named.holderPlace : named;
+  const card = shell.cards.find(
+    (open) =>
+      !open.ended &&
+      (named.id ? open.id === named.id : open.title.trim().toLowerCase() === title.toLowerCase()),
+  );
+  if (!card) return refused(VOICE_MOVE_REFUSALS.notOnThisScreen(title || (named.id ?? "")));
   const refusal = english(() => cardSearchRefusal(card, shell.thisMac));
   if (refusal !== null) return refused(refusal);
   if (!onStage(card)) {
+    const place = (await placesNow())?.places.find((entry) => entry.id === card.id)?.place;
     const wait = place?.place === "waiting" ? place.wait : undefined;
     // Bring forward releases only a crewmate's own card early (`CardRelease.shown`);
     // any other close-out waits for its writer's turn to end.
@@ -172,7 +186,7 @@ async function goToCard(spoken: string): Promise<VoiceMoveRun> {
     : shell.heldBackCardIds.includes(card.id)
       ? "held-back"
       : undefined;
-  if (!shell.focusCard(card.id)) return refused(VOICE_MOVE_REFUSALS.noTitleMatches(spoken.trim()));
+  if (!shell.focusCard(card.id)) return refused(VOICE_MOVE_REFUSALS.notOnThisScreen(card.title));
   return { ran: true, target: card.id, ...(from ? { from } : {}) };
 }
 

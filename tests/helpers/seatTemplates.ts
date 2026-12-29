@@ -1,7 +1,9 @@
 import type { TemplateDrop } from "../../src/core/axi/appToolCommands";
-import { appCommandLines, splitAppCommands } from "../../src/core/axi/appToolSwitch";
 import { seatCommandsNote } from "../../src/core/axi/seatCommands";
-import { crewmateToolsFor } from "../../src/core/pi/crewmateTaskTools";
+import { appCommandLines, splitAppCommands } from "../../src/core/axi/servedAppCommands";
+import { CREWMATE_TOOLS } from "../../src/core/pi/crewmateTaskTools";
+import { bindTools } from "../../src/core/session/tools";
+import { crewmateToolDelegate } from "./crewmateToolDelegate";
 import { firstmateTools } from "./firstmateTools";
 
 /** The file the list is written to, from the repository's root. */
@@ -16,10 +18,17 @@ export const SEAT_TEMPLATES_FILE = "src/core/axi/seatTemplates.generated.txt";
  */
 export async function seatTemplates(): Promise<{ text: string; drops: TemplateDrop[] }> {
   const drops: TemplateDrop[] = [];
-  const crew = splitAppCommands(crewmateToolsFor("commands")).commands;
+  const crew = splitAppCommands(CREWMATE_TOOLS).commands;
+  const readers = bindTools(CREWMATE_TOOLS, {
+    ...crewmateToolDelegate(),
+    fenced: true,
+  });
   const sections = [
     ["crewmate, every runtime, commands in its shell", appCommandLines(crew, true, drops)],
-    ["crewmate reader, every runtime, commands through a tool", appCommandLines(crew, false, [])],
+    [
+      "crewmate reader, every runtime, commands through a tool",
+      appCommandLines(splitAppCommands(readers).commands, false, []),
+    ],
     [
       "first mate, every runtime, commands through its command tool",
       seatCommandsNote(await firstmateTools(), drops).split("\n"),

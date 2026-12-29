@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "card-scroll-settle-two-still-swipes",
+      "reason": "Only an iPhone journey's helper changes: it now reads a card's end from two still swipes in a row, so a swipe that scrolled nothing no longer fails the top bar check. Nothing in the app changes."
+    }
+  ]
+}

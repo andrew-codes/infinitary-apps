@@ -1,0 +1,34 @@
+Analysis of sampling cat (pid 87769) every 10 milliseconds
+Process:         cat [87769]
+Path:            /usr/bin/cat
+Load Address:    0x104d70000
+Identifier:      cat
+Version:         201
+Code Type:       ARM64E
+Platform:        macOS
+Parent Process:  zsh [87000]
+Target Type:     live task
+
+Date/Time:       2026-12-26 06:05:55.897 -0800
+Launch Time:     2026-12-26 06:05:54.505 -0800
+OS Version:      macOS 27.2 (26B123)
+Report Version:  7
+Analysis Tool:   /usr/bin/sample
+
+Physical footprint:         1296K
+Physical footprint (peak):  1296K
+Idle exit:                  untracked
+----
+
+Call graph:
+    90 Thread_949174082   DispatchQueue_1: com.apple.main-thread  (serial)
+      90 start  (in dyld) + 6652  [0x1945c4d7c]
+        90 ???  (in cat)  load address 0x104d70000 + 0x73c  [0x104d7073c]
+          90 ???  (in cat)  load address 0x104d70000 + 0x7ec  [0x104d707ec]
+            90 open  (in libsystem_kernel.dylib) + 64  [0x19465f960]
+              90 __open  (in libsystem_kernel.dylib) + 8  [0x194654680]
+
+Total number in stack (recursive counted multiple, when >=5):
+
+Sort by top of stack, same collapsed (when >= 5):
+        __open  (in libsystem_kernel.dylib)        90

@@ -10,14 +10,17 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { REGISTRY_LISTING } from "../intake-labels.mjs";
 import { dayOf } from "../intake/shadow/day.mjs";
+import { DETAILS_PATH, detailsText, readDetails, withItem, withoutPictures } from "./details.mjs";
 import { fileAt, gitHub } from "./github.mjs";
 import {
   AGREEMENT_STATUS,
+  blobId,
   changeRefusals,
   commentBody,
   FAILED_REVIEWS,
   INDEX_PATH,
   indexText,
+  inPages,
   isRegistryComment,
   listingPath,
   listingText,
@@ -109,41 +112,87 @@ export async function commitRegistry(gh, { message, parents = [], change }) {
   }
 }
 
-const LISTINGS_QUERY = `query($owner: String!, $name: String!, $expression: String!) {
-  repository(owner: $owner, name: $name) {
-    object(expression: $expression) { ... on Tree { entries { name object { ... on Blob { text } } } } }
-  }
-}`;
+/** GitHub answers about 4,000 files asked for at once with a 502 after 10 seconds, and 250 within 2. */
+const LISTINGS_PAGE = 250;
 
-/**
- * Every listing file at `ref`, in one read. The index is always made from these files, so what a
- * maintainer merges or edits on the branch by hand reaches it too.
- */
-export async function listingsAt(gh, ref) {
-  const [owner, name] = gh.repository.split("/");
-  const variables = { owner, name, expression: `${ref}:listings` };
-  const { data, errors } = await gh.send("POST", "/graphql", { query: LISTINGS_QUERY, variables });
-  if (errors) throw new Error(`GitHub could not read the listings: ${errors[0]?.message}`);
-  const entries = data.repository.object?.entries;
-  if (!entries) {
-    // GraphQL answers "nothing there" with no error: only the branch's own tree says there are no listings yet.
-    const { tree } = await gh.get(`/{repo}/git/trees/${ref}`);
-    if (tree.some((entry) => entry.path === "listings")) throw new Error(`GitHub answered no listings at ${ref}`);
-    return [];
-  }
-  return entries.filter((entry) => entry.name.endsWith(".json")).map((entry) => JSON.parse(entry.object.text));
+/** The text of one blob, whatever its size. */
+export const blobText = async (gh, blob) =>
+  Buffer.from((await gh.get(`/{repo}/git/blobs/${blob}`)).content, "base64").toString("utf8");
+
+/** The entries of details.json among the branch's `files`, with `known` as `registryAt` takes it. */
+export async function detailsAt(gh, files, known = new Map()) {
+  const blob = files.get(DETAILS_PATH);
+  if (blob && !known.has(blob)) known.set(blob, await blobText(gh, blob));
+  return readDetails(blob && known.get(blob));
 }
 
-async function merge(gh, pull, listing) {
+/** The blob or tree each name in one folder stands for. Part of a folder is never taken for the whole. */
+export async function folderAt(gh, tree) {
+  const answer = await gh.get(`/{repo}/git/trees/${tree}`);
+  if (answer.truncated) throw new Error(`GitHub named only part of the files at ${tree}`);
+  return new Map(answer.tree.map((entry) => [entry.path, entry.sha]));
+}
+
+/**
+ * Each listing `index.json` holds, as the text of a file written by `listingText`, by that text's own
+ * blob id. A file with that id holds that text, so one request stands for thousands of files, and a
+ * file written another way, or changed by hand since, matches none and is read itself.
+ */
+async function textsInIndex(gh, blob) {
+  const index = await blobText(gh, blob);
+  let listings;
+  try {
+    ({ listings } = JSON.parse(index));
+  } catch {
+    // Someone's hand edit broke it, and it is about to be made again from the files.
+  }
+  return new Map((Array.isArray(listings) ? listings : []).map(listingText).map((text) => [blobId(text), text]));
+}
+
+/**
+ * The branch at `ref`: every listing, and its top files' blobs by path. `known` keeps each listing
+ * file's text by its blob, so reading a later commit with it asks only for the files that changed.
+ */
+export async function registryAt(gh, ref, known = new Map()) {
+  const files = await folderAt(gh, ref);
+  const folder = files.get("listings");
+  if (!folder) return { files, listings: [] };
+  const blobs = [...(await folderAt(gh, folder))].filter(([name]) => name.endsWith(".json")).map(([, blob]) => blob);
+  const [owner, name] = gh.repository.split("/").map((part) => JSON.stringify(part));
+  const unread = () => blobs.filter((blob) => !known.has(blob));
+  if (unread().length > LISTINGS_PAGE && files.has(INDEX_PATH))
+    for (const [blob, text] of await textsInIndex(gh, files.get(INDEX_PATH))) known.set(blob, text);
+  for (const page of inPages(unread(), LISTINGS_PAGE)) {
+    const asked = page.map((blob, i) => `b${i}: object(oid: "${blob}") { ... on Blob { text isTruncated } }`);
+    const { repository } = await gh.ask(`{ repository(owner: ${owner}, name: ${name}) { ${asked.join(" ")} } }`);
+    for (const [i, blob] of page.entries()) {
+      const file = repository?.[`b${i}`];
+      if (typeof file?.text !== "string" || file.isTruncated) throw new Error(`GitHub answered no listings at ${ref} for ${blob}`);
+      known.set(blob, file.text);
+    }
+  }
+  return { files, listings: blobs.map((blob) => JSON.parse(known.get(blob))) };
+}
+
+/**
+ * Every listing file at `ref`, with `known` as `registryAt` takes it. The index is always made from
+ * these files, so what a maintainer merges or edits on the branch by hand reaches it too.
+ */
+export const listingsAt = async (gh, ref, known) => (await registryAt(gh, ref, known)).listings;
+
+async function merge(gh, pull, { listing, item }, takenBack) {
   const path = listingPath(listing.id);
   let refusals = [];
+  const known = new Map();
   const merged = await commitRegistry(gh, {
-    message: `List ${listing.id} ${listing.versions.at(-1).version} (#${pull.number})`,
+    message: takenBack
+      ? `Take back ${listing.id} (#${pull.number})`
+      : `List ${listing.id} ${listing.versions.at(-1).version} (#${pull.number})`,
     // With the author's commit as a parent, GitHub reads the pull request as merged.
     parents: [pull.head.sha],
     change: async (at) => {
       const file = await fileAt(gh, path, pull.head.sha);
-      const listings = await listingsAt(gh, at);
+      const { files, listings } = await registryAt(gh, at, known);
       const changed = JSON.parse(file.text);
       // Judged against the branch as it is now: another pull request may have listed this id since.
       refusals = changeRefusals({
@@ -156,6 +205,7 @@ async function merge(gh, pull, listing) {
       return [
         { path, sha: file.sha },
         { path: INDEX_PATH, content: indexText(replaceListing(listings, changed)) },
+        ...(item ? [{ path: DETAILS_PATH, content: detailsText(withItem(await detailsAt(gh, files, known), item)) }] : []),
       ];
     },
   });
@@ -220,7 +270,7 @@ export async function settlePull({ gh, number, checked, review }) {
   }
   // Written before the merge: a merge that fails is tried again without another review.
   await say("Passed. It is being listed.", "pass");
-  const refusals = await merge(gh, pull, checked.listing);
+  const refusals = await merge(gh, pull, checked, takenBack);
   if (refusals.length > 0) {
     await say(`Not listed:\n${bullets(refusals)}`, "check-refused");
     return "refused";
@@ -258,10 +308,11 @@ export async function settleReport({ gh, number, checked, review }) {
   }
   if (review.result === "harmful") {
     const id = checked.listing.id;
+    const known = new Map();
     await commitRegistry(gh, {
       message: `Withdraw ${id} as harmful (#${number})`,
       change: async (at) => {
-        const listings = await listingsAt(gh, at);
+        const listings = await listingsAt(gh, at, known);
         const listed = listings.find((each) => each.id === id);
         if (!listed || listed.withdrawn?.reason === "harmful") return null;
         const withdrawn = { ...listed, withdrawn: { reason: "harmful" } };
@@ -275,6 +326,11 @@ export async function settleReport({ gh, number, checked, review }) {
     await say(`Withdrawn as harmful. ${quoted(review.reason)}\nA maintainer takes a second look.`, "harmful");
     return "withdrawn";
   }
+  if (review.result === "not-harmful" && checked.picture) {
+    await forMaintainer();
+    await say(`The review found no harm in the listed files. A maintainer looks at the picture. ${quoted(review.reason)}`, "unsure");
+    return "maintainer";
+  }
   if (review.result === "not-harmful") {
     await say(`The review found no harm in the listed files. ${quoted(review.reason)}`, "not-harmful");
     await close();
@@ -283,6 +339,42 @@ export async function settleReport({ gh, number, checked, review }) {
   await forMaintainer();
   await say(`The review is not sure, so nothing changes. A maintainer reads this report. ${quoted(review.reason)}`, "unsure");
   return "maintainer";
+}
+
+/** Why a take-down would leave a picture up, or take none; null when it takes one, or took it before. */
+function takeDownRefusal(id, listed, entry) {
+  if (!listed) return `no listing has the id ${JSON.stringify(id)}`;
+  // The hourly start would read this version later and show its pictures.
+  if (entry?.commit !== listed) return `the newest version of ${id} is not in ${DETAILS_PATH} yet. Start registry.yml with the id as details, then this again`;
+  if (!entry.pictures?.length && !entry.takenDown) return `${id} lists no picture`;
+  return null;
+}
+
+/**
+ * Writes what the check read of a listed version into details.json, or takes an item's pictures out
+ * of it. Neither touches the listing or the index.
+ */
+export async function settleDetails({ gh, checked }) {
+  const down = checked.action === "pictures-down";
+  const id = down ? checked.id : checked.item.id;
+  const known = new Map();
+  const wrote = await commitRegistry(gh, {
+    message: down ? `Take down the pictures of ${id}` : `Read what ${id} holds`,
+    change: async (at) => {
+      const { files, listings } = await registryAt(gh, at, known);
+      const items = await detailsAt(gh, files, known);
+      // A version listed since the check read this one has been read by its own run.
+      const listed = listings.find((each) => each.id === id)?.versions.at(-1).commit;
+      if (!down && listed !== checked.item.commit) return null;
+      const refusal = down && takeDownRefusal(id, listed, items.find((each) => each.id === id));
+      if (refusal) throw new Error(`No picture was taken down: ${refusal}.`);
+      const next = down ? withoutPictures(items, id) : withItem(items, checked.item);
+      if (!next) return null;
+      const content = detailsText(next);
+      return files.get(DETAILS_PATH) === blobId(content) ? null : [{ path: DETAILS_PATH, content }];
+    },
+  });
+  return wrote ? "written" : "nothing to change";
 }
 
 const readJson = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null);
@@ -294,8 +386,8 @@ async function main() {
   });
   const [step] = positionals;
   const number = Number(values.pull || values.report);
-  if (!["reserve", "settle"].includes(step) || !number || !values.dir) {
-    console.error("Usage: settle.mjs reserve|settle --pull N|--report N --dir DIR");
+  if (!["reserve", "settle"].includes(step) || !values.dir) {
+    console.error("Usage: settle.mjs reserve|settle [--pull N|--report N] --dir DIR");
     process.exit(2);
   }
   const gh = gitHub({ repository: process.env.GITHUB_REPOSITORY, token: process.env.GITHUB_TOKEN });
@@ -306,6 +398,8 @@ async function main() {
     readJson(join(values.dir, "review.json")) ??
     (process.env.REVIEW_JOB === "failure" ? { result: "failed", reason: "the review job failed" } : null);
   if (!checked || checked.action === "done") return console.log(`Nothing to do: ${checked?.why ?? "no check"}.`);
+  if (["details", "pictures-down"].includes(checked.action)) return console.log(await settleDetails({ gh, checked }));
+  if (!number) throw new Error("A listing or a report is named by its number.");
   // The check job holds the listing for review; the merge reads the listing from GitHub again.
   const listing = readJson(join(values.dir, "input.json"))?.listing;
   if (step === "reserve") {

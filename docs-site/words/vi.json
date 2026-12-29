@@ -7,7 +7,7 @@
   "keyboard.description": "Mọi lệnh bạn có thể chạy bằng bàn phím trong Infinitary, cùng phím của lệnh đó trong từng bộ phím mẫu trên Mac và trên Linux hoặc Windows.",
   "keyboard.intro": "Mọi thứ trong Infinitary đều dùng được bằng bàn phím.\nTab chuyển giữa các nút điều khiển, còn các phím mũi tên di chuyển bên trong một danh sách.\nTrong một câu hỏi của thẻ, <kbd>⌘Enter</kbd> (<kbd>Ctrl+Enter</kbd> trên Linux và Windows) gửi câu trả lời của bạn và chữ trong ô phản hồi như một phản hồi, mà không chọn.",
   "keyboard.search.heading": "Tìm kiếm lệnh",
-  "keyboard.search": "Nhấn <kbd>⌘K</kbd> trên Mac, hoặc <kbd>Ctrl+K</kbd> trên Linux và Windows, để mở tìm kiếm lệnh.\nGõ vài từ, chọn một lệnh bằng các phím mũi tên rồi nhấn Enter.\nMọi lệnh trên trang này đều có ở đó, kèm phím của lệnh bên cạnh, kể cả những lệnh chưa có phím.\nKhi gõ, bạn cũng tìm được các thẻ đang mở theo từ trong tiêu đề, tiêu đề tác vụ, dự án, mã tác vụ hoặc người viết, kể cả khi từ ở dạng khác.\nChọn **Đi tới một thẻ** để liệt kê các thẻ đang mở mà không lọc.\nKhi gõ, bạn cũng tìm được một cài đặt theo tên hoặc theo từ như hộp thư hay chế độ tối, và Enter mở Cài đặt ngay tại cài đặt đó.\nChọn **Tìm một cài đặt** để chỉ liệt kê các cài đặt.",
+  "keyboard.search": "Nhấn <kbd>⌘K</kbd> trên Mac, hoặc <kbd>Ctrl+K</kbd> trên Linux và Windows, để mở tìm kiếm lệnh.\nGõ vài từ, chọn một lệnh bằng các phím mũi tên rồi nhấn Enter.\nMọi lệnh trên trang này đều có ở đó, kèm phím của lệnh bên cạnh, kể cả những lệnh chưa có phím.\nTìm kiếm mở ra với các lệnh bạn chạy được ngay; lệnh chưa chạy được sẽ hiện khi từ bạn gõ tìm thấy nó, kèm lý do.\nKhi gõ, bạn cũng tìm được các thẻ đang mở theo từ trong tiêu đề, tiêu đề tác vụ, dự án, mã tác vụ hoặc người viết, kể cả khi từ ở dạng khác.\nChọn **Đi tới một thẻ** để liệt kê các thẻ đang mở mà không lọc.\nChọn **Đi tới một phần của thẻ này** để liệt kê các tiêu đề, phần thu gọn, câu hỏi và hình của thẻ trên màn hình, và Enter đi tới phần bạn chọn.\nKhi gõ, bạn cũng tìm được một cài đặt theo tên hoặc theo từ như hộp thư hay chế độ tối, và Enter mở Cài đặt ngay tại cài đặt đó.\nChọn **Tìm một cài đặt** để chỉ liệt kê các cài đặt.",
   "keyboard.presets.heading": "Bộ phím mẫu",
   "keyboard.presets": "Infinitary có sẵn các bộ phím gọi là bộ phím mẫu: {presets}.\nMột bản cài đặt mới bắt đầu với {preset}.\nDù bạn dùng bộ phím mẫu nào, Infinitary mở ra với con trỏ trong ô tin nhắn, nên những phím đầu tiên bạn gõ sẽ viết tin nhắn của bạn.\nLegacy chỉ được đưa ra nếu bạn đã dùng Infinitary từ trước khi có bộ phím mẫu.\nChọn một bộ phím mẫu trong **Cài đặt**, mục **Bàn phím**.",
   "keyboard.change.heading": "Đổi một phím",
@@ -25,5 +25,10 @@
   "keyboard.scope.window": "Ở bất cứ đâu trong cửa sổ",
   "keyboard.scope.message-field": "Trong tin nhắn chính và ô trả lời của thẻ",
   "keyboard.scope.main-message": "Trong tin nhắn chính",
-  "share.imageAlt": "“Studio AI của riêng bạn” bên cạnh thuyền phó của Infinitary, một khối lập phương phát sáng có hai mắt"
+  "share.imageAlt": "“Studio AI của riêng bạn” bên cạnh thuyền phó của Infinitary, một khối lập phương phát sáng có hai mắt",
+  "notInStable.line": "Chưa có trong bản ổn định nào: {change}. Xem {link}.",
+  "notInStable.several": "Chưa có trong bản ổn định nào (xem {link}):",
+  "notInStable.alpha": "{change} (có trong bản alpha từ {version})",
+  "notInStable.unreleased": "{change} (chưa có trong bản phát hành nào khi trang này được đăng)",
+  "notInStable.link": "Ổn định hay alpha"
 }

@@ -5,7 +5,7 @@
  * for the failed request whose passes it keeps (`lastFailure` in scripts/phone-last-pass.ts).
  */
 const REQUEST_JOBS = {
-  phone: ["Check phone check request", "Replace an older request of the same phone check"],
+  phone: ["Check phone check request", "Replace an older request of the same phone check", "Replace a covered request for an older version"],
   android: ["Choose the Android journeys (Linux)", "Replace an older request of the same Android check"],
 } as const;
 

@@ -3,7 +3,8 @@
  * issue or pull request may end with a hidden mark,
  * `<!-- infinitary-triage v1 disposition=<one of DISPOSITIONS> -->`, and this
  * applies that disposition: it sets its labels, takes "needs triage" off and
- * closes the item with GitHub's reason where the disposition closes it.
+ * closes the item with GitHub's reason where the disposition closes it. One
+ * that closes nothing opens an issue closed as not planned again.
  *
  * Anyone can type the mark, so it acts only on a comment whose author can
  * write to the project, judged by GitHub's collaborator permission API. It
@@ -30,10 +31,10 @@ import {
   RELEASED,
   removeLabel,
   WAITING,
+  WRITERS,
 } from "./intake-labels.mjs";
 
 const MARK = /<!-- infinitary-triage v1 disposition=([a-z-]+)(?: [^>]*)?-->/;
-const WRITERS = new Set(["admin", "write"]);
 
 /**
  * What each disposition does: labels to add, labels to take off beside the
@@ -44,7 +45,8 @@ const WRITERS = new Set(["admin", "write"]);
 export const DISPOSITIONS = Object.freeze({
   duplicate: { add: ["duplicate"], close: "not_planned" },
   "needs-info": { add: [WAITING] },
-  accepted: { add: [ACCEPTED] },
+  // A bug taken on after new facts no longer waits for someone else's pull request.
+  accepted: { add: [ACCEPTED], remove: [PR_WELCOME] },
   // A declined item was turned down, or its accepted work stopped without
   // shipping, so it no longer reads as work the project took on.
   declined: { add: [], remove: [ACCEPTED], close: "not_planned" },
@@ -53,8 +55,8 @@ export const DISPOSITIONS = Object.freeze({
   // The intake round thanks an accepted issue's reporter at its work's first
   // release and closes it then, unless a change already closed it.
   released: { add: [RELEASED], close: "completed" },
-  // The maintainer chose not to plan the issue but welcomes a pull request
-  // for it, so it stays open and no longer reads as work the project took on.
+  // The crew does not take the bug, or the maintainer chose not to plan the
+  // issue, but a pull request for it is welcome, so it stays open and no longer reads as work the project took on.
   "pr-welcome": { add: [PR_WELCOME], remove: [ACCEPTED], only: "issue" },
 });
 
@@ -94,8 +96,8 @@ function labeler({ github, owner, repo, issue }) {
 }
 
 /**
- * Applies a disposition to an item: its labels, then its close. The caller has judged that the
- * reply carrying it may set it. `keep` names a hand-off label to leave on, for a reply that also
+ * Applies a disposition to an item: old labels off, then whether it is open, then new labels on. The
+ * caller has judged that the reply carrying it may set it. `keep` names a hand-off label to leave on, for a reply that also
  * hands the item on. Returns the disposition, or why it does not apply to this kind of item.
  */
 export async function applyDisposition({ github, owner, repo, issue, disposition, keep = [] }) {
@@ -110,7 +112,6 @@ export async function applyDisposition({ github, owner, repo, issue, disposition
     ...(rule.add.includes(WAITING) ? [] : [WAITING]),
     ...(rule.remove ?? []),
   ]);
-  await add(rule.add);
   if (rule.close && issue.state === "open")
     await github.rest.issues.update({
       owner,
@@ -120,6 +121,12 @@ export async function applyDisposition({ github, owner, repo, issue, disposition
       // A pull request closes with no reason; GitHub keeps reasons for issues.
       ...(isPull ? {} : { state_reason: rule.close }),
     });
+  // A turned-down issue judged again after its author said more: the timer and the thank-yous pass
+  // over one that stays closed as not planned.
+  else if (!rule.close && !isPull && issue.state === "closed" && issue.state_reason === "not_planned")
+    await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: "open" });
+  // Last, since the thank-yous pass over an item labeled "released": one whose close failed must not carry it.
+  await add(rule.add);
   return disposition;
 }
 

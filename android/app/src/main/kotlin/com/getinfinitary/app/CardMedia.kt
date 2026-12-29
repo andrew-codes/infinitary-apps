@@ -355,7 +355,7 @@ private fun PassiveCardMedia(source: String, alt: String, assets: PhoneCardAsset
 private fun css(color: Color) = "rgb(${(color.red * 255).roundToInt()},${(color.green * 255).roundToInt()},${(color.blue * 255).roundToInt()})"
 
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-private class PassiveMediaView(context: Context, private val assets: PhoneCardAssets, private val zoom: CardMediaZoom?) : WebView(context) {
+internal class PassiveMediaView(context: Context, private val assets: PhoneCardAssets, private val zoom: CardMediaZoom?) : ClippedWebView(context) {
     var close: () -> Unit = {}
     private val loading = SupervisorJob()
     private val scope = CoroutineScope(loading + Dispatchers.Main)

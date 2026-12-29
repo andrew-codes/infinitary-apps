@@ -45,22 +45,26 @@ async function delivered(
 ): Promise<{ received: string; outputs: string[] }> {
   const cwd = realpathSync(scratchDir("secret-line-breaks-recipient-"));
   writeFileSync(join(cwd, "write.sh"), '#!/bin/sh\nprintf "%s" "$SERVICE_KEY" > "$PWD/received"\n');
-  const { shell, entries } = await app.evaluate(async (_electron, task) => {
-    const services = (globalThis as SecretsJourneyGlobal).secretsJourney.core.services;
-    if (!services.taskCommands) throw new Error("No task channel in the isolated app.");
-    if (!services.tasks.get(task.id))
-      services.tasks.create({ ...task, prompt: task.title, repoId: null });
-    return {
-      shell: services.taskCommands.grant(`${task.id}-use`, {
-        secrets: services.secrets.commandFor({ task: task.id }),
+  const { shell, entries } = await app.evaluate(
+    (_electron, task) =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+        const services = core.services;
+        if (!services.taskCommands) throw new Error("No task channel in the isolated app.");
+        if (!services.tasks.get(task.id))
+          services.tasks.create({ ...task, prompt: task.title, repoId: null });
+        return {
+          shell: services.taskCommands.grant(`${task.id}-use`, {
+            secrets: services.secrets.commandFor({ task: task.id }),
+          }),
+          entries: (await services.secrets.view()).entries.map((entry) => ({
+            ref: entry.ref,
+            label: entry.label,
+            environment: entry.environment ?? "",
+          })),
+        };
       }),
-      entries: (await services.secrets.view()).entries.map((entry) => ({
-        ref: entry.ref,
-        label: entry.label,
-        environment: entry.environment ?? "",
-      })),
-    };
-  }, task);
+    task,
+  );
   const saved = entries.find((entry) => entry.label === label);
   if (!saved) throw new Error(`Secrets holds no ${label}.`);
   const [bin] = shell.path;
@@ -209,15 +213,16 @@ test("a multi-line value pasted in an ask's field reaches the command with its l
   const { app, page } = launched;
   try {
     await app.evaluate(
-      async (_electron, { task, asked }) => {
-        const services = (globalThis as SecretsJourneyGlobal).secretsJourney.core.services;
-        services.tasks.create({ ...task, prompt: task.title, repoId: null });
-        await services.secrets.askToKeep(task.id, {
-          id: "signing-keys",
-          reason: "Sign the build before it ships",
-          secrets: [{ name: asked.key }, { name: asked.token }],
-        });
-      },
+      (_electron, { task, asked }) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          const services = core.services;
+          services.tasks.create({ ...task, prompt: task.title, repoId: null });
+          await services.secrets.askToKeep(task.id, {
+            id: "signing-keys",
+            reason: "Sign the build before it ships",
+            secrets: [{ name: asked.key }, { name: asked.token }],
+          });
+        }),
       { task, asked },
     );
     const title = SECRET_ASK_CARD_WORDS.title([asked.key, asked.token], false);

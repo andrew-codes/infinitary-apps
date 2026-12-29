@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-thank-merged-pull-requests",
+      "reason": "Internal: this repository's own intake method now has the review of an outside pull request ask for the task that thanks its author once a published release holds the merge, and says where that merge's commit is read. The app and its users see no change."
+    }
+  ]
+}

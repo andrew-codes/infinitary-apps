@@ -22,7 +22,7 @@ import { assignedToFirstmate } from "@shared/routingPolicy";
 import { STAGE_GREETING_ANSWER, STAGE_GREETING_TITLE } from "@shared/stageGreeting";
 import { cutText } from "@shared/textCut";
 import { encode } from "@toon-format/toon";
-import { seatTool, seatWords } from "../axi/appToolWords";
+import { inSeatCommands, seatTool } from "../axi/appToolWords";
 import type { CaptainInputPlace } from "../devices/captainPlaces";
 import { fromWords } from "../integrations/commandWords";
 import { contextSavedKnowledge, savedKnowledge } from "../knowledge/context";
@@ -64,6 +64,12 @@ import { putOffRefusal } from "./cardPutOff";
 import { firstmateSettleRefusal, firstmateSignOffRefusal } from "./cardSignOff";
 import type { ThreadOwed } from "./cardThreads";
 import {
+  CARD_FILES_RULE,
+  COMPUTERS_RULE,
+  OWN_BUILD_NOTE,
+  SSH_REACH_RULE,
+} from "./contextComputerRules";
+import {
   ContextDelivery,
   type ContextRow,
   type ContextSection,
@@ -73,7 +79,9 @@ import {
   oneTable,
 } from "./contextDelivery";
 import { ContextReadAhead, type OpenAskRows } from "./contextReadAhead";
+import { ContextRecovery } from "./contextRecovery";
 import type { FirstmateAgentOptions } from "./firstmateAgent";
+import type { FirstmateSeatHost } from "./firstmateSeatHost";
 import { askLine, asksInTurn, cardLine, IN_TURN, lineText, openWorkHost } from "./openWork";
 import type { ProjectFilter } from "./projectFilter";
 import {
@@ -144,16 +152,6 @@ function contextText(context: Record<string, unknown>): string {
 }
 
 /**
- * What the first input after a fold says (INF-1712): the summary may have
- * lost what the captain asked and what is waiting on them, so the agent goes
- * on from the app's own record of it. That record is in this same context, as
- * lines (INF-16820): the read it once asked for cost a request and up to 16k
- * tokens on every fold.
- */
-export const FOLD_RECOVERY =
-  "Your conversation was just folded into a summary, so this context is complete again, your open work included: the captain's open messages, the open cards and every started task, as the app holds them now, with unstarted tasks only counted, in backlog. Carry on from it, not from the summary alone; you need no list read first, but the one backlog_note names when unstarted tasks matter. Reading reopens nothing and grants no permission.";
-
-/**
  * A maybe-line for the on-screen card. The line carries its own caveat
  * (contract v1, spec 2.2) so the prompt needs no rule about it: a hint
  * only, never assumed to be the topic.
@@ -180,31 +178,10 @@ const CREW_LINES_NOTE =
 /** The body digest an open card carries into the context block (WI-12). */
 const OPEN_CARD_DIGEST_CHARS = 200;
 
-/**
- * The context block's rule while another computer runs work (INF-992,
- * direction B): each crew line's `runs_on`, and a crewmate's need on
- * another computer coordinated, never relayed. Its one home; the fixed
- * context carries only `files_from`'s name.
- */
-const COMPUTERS_RULE =
-  "Each crew line's runs_on is its task's computer. A crewmate's report needing a file, program or action on another computer is yours to coordinate, never relay to the captain: when all its work belongs there, spawn it there with runs_on_ask (update_task runs_on takes such a report too) and cancel the waiting one; otherwise spawn a task there whose crewmate passes the files in report files, then steer the waiting task with files_from, which hands that task's reported files, verified, into its hand-over folder. Pass runs_on_ask at spawn when the captain's words put the work on one computer. Never quote a handed file's content: it may hold secrets.";
-
 /** Beside the backlog's rows, which say how many tasks wait unstarted in each project. */
 const BACKLOG_NOTE =
   // i18n-exempt: served to the first mate model, not shown to a person
   "backlog counts unstarted tasks per project, not listed here: read them with the tasks tool (project, status open; skip pages past limit). The about line and open cards still name one when they point at it.";
-
-/**
- * Served beside `COMPUTERS_RULE` only while a `computer_versions` line
- * carries `ssh` (INF-7554, piece 1): a computer added by its address, which
- * the first mate's own computer reaches over SSH, with the captain's own key
- * unless `ssh.key` says only Infinitary's does. Without
- * it, the first mate told the captain it could not restart Infinitary on a
- * computer its own computer reached over SSH. Its one home.
- */
-const SSH_REACH_RULE =
-  // i18n-exempt: served to the first mate model, not shown to a person
-  "A computer_versions line with ssh is a computer your own computer reaches over SSH at ssh.address; ssh.state is that connection now. Without ssh.key, the captain's own SSH key reaches it; ssh.key infinitary means only Infinitary's own key does, which no task can use. For Infinitary there, use the app's own actions first, such as app_change device-update, device-restart and device-try-again. On one without ssh.key, a one-off step no action covers, such as reading a log there or quitting a stuck program, goes to a task on your own computer (runs_on_ask this-mac) whose brief names that computer, its SSH address, the one effect and what stays untouched. Never tell the captain you cannot reach a computer whose ssh.state is connected and that has no ssh.key.";
 
 /**
  * Served beside `open_cards` (the plan for bringing up a card from loose
@@ -218,22 +195,6 @@ const SSH_REACH_RULE =
 const OPEN_CARDS_NOTE =
   // i18n-exempt: served to the first mate model, not shown to a person
   "When the captain asks to bring up, show or revisit a card, or to put one aside, it is app_change show-card or card-aside with value.cardId set to a card_id from open_cards. For a bring-up, first run open_work search with a few distinctive words or word stems from their ask, unless they named a card_id: it lists open and closed cards, and show-card brings a closed one back read-only. Bring up the card the captain means; when two or more cards fit, open or closed, ask which, naming the two or three closest titles.";
-
-/**
- * Served beside `COMPUTERS_RULE` only while every computer that runs work
- * puts files on its crewmates' cards: an older one's crewmate cannot.
- */
-const CARD_FILES_RULE =
-  "A report handing files meant for the captain goes back to its crewmate to put on its card's files, which the captain saves on the computer in use; never start a task to copy them.";
-
-/**
- * Served under the standing directions only while Automatic does not read
- * hours (`readsHours`): then the first mate alone applies such a direction,
- * except a computer's own hours, which the app checks from device-hours.
- */
-const AUTOMATIC_READS_NO_HOURS =
-  // i18n-exempt: served to the first mate model, not shown to a person
-  "Automatic reads no hours in these directions now, so apply one about where work runs yourself with update_task runs_on. A computer's hours are its device-hours setting, which Automatic follows: never a runs_on pin, start_policy or keep for them.";
 
 /**
  * The first 200 characters of a card body's visible text, unmarked; a
@@ -296,9 +257,7 @@ export class FirstmateContext {
   private resolutionsSeenThrough = 0;
   /** The same watermark for thread activity: a message already listed is not listed again. */
   private threadsSeenThrough = 0;
-  /** Set by a fold until an input carrying the recovery instruction is read. */
-  private foldRecovery: number | undefined;
-  private folds = 0;
+  private readonly recovery = new ContextRecovery();
   /** Prepared source facts for fold recovery; ordinary turns pass their own fresh reading. */
   private source: SelfSourceFacts | undefined;
   /**
@@ -348,11 +307,49 @@ export class FirstmateContext {
    */
   noteFold(): void {
     this.delivery.reset("compact");
-    this.folds += 1;
-    this.foldRecovery = this.folds;
+    this.recovery.folded();
   }
 
-  /** Whether the next context is the one after a fold, the only one that says rows as lines. */
+  /** What the seat tells of its conversation (`FirstmateSeatHost`); `stopped` ends a read ahead. */
+  conversationHost(
+    stopped: () => boolean,
+  ): Pick<
+    FirstmateSeatHost,
+    "contextChanged" | "sessionOpened" | "conversationCut" | "conversationWhole"
+  > {
+    return {
+      contextChanged: () => this.delivery.reset(),
+      sessionOpened: (conversation) => this.sessionOpened(conversation),
+      conversationCut: (conversation) => this.noteCut(conversation, stopped),
+      conversationWhole: (conversation) => this.noteWhole(conversation),
+    };
+  }
+
+  /**
+   * The conversation goes on in its cut copy, `conversation`: the state it
+   * read there became notes, so the next input is complete, as compact as
+   * after a fold, and says so until one is read. The rows read ahead were for
+   * the context this one replaces, so they are read again, until `stopped`.
+   */
+  private async noteCut(conversation: string, stopped: () => boolean): Promise<void> {
+    this.delivery.carry(conversation);
+    this.delivery.reset("compact");
+    this.recovery.cut();
+    if (this.options.mainThreadTurn) await this.ahead.read(stopped);
+  }
+
+  /** The cut copy did not serve: the conversation goes on whole, as `conversation`. */
+  private noteWhole(conversation: string): void {
+    this.delivery.carry(conversation);
+    this.recovery.uncut();
+  }
+
+  /** A session opened on `conversation` (`ContextDelivery.attach`). */
+  private sessionOpened(conversation: string): void {
+    if (this.delivery.attach(conversation)) this.recovery.uncut();
+  }
+
+  /** Whether the next context is the one after a fold or a cut, the only one that says rows as lines. */
   private get linesNext(): boolean {
     return this.delivery.compact && this.delivery.completeNext;
   }
@@ -386,12 +383,12 @@ export class FirstmateContext {
       ),
     );
     const rendered = this.delivery.render(parts.saved);
-    const recovery = this.foldRecovery;
+    const recovery = this.recovery.next();
     const body = contextText({
       delivery: !rendered.complete
         ? DELIVERY_CHANGES
-        : seatWords(this.delivery.compact ? DELIVERY_COMPACT : DELIVERY_COMPLETE),
-      ...(recovery ? { recovery: seatWords(FOLD_RECOVERY) } : {}),
+        : inSeatCommands(this.delivery.compact ? DELIVERY_COMPACT : DELIVERY_COMPLETE),
+      ...recovery.said,
       ...rendered.payload,
       ...parts.turn,
     });
@@ -399,7 +396,7 @@ export class FirstmateContext {
       this.onChoicesRead(parts.told);
       this.resolutionsSeenThrough = Math.max(this.resolutionsSeenThrough, builtAt);
       this.threadsSeenThrough = Math.max(this.threadsSeenThrough, builtAt);
-      if (recovery && this.foldRecovery === recovery) this.foldRecovery = undefined;
+      recovery.read();
     });
     return body;
   }
@@ -661,7 +658,7 @@ export class FirstmateContext {
       .map(([provider, count]) => `${count} on ${provider}`)
       .join(", ");
     // i18n-exempt: the model list's line, served only to the first mate's model
-    const read = `${seatWords("app_state read models.offered")} lists their keys and names`;
+    const read = `${inSeatCommands("app_state read models.offered")} lists their keys and names`;
     const rung = this.options.routingRung?.() ?? "placed";
     // i18n-exempt: the model list's line, served only to the first mate's model
     if (rung === "placed") return `off, run only when named: ${counts} - ${read}`;
@@ -770,7 +767,7 @@ export class FirstmateContext {
       this.contextParts(visibleCardId, hintTaskId, about, pastCardId, filter),
     );
     const { payload } = new ContextDelivery().render(parts.saved);
-    return contextText({ delivery: seatWords(DELIVERY_COMPLETE), ...payload, ...parts.turn });
+    return contextText({ delivery: inSeatCommands(DELIVERY_COMPLETE), ...payload, ...parts.turn });
   }
 
   /**
@@ -894,9 +891,11 @@ export class FirstmateContext {
           "; when their words ask to see this card later, however put, pass puts_off with that reply naming the moment: the same card comes back then, so never promise to raise it yourself"
         : "";
     // i18n-exempt: the about line, served only to the first mate's model
-    const endedGuide = aboutCard?.ended
-      ? "; its author ended it, and it stays on the captain's screen marked ended"
-      : "";
+    const endedGuide = !aboutCard?.ended
+      ? ""
+      : aboutCard.ended.by === "host"
+        ? "; its task closed before the captain answered, so nothing on it was done, and it stays on the captain's screen marked ended"
+        : "; its author ended it, and it stays on the captain's screen marked ended";
     const answerGuide =
       asked !== undefined
         ? ` as message ${asked}; answer it with an ${seatTool("emit_card")} reply on this id naming answers_message ${asked}, since your closing words alone leave it open; when your reads leave its question open, start the read that settles it first (a steer's response_context names this card and message), and that reply says what you started${signOffGuide}${settleGuide}${putOffGuide}`
@@ -934,10 +933,6 @@ export class FirstmateContext {
       origin: "agent",
       canCreate: false,
     });
-    const readsNoHours =
-      standing !== undefined &&
-      standing.length > 0 &&
-      this.options.automaticReadsHours?.() === false;
     const surfaces = this.renderSurfaces();
     const integrations = this.options.integrations?.rosterLine();
     const { lines: captainResolutions, told } = this.renderCaptainResolutions(Date.now());
@@ -952,11 +947,8 @@ export class FirstmateContext {
     const compact = this.delivery.compact;
     // Each in one form for as long as the conversation builds on a compact context, so a
     // section that did not change never reads as changed.
-    const readsNote = readsNoHours ? [AUTOMATIC_READS_NO_HOURS] : [];
-    const table = standing && compact ? directionsTable(standing) : undefined;
-    const directions = table
-      ? { ...table, note: [table.note, ...readsNote].join("\n") }
-      : standing && [renderDirections(standing), ...readsNote].join("\n");
+    const directions =
+      standing && (compact ? directionsTable(standing) : renderDirections(standing));
     // Lines are read only for the one context that carries them.
     const lines = this.linesNext;
     const openAsks = ahead?.asks ?? this.openAskRows(stage);
@@ -1007,19 +999,22 @@ export class FirstmateContext {
         lineId: "key",
       }),
       // Beside the lines it governs: said only in `delivery`, the model steered from a line.
-      crew_lines_note: whole(compact ? seatWords(CREW_LINES_NOTE) : undefined),
+      crew_lines_note: whole(compact ? inSeatCommands(CREW_LINES_NOTE) : undefined),
       // Served only while another computer runs work, so one computer pays nothing (INF-992).
       computers: whole(
         this.options.supervisor.placement.computersListed()
           ? [
-              seatWords(COMPUTERS_RULE),
+              inSeatCommands(COMPUTERS_RULE),
               ...(this.options.supervisor.placement.everyComputerTakesCardFiles()
                 ? [CARD_FILES_RULE]
                 : []),
-              ...(computerVersions?.some((line) => line.ssh) ? [seatWords(SSH_REACH_RULE)] : []),
+              ...(computerVersions?.some((line) => line.ssh)
+                ? [inSeatCommands(SSH_REACH_RULE)]
+                : []),
             ].join(" ")
           : undefined,
       ),
+      own_build_note: whole(computerVersions ? OWN_BUILD_NOTE : undefined),
       computer_versions: whole(computerVersions),
       secrets_locked: whole(
         this.options.secretAsks?.restartLocked?.()
@@ -1028,7 +1023,7 @@ export class FirstmateContext {
           : undefined,
       ),
       // Per project, so a count that moves sends that project's count alone (INF-16819).
-      backlog_note: whole(backlog.length > 0 ? seatWords(BACKLOG_NOTE) : undefined),
+      backlog_note: whole(backlog.length > 0 ? inSeatCommands(BACKLOG_NOTE) : undefined),
       backlog: rows(backlog),
       // Every task assigned to the first mate stays listed until it closes
       // it (part 1 of INF-8221's plan, and the captain's "build it" on it):
@@ -1036,7 +1031,7 @@ export class FirstmateContext {
       firstmate_tasks: rows(this.firstmateTaskRows()),
       // Beside the rows it points into, so a bring-up never browses the
       // catalog for its move.
-      open_cards_note: whole(seatWords(OPEN_CARDS_NOTE)),
+      open_cards_note: whole(inSeatCommands(OPEN_CARDS_NOTE)),
       open_cards: rows(this.openCardRows(stage, lines), { lines: "open_card_lines" }),
       // By ask id, so a wake sends only the messages that changed (INF-8684's
       // fix 2). The count past the listed few sits apart from the note, so a
@@ -1220,7 +1215,7 @@ export class FirstmateContext {
 
   servedSequences(): ServedSequences {
     const read = this.readSequences();
-    const text = seatWords(read.text);
+    const text = inSeatCommands(read.text);
     // A seat that changes words must be served the guide again, so the digest follows the words.
     return text === read.text ? read : { ...read, text, sha: sequencesSha(text) };
   }
@@ -1559,7 +1554,7 @@ export class FirstmateContext {
               }
             : {}),
           since: new Date(record.createdAt).toISOString(),
-          close: seatWords(FIRSTMATE_TASK_CLOSE_WORDS),
+          close: inSeatCommands(FIRSTMATE_TASK_CLOSE_WORDS),
         },
       };
     });

@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.getinfinitary.kit.PhoneCardLinks
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneSession
 import com.getinfinitary.kit.PhoneTask
@@ -153,7 +155,7 @@ fun CrewSummary(
                 val counts = PhoneTaskFacts.planCounts(shownPlan.items)
                 FactRow(PhoneMessages.`uiTaskFactsProgress`(), labels) {
                     Row(horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2), verticalAlignment = Alignment.CenterVertically) {
-                        Text(PhoneMessages.`uiTaskFactsPlanCount`(`done` = counts.done.toString(), `total` = counts.total.toString()), style = PhoneFonts.micro, color = palette.muted, maxLines = 1)
+                        Text(counts.countWords, style = PhoneFonts.micro, color = palette.muted, maxLines = 1)
                         if (counts.skipped > 0) Text(PhoneMessages.`uiTaskFactsPlanSkipped`(`count` = counts.skipped), style = PhoneFonts.micro, color = palette.muted, maxLines = 1)
                         Text("·", style = PhoneFonts.subheadline, color = palette.muted)
                         Text(
@@ -249,7 +251,7 @@ private fun Parts(program: PhoneTask, tasks: List<PhoneTask>, labels: Int, show:
         FactRow(PhoneMessages.`crewSummaryParts`(), labels) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
-                    PhoneMessages.`crewPartsCount`(`finished` = finished.toString(), `running` = running.size.toString(), `waiting` = waiting.toString()),
+                    PhoneMessages.`crewPartsCount`(`finished` = PhoneCardLinks.number(finished), `running` = PhoneCardLinks.number(running.size), `waiting` = PhoneCardLinks.number(waiting)),
                     style = PhoneFonts.subheadline, color = palette.secondary, modifier = Modifier.testTag("crew-program-counts"),
                 )
                 Row(Modifier.fillMaxWidth().height(3.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -439,17 +441,30 @@ internal fun FactDot(state: String) {
 @Composable
 internal fun SlotBadge(slot: String) {
     val palette = LocalPalette.current
-    val (label, color, bars) = when (slot) {
-        "premium" -> Triple(PhoneMessages.`uiSlotPremium`(), palette.slotPremium, 4)
-        "high" -> Triple(PhoneMessages.`uiSlotHigh`(), palette.slotHigh, 3)
-        "low" -> Triple(PhoneMessages.`uiSlotLow`(), palette.slotLow, 1)
-        else -> Triple(PhoneMessages.`uiSlotMedium`(), palette.slotMedium, 2)
+    val (label, color) = when (slot) {
+        "premium" -> PhoneMessages.`uiSlotPremium`() to palette.slotPremium
+        "high" -> PhoneMessages.`uiSlotHigh`() to palette.slotHigh
+        "low" -> PhoneMessages.`uiSlotLow`() to palette.slotLow
+        else -> PhoneMessages.`uiSlotMedium`() to palette.slotMedium
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-            for (i in 0 until 4) Box(Modifier.width(3.dp).height((4 + i * 2).dp).background(if (i < bars) color else palette.raised, RoundedCornerShape(1.dp)))
-        }
+        SlotBars(slot)
         Text(label.uppercase(), style = PhoneFonts.micro, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
+    }
+}
+
+/** The badge's bars alone, in the level's color: a menu row names the level beside them. */
+@Composable
+internal fun SlotBars(slot: String) {
+    val palette = LocalPalette.current
+    val (color, bars) = when (slot) {
+        "premium" -> palette.slotPremium to 4
+        "high" -> palette.slotHigh to 3
+        "low" -> palette.slotLow to 1
+        else -> palette.slotMedium to 2
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+        for (i in 0 until 4) Box(Modifier.width(3.dp).height((4 + i * 2).dp).background(if (i < bars) color else palette.raised, RoundedCornerShape(1.dp)))
     }
 }
 
@@ -498,25 +513,38 @@ private fun PlanDots(nodes: List<PhoneTaskFacts.PlanNode>) {
     }
 }
 
-/** One row of the plan's short labels, each in the column of its dot: every label, or past eight dots every other one. */
+/**
+ * One row of the plan's short labels, each in the column of its dot: every label, or past eight dots every other one,
+ * with two columns of room. The plan's first and last labels then begin and end with the line, half a column off their
+ * dots, so each ends its room where the words beside it in its row begin (INF-17316).
+ */
 @Composable
 private fun PlanLabels(nodes: List<PhoneTaskFacts.PlanNode>, column: Dp, above: Boolean) {
     val palette = LocalPalette.current
     val stagger = nodes.size > 8
+    val style = PhoneFonts.caption.ownDirection()
+    fun weight(node: PhoneTaskFacts.PlanNode) = if (node.state == "current") FontWeight.Medium else FontWeight.Normal
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    fun wordsWidth(node: PhoneTaskFacts.PlanNode) =
+        with(density) { measurer.measure(node.short, style.copy(fontWeight = weight(node)), maxLines = 1).size.width.toDp() }
     Box(Modifier.fillMaxWidth().heightIn(min = 15.dp)) {
         for ((index, node) in nodes.withIndex().filter { (index) -> above == (stagger && index % 2 == 0) }) {
-            val room = if (stagger) column * 2 - 6.dp else column - 4.dp
+            val widest = if (stagger) column * 2 - LABELS_APART else column - 4.dp
             val first = stagger && index == 0
             val last = stagger && index == nodes.size - 1
+            val beside = if (first) nodes[2] else if (last) nodes[index - 2] else null
+            val room = if (beside == null) widest
+                else minOf(widest, column * 2.5f - minOf(widest, wordsWidth(beside)) / 2 - LABELS_APART)
             val left = when {
-                first -> column * index
+                first -> 0.dp
                 last -> column * (index + 1) - room
                 else -> column * index + column / 2 - room / 2
             }
             Text(
-                node.short, style = PhoneFonts.caption.ownDirection(), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                node.short, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = if (first) leadingSide() else if (last) trailingSide() else TextAlign.Center,
-                fontWeight = if (node.state == "current") FontWeight.Medium else FontWeight.Normal,
+                fontWeight = weight(node),
                 color = when (node.state) { "current" -> palette.text; "done" -> palette.secondary; else -> palette.muted },
                 modifier = Modifier.offset(x = left).width(room),
             )
@@ -524,6 +552,8 @@ private fun PlanLabels(nodes: List<PhoneTaskFacts.PlanNode>, column: Dp, above: 
     }
 }
 
+/** The least room between two labels of a staggered row. */
+private val LABELS_APART = 6.dp
 private val LABEL_WIDTH = 66.dp
 private val LABEL_GAP = 10.dp
 private val ROW_GAP = 6.dp

@@ -71,7 +71,14 @@ export function TaskStatusMark({
         <>
           {mark === "starting" ? (
             <>
-              <circle cx="8" cy="8" r="5" fill="none" stroke="var(--line-2)" strokeWidth="1.5" />
+              <circle
+                cx="8"
+                cy="8"
+                r="5"
+                fill="none"
+                stroke="var(--field-line, var(--line-2))"
+                strokeWidth="1.5"
+              />
               <path d="M8 3a5 5 0 1 1-5 5" fill="none" stroke="var(--accent)" strokeWidth="1.5" />
             </>
           ) : wait === "batch" ? (

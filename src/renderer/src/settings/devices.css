@@ -454,7 +454,7 @@
   width: 18px;
   height: 18px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--field-line, var(--line-2));
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
@@ -481,9 +481,9 @@
   margin: 0 0 12px;
 }
 
-/* Under the Address row, clear of its box. */
+/* Under the ways, in line with their rows, clear of the box's edge. */
 .fm-devices-firewall[data-under="address"] {
-  margin-top: 10px;
+  margin: 10px 18px 12px;
 }
 
 .fm-devices-firewall-say {
@@ -567,7 +567,7 @@
 
 select.fm-devices-address {
   background: var(--bg-0);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--field-line, var(--line-2));
   border-radius: var(--radius-s);
   padding: 6px 8px;
 }
@@ -577,7 +577,7 @@ select.fm-runs-on {
   font-size: var(--text-sm);
   color: var(--fg-1);
   background: var(--bg-0);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--field-line, var(--line-2));
   border-radius: var(--radius-s);
   padding: 6px 8px;
   max-width: 100%;
@@ -734,9 +734,11 @@ select.fm-runs-on {
   gap: var(--space-3);
 }
 
-/* This computer's row is no column of parts, so its margins collapse and the line keeps its own room below. */
+/* This computer's row is no column of parts, so its margins collapse and the line keeps its own room below;
+   Change hours keeps a row's end padding, as the home's switches do. */
 .fm-devices-work-hours[data-device-work-hours="this"] {
   margin-bottom: var(--space-3);
+  margin-inline-end: 18px;
 }
 
 /* The hours editor takes the line's place, so its hairline keeps the line's room above it. */
@@ -841,10 +843,12 @@ select.fm-runs-on {
   min-width: 0;
 }
 
-/* The home's own groups sit above its Ways panel, which draws no top margin of its own. */
+/* The home's own groups sit above its Ways panel, which draws no top margin of its own. They sit in the
+   box itself, not in a row, so they keep a row's end padding to end in line with the rows under them. */
 .fm-device-abilities[data-device-abilities="this"],
 .fm-device-abilities[data-device-while="this"] {
   margin-bottom: var(--space-3);
+  margin-inline-end: 18px;
 }
 
 /* The add form's switches lead the form, flush with its question, above the address, link and command. */
@@ -905,4 +909,41 @@ select.fm-runs-on {
 .fm-device-ability-problem {
   font-size: var(--text-sm);
   color: var(--danger);
+}
+
+/*
+ * The Browsers section (docs/browser-door.md). Its Tailscale line follows a
+ * link line in the pairing panel or the last row in the list, so it keeps its
+ * own space above instead of the -6px a panel's first line takes under its label.
+ */
+.fm-devices-none {
+  font-size: var(--text-sm);
+  color: var(--fg-2);
+}
+
+.fm-browser-tailscale {
+  margin-top: 12px;
+}
+
+.fm-browser-tailscale .fm-devices-panel-say,
+.fm-browser-tailscale.fm-devices-panel-say {
+  margin: 0 0 8px;
+}
+
+.fm-browser-tailscale .fm-devices-panel-say[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.fm-browser-tailscale .fm-devices-panel-foot {
+  margin-top: 0;
+}
+
+.fm-devices-panel-line + .fm-devices-panel-say {
+  margin-top: 12px;
+}
+
+.fm-devices-box > .fm-browser-tailscale {
+  margin: 0;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line-1);
 }

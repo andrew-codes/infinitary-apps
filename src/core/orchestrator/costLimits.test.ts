@@ -473,7 +473,7 @@ describe("CostLimits", () => {
   it("refuses the first mate's close of a cost card, naming the limit that answers it", async () => {
     const h = await heldTask();
     expect(() => h.supervisor.cards.close(costCardId(h.taskId), { kind: "firstmate" })).toThrow(
-      /cost-limit card[\s\S]*update_task cost_limit/,
+      /cost-limit card[\s\S]*infinitary-task-axi update cost_limit/,
     );
     expect(() => h.supervisor.cards.close(costCardId(h.taskId), { kind: "firstmate" })).not.toThrow(
       /Decline/,

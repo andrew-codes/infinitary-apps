@@ -20,6 +20,7 @@ import {
   projectOtherChange,
 } from "./changeProjection";
 import type { AppDatabase } from "./db";
+import { hasQueryIndex } from "./indexReadiness";
 import { changeOutcome, type MergeEvent } from "./mergeReceipt";
 import { prepared } from "./statements";
 import type { TaskRecord } from "./taskRecords";
@@ -276,19 +277,29 @@ export class ChangeStore {
 
   /**
    * The tasks whose change in a project recorded any of these commits as a
-   * version, each with that commit. A merge card's redraw asks this on the
-   * main thread, so its cost must not grow with the commits: SQLite would
-   * search every change of the project once for each. `CROSS JOIN` and the
-   * `+` hold it to reading each change's versions once.
+   * version, each with that commit. The minute pass asks this on the main
+   * thread once for every open card with its task's facts, so its cost must
+   * follow the commits asked about, never the project's changes: the index
+   * finds each commit's versions. While that index waits to be built, the
+   * `CROSS JOIN` and the `+` hold SQLite to reading each change's versions
+   * once, where it would search every change once for each commit. Both read
+   * a commit that several tasks recorded in one order, since the first task
+   * approved at it is the one `TaskGraph.approvedAmong` takes.
    */
   recordedAt(repoId: string, commits: readonly string[]): { taskId: string; head: string }[] {
     if (!commits.length || !this.exists()) return [];
+    // i18n-exempt: SQL, never shown to a person
+    const from = hasQueryIndex(this.db, "change_versions_head")
+      ? `change_versions v INDEXED BY change_versions_head
+         CROSS JOIN changes c ON c.id = v.change_id
+         WHERE v.head IN (SELECT value FROM json_each(?))`
+      : `changes c CROSS JOIN change_versions v ON v.change_id = c.id
+         WHERE +v.head IN (SELECT value FROM json_each(?))`;
     return prepared(
       this.db,
       // i18n-exempt: SQL, never shown to a person
-      `SELECT DISTINCT c.task_id AS taskId, v.head AS head
-       FROM changes c CROSS JOIN change_versions v ON v.change_id = c.id
-       WHERE +v.head IN (SELECT value FROM json_each(?)) AND c.repo_id = ? AND c.task_id IS NOT NULL`,
+      `SELECT DISTINCT c.task_id AS taskId, v.head AS head FROM ${from}
+       AND c.repo_id = ? AND c.task_id IS NOT NULL ORDER BY c.handle_number, c.rowid`,
     ).all(JSON.stringify(commits), repoId) as { taskId: string; head: string }[];
   }
 

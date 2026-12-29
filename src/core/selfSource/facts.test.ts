@@ -193,6 +193,7 @@ describe("each computer's installed source", () => {
               binding: { backend },
               thinking: { level: "off" },
               tools: [],
+              appCommandTool: true,
               instructions: "An unrelated task.",
             },
           },
@@ -238,6 +239,7 @@ describe("each computer's installed source", () => {
           binding: { backend: "pi" },
           thinking: { level: "off" },
           tools: [],
+          appCommandTool: true,
           instructions: "Read the source.",
         },
       },
@@ -277,6 +279,7 @@ describe("each computer's installed source", () => {
         binding: { backend },
         thinking: { level: "off" },
         tools: [],
+        appCommandTool: true,
         instructions: "Investigate Infinitary's source.",
         homeSource: sourceIdentity(readSelfSource(home.location)),
       });

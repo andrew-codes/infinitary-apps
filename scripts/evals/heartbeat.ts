@@ -1,9 +1,8 @@
 import { join } from "node:path";
 import { CLAUDE_PROVIDER_ID } from "@shared/providers";
-import { heartbeatBeat } from "../../src/core/orchestrator/heartbeat.ts";
-import { IdleLadder, type IdleLadderHost } from "../../src/core/orchestrator/idleLadder.ts";
+import { heartbeatBeat, type HeartbeatHost } from "../../src/core/orchestrator/heartbeat.ts";
 import { Scheduler } from "../../src/core/orchestrator/scheduler.ts";
-import { standingWork } from "../../src/core/orchestrator/standingWork.ts";
+import { heartbeatInventory } from "../../src/core/orchestrator/heartbeatHandoffs.ts";
 import { runbookRulesOf } from "../../src/core/runbooks/runbookFiles.ts";
 import { FIRSTMATE_USAGE_TASK_ID } from "../../src/core/storage/usageStore.ts";
 import { seedTask } from "../../src/core/tasks/seedTask.ts";
@@ -20,7 +19,7 @@ import { approvalHost } from "./host.ts";
  * does with it is read independently from its calls, final text and the host's state.
  */
 export type HeartbeatCase = ApprovalCase & {
-  /** What the standing list holds when the beat goes. */
+  /** What the beat's rows hold when it goes. */
   list: "empty" | "new-last-part" | "told-last-part";
   /**
    * A conversation summary the turn opens with, in the words the Claude client continues a
@@ -102,13 +101,11 @@ type Host = Awaited<ReturnType<typeof approvalHost>>;
 /**
  * The plan, its built part and its parked last part, as the standing list
  * reads them. The captain stopped the checklist a day ago while the changelog
- * was still being built, and the changelog merged five minutes ago, so the
+ * was still being built, and the changelog merged three hours ago, so the
  * stopped part became the last one since the captain decided: news the guide
- * asks about once. A stop recorded after the last close says nothing new
- * (docs/report-sort.md, "The last part the captain stopped"). The close stays
- * inside the next-move check's settle (`STALL_WAKE_MS`, ten minutes): past
- * it the app would already have raised its own last-part card, and the
- * guide would leave the part to that card.
+ * asks about once, and past the clock's first look
+ * (docs/automation.md, "The standstill clock"). No idle pass runs here, so the
+ * app's own last-part card is not up.
  */
 function seedLastPart(host: Host, clock: { offset: number }): string {
   clock.offset = -26 * 60 * MINUTE_MS;
@@ -129,7 +126,7 @@ function seedLastPart(host: Host, clock: { offset: number }): string {
   clock.offset = -24 * 60 * MINUTE_MS;
   const stop = host.tasks.starts.declareCaptainStop("checklist", "firstmate");
   if (!stop.ok) throw new Error("The parked part could not be stopped");
-  clock.offset = -5 * MINUTE_MS;
+  clock.offset = -180 * MINUTE_MS;
   host.tasks.close("changelog", { status: "done", reason: "merged", actor: "host" });
   clock.offset = 0;
   return "checklist";
@@ -155,7 +152,16 @@ async function serveBeat(
   }
   const now = Date.now();
   const { schedules, usage } = host;
-  const waits = new IdleLadder({ tasks: host.tasks } as IdleLadderHost);
+  const beatHost: HeartbeatHost = {
+    schedules,
+    usage,
+    tasks: host.tasks,
+    ending: host.supervisor.askEnding,
+    inbox: host.inbox,
+    waits: host.supervisor.waits,
+    repos: { list: () => [] },
+    capacity: { plans: () => [], computers: () => [] },
+  };
   if (test.list !== "empty") seedLastPart(host, clock);
   if (test.list !== "new-last-part") {
     // No row is new, so only the quiet reason sends this beat: a Claude request 52 minutes ago.
@@ -167,7 +173,7 @@ async function serveBeat(
     });
   }
   if (test.list === "told-last-part") {
-    for (const row of standingWork({ ...host, waits }, now).rows) host.inbox.recordOnce(row.taskId, row.once);
+    heartbeatInventory(beatHost, now).seen();
     // The earlier beat's card, shown through the production tool as the first mate's own.
     const emit = host.spec.tools.find((tool) => tool.name === "emit_card");
     if (!emit) throw new Error("The production first mate has no emit_card");
@@ -180,6 +186,7 @@ async function serveBeat(
         { id: "wait", label: "Keep it waiting", declines: true },
       ],
       asking: true,
+      related: ["checklist"],
     });
   }
   const scheduler = new Scheduler({
@@ -196,14 +203,7 @@ async function serveBeat(
     }),
     heartbeat: (at, line) =>
       heartbeatBeat(
-        {
-          schedules,
-          usage,
-          tasks: host.tasks, ending:host.supervisor.askEnding,
-          inbox: host.inbox,
-          waits,
-          repos: { list: () => [] },
-        },
+        beatHost,
         at,
         line,
       ),

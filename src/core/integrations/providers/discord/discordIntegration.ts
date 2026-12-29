@@ -14,7 +14,7 @@ import type { IntegrationDiscordView } from "@shared/integrations";
 import { z } from "zod";
 import type { CustomNetworkMode } from "../../../pi/customApiPolicy";
 import { httpSecretBroker } from "../../../secrets/httpBroker";
-import type { IntegrationBinding, IntegrationConnection } from "../../binding";
+import type { IntegrationBinding, IntegrationConnection, IntegrationKeyField } from "../../binding";
 import type { IntegrationKeys } from "../../secrets";
 import { heldApiFetch } from "../mcp/guardedFetch";
 import {
@@ -22,6 +22,7 @@ import {
   DISCORD_ABOUT,
   DISCORD_ACTIONS,
   type DiscordActionContext,
+  sendScopeWords,
 } from "./discordActions";
 import { DISCORD_EVENTS, discordEventLooks } from "./discordEvents";
 import {
@@ -406,70 +407,149 @@ export function discordIntegration(options: DiscordIntegrationOptions): DiscordB
     },
   });
 
+  /** Keep a token under a fresh reference; throws words when Secrets cannot. */
+  type KeepToken = (label: string, token: string) => Promise<string>;
+  const keepTyped: KeepToken = async (label, token) => {
+    const ref = await options.keys.keepHidden({ label, value: Buffer.from(token, "utf8") });
+    if (!ref) throw new Error(m.integrationsDiscordNoSecrets());
+    return ref;
+  };
+
+  const addBot = async (
+    token: string,
+    keep: KeepToken,
+    claim?: (candidate: string) => boolean,
+  ): Promise<string> => {
+    if (!token) throw new Error(m.integrationsDiscordTokenRefused());
+    if (!options.keys.shown()) throw new Error(m.integrationsDiscordNoSecrets());
+    await loaded;
+    if (!kept.whole) throw new Error(m.integrationsDiscordFileUnreadable());
+    const found = await facts((path) => askWith(token, path));
+    const same = read().find((bot) => bot.application === found.application);
+    if (same) throw new Error(m.integrationsDiscordAlreadyConnected({ name: same.bot.name }));
+    let id: string | undefined;
+    for (let n = 1; n < 100 && id === undefined; n++) {
+      const candidate = n === 1 ? "discord" : `discord-${n}`;
+      if (!read().some((bot) => bot.id === candidate) && (claim?.(candidate) ?? true))
+        id = candidate;
+    }
+    // i18n-exempt: never reached with fewer than 99 bots
+    if (id === undefined) throw new Error("Too many Discord bots.");
+    const ref = await keep(tokenLabel(found.bot.name), token);
+    try {
+      await write((bots) => [...bots, { id, token: ref, ...found }]);
+    } catch (error) {
+      // A forget refused now leaves the entry for Forget on the Secrets page.
+      await options.keys.forgetHidden(ref).catch(() => false);
+      throw error;
+    }
+    options.changed();
+    return id;
+  };
+
+  const putToken = async (id: string, value: string, keep: KeepToken): Promise<void> => {
+    await loaded;
+    const bot = byId(id);
+    const found = await facts((path) => askWith(value, path));
+    if (found.application !== bot.application)
+      throw new Error(m.integrationsDiscordOtherBot({ name: bot.bot.name }));
+    const ref = await keep(tokenLabel(found.bot.name), value);
+    holds.forget(id);
+    unreachable.delete(id);
+    await update(id, (saved) => {
+      const { signedOut: _out, ...rest } = saved;
+      return {
+        ...rest,
+        ...found,
+        token: ref,
+        ...(found.team && saved.team?.you ? { team: { ...found.team, you: saved.team.you } } : {}),
+      };
+    });
+    await options.keys.forgetHidden(bot.token).catch(() => false);
+  };
+
+  const check = async (id: string): Promise<void> => {
+    await loaded;
+    const bot = byId(id);
+    if (bot.signedOut) return;
+    const get = async (path: string) => {
+      const result = await discordRequest(reach, id, { method: "GET", path });
+      if (!result.ok) throw new Error(result.answer.text);
+      return result.data;
+    };
+    try {
+      const found = await facts(get);
+      unreachable.delete(id);
+      await update(id, (saved) => ({
+        ...saved,
+        ...found,
+        // The person's pick of a team member stays while that member does.
+        ...(found.team &&
+        saved.team?.you &&
+        found.team.members.some((each) => each.id === saved.team?.you)
+          ? { team: { ...found.team, you: saved.team.you } }
+          : {}),
+      }));
+    } catch {
+      if (!byId(id).signedOut) unreachable.add(id);
+      options.changed();
+    }
+  };
+
+  /** The bot's token as a place a kept secret can go (docs/secrets.md, "The other places a key goes"). */
+  const keyField: IntegrationKeyField = {
+    id: "discord",
+    // i18n-exempt: served to the asking agent, which reads English
+    takes:
+      "a bot's token; name: a saved Discord connection to change its token, or none to add a bot",
+    target: async (id) => {
+      await loaded;
+      // i18n-exempt: served to the asking agent, which reads English
+      if (!kept.whole) return { refused: "the saved Discord bots cannot be read" };
+      return {
+        name: DISCORD_NAME,
+        field: m.integrationsDiscordTokenField(),
+        sentTo: [new URL(api).origin],
+        adds: id === undefined,
+        replaces: id !== undefined,
+        at: () => ({
+          application: read().find((bot) => bot.id === id)?.application ?? null,
+          token: read().find((bot) => bot.id === id)?.token ?? null,
+        }),
+        give: async (key, claim) => {
+          const token = key.value.toString("utf8");
+          const keep: KeepToken = (label) => key.keep(label);
+          if (id === undefined) await addBot(token, keep, claim);
+          else await putToken(id, token, keep);
+        },
+      };
+    },
+    holding: (refs) =>
+      read()
+        .filter((bot) => refs.includes(bot.token))
+        .map(({ id }) => id),
+    replaced: (refs) => {
+      for (const { id, token } of read()) {
+        if (!refs.includes(token)) continue;
+        holds.forget(id);
+        update(id, ({ signedOut: _out, ...bot }) => bot)
+          .then(() => check(id))
+          .catch((error: unknown) =>
+            console.warn("[integrations] could not check a Discord bot's replaced token", error),
+          );
+      }
+    },
+  };
+
   return {
     kind: "discord",
     fence: DISCORD_DATA_FENCE,
+    keyField,
     connections: () => read().map(connectionOf),
     saved: () => kept.present,
-    add: async (input, claim) => {
-      const token = String((input as { token?: unknown }).token ?? "").trim();
-      if (!token) throw new Error(m.integrationsDiscordTokenRefused());
-      if (!options.keys.shown()) throw new Error(m.integrationsDiscordNoSecrets());
-      await loaded;
-      if (!kept.whole) throw new Error(m.integrationsDiscordFileUnreadable());
-      const found = await facts((path) => askWith(token, path));
-      const same = read().find((bot) => bot.application === found.application);
-      if (same) throw new Error(m.integrationsDiscordAlreadyConnected({ name: same.bot.name }));
-      let id: string | undefined;
-      for (let n = 1; n < 100 && id === undefined; n++) {
-        const candidate = n === 1 ? "discord" : `discord-${n}`;
-        if (!read().some((bot) => bot.id === candidate) && (claim?.(candidate) ?? true))
-          id = candidate;
-      }
-      // i18n-exempt: never reached with fewer than 99 bots
-      if (id === undefined) throw new Error("Too many Discord bots.");
-      const ref = await options.keys.keepHidden({
-        label: tokenLabel(found.bot.name),
-        value: Buffer.from(token, "utf8"),
-      });
-      if (!ref) throw new Error(m.integrationsDiscordNoSecrets());
-      try {
-        await write((bots) => [...bots, { id, token: ref, ...found }]);
-      } catch (error) {
-        // A forget refused now leaves the entry for Forget on the Secrets page.
-        await options.keys.forgetHidden(ref).catch(() => false);
-        throw error;
-      }
-      options.changed();
-      return id;
-    },
-    check: async (id) => {
-      await loaded;
-      const bot = byId(id);
-      if (bot.signedOut) return;
-      const get = async (path: string) => {
-        const result = await discordRequest(reach, id, { method: "GET", path });
-        if (!result.ok) throw new Error(result.answer.text);
-        return result.data;
-      };
-      try {
-        const found = await facts(get);
-        unreachable.delete(id);
-        await update(id, (saved) => ({
-          ...saved,
-          ...found,
-          // The person's pick of a team member stays while that member does.
-          ...(found.team &&
-          saved.team?.you &&
-          found.team.members.some((each) => each.id === saved.team?.you)
-            ? { team: { ...found.team, you: saved.team.you } }
-            : {}),
-        }));
-      } catch {
-        if (!byId(id).signedOut) unreachable.add(id);
-        options.changed();
-      }
-    },
+    add: (input, claim) =>
+      addBot(String((input as { token?: unknown }).token ?? "").trim(), keepTyped, claim),
+    check,
     remove: async (id) => {
       await loaded;
       const bot = read().find((each) => each.id === id);
@@ -489,37 +569,16 @@ export function discordIntegration(options: DiscordIntegrationOptions): DiscordB
       if (!spec) return { text: `Discord has no action ${action}.`, refused: "invalid" };
       return spec.run(context(bot), input as never);
     },
+    scopeWords: async (id, action, input) => {
+      if (action !== "send_message") return undefined;
+      await loaded;
+      return sendScopeWords(context(byId(id)), input);
+    },
     look: async (id, event, cursor, filter) => {
       await loaded;
       return looks(id, context(byId(id)), event, cursor, filter);
     },
-    replaceToken: async (id, token) => {
-      await loaded;
-      const bot = byId(id);
-      const value = token.trim();
-      const found = await facts((path) => askWith(value, path));
-      if (found.application !== bot.application)
-        throw new Error(m.integrationsDiscordOtherBot({ name: bot.bot.name }));
-      const ref = await options.keys.keepHidden({
-        label: tokenLabel(found.bot.name),
-        value: Buffer.from(value, "utf8"),
-      });
-      if (!ref) throw new Error(m.integrationsDiscordNoSecrets());
-      holds.forget(id);
-      unreachable.delete(id);
-      await update(id, (saved) => {
-        const { signedOut: _out, ...rest } = saved;
-        return {
-          ...rest,
-          ...found,
-          token: ref,
-          ...(found.team && saved.team?.you
-            ? { team: { ...found.team, you: saved.team.you } }
-            : {}),
-        };
-      });
-      await options.keys.forgetHidden(bot.token).catch(() => false);
-    },
+    replaceToken: (id, token) => putToken(id, token.trim(), keepTyped),
     chooseYou: async (id, member) => {
       await loaded;
       const bot = byId(id);

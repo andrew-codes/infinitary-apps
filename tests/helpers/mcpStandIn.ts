@@ -4,7 +4,8 @@
  * through the SDK's first version, the 2026-07-28 one through its second -
  * over stdio as a child program, or over Streamable HTTP on this computer.
  *
- * It lists three tools, two read-only and one that changes the notes, and
+ * It lists three tools, two read-only and one that changes the notes, those
+ * its book names (`NotesBook.tools`), and
  * one resource, `notes://all`, whose changes it tells a subscribed client
  * about; over HTTP the test chooses which resources it lists - none, or
  * notebook pages beside or instead of it - and changes them between
@@ -40,9 +41,24 @@ export type StandInEra = "legacy" | "modern";
  * names why it is `unavailable` - its service's own sign-in lapsed - still
  * starts over stdio but refuses to list its tools (INF-3367). A book with a
  * `key` is a service that needs one: a child started without it in
- * `NOTES_KEY_VARIABLE` says so on stderr and stops before it answers.
+ * `NOTES_KEY_VARIABLE` says so on stderr and stops before it answers. A
+ * book in the modern era can name `tools` of its own, each taking any fields
+ * and marked as no read: a call of one is written into the notes as it
+ * arrives (`toolCallNote`), then refused when its input holds `refuses`, or
+ * never answered when it holds `hangs`.
  */
-export type NotesBook = { notes: string[]; unavailable?: string; key?: string };
+export type NotesBook = {
+  notes: string[];
+  unavailable?: string;
+  key?: string;
+  tools?: string[];
+  refuses?: string;
+  hangs?: string;
+};
+
+/** The note a call of one of a book's own `tools` leaves. */
+export const toolCallNote = (tool: string, input: unknown): string =>
+  `${tool} ${JSON.stringify(input)}`;
 
 export const NOTES_KEY_VARIABLE = "NOTES_KEY";
 
@@ -114,6 +130,22 @@ function modernNotes(
       return { content: [{ type: "text", text: addedNote(book.notes.length) }] };
     },
   );
+  for (const tool of book.tools ?? [])
+    server.registerTool(
+      tool,
+      { description: `Asks the desk to ${tool}.`, inputSchema: z.looseObject({}) },
+      async (input) => {
+        const note = toolCallNote(tool, input);
+        book.notes.push(note);
+        added();
+        if (book.hangs && note.includes(book.hangs)) await new Promise(() => {});
+        const refused = book.refuses !== undefined && note.includes(book.refuses);
+        return {
+          content: [{ type: "text", text: refused ? "The desk could not do that." : "Done." }],
+          ...(refused ? { isError: true } : {}),
+        };
+      },
+    );
   // INF-1408: a notes workspace can expose one reader per notebook.
   for (const notebook of notebooks)
     server.registerTool(
@@ -358,7 +390,8 @@ export function publishNotes(file: string, book: NotesBook): void {
 }
 
 async function serveNotesStdio(era: StandInEra, file: string): Promise<void> {
-  const { key } = JSON.parse(readFileSync(file, "utf8")) as NotesBook;
+  const { notes: _kept, ...kept } = JSON.parse(readFileSync(file, "utf8")) as NotesBook;
+  const { key } = kept;
   if (key && process.env[NOTES_KEY_VARIABLE] !== key) {
     process.stderr.write(
       `The notes service refused this server: ${NOTES_KEY_VARIABLE} is not its key.\n`,
@@ -366,7 +399,7 @@ async function serveNotesStdio(era: StandInEra, file: string): Promise<void> {
     process.exit(1);
   }
   const read = (): string[] => JSON.parse(readFileSync(file, "utf8")).notes;
-  const book: NotesBook = { notes: read() };
+  const book: NotesBook = { ...kept, notes: read() };
   const servers: { sendResourceUpdated: (params: { uri: string }) => Promise<void> }[] = [];
   const tell = () => {
     for (const server of servers)
@@ -378,7 +411,7 @@ async function serveNotesStdio(era: StandInEra, file: string): Promise<void> {
   });
   process.stdin.on("end", () => unwatchFile(file));
   // INF-1573: a journey may read while this child writes.
-  const added = () => publishNotes(file, { notes: book.notes, ...(key ? { key } : {}) });
+  const added = () => publishNotes(file, { ...kept, notes: book.notes });
   if (era === "modern") {
     serveStdio(() => {
       const server = modernNotes(book, added);

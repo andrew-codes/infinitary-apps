@@ -7,6 +7,8 @@ import { GitLabForge } from "./providers/gitlab/gitlabForge";
 // of the same workflow on the same branch, on GitHub, GitLab and Bitbucket
 // (docs/forge.md, "The run watch"). The times are those of a real run on a
 // pushed branch that the next push cancelled 30 seconds after it started.
+// A run started by hand on the default branch is never followed to another
+// run there, since any task's request may have started that one (INF-20308).
 
 const STARTED = "2026-12-25T22:51:36Z";
 const ENDED = "2026-12-25T23:01:28Z";
@@ -20,17 +22,24 @@ type Listed = {
   /** Another workflow: GitHub's workflow, GitLab's source, Bitbucket's selector. */
   other?: true;
   fork?: true;
+  /** Started by hand: GitHub's dispatch, GitLab's API, Bitbucket's manual trigger. */
+  byHand?: true;
 };
 
 type Host = {
   name: string;
   one: (id: number) => string;
+  /** The repository's own path, whose answer names `main` as its default branch. */
+  repo: string;
+  defaultBranch: unknown;
   /** The path of the list the reader asks, without its query. */
   list: string;
   json: (run: Listed, cancelled: boolean) => unknown;
   page: (runs: unknown[]) => unknown;
   forge: (fetcher: typeof fetch) => {
-    workflows?: { newerRun(id: number): Promise<{ id: number; name: string } | undefined> };
+    workflows?: {
+      newerRun(id: number): Promise<{ id: number; name: string } | undefined>;
+    };
   };
 };
 
@@ -40,6 +49,8 @@ const HOSTS: Host[] = [
   {
     name: "GitHub",
     one: (id) => `/repos/octo/field-notes/actions/runs/${id}`,
+    repo: "/repos/octo/field-notes",
+    defaultBranch: { default_branch: "main" },
     list: "/repos/octo/field-notes/actions/workflows/415405409/runs",
     json: (run, cancelled) => ({
       id: run.id,
@@ -47,6 +58,7 @@ const HOSTS: Host[] = [
       workflow_id: 415405409,
       head_sha: "a".repeat(40),
       head_branch: run.branch ?? BRANCH,
+      event: run.byHand ? "workflow_dispatch" : "push",
       head_repository: { id: run.fork ? 77 : 1464393445 },
       run_attempt: 1,
       status: cancelled ? "completed" : "in_progress",
@@ -60,19 +72,25 @@ const HOSTS: Host[] = [
     forge: (fetcher) =>
       new GitHubForge(
         { kind: "github", host: "github.com", ...REPO },
-        { token: async () => "key", apiBaseUrl: "https://host.test", fetch: fetcher },
+        {
+          token: async () => "key",
+          apiBaseUrl: "https://host.test",
+          fetch: fetcher,
+        },
       ),
   },
   {
     name: "GitLab",
     one: (id) => `/projects/octo%2Ffield-notes/pipelines/${id}`,
+    repo: "/projects/octo%2Ffield-notes",
+    defaultBranch: { default_branch: "main" },
     list: "/projects/octo%2Ffield-notes/pipelines",
     json: (run, cancelled) => ({
       id: run.id,
       sha: "a".repeat(40),
       ref: run.branch ?? BRANCH,
       status: cancelled ? "canceled" : "running",
-      source: run.other ? "schedule" : "push",
+      source: run.other ? "schedule" : run.byHand ? "api" : "push",
       web_url: `https://gitlab.com/octo/field-notes/-/pipelines/${run.id}`,
       created_at: run.created,
       started_at: run.created,
@@ -82,12 +100,18 @@ const HOSTS: Host[] = [
     forge: (fetcher) =>
       new GitLabForge(
         { kind: "gitlab", host: "gitlab.com", ...REPO },
-        { token: async () => "key", apiBaseUrl: "https://host.test", fetch: fetcher },
+        {
+          token: async () => "key",
+          apiBaseUrl: "https://host.test",
+          fetch: fetcher,
+        },
       ),
   },
   {
     name: "Bitbucket",
     one: (id) => `/repositories/octo/field-notes/pipelines/${id}`,
+    repo: "/repositories/octo/field-notes",
+    defaultBranch: { mainbranch: { name: "main" } },
     list: "/repositories/octo/field-notes/pipelines",
     json: (run, cancelled) => ({
       uuid: `{${run.id}}`,
@@ -104,6 +128,9 @@ const HOSTS: Host[] = [
           ? { type: "custom", pattern: "nightly" }
           : { type: "branches", pattern: "inf/*" },
       },
+      trigger: {
+        type: run.byHand ? "pipeline_trigger_manual" : "pipeline_trigger_push",
+      },
       created_on: run.created,
       completed_on: cancelled ? ENDED : null,
     }),
@@ -111,20 +138,31 @@ const HOSTS: Host[] = [
     forge: (fetcher) =>
       new BitbucketForge(
         { kind: "bitbucket", host: "bitbucket.org", ...REPO },
-        { token: async () => "key", apiBaseUrl: "https://host.test", fetch: fetcher },
+        {
+          token: async () => "key",
+          apiBaseUrl: "https://host.test",
+          fetch: fetcher,
+        },
       ),
   },
 ];
 
 const CANCELLED: Listed = { id: 57, created: STARTED };
 
-function newerRun(host: Host, others: Listed[], listStatus = 200) {
+function newerRun(
+  host: Host,
+  others: Listed[],
+  listStatus = 200,
+  cancelled: Listed = CANCELLED,
+  repoStatus = 200,
+) {
   const fetcher = (async (input: RequestInfo | URL) => {
     const { pathname } = new URL(String(input instanceof Request ? input.url : input));
-    if (pathname === host.one(57)) return Response.json(host.json(CANCELLED, true));
+    if (pathname === host.one(57)) return Response.json(host.json(cancelled, true));
+    if (pathname === host.repo && repoStatus === 200) return Response.json(host.defaultBranch);
     if (pathname === host.list && listStatus === 200)
       return Response.json(
-        host.page([...others, CANCELLED].map((run) => host.json(run, run.id === 57))),
+        host.page([...others, cancelled].map((run) => host.json(run, run.id === 57))),
       );
     return Response.json({ message: "unavailable" }, { status: 503 });
   }) as typeof fetch;
@@ -156,6 +194,33 @@ describe.each(HOSTS)("the run that took a cancelled run's place on $name", (host
 
   it("fails, rather than answering none, when the list cannot be read", async () => {
     await expect(newerRun(host, [{ id: 58, created: NEXT }], 503)).rejects.toThrow();
+  });
+
+  it("is none for a run started by hand on the default branch, beside another such run", async () => {
+    const onMain = { branch: "main", byHand: true as const };
+    const mine = { ...CANCELLED, ...onMain };
+    expect(await newerRun(host, [{ id: 58, created: NEXT, ...onMain }], 200, mine)).toBeUndefined();
+  });
+
+  it("follows a run started by hand on the task's own branch, and a push's run on the default branch", async () => {
+    const own = { ...CANCELLED, byHand: true as const };
+    const next = { id: 58, created: NEXT, byHand: true as const };
+    expect((await newerRun(host, [next], 200, own))?.id).toBe(58);
+    const pushed = { ...CANCELLED, branch: "main" };
+    expect(
+      (await newerRun(host, [{ id: 58, created: NEXT, branch: "main" }], 200, pushed))?.id,
+    ).toBe(58);
+  });
+
+  it("fails when the default branch cannot be read for a run started by hand", async () => {
+    const mine = { ...CANCELLED, branch: "main", byHand: true as const };
+    const next = {
+      id: 58,
+      created: NEXT,
+      branch: "main",
+      byHand: true as const,
+    };
+    await expect(newerRun(host, [next], 200, mine, 503)).rejects.toThrow();
   });
 });
 

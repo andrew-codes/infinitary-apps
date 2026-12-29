@@ -1284,6 +1284,37 @@ describe("Router - reviewer placement (R9, delivery rigor phase 3)", () => {
     ).toBeUndefined();
   });
 
+  it("gives a task in a container no Antigravity model of its own accord, and one the captain named stays named", () => {
+    // INF-18976's goal: "Antigravity runs its own commands on the computer, so such a project
+    // refuses its crewmates by name": the start refuses a named one, so it is never swapped here.
+    const db = openInMemoryDatabase();
+    const model = (provider: string, id: string, effectivePercentRemaining: number) => ({
+      provider,
+      id,
+      label: id,
+      effectivePercentRemaining,
+    });
+    const router = new Router({
+      decisions: new DecisionStore(db),
+      settings: new SettingsStore(db),
+      quota: fakeQuota({
+        generatedAt: "now",
+        models: [model("antigravity", "gemini-3-pro", 90), model("codex", "gpt-5.5", 20)],
+      }),
+      availableModels: () => [
+        { provider: "google-antigravity", id: "gemini-3-pro" },
+        { provider: "openai-codex", id: "gpt-5.5" },
+      ],
+      contained: (taskId) => taskId === "t-contained",
+    });
+    const placed = { work: [], samples: [], charges: {} };
+    const chosen = (taskId: string, shape: WorkShape) =>
+      router.decide(taskId, "summarize the notes", shape, { placed })?.choice?.id;
+    expect(chosen("t-contained", UNCLEAR)).toBe("gpt-5.5");
+    expect(chosen("t-worktree", UNCLEAR)).toBe("gemini-3-pro");
+    expect(chosen("t-contained", override("gemini-3-pro"))).toBe("gemini-3-pro");
+  });
+
   it("routes a task among the pool it is given - another computer's own sign-ins - and never this Mac's", () => {
     const db = openInMemoryDatabase();
     const settings = new SettingsStore(db);

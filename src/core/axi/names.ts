@@ -22,6 +22,8 @@ export const CREW_SHELL_PROGRAM = "infinitary-crew-shell";
  * which may set another `PATH`, leave this name alone.
  */
 export const CREW_SHELL_PATH_ENV = "INFINITARY_CREW_SHELL_PATH";
+/** Names the program that runs each command in the task's container (`TaskShell.enter`). */
+export const CREW_ENTER_ENV = "INFINITARY_CREW_ENTER";
 
 /**
  * The one tool that carries a line of the app's commands where no shell can

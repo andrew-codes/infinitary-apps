@@ -1,4 +1,5 @@
 import { type Said, said } from "@shared/i18n/said";
+import { NODE_MODULES_LEADS_OUT } from "./linkOut";
 import type { DependencyInstall } from "./workspaceService";
 
 /**
@@ -13,6 +14,8 @@ export function installSaid(install: Exclude<DependencyInstall, { outcome: "skip
     case "online":
       return said("recordNoteCrewDependenciesFetched", { seconds });
     case "failed":
+      if (install.error === NODE_MODULES_LEADS_OUT)
+        return said("recordNoteCrewDependenciesLeadOut");
       return said("recordNoteCrewDependenciesFailed", { error: install.error });
   }
 }

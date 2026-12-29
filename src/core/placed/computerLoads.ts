@@ -10,13 +10,20 @@ import {
   loadRunsKey,
   loadSnapshotSchema,
   NORMAL_PRIORITY,
+  runsNoCommand,
 } from "@shared/load";
 import { RESOURCE_MAX_AGE_MS, RESOURCE_READ_TIMEOUT_MS } from "@shared/resources";
 import { type StepRunner, unstepped } from "../freeze/passSteps";
 import type { BoundJob } from "../orchestrator/jobWakes";
+import type { TaskRecord } from "../storage/taskRecords";
 import type { TaskService } from "../tasks/taskService";
 import type { LoadLine } from "./loadLine";
+import { lineLevel } from "./loadOrder";
 import type { WorkDevices } from "./workDevices";
+
+/** The tasks whose own commands a line holds (`runsNoCommand`). */
+const commandTasks = (runs: readonly LoadRun[]): string[] =>
+  runs.filter((run) => !runsNoCommand(run)).map((run) => run.taskId);
 
 /** The home's receiver of declared-run facts; it owns no queue on a second computer. */
 export class ComputerLoads {
@@ -49,10 +56,10 @@ export class ComputerLoads {
   private readonly waiting = new Map<string, { after: number; resolve: () => void }[]>();
   private stopped = false;
   private localSnapshot: LoadSnapshot | undefined;
-  /** The priorities each computer's newest order named, by task id: a task absent is normal (2). */
-  private readonly sentPriorities = new Map<string, Map<string, number>>();
-  /** The priority each task in this computer's own line was last seen at. */
-  private readonly localPriorities = new Map<string, number>();
+  /** The priorities and owed rebuilds each computer's newest order named (`levelsKey`). */
+  private readonly sentLevels = new Map<string, string>();
+  /** The rank (`lineLevel`) each task in this computer's own line was last seen at. */
+  private readonly localRanks = new Map<string, number>();
   /**
    * The ended runs each computer's newest kept answer carried that the home
    * kept, named in its next order so that line stops answering them.
@@ -78,6 +85,10 @@ export class ComputerLoads {
        * normal, so a task's first run there is ranked when it asks, not one order later.
        */
       priorities?: (computerId: string) => Record<string, number>;
+      /** Whether a task owes an approved change's rebuild (`rebuildOwed`), for this computer's line. */
+      rebuildOwed?: (taskId: string) => boolean;
+      /** The open or active tasks placed on that computer that owe such a rebuild. */
+      rebuilds?: (computerId: string) => readonly string[];
       changed?: () => void;
       now?: () => number;
       /** Times what a computer's answer sets off here for the freeze recorder (`PassSteps.run`), tallied. */
@@ -133,7 +144,7 @@ export class ComputerLoads {
     const reading = this.readNow(computerId);
     this.projection?.set(computerId, {
       reading,
-      tasks: new Set(reading?.status === "fresh" ? reading.runs.map((run) => run.taskId) : []),
+      tasks: new Set(reading?.status === "fresh" ? commandTasks(reading.runs) : []),
     });
     return reading;
   }
@@ -213,7 +224,7 @@ export class ComputerLoads {
     if (reading?.status !== "fresh") return undefined;
     let oldest: (LoadRun & { ageMs: number }) | undefined;
     for (const run of reading.runs) {
-      if (run.taskId !== taskId || run.ageMs === undefined) continue;
+      if (run.taskId !== taskId || run.ageMs === undefined || runsNoCommand(run)) continue;
       if (!oldest || run.ageMs > oldest.ageMs) oldest = { ...run, ageMs: run.ageMs };
     }
     return oldest;
@@ -227,7 +238,7 @@ export class ComputerLoads {
     }
     const reading = this.read(computerId);
     if (this.projection) return this.projection.get(computerId)?.tasks.has(taskId) ?? false;
-    return reading?.status === "fresh" && reading.runs.some((run) => run.taskId === taskId);
+    return reading?.status === "fresh" && commandTasks(reading.runs).includes(taskId);
   }
 
   /**
@@ -296,7 +307,8 @@ export class ComputerLoads {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const priorities = this.prioritiesFor(computerId);
-      this.sentPriorities.set(computerId, priorities);
+      const rebuilds = [...(this.options.rebuilds?.(computerId) ?? [])];
+      this.sentLevels.set(computerId, levelsKey(priorities, rebuilds));
       const places = this.placesFor(computerId);
       const scheduler = this.options.scheduler?.on(computerId);
       const request = work.ask(computerId, LOAD_ORDER, [
@@ -305,6 +317,7 @@ export class ComputerLoads {
           moving: [...this.options.moving(computerId)],
           // Only tasks not at normal, so an order for a line of normal runs reads as before.
           ...(priorities.size > 0 ? { priorities: Object.fromEntries(priorities) } : {}),
+          ...(rebuilds.length > 0 ? { rebuilds } : {}),
           ...(this.options.ended ? { endedKept: this.endedKept.get(computerId) ?? [] } : {}),
           ...(places ? { places } : {}),
           ...(scheduler === undefined ? {} : { scheduler }),
@@ -470,34 +483,49 @@ export class ComputerLoads {
   }): () => void {
     return record.onChange((change) => {
       if (change.taskIds.length === 0) return;
-      setImmediate(() => this.prioritiesChanged(change.taskIds));
+      setImmediate(() => this.levelsChanged(change.taskIds));
     });
   }
 
   /**
-   * The task record changed these tasks. A line holding one whose priority
-   * moved hears it now rather than at its next reading: this computer's line
-   * reconsiders, and a computer whose placed tasks' priorities differ from its
-   * newest order gets the order again. Running runs
+   * Hears the projects' batch records, which say who was told to rebuild: a tell
+   * is saved there with no write of its task. Read after the write, as `follow` does.
+   */
+  followBatches(repos: { onBatch(listener: () => void): () => void }): () => void {
+    return repos.onBatch(() => {
+      setImmediate(() => this.levelsChanged(this.options.local.taskIds()));
+    });
+  }
+
+  /**
+   * The task record or a batch record changed these tasks. A line holding one whose priority or
+   * owed rebuild moved hears it now rather than at its next reading: this computer's line
+   * reconsiders, and a computer whose placed tasks' priorities or rebuilds
+   * differ from its newest order gets the order again. Running runs
    * are never touched; only the order of waiting runs follows.
    */
-  prioritiesChanged(taskIds: readonly string[]): void {
-    if (this.stopped || taskIds.length === 0) return;
+  levelsChanged(taskIds: readonly string[]): void {
+    if (this.stopped) return;
     const local = new Set(this.options.local.taskIds());
-    for (const taskId of this.localPriorities.keys())
-      if (!local.has(taskId)) this.localPriorities.delete(taskId);
+    for (const taskId of this.localRanks.keys())
+      if (!local.has(taskId)) this.localRanks.delete(taskId);
     let reconsider = false;
     for (const taskId of taskIds) {
       if (!local.has(taskId)) continue;
-      const priority = this.priorityOf(taskId);
-      if ((this.localPriorities.get(taskId) ?? NORMAL_PRIORITY) !== priority) reconsider = true;
-      this.localPriorities.set(taskId, priority);
+      const { rank } = lineLevel(
+        loadPriority(this.options.priority?.(taskId)),
+        this.options.rebuildOwed?.(taskId) === true,
+      );
+      if ((this.localRanks.get(taskId) ?? NORMAL_PRIORITY) !== rank) reconsider = true;
+      this.localRanks.set(taskId, rank);
     }
     if (reconsider) void this.refresh(null);
-    for (const [computerId, sent] of this.sentPriorities) {
-      const now = this.prioritiesFor(computerId);
-      if (now.size !== sent.size || [...now].some(([taskId, level]) => sent.get(taskId) !== level))
-        void this.resend(computerId);
+    for (const [computerId, sent] of this.sentLevels) {
+      const now = levelsKey(
+        this.prioritiesFor(computerId),
+        this.options.rebuilds?.(computerId) ?? [],
+      );
+      if (now !== sent) void this.resend(computerId);
     }
   }
 
@@ -509,10 +537,6 @@ export class ComputerLoads {
       if (priority !== NORMAL_PRIORITY) priorities.set(taskId, priority);
     }
     return priorities;
-  }
-
-  private priorityOf(taskId: string): number {
-    return loadPriority(this.options.priority?.(taskId));
   }
 
   /**
@@ -553,8 +577,8 @@ export class ComputerLoads {
     this.projection?.clear();
     this.unsubscribe();
     this.held.clear();
-    this.sentPriorities.clear();
-    this.localPriorities.clear();
+    this.sentLevels.clear();
+    this.localRanks.clear();
     this.endedKept.clear();
     this.endedAnswered.clear();
     this.contacted.clear();
@@ -563,6 +587,26 @@ export class ComputerLoads {
   private now(): number {
     return (this.options.now ?? (() => performance.now()))();
   }
+}
+
+/** What an order said of its computer's tasks' places in line, in one text whatever order they were read in. */
+function levelsKey(priorities: ReadonlyMap<string, number>, rebuilds: readonly string[]): string {
+  return JSON.stringify([
+    [...priorities].sort(([a], [b]) => (a < b ? -1 : 1)),
+    [...rebuilds].sort(),
+  ]);
+}
+
+/** The open or active tasks placed on that computer that `owed` says owe an approved change's rebuild. */
+export function placedRebuilds(
+  tasks: Pick<TaskService, "getMany" | "liveIdsOn">,
+  computerId: string,
+  owed: (record: TaskRecord) => boolean,
+): string[] {
+  return tasks
+    .getMany(tasks.liveIdsOn(computerId))
+    .filter(owed)
+    .map((record) => record.id);
 }
 
 /**

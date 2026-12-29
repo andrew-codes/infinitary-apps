@@ -118,12 +118,16 @@ export type XMcp = {
   creditsGone: "tool" | "http" | false;
   /** X's API v2 beside the server. */
   api: XApi;
+  /** What `get_posts_by_id` answers: the post's words, and a PNG beside them when it has one. */
+  post: { text: string; picture?: Buffer };
+  /** Words `get_posts_by_id` fails with in place of the post. */
+  postRefusal?: string;
   close: () => Promise<void>;
 };
 
 export type XStandIn = SignInStandIn<XMcp>;
 
-function xTools(x: Pick<XMcp, "me" | "sent" | "creditsGone">): McpServer {
+function xTools(x: Pick<XMcp, "me" | "sent" | "creditsGone" | "post" | "postRefusal">): McpServer {
   const mcp = new McpServer({ name: "x-stand-in", version: "1.0.0" });
   // Spent credits fail each tool in its own answer, as X's MCP server passes on its API's 402.
   const server = {
@@ -165,7 +169,16 @@ function xTools(x: Pick<XMcp, "me" | "sent" | "creditsGone">): McpServer {
   server.registerTool(
     "get_posts_by_id",
     { description: "Read a post.", inputSchema: z.object({ id: z.string() }), annotations: reads },
-    async ({ id }) => json({ data: { id, text: "A post." } }),
+    async ({ id }) => {
+      if (x.postRefusal !== undefined)
+        return { isError: true, content: [{ type: "text" as const, text: x.postRefusal }] };
+      const answer = json({ data: { id, text: x.post.text } });
+      if (!x.post.picture) return answer;
+      const data = x.post.picture.toString("base64");
+      return {
+        content: [...answer.content, { type: "image" as const, data, mimeType: "image/png" }],
+      };
+    },
   );
   server.registerTool(
     "get_users_me",
@@ -243,6 +256,7 @@ async function serveXMcp(
     limitNext: (tool, retryAfter) => limits.set(tool, retryAfter),
     creditsGone: false,
     api,
+    post: { text: "A post." },
     close: async () => {},
   };
   const handler = createMcpHandler(() => xTools(x), { legacy: "reject" });

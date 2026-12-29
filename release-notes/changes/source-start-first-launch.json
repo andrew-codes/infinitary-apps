@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "source-start-first-launch",
+      "reason": "Test only: the journey that opens the desktop app from source on a fresh profile now waits for the first launch screen instead of the message box, which the first launch hides until a subscription answers. Nothing in the app changes."
+    }
+  ]
+}

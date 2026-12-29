@@ -378,6 +378,22 @@ describe("GitHubForge", () => {
     expect(await forge.pull(23)).not.toHaveProperty("maintainerCanModify");
   });
 
+  // Intent: INF-16705's approved plan, part 1: each pull request read keeps
+  // who opened it by the host's permanent number and their handle.
+  it("keeps who opened a pull request by GitHub's user number and login", async () => {
+    const { forge } = await stub({
+      "GET /repos/octo/meter/pulls/23": () => ({
+        json: {
+          ...PULL,
+          state: "open",
+          base: { ref: "main" },
+          user: { login: "octo-crew", id: 9919 },
+        },
+      }),
+    });
+    expect((await forge.pull(23)).author).toEqual({ id: "9919", handle: "octo-crew" });
+  });
+
   // INF-8759: a person's report that merge cards offered "Merge the pull
   // request" while a code owner's approval was still required. A pull
   // request GitHub holds says whose review it waits on; unknown never reads

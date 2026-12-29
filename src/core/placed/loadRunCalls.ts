@@ -33,6 +33,8 @@ export const heldSchema = z.object({
    * Saved, since after a restart nothing the app keeps leads to a group that lived through it.
    */
   owned: z.literal(true).optional(),
+  /** It holds room for a task's open container (`holdRoom`), so its group runs no command. */
+  container: z.literal(true).optional(),
 });
 export type Held = z.infer<typeof heldSchema>;
 
@@ -145,6 +147,8 @@ export type LoadRunHost = {
   now: () => number;
   held: () => Held[];
   commit: (next: Held[], why?: string, keep?: boolean, ending?: LoadEnding) => void;
+  /** Resolves once every change so far is on the disk; rejects when the disk refuses one. */
+  landed: () => Promise<void>;
   processes: () => Promise<ProcessReading[] | null>;
   rowsFor: (pid: number) => Promise<ProcessReading[] | null>;
   /** Whether the hold's group still exists, as far as the line may ask (`LoadLine.groupLives`). */
@@ -222,6 +226,7 @@ export class LoadRunCalls {
         this.host.commit(
           this.host.held().map((each) => (each.id === hold ? { ...each, over: true } : each)),
         );
+        await this.host.landed();
       } catch {
         // A line that cannot save, as on a full disk, must still let its task stop the run.
       }
@@ -248,6 +253,7 @@ export class LoadRunCalls {
           CANCELLED_WHY,
           false,
         );
+      await this.host.landed();
     } finally {
       this.host.cancelling.delete(hold);
     }
@@ -276,6 +282,7 @@ export class LoadRunCalls {
       this.host.check();
       if (gone && this.host.held().some((each) => each.id === held.id))
         this.host.commit(this.host.held().filter((each) => each.id !== held.id));
+      await this.host.landed();
       const current = this.host.held().find((each) => each.id === held.id);
       if (current)
         return {
@@ -373,7 +380,7 @@ export class LoadRunCalls {
   /**
    * Saves each running hold's launch that this table shows (`tableLaunch`),
    * as a receipt does, from the earliest birth `after` gives it, none for a
-   * hold that can take none; a failed save verifies nothing.
+   * hold that can take none.
    */
   tableLaunches(rows: readonly ProcessReading[], after: (held: Held) => number | undefined): void {
     const found = new Map<string, Launch>();
@@ -429,6 +436,7 @@ export class LoadRunCalls {
     if (held.launch) {
       if (held.launch.pid !== input.payload || held.launch.started !== input.started)
         throw new Error("This hold already verified a different launch.");
+      await this.host.landed();
       return;
     }
     // Save before acknowledgment. A lost answer can repeat this exact receipt,
@@ -442,6 +450,8 @@ export class LoadRunCalls {
             : row,
         ),
     );
-    this.host.verified.set(held.id, this.host.now());
+    await this.host.landed();
+    if (this.host.held().some((row) => row.id === held.id))
+      this.host.verified.set(held.id, this.host.now());
   }
 }

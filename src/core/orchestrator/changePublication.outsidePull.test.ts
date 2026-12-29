@@ -101,7 +101,7 @@ describe("a story saved before a pull request opened outside the app (INF-7519)"
       presentation: 1,
     });
     expect(refused).toContain(
-      `Nothing was sent: the pull request's title on GitHub reads "${outsideTitle}", not the story's "feat: share the story". The app has no record of setting that title. To keep that title, prepare the story with it and call open_change again.`,
+      `Nothing was sent: the pull request's title on GitHub reads "${outsideTitle}", not the story's "feat: share the story". The app has no record of setting that title. To keep that title, prepare the story with it and call infinitary-change-axi open again.`,
     );
     expect(at.update).not.toHaveBeenCalled();
     expect(at.forge.change?.body).toBe(OUTSIDE);

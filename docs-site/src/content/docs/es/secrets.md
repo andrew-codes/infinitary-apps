@@ -28,6 +28,12 @@ Desde entonces, los programas que se ejecutan con tu cuenta pueden leerlos.
 Cifra el disco para protegerlos si alguien se lleva el ordenador.
 systemd 250–255: Los demás miembros del grupo tss también pueden abrirlos.
 
+En Ubuntu 24.04, por ejemplo, la tarjeta de reinicio puede ofrecerte `sudo usermod -aG tss` seguido del nombre de tu cuenta.
+Esto da a tu cuenta acceso a todo el TPM.
+Elige **Ejecutar por SSH** desde una computadora que controle a tu primer oficial, o elige **Copiar línea**, ejecuta el comando y elige **Lo ejecuté por mi cuenta**.
+Si el comando se ejecuta correctamente, reinicia la computadora Linux y desbloquea el llavero una vez para que el TPM pueda abrir Secretos en los siguientes reinicios.
+Si la tarjeta indica que faltan paquetes, instálalos primero.
+
 Los secretos se quedan en la computadora donde vive tu primer oficial.
 En una computadora que controla a tu primer oficial desde otro lugar, **Configuración** y luego **Secretos** muestra los mismos secretos.
 Ahí puedes agregar, reemplazar y olvidar un secreto, terminar un acceso, revisar o cancelar una petición en espera, y exportar o eliminar el **Historial de uso**.
@@ -92,6 +98,8 @@ La tarjeta dice exactamente qué lo recibiría:
 
 - **Secreto**: cada secreto, y el nombre con el que lo recibe el programa.
 - **Ejecuta**: el comando exacto.
+- **Se ejecuta en**: el contenedor propio de la tarea, cuando sus comandos [se ejecutan en uno](/es/projects/#working-copies).
+  El programa se inicia ahí, y el secreto no queda protegido de los demás programas de ese contenedor mientras se ejecuta.
 - **Motivo del tripulante**: el motivo del tripulante, con sus propias palabras.
 
 **Todo lo que se comprobó** enumera lo que Infinitary comprobó sobre el programa, y lo que no pudo comprobar.
@@ -133,6 +141,30 @@ Una ejecución que pide mientras la tarjeta está a la vista se suma a ella, y p
 Una petición que Infinitary hace para sí mismo, no para un tripulante, conserva una tarjeta propia.
 Un teléfono, una Mac o una PC con Windows que aprueba por la computadora donde vive tu primer oficial permite todas las ejecuciones marcadas con una pulsación y una confirmación en ella, como Face ID, Touch ID o Windows Hello, para esta vez o para cada tarea.
 Uno con una versión anterior de Infinitary permite una ejecución marcada por cada pulsación.
+
+### Cuando una conexión necesita uno {#when-a-connection-needs-one}
+
+Un servidor MCP que ejecuta un programa puede necesitar una clave que ya guardas en Secretos.
+Pide a tu primer oficial que se la dé: Infinitary muestra una tarjeta con el secreto, la conexión, su programa y la variable en la que llega la clave.
+**Permitir** te pide confirmar una vez, y desde entonces la conexión recibe la clave en cada inicio sin más preguntas.
+Lo que tenías allí en Permitir siempre se mantiene, y puedes añadir un servidor nuevo con la misma pulsación.
+Si el programa no se inicia con la clave, nada cambia.
+La conexión guarda su propia copia: **Reemplazar** la actualiza también allí, mientras que **Olvidar** la deja allí hasta que elimines la conexión.
+
+### Cuando otro servicio necesita uno {#when-another-service-needs-one}
+
+Tu primer oficial también puede dar un secreto guardado a cualquier otra cosa de Configuración que pida una clave, así que nunca tienes que pegarla allí:
+
+- un servicio de **Búsqueda web**, Gemini en **Voz en vivo**, un modelo de decisiones y los **Informes de uso**
+- el bot de Discord, tu propio cliente de Google y tu propia aplicación para un servidor MCP
+- un sitio que aloja código, como GitLab, y una API personalizada
+
+La tarjeta nombra el secreto, qué lo recibe y cada dirección a la que se envía la clave.
+**Permitir** te pide confirmar una vez; después Infinitary prueba la clave allí y guarda una copia solo si funciona.
+La copia se usa sin más preguntas hasta que la quites en Configuración.
+Google y un servidor MCP te siguen pidiendo iniciar sesión en tu navegador después.
+**Reemplazar** actualiza la copia también allí, mientras que **Olvidar** la deja allí y dice dónde.
+Todavía puedes escribir tú una clave en Configuración.
 
 ## Decisiones guardadas {#saved-decisions}
 

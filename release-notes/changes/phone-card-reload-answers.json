@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "phone-card-reload-answers",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A card that restarts itself keeps working on your phone",
+      "body": "On your iPhone, iPad or Android phone, a card whose own Restart button reloads it now keeps working afterwards: its buttons answer and your picks reach the app, and the picks you made before the restart stay. Before, Android drew the card again but stopped hearing from it, and iPhone and iPad ignored the restart.",
+      "noPicture": "No view of the app changes: the card draws as its author wrote it, and now answers after it restarts.",
+      "noDocsSite": "The docs site does not describe cards that reload themselves; this fix makes phones behave as the desktop app already does.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

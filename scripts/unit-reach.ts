@@ -1,9 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, normalize, relative, resolve } from "node:path";
 import ts from "typescript";
+import { commandOwners, commandsCalled } from "./browser-command-reach.ts";
 import { CODE_FILE, unitFiles, VITEST_FILE } from "./unit-files.ts";
 import { ledgerReach, listersOfNewFile, type ReadLedger, readLedger } from "./read-ledger.ts";
+import { PHONE_BUILD_LINKS } from "./phone-build-links.ts";
 import { CONTRACT_DEPENDENCIES } from "./unit-reach-links.ts";
+
+const LINKS = [...CONTRACT_DEPENDENCIES, ...PHONE_BUILD_LINKS];
 
 /**
  * INF-9437's audit, the captain's pick "4. Capped two-hop reach, replacing reactive rows":
@@ -129,7 +133,7 @@ function reachWith(
     if (called) for (const module of reached.called) subjects.add(module);
   }
   const matchesContract = (file: string) =>
-    CONTRACT_DEPENDENCIES.some(
+    LINKS.some(
       ({ owns, readers, includeTests }) =>
         readers.includes(file) &&
         (includeTests ? changed : [...subjects]).some((path) => owns(path, root, lockfilePatch)),
@@ -201,11 +205,16 @@ function reachWith(
       return false;
     let found = readsSubject.get(imported);
     if (found === undefined) {
-      found = imports(imported, subjectNames, (file) => subjects.has(file));
+      found =
+        imports(imported, subjectNames, (file) => subjects.has(file)) ||
+        commandModules(moduleCommands(moduleFacts(root, imported))).some((file) => subjects.has(file));
       readsSubject.set(imported, found);
     }
     return found;
   };
+  /** The helper modules behind the browser commands a test or module calls (scripts/browser-command-reach.ts). */
+  const commandModules = (calls: readonly string[]): string[] =>
+    calls.flatMap((name) => commandOwners(root, target).get(name) ?? []);
   const withinTwoHopCap = (mid: string): boolean =>
     (importerCounts().get(mid) ?? 0) <= TWO_HOP_IMPORTER_CAP;
   return files
@@ -233,6 +242,11 @@ function reachWith(
         if (!imported) continue;
         if (subjects.has(imported) || importsChangedData(imported)) return true;
         directImports.push(imported);
+      }
+      // A browser command's helper runs in Vitest's own process, reached by name, never imported.
+      for (const owner of commandModules(facts.commands)) {
+        if (subjects.has(owner)) return true;
+        directImports.push(owner);
       }
       if (facts.literals.some(pathMatches)) return true;
       // Workflow readers iterate names inside a literal directory. Keep that
@@ -419,6 +433,8 @@ type TestFacts = {
   folders: string[];
   /** Specifiers a quick text match finds, which the importer count reads. */
   named: string[];
+  /** The browser commands the test calls by name. */
+  commands: string[];
 };
 
 /** What the chooser reads from the test file `file`, read and parsed once per process. */
@@ -433,6 +449,7 @@ function testFacts(root: string, file: string): TestFacts {
     literals: [],
     folders: [],
     named: [...text.matchAll(IMPORT_SPECIFIER)].map(([, specifier]) => specifier ?? "").filter(Boolean),
+    commands: commandsCalled(source),
   };
   const visit = (node: ts.Node): void => {
     const specifier = specifierOf(node);
@@ -460,7 +477,7 @@ function testFacts(root: string, file: string): TestFacts {
   return facts;
 }
 
-type ModuleFacts = { file: string; text: string; specifiers?: string[] };
+type ModuleFacts = { file: string; text: string; specifiers?: string[]; commands?: string[] };
 
 /** A project module's text, empty when it does not exist, read once per process. */
 function moduleFacts(root: string, file: string): ModuleFacts {
@@ -471,6 +488,15 @@ function moduleFacts(root: string, file: string): ModuleFacts {
     moduleFactsByFile.set(absolute, facts);
   }
   return facts;
+}
+
+/** The browser commands a project module calls by name, parsed only when first asked. */
+function moduleCommands(module: ModuleFacts): string[] {
+  if (module.commands === undefined)
+    module.commands = module.text.includes("commands.")
+      ? commandsCalled(ts.createSourceFile(module.file, module.text, ts.ScriptTarget.Latest, true))
+      : [];
+  return module.commands;
 }
 
 /** The modules a project module imports, parsed only when first asked. */

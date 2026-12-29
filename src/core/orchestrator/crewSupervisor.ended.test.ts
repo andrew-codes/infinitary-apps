@@ -338,4 +338,20 @@ describe("a card its author ends after the captain saw it (INF-3071)", () => {
     ended.hold("plan", ended.end(shown, "crewmate", "Replaced by a new plan.", 2));
     expect(ended.stack().find((entry) => entry.id === "plan")?.body).toBe(`${plan}${folds}`);
   });
+  // INF-16716: "the crewmate never reads it": the author's own story is on the stack the views
+  // draw and in no snapshot a reader in the crew is given.
+  it("draws what only the views show on the stack, and leaves the snapshot without it", () => {
+    const open = { id: "merge", taskId: "footer", body: "<p>Ours</p>", createdAt: 1 } as Card;
+    const snapshot = [open];
+    const ended = new EndedCards(
+      { markEnded: () => {}, listEnded: () => [] },
+      {
+        snapshot: () => snapshot,
+        scheduleBroadcast: () => {},
+        drawn: (card) => ({ ...card, body: `${card.body}<details>Theirs</details>` }),
+      },
+    );
+    expect(ended.stack()[0]?.body).toBe("<p>Ours</p><details>Theirs</details>");
+    expect(snapshot[0]?.body).toBe("<p>Ours</p>");
+  });
 });

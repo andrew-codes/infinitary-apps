@@ -25,12 +25,21 @@ export const {
   readdir,
   readFile,
   readlink,
+  realpath,
   rename,
   rm,
   rmdir,
   utimes,
   writeFile,
 } = plain.promises;
+
+/** Whether anything is at a path, a link to nothing included. */
+export function pathExists(path: string): Promise<boolean> {
+  return lstat(path).then(
+    () => true,
+    () => false,
+  );
+}
 
 /** A path segment that is an asar archive, plus the separator after it. */
 const ASAR_SEGMENT = /([^/\\]+\.asar)([/\\])/;

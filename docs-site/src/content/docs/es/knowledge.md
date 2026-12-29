@@ -10,8 +10,8 @@ Contiene tres tipos de cosas:
 - Contexto personal: lo que le cuentas a tu primer oficial sobre ti.
 - Fuentes guardadas: artículos y páginas que pediste a tu tripulación que guarde, con lo que dicen.
 
-<img class="picture-dark" src="/pictures/knowledge-dark.webp" alt="La tarjeta de Conocimiento en su pestaña Directions: cuatro directrices con tus propias palabras, una para En todas partes, una solo para tu primer oficial y una para cada uno de los proyectos harbor y website, con la directriz de publicación de Harbor seleccionada." width="1031" height="580" />
-<img class="picture-light" src="/pictures/knowledge-light.webp" alt="La tarjeta de Conocimiento en su pestaña Directions: cuatro directrices con tus propias palabras, una para En todas partes, una solo para tu primer oficial y una para cada uno de los proyectos harbor y website, con la directriz de publicación de Harbor seleccionada." width="1031" height="580" />
+<img class="picture-dark" src="/pictures/knowledge-dark.webp" alt="La tarjeta de Conocimiento en su pestaña Directions: cuatro directrices con tus propias palabras, una para En todas partes, una solo para tu primer oficial y una para cada uno de los proyectos harbor y website, con la directriz de publicación de Harbor seleccionada." width="876" height="493" />
+<img class="picture-light" src="/pictures/knowledge-light.webp" alt="La tarjeta de Conocimiento en su pestaña Directions: cuatro directrices con tus propias palabras, una para En todas partes, una solo para tu primer oficial y una para cada uno de los proyectos harbor y website, con la directriz de publicación de Harbor seleccionada." width="876" height="493" />
 
 ## Dar una directriz permanente {#give-a-standing-direction}
 
@@ -21,7 +21,9 @@ Tu primer oficial decide cuándo tus palabras deben perdurar, y las guarda como 
 También puede guardar una a partir de una elección que haces en una tarjeta, cuando esa elección debe valer para el trabajo posterior.
 Cuando corriges a tu tripulación en una respuesta, tu primer oficial puede ofrecerte, en una tarjeta titulada **¿Guardar esto para trabajos futuros?**, guardar tu corrección donde encaje: para un proyecto, en todas partes o solo para tu primer oficial.
 La tarjeta pregunta por el lugar que propone tu primer oficial, como **Guardar para Harbor**, y puede ofrecer otro, como **Guardar en todas partes**; la regla se guarda donde dice el botón que pulses.
-Elige **Solo esta vez** para no guardar nada, o responde en la tarjeta para cambiar antes la redacción o el lugar.
+La tarjeta también dice que la regla es una directriz permanente que guarda la app, no parte de los documentos propios del proyecto, y quién la sigue.
+Cuando una tarea está escribiendo la misma regla en esos documentos, la tarjeta nombra esa tarea y dice si la directriz se mantiene o se retira cuando se fusione.
+Elige **Solo esta vez** para no guardar nada, o responde en la tarjeta para cambiar antes la redacción o el lugar, o para poner la regla, en su lugar, en los documentos propios del proyecto.
 Cuando tu corrección cambia una directriz que ya tienes, la tarjeta muestra la redacción actual junto a la propuesta: las palabras que quita aparecen tachadas y las que añade, resaltadas.
 
 Cuando quieres que se siga una regla ya mientras una tarea la incorpora a la app, tu primer oficial puede guardarla hasta que ese trabajo se entregue: cuando la tarea se fusione o, si el cambio te llega en una versión, cuando una versión lo contenga.
@@ -123,6 +125,7 @@ Conocimiento se abre en su propia tarjeta, con cuatro pestañas:
 - **Grafo**: tus conceptos, dibujados en tres dimensiones.
   Una flecha continua es una afirmación que hace un hallazgo de una idea a otra, y una línea discontinua une dos ideas que vale la pena leer juntas.
   Arrástralo para girarlo, o usa las teclas de flecha para elegir un concepto y Enter para leerlo.
+  Los botones de su esquina lo giran, lo acercan o alejan y restablecen la vista.
 - **Conceptos**: cada concepto por su nombre, con cuántos hallazgos tiene cada uno.
 - **Hallazgos**: cada hallazgo, el más reciente primero.
   **Mostrar** filtra la lista a **Hay que volver a comprobarlo** o **Evidencias contrarias**.

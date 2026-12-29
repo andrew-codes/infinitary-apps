@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "shorter-first-mate-core",
+      "reason": "Shortens the first mate’s internal prompt to restore its budget without changing the instructions, tools, or any visible surface."
+    }
+  ]
+}

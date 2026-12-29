@@ -1,9 +1,14 @@
 import * as m from "@shared/i18n/messages.generated";
-import type { UpdateChannel, UpdateInstallResult, UpdateStatus } from "@shared/update";
+import {
+  nothingNewerNotice,
+  type UpdateChannel,
+  type UpdateInstallResult,
+  type UpdateStatus,
+} from "@shared/update";
 import { UPDATE_LATER, UPDATE_PROBLEMS } from "@shared/updateWords";
 import { REMOTE_TIMEOUT_MS, git as runGit } from "../workspace/git";
 import { requestSourceUpdate, type StarterSession } from "./devStarter";
-import type { UpdateChecker } from "./updateChecker";
+import type { InstalledUpdateChecker } from "./updateChecker";
 import { type UpdateSaving, withUpdateWork } from "./updateWork";
 
 /**
@@ -87,7 +92,7 @@ export function wentBackWords(last: StarterSession["last"]): string | undefined 
   return m.updateSourceBuildFailed(words);
 }
 
-export function createSourceUpdateChecker(options: SourceUpdateOptions): UpdateChecker {
+export function createSourceUpdateChecker(options: SourceUpdateOptions): InstalledUpdateChecker {
   const root = options.session.root;
   const git = options.git ?? defaultGit(root);
   const intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
@@ -205,7 +210,7 @@ export function createSourceUpdateChecker(options: SourceUpdateOptions): UpdateC
       return {
         ...base,
         source,
-        notice: m.updateSourceUpToDate({ branch: copy.upstream }),
+        notice: nothingNewerNotice({ ...base, source }),
         ...(lastProblem ? { problem: lastProblem } : {}),
       };
     return {
@@ -281,6 +286,8 @@ export function createSourceUpdateChecker(options: SourceUpdateOptions): UpdateC
   }
 
   return {
+    // It follows a branch, and its versions are commits, so there is no release channel to name.
+    known: () => null,
     getStatus: async () => withUpdateWork(await current("stale"), saving),
     checkNow: async () => withUpdateWork(await current("now"), saving),
     openReleasePage: async () => {

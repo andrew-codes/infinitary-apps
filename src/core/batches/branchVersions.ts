@@ -141,7 +141,7 @@ function keptEndedVersions(previous: BatchRecord, next: BatchRecord, now: number
  * there: its files are then on the default branch, so that batch version
  * hides none of them from a later version of the change built on it.
  */
-function mergedAt(record: BatchRecord, carried: BatchRebuild["members"][number]): boolean {
+export function mergedAt(record: BatchRecord, carried: BatchRebuild["members"][number]): boolean {
   return record.receipts.some(
     (entry) => entry.taskId === carried.taskId && entry.head === carried.head,
   );

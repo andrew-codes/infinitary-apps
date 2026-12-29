@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "managed-computer-keeps-no-personal-set",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A work computer whose administrator turns off your own instructions keeps none of them",
+      "body": "When an administrator turns off personal instructions and skills on a computer that runs your work, that computer now refuses your own instructions, skills and plugins and removes the copy it kept from before. Your first mate also waits to hear that computer's policy each time it connects before sending them.",
+      "noPicture": "No screen changes: what a work computer keeps on its disk changes.",
+      "noDocsSite": "The docs site already says this key turns off your own instructions and skills on that computer; this fix makes none of them stay on its disk.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

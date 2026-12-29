@@ -14,6 +14,8 @@ import { bareToolName } from "../storage/sessionReader";
  * cut. With the client's hooks off (a staged skill that declares hooks, or a
  * tools plugin that could not be staged, turns them off), a call is
  * still waited for once the client begins it. A second ask joins the first.
+ * A request the client sends its model by itself after the cut, before the
+ * turn ends, is cut as it starts.
  */
 export class ClaudeSafeStop {
   /** Tool calls the client began (streamed or recorded) with no result yet; a subagent's are its call's. */
@@ -82,6 +84,7 @@ export class ClaudeSafeStop {
     const record = message as {
       type?: unknown;
       parent_tool_use_id?: unknown;
+      subtype?: unknown;
       message?: { content?: unknown };
       event?: { type?: unknown; content_block?: { type?: unknown; id?: unknown; name?: unknown } };
     };
@@ -91,6 +94,13 @@ export class ClaudeSafeStop {
       if (typeof id === "string" && !this.executing.has(id))
         this.executing.set(id, { callId: id, toolName: bareToolName(String(name ?? "")) });
     };
+    // After the cut, client 2.1.234 can start its loop again within the same
+    // turn to deliver a background task's end (an `init`, then a model request
+    // that only the save's limit ended); each such start is cut too.
+    if (this.stop?.cut && record.type === "system" && record.subtype === "init") {
+      this.interrupt();
+      return;
+    }
     if (record.type === "stream_event" && record.event?.type === "content_block_start") {
       const block = record.event.content_block;
       if (block?.type === "tool_use") begin(block.id, block.name);

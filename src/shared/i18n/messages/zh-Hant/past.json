@@ -8,6 +8,7 @@
   "pastEndingFirstmateChose": "你的大副選了{label}",
   "pastEndingHostWithdrawal": "已由程式撤下",
   "pastEndingPutOffByReply": "已按你的回覆延後",
+  "pastEndingQuietMerge": "未顯示：自行合併的便箋已關閉",
   "pastEndingSettledByReply": "已按你的回覆定下",
   "pastEndingTaskRetired": "任務結束時已撤下",
   "pastEndingUnknown": "已關閉",

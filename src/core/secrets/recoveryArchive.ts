@@ -24,6 +24,7 @@ const recoveryValueSchema = z.strictObject({
   environment: z.string().optional(),
   forProgram: z.literal(true).optional(),
   consumer: secretConsumerSchema.optional(),
+  source: z.strictObject({ ref: secretRefSchema, version: z.number().int().positive() }).optional(),
   value: base64,
 });
 /** Private archive contents. No permission, enrollment, native root or live approval is exported. */

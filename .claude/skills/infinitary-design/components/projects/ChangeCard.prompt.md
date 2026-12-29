@@ -19,7 +19,8 @@ Its title, sentences, table headings and buttons read in the language the app sp
 
 The Details group on a project's page in Settings holds labeled Scope, Folder and Where it lives inputs, followed by a small secondary Save details button; the project's Name has its own Save in the Project box above.
 These use the existing Input, Button and setting-row primitives and their keyboard focus rings.
-The folder description says to move it first and finish or drop its tasks; this control never moves files.
+The folder description says to move it first and then enter its new location, and that its open tasks come with it; this control never moves files.
+A folder that lacks a started task's work is refused in the error beside the controls, which names that task.
 The hosting description says to enter the address the folder points at, or leave it empty for this computer.
 Save details applies only the changed fields; an error stays beside the controls.
 A project kept on this computer offers Local merge only, until its hosting address is approved.

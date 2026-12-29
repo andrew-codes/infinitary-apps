@@ -84,7 +84,7 @@ describe("a report's answer while the saved plan has an item to do", () => {
     expect(answer).toMatch(/^Reported\. /);
     expect(
       answer.endsWith(
-        ' Your saved plan, sent just now, reads 1 of 2 · Open the pull request: [{"label":"Fix the meter","short":"Fix","state":"done"},{"label":"Open the pull request","short":"PR","state":"current"}]. If your work has moved past it, send the whole list with note_progress.',
+        ' Your saved plan, sent just now, reads 1 of 2 · Open the pull request: [{"label":"Fix the meter","short":"Fix","state":"done"},{"label":"Open the pull request","short":"PR","state":"current"}]. If your work has moved past it, send the whole list with infinitary-task-axi progress.',
       ),
     ).toBe(true);
   });

@@ -16,6 +16,7 @@ import {
 } from "../../../tests/helpers/firstmateHarness";
 import { pngImage } from "../../../tests/helpers/images";
 import { attachmentPath } from "../attachments";
+import { seatCommandsNote } from "../axi/seatCommands";
 import { FIRSTMATE_CONTRACT_VERSION, firstmatePromptSha } from "../pi/piResources";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 import type { TaskService } from "../tasks/taskService";
@@ -106,7 +107,9 @@ describe("FirstmateAgent provenance (R2)", () => {
       thinkingLevel: "medium",
     });
     expect(record.contract.version).toBe(FIRSTMATE_CONTRACT_VERSION);
-    expect(record.contract.promptSha).toBe(firstmatePromptSha());
+    expect(record.contract.promptSha).toBe(
+      firstmatePromptSha("pi", seatCommandsNote(specs[0]?.appCommands ?? [])),
+    );
     expect(record.contract.toolsSha).toMatch(/^[0-9a-f]{64}$/);
     expect(record.served?.prompt.textSha256).toBe(
       createHash("sha256")

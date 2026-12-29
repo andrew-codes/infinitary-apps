@@ -10,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import type { FileOrderChannel } from "@shared/files";
 import { englishOf } from "@shared/i18n/said";
 import Database from "better-sqlite3";
@@ -49,7 +49,25 @@ function reachOn(name: string) {
   return { home, userData, reach, stagingDir };
 }
 
-function setUp(options: { tamper?: boolean; builder?: boolean; renamed?: boolean } = {}) {
+/**
+ * An order's path as a Windows computer reads it, over this disk: its file
+ * lies in the scratch home's Documents, whatever folder the path names.
+ */
+function onWindows(reach: FileReach, home: string) {
+  return async (channel: FileOrderChannel, args: unknown) => {
+    const [order] = args as [{ path?: string }];
+    if (order.path === undefined) return reach.answer(channel, args);
+    const answer = await reach.answer(channel, [
+      { path: join(home, "Documents", win32.basename(order.path)) },
+    ]);
+    const path = win32.normalize(order.path.replace(/^~/, "C:\\Users\\sam"));
+    return { ...(answer as object), path };
+  };
+}
+
+function setUp(
+  options: { tamper?: boolean; builder?: boolean; renamed?: boolean; windows?: boolean } = {},
+) {
   const home = reachOn("home");
   const mini = reachOn("mini");
   // Another macOS user on the home's own Mac: its reader runs as that user, on the same disk.
@@ -105,7 +123,10 @@ function setUp(options: { tamper?: boolean; builder?: boolean; renamed?: boolean
       for (const folder of closing) chmodSync(folder, 0o000);
       let said: unknown;
       try {
-        said = await reader.reach.answer(channel, JSON.parse(JSON.stringify(args)));
+        const sent = JSON.parse(JSON.stringify(args));
+        said = options.windows
+          ? await onWindows(reader.reach, reader.home)(channel, sent)
+          : await reader.reach.answer(channel, sent);
       } finally {
         for (const folder of closing) chmodSync(folder, 0o700);
       }
@@ -425,6 +446,50 @@ describe("the files command at the home", () => {
       size: "the captain's plan".length,
     });
     expect(homeReads).toHaveBeenCalledTimes(1);
+  });
+
+  // Outside issue #1396: the home misread a drive path after a Windows computer's name.
+  it("copies a file a Windows computer names by drive, share or home folder, under the file's own name", async () => {
+    const { mini, router, orders, handover } = setUp({ windows: true });
+    const bytes = Buffer.from("Boiler visit notes\nPressure 0.4 bar, relief valve replaced.\n");
+    writeFileSync(join(mini.home, "Documents", "notes.txt"), bytes);
+    const files = router.forTask("task-home");
+    const paths = [
+      "C:\\Users\\sam\\project\\notes.txt",
+      "C:/Users/sam/project/notes.txt",
+      "\\\\nas\\plans\\notes.txt",
+      "~/project\\notes.txt",
+    ];
+    for (const path of paths) {
+      const copied = await files.copy(`Kun's Mac mini:${path}`);
+      expect(copied.data, path).toMatchObject({ sha256: sha256(bytes) });
+    }
+    expect(
+      orders.filter((order) => order.channel === "inf:files:snapshot").map((order) => order.args),
+    ).toEqual(paths.map((path) => [{ path }]));
+    expect(leftIn(handover.get("task-home") ?? "")).toEqual([
+      `${sha256(bytes).slice(0, 16)}-notes.txt`,
+    ]);
+  });
+
+  // docs/files.md, "The command": "A path is absolute, or starts with `~`", on whichever system wrote it.
+  it("reads back every computer and path written as one target", () => {
+    const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"];
+    const paths = [
+      ...letters.flatMap((letter) => [`${letter}:\\Users\\sam`, `${letter}:/Users/sam`]),
+      "\\\\nas\\plans\\a.txt",
+      "/Users/sam/a:b.txt",
+      "/",
+      "~",
+      "~/Documents",
+      "~\\Documents",
+    ];
+    for (const computer of ["home", "Kun's Mac mini", "Studio PC", "lab:1"])
+      for (const path of paths)
+        expect(splitTarget(`${computer}:${path}`), `${computer}:${path}`).toEqual({
+          computer,
+          path,
+        });
   });
 
   it("splits a target at the colon that starts its path", () => {

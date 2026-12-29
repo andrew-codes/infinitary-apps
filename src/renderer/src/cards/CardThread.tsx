@@ -528,7 +528,7 @@ export function ReplyRow({
             minHeight: "var(--reply-height)",
             padding: "var(--space-2) var(--space-3)",
             background: "var(--surface-input)",
-            border: `1px solid ${focus ? "var(--line-2)" : "var(--line-1)"}`,
+            border: `1px solid ${focus ? "var(--field-line, var(--line-2))" : "var(--field-line, var(--line-1))"}`,
             borderRadius: "var(--reply-radius)",
             boxShadow: focus ? "var(--focus-ring)" : "none",
             transition:

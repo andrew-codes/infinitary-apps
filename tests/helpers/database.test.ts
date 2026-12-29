@@ -137,7 +137,7 @@ it("migrates while loading and hands the image to the run's next file on that fi
   }
 });
 
-// INF-18106: tests/tool-arm-eval.test.ts mocks openInMemoryDatabase with freshDatabase, and failed to load
+// INF-18106: tests/served-commands-eval.test.ts mocks openInMemoryDatabase with freshDatabase, and failed to load
 // as a run's first file: the build at load called the mock, which had no loaded helper to call yet.
 it("migrates while loading for a test that mocks openInMemoryDatabase with it", async () => {
   const file = join(scratchDir("migrated-image-"), "image.db");

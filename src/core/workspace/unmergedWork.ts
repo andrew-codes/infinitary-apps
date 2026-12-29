@@ -1,8 +1,9 @@
 import { existsSync, realpathSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import { resolve } from "node:path";
 import { HERE } from "@shared/deviceNames";
 import { git } from "./git";
+import { lacking } from "./localFetch";
+import { withScratchIndex } from "./scratchIndex";
+import { strayCloneTips } from "./taskClone";
 
 /**
  * The one reading of what a task's working copy holds that never merged
@@ -81,7 +82,8 @@ export async function unmergedWork(
 
 /**
  * The commits a working copy's work stands on: its checkout's while the
- * folder is on disk, first, and its branch's head when that differs.
+ * folder is on disk, first, its branch's head when that differs, and then
+ * those a task's own clone holds elsewhere, which would go with it.
  * Throws when a folder on disk cannot be read as a checkout of its own.
  */
 export async function workTips(copy: CopyAt): Promise<string[]> {
@@ -92,7 +94,8 @@ export async function workTips(copy: CopyAt): Promise<string[]> {
     await assertCheckoutRoot(cwd);
     tip = await git(cwd, ["rev-parse", "--verify", "HEAD^{commit}"]);
   }
-  return [...new Set([tip, branchTip].filter((sha): sha is string => Boolean(sha)))];
+  const tips = [tip, branchTip, ...(await strayCloneTips(cwd))];
+  return [...new Set(tips.filter((sha): sha is string => Boolean(sha)))];
 }
 
 /**
@@ -100,15 +103,12 @@ export async function workTips(copy: CopyAt): Promise<string[]> {
  * temporary index so the crewmate's own index is untouched.
  */
 export async function worktreeTree(cwd: string, tip: string): Promise<string> {
-  const index = resolve(cwd, await git(cwd, ["rev-parse", "--git-path", "infinitary-kept-index"]));
-  const env = { GIT_INDEX_FILE: index };
-  try {
+  return withScratchIndex(cwd, async (index) => {
+    const env = { GIT_INDEX_FILE: index };
     await git(cwd, ["read-tree", tip], { env });
     await git(cwd, ["add", "-A"], { env });
-    return await git(cwd, ["write-tree"], { env });
-  } finally {
-    await rm(index, { force: true });
-  }
+    return git(cwd, ["write-tree"], { env });
+  });
 }
 
 /**
@@ -124,20 +124,15 @@ async function ownCommits(
   not: readonly string[],
 ): Promise<number> {
   const [checkout] = tips;
-  // A lone tip is the branch's own head, with or without a folder, or a
-  // folder's checkout whose branch is gone; only the last can have taken in.
-  const branchTip = tips.length > 1 ? (tips[1] ?? null) : await commitAt(copy.repoDir, copy.branch);
-  const taken = checkout && copy.cwd && checkout !== branchTip ? await takenIn(copy.cwd) : [];
+  const branchTip = await commitAt(copy.repoDir, copy.branch);
+  const read = checkout && copy.cwd && checkout !== branchTip ? await takenIn(copy.cwd) : [];
+  // One a task's own clone took in and left again never came to this repository.
+  const unknown = new Set(await lacking(copy.repoDir, read));
+  const taken = read.filter((sha) => !unknown.has(sha));
   if (!checkout || taken.length === 0) return countCommits(copy.repoDir, tips, not);
-  const ofBranch = branchTip ? await countCommits(copy.repoDir, [branchTip], not) : 0;
-  return (
-    ofBranch +
-    (await countCommits(
-      copy.repoDir,
-      [checkout],
-      [...not, ...(branchTip ? [branchTip] : []), ...taken],
-    ))
-  );
+  const held = tips.filter((tip) => tip !== checkout);
+  const ofBranch = held.length > 0 ? await countCommits(copy.repoDir, held, not) : 0;
+  return ofBranch + (await countCommits(copy.repoDir, [checkout], [...not, ...held, ...taken]));
 }
 
 /**

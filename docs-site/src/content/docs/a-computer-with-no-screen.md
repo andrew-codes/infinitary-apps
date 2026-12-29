@@ -183,5 +183,8 @@ The card disappears from every window as soon as Secrets opens.
   Check that both computers are on the same private network, and that port 47623 is let in, as in step 3.
 - **Infinitary stopped and you do not know why.**
   `infinitary status` says why it last stopped, and the log `infinitary start-at-boot` named says the rest.
+- **A task waits on macOS on a Mac nobody sits at.**
+  macOS asks on that Mac's own screen, and the task names the question.
+  See [macOS asks about files or folders](/troubleshooting/#macos-asks-about-files-or-folders).
 
 See also [Your other computers](/your-other-computers/) and [Troubleshooting](/troubleshooting/).

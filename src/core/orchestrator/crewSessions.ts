@@ -15,11 +15,13 @@ import {
 } from "@shared/providers";
 import { RUNS_ON_THIS_MAC } from "@shared/repos";
 import { isFolderRepair } from "@shared/routingPolicy";
+import { savedRunsIn } from "@shared/runsIn";
 import { type StayActor, StayRefused } from "@shared/stayDoors";
 import { planOf, type TaskPlan } from "@shared/taskPlan";
-import { renderKeptAppToolMentions } from "../axi/appToolWords";
+import { renderSavedAppToolMentions } from "../axi/appToolWords";
 import { computerBehind, contractChange } from "../connection/contractChanges";
-import { crewmateSessionsDir } from "../paths";
+import { containedOpen } from "../environments/containedOpen";
+import { containedFolders, crewmateSessionsDir } from "../paths";
 import { NeedsNewConversation, NothingOpenedThere } from "../placed/crewMachines";
 import { parseAccountKey } from "../placed/placedAccounts";
 import { PERSISTENT_REASONING, sameModel } from "../placed/placedSpecs";
@@ -41,6 +43,7 @@ import {
   type SessionBinding,
   type SessionEvent,
   type SessionFactory,
+  type SessionResume,
   type SessionSpec,
 } from "../session/session";
 import { isFileToken, tokenFileName } from "../session/tokenFile";
@@ -48,9 +51,10 @@ import { INBOX_ATTEMPT_MAX, type InboxRow } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { provisionTaskTemp } from "../tasks/taskTemp";
-import { openInWords } from "./crewAppCommands";
+import { withAppCommands } from "./crewAppCommands";
 import type { CrewCore } from "./crewCore";
-import { foldRecoveryText, foldTold, heardFold } from "./crewFolds";
+import { waitsForItsOpen } from "./crewFacts";
+import { type FoldToTell, foldRecoveryText, foldTold, heardFold, returnedFold } from "./crewFolds";
 import { CrewHandover } from "./crewHandover";
 import { crewHostedTools } from "./crewHostedTools";
 import type { InterruptSource, MoveTarget, TaskRuntime } from "./crewRuntime";
@@ -75,6 +79,7 @@ import { keptOn, reopenedOn } from "./reopenedOn";
 import { noteOpenedAt, openOnLane } from "./repairConversations";
 import { foldStandingWords, restartStanding, rowsWithStanding } from "./restartStanding";
 import { restBuilder } from "./restingBuilder";
+import { noteSkippedProjectFiles } from "./skippedProjectFiles";
 import { ModelWaitError, NotAcceptedError, notAccepted, OpenedNothingError } from "./taskMoves";
 import { conversationRestartWake } from "./turnWakes";
 import { accountLeftOut, boundLeftOutWait, openUnderApproval, sayLeftOutOnce } from "./useOnHold";
@@ -191,8 +196,13 @@ export class CrewSessions {
       throw new Error(`No backend is registered to serve account "${accountId ?? ""}".`);
     }
     noteOpenedAt(task, crewmate, accountId);
-    return openInWords(this.core.options, task, binding.backend, crewmate, (served) =>
-      this.openBound(task, served, binding, factory, movedTo, beforeOpen),
+    return this.openBound(
+      task,
+      withAppCommands(this.core.options, crewmate),
+      binding,
+      factory,
+      movedTo,
+      beforeOpen,
     );
   }
 
@@ -218,7 +228,9 @@ export class CrewSessions {
       // Every crewmate is told the captain's computers and which one it runs on (INF-992).
       ...this.core.placement.computersFor(crewmate.machineId),
       // Its app reads here are answerable by the quiet check; there, that computer keeps its own.
-      ...(crewmate.machineId === LOCAL_MACHINE_ID ? { openReads: task.openReads } : {}),
+      ...(crewmate.machineId === LOCAL_MACHINE_ID
+        ? { openReads: task.openReads, onDisk: this.core.options.onDisk }
+        : {}),
       // A bare command run through its command tool shows what the channel's would; a computer
       // that runs work builds its own, since a function does not cross to it.
       ...(crewmate.appCommandTool
@@ -275,6 +287,9 @@ export class CrewSessions {
     const spec = this.core.options.sessionSpec
       ? this.core.options.sessionSpec(served, binding)
       : crewmateSessionSpec(this.core.options.paths, served, binding);
+    // Its folders ride its turns, never its prompt, as its tools were bound to them.
+    const { evidenceDir, tempDir, cardBodiesDir } = spec.callbacks ?? served;
+    task.folders = { evidenceDir, tempDir, cardBodiesDir };
     if (
       spec.speed &&
       (binding.backend === "claude" || (spec.model && !speedOfferFor(spec.model.provider)))
@@ -311,27 +326,34 @@ export class CrewSessions {
         sessionPolicy({ approval: crewApproval(crewmate.machineId) }, ownPolicy()).approval;
     if (runbookSkills && !spec.fenced) spec.runbookSkills = runbookSkills;
     if (servedRunbooks) spec.runbooks = servedRunbooks;
+    // A reader runs no command, so nothing of it needs a container.
+    const runsIn = savedRunsIn(this.core.options.tasks.get(task.id)?.runsIn);
+    if (runsIn && !spec.fenced) spec.runsIn = runsIn;
     // A computer that runs work resolves its own (`SessionHost`); a fenced
     // session has no shell to commit from.
     const commitName = this.core.options.commitName;
-    if (crewmate.machineId === LOCAL_MACHINE_ID && !spec.fenced)
+    let opening = async () => spec;
+    if (crewmate.machineId === LOCAL_MACHINE_ID && !spec.fenced) {
       spec.shell = await this.core.toolHooks.homeShell(task.id, spec, commitName);
+      const { environments, paths } = this.core.options;
+      opening = () => containedOpen(environments, spec, containedFolders(paths, task.id));
+    }
     if (this.core.disposed()) throw new Error("This computer is stopping.");
+    spec.projectFilesSkipped = (files) => noteSkippedProjectFiles(this.core, task.id, files);
     beforeOpen?.(spec.model);
-    const session = await factory.open(spec);
+    const session = await factory.open(await opening());
     if (spec.personalResources)
       await notePersonalRead(this.core, task.id, crewmate.machineId, !spec.noClaudePluginSkills);
     // Unopenable: the backend could not take the recorded conversation, or
     // it was asked to and opened another one instead - a Claude client with
-    // no transcript for it, an Antigravity program that could not reopen it.
-    // A Pi token is the file Pi opens, so a Pi session never opens another.
+    // no transcript for it, an Antigravity program that could not reopen it,
+    // Pi with no file of that name where it opens (`recordedSession`).
     const asked = spec.shape.turns === "rolling" ? spec.shape.record.resume : undefined;
     const opened = crewmateResumeToken(session.resume());
     const unopenable =
       Boolean(crewmate.resumeToken) &&
       spec.shape.turns === "rolling" &&
-      (!asked ||
-        (asked.backend !== "pi" && opened !== undefined && opened !== crewmateResumeToken(asked)));
+      (!asked || (opened !== undefined && !sameConversation(asked, opened)));
     const carry = () =>
       this.carryRestart(
         task,
@@ -511,17 +533,17 @@ export class CrewSessions {
     // restarted turn serves it current (`refreshReview`), so the wake keeps only
     // the sections after it - the basis, the reviewed plan, policies - and the
     // reviewer reads each once.
-    // Its kept prompt was served in the words of the conversation it opened
-    // in, which a restart can record before this one's runtime holds them.
     const prompt =
       record && this.core.reviewBuilderOf(record)
-        ? (["tools", "commands"] as const)
-            .map((words) => renderKeptAppToolMentions(record.prompt, words))
-            .find((rendered) => served?.startsWith(rendered))
+        ? renderSavedAppToolMentions(record.prompt)
         : undefined;
-    const review = prompt !== undefined;
-    const brief = prompt !== undefined ? served?.slice(prompt.length).trimStart() : served;
+    const review = prompt !== undefined && served?.startsWith(prompt) === true;
+    const brief = review ? served?.slice(prompt.length).trimStart() : served;
     const earlier = this.savedConversation(taskId, machine, restart.from);
+    // Known here for a restart whose open may wait or fail, leaving the lane's sweep to serve it.
+    // Any other cuts no work by itself, a move of an idle task included: `CrewLane` marks
+    // the one whose work was stopped for it.
+    const carriesOn = waitsForItsOpen(restart) && !this.core.options.tasks.turns.waitStands(taskId);
     this.core.options.inbox.enqueueWake(
       taskId,
       conversationRestartWake({
@@ -530,6 +552,7 @@ export class CrewSessions {
         ...(brief ? { brief } : {}),
         ...(review ? { reviewRest: true as const } : {}),
         ...(earlier ? { earlier } : {}),
+        ...(carriesOn ? { carriesOn: true as const } : {}),
       }),
       "agent",
       taskId,
@@ -642,6 +665,18 @@ export class CrewSessions {
   }
 
   /**
+   * The prompt that told `told` came back unread: the next input tells that fold again, and the
+   * record holds it again when a request had cleared it, so a reopen tells it too.
+   */
+  returnFold(task: TaskRuntime, told: FoldToTell): void {
+    if (told.conversation !== task.session?.sessionId) return;
+    const cleared = task.fold === undefined;
+    task.fold = returnedFold(task.fold, told);
+    const token = cleared ? this.core.options.tasks.get(task.id)?.sessionFile : undefined;
+    if (token) this.core.options.tasks.turns.holdFold(task.id, token);
+  }
+
+  /**
    * Where the conversation `token` names is saved on the computer it runs
    * on, when that is known: on this Mac only once the file is there.
    */
@@ -673,14 +708,7 @@ export class CrewSessions {
       const facts = row.facts;
       if (facts?.kind !== "conversation-restart") continue;
       const restart = facts.restart;
-      if (
-        (restart.changed === "context" ||
-          restart.changed === "refused" ||
-          restart.changed === "crashed" ||
-          restart.changed === "repair") &&
-        restart.from === record.sessionFile
-      )
-        return restart;
+      if (waitsForItsOpen(restart) && restart.from === record.sessionFile) return restart;
     }
     return undefined;
   }
@@ -866,10 +894,12 @@ export class CrewSessions {
             ...(moved && !moved.away && !moved.joined
               ? {
                   // The crewmate now runs elsewhere, so the first mate's computer is never "this computer" to it.
-                  left:
-                    moved.from === RUNS_ON_THIS_MAC
+                  left: {
+                    ...(moved.from === RUNS_ON_THIS_MAC
                       ? { on: HOME.the, home: true as const }
-                      : { on: this.core.moves.computerName(moved.from) },
+                      : { on: this.core.moves.computerName(moved.from) }),
+                    ...(record.runsIn ? { inContainer: true as const } : {}),
+                  },
                 }
               : {}),
             ...(moved?.away
@@ -1362,9 +1392,13 @@ export class CrewSessions {
   private disposeSession(runtime: TaskRuntime, ended = false): void {
     const session = runtime.session;
     // A copy replaced by an update waits for every client to be gone, so
-    // each conversation is written down before the new copy reads it.
-    if (session?.isStreaming() || (session && this.core.updates.savedHere())) {
+    // each conversation is written down before the new copy reads it. A
+    // quit also waits for how each background task of the client ended.
+    const ending = this.core.jobEnds.clientEnding(runtime.id);
+    if (session && (session.isStreaming() || ending || this.core.updates.savedHere())) {
       const unsubscribe = session.subscribe((event) => {
+        if (ending && event.type === "background_work_changed")
+          this.core.jobEnds.clientNamed(runtime.id, event.tasks);
         if (event.type === "turn_end" || event.type === "tool_end") {
           if (event.usage) this.core.turns.recordUsage(runtime, event.usage);
           if (event.observed) this.core.turns.recordUsage(runtime, event.observed, true);
@@ -1461,7 +1495,7 @@ export class CrewSessions {
       {
         ...this.facts(runtime),
         jobs: (runtime.clientJobs ?? 0) + (options.hasRunningJobs?.(runtime.id) === true ? 1 : 0),
-        waiting: options.inbox.deliverable(runtime.id, INBOX_ATTEMPT_MAX).length,
+        waiting: options.inbox.hasDeliverable(runtime.id, INBOX_ATTEMPT_MAX) ? 1 : 0,
       },
       true,
     );
@@ -1523,4 +1557,15 @@ export function retiredResumeText(taskId: string, provider: string): string {
     // i18n-exempt: served to the first mate, a model
     return `Task ${taskId} ran on ${catalogEntry(provider)?.name ?? provider}, which Infinitary has turned off for now, so its session cannot be resumed. Spawn a follow-up crewmate instead.`;
   return `Task ${taskId} ran on a subscription Infinitary no longer offers, so its session cannot be resumed. Spawn a follow-up crewmate instead.`;
+}
+
+/**
+ * Whether `opened` is the conversation `asked` named. A Pi file is named by
+ * its file name alone: a computer that runs work reopens it from its own
+ * sessions folder (`SessionHostOpen`), whose path may differ from the
+ * recorded one, and Pi names a new conversation's file anew.
+ */
+function sameConversation(asked: SessionResume, opened: string): boolean {
+  if (asked.backend !== "pi") return opened === crewmateResumeToken(asked);
+  return tokenFileName(opened) === tokenFileName(asked.sessionFile);
 }

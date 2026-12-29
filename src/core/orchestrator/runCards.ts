@@ -20,7 +20,6 @@ import type { AutomationOrigin } from "../tasks/taskOrigin";
 import { TaskService } from "../tasks/taskService";
 import { RUN_CARD_PREFIX } from "./cardIds";
 import { escapeCardText } from "./cardText";
-import { RUN_READER_ROW } from "./readerData";
 import { type RowField, rowAlias, rowForm } from "./runRowForm";
 
 /** How many rows take an answer at once; the rest wait in the card's fold, never dropped. */
@@ -110,11 +109,11 @@ export function parseRunCardArg(
 /** One card the run card lists: the version the stage shows, its task, and the run it came from. */
 export type RunRow = { card: Card; task: TaskRecord; run: AutomationOrigin; at: number };
 
-/** A row that left the run card while it stood: its card's title, its task, how it ended, and whether a reader wrote it. */
-export type FinishedRow = { title: string; key: string; how: string; reader?: boolean };
+/** A row that left the run card while it stood: its card's title, its task and how it ended. */
+export type FinishedRow = { title: string; key: string; how: string };
 
 /** What the run card keeps of a row it listed. */
-type ListedRow = { title: string; key: string; reader?: boolean };
+type ListedRow = { title: string; key: string };
 
 /** What the run cards read and write, each through the card service that owns the stack. */
 export type RunCardsHost = {
@@ -495,7 +494,7 @@ function composed(
       `<span class="inf-mono inf-muted">${text(row.task.key || row.task.id)}</span>`,
       "</div>",
       row.task.shape?.unsafe_data_reader === true
-        ? `<p class="inf-muted" ${RUN_READER_ROW}>${text(m.cardRunRowUnsafe())}</p>`
+        ? `<p class="inf-muted">${text(m.cardRunRowUnsafe())}</p>`
         : "",
       `<div class="inf-build-facts">${own.body}</div>`,
       `<fieldset class="inf-build-choice" data-inf-options-only><legend>${text(m.cardRunRowChoice({ task: row.task.key || row.task.id }))}</legend>`,
@@ -508,7 +507,7 @@ function composed(
     ].join("");
   });
   const nameRow = (row: ListedRow, how?: string) =>
-    `<li${row.reader ? ` ${RUN_READER_ROW}` : ""}><span class="inf-mono">${text(row.key)}</span> ${text(row.title)}${how ? `: ${text(how)}` : ""}</li>`;
+    `<li><span class="inf-mono">${text(row.key)}</span> ${text(row.title)}${how ? `: ${text(how)}` : ""}</li>`;
   const card = {
     id: runCardIdOf(ruleId),
     author: "host" as const,
@@ -576,12 +575,11 @@ function composed(
   return { card, drawn };
 }
 
-/** What the run card keeps of a row: its card's title, its task, and whether a reader wrote it. */
+/** What the run card keeps of a row: its card's title and its task. */
 function listedRow(row: RunRow): ListedRow {
   return {
     title: row.card.title,
     key: row.task.key || row.task.id,
-    ...(row.task.shape?.unsafe_data_reader === true ? { reader: true } : {}),
   };
 }
 

@@ -12,6 +12,7 @@ import { FIRST_CONTACT_TIMEOUT_MS } from "./helperContact";
 import { type HelperRun, startHelper } from "./helperRun";
 import { builtAppDir, type LaunchedApp, launchApp } from "./launch";
 import { heroShot, regionShot } from "./pictures";
+import { joinByLink } from "./replacedPage";
 import { pressKey } from "./windowKeys";
 
 /**
@@ -131,10 +132,7 @@ test("your devices check the computer the first mate moves to: the Ready list na
     env: { INFINITARY_DEVICE_NAME: "MacBook Air" },
   });
   apps.push(air);
-  // Joining starts the window over, so its answer may never return to this page.
-  await air.page.evaluate((link) => {
-    void window.infinitary.devices.join(link);
-  }, viewInvite.link);
+  await joinByLink(air.page, viewInvite.link);
   await expect(air.page.locator("[data-remote-control]")).toHaveAttribute(
     "data-remote-control",
     "in-reach",

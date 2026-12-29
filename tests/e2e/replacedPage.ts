@@ -23,6 +23,22 @@ export async function unlessReplaced<T, R>(read: Promise<T>, replaced: R): Promi
 }
 
 /**
+ * Joins the page's window to another first mate by its link. The join starts
+ * the window over within tens of milliseconds, and a page still busy then
+ * goes before it answers even a call that never awaits the join
+ * (`startWindowsOver`). Neither that nor a refused join fails here, so the
+ * journey waits next for what the joined window shows.
+ */
+export async function joinByLink(page: Page, link: string): Promise<void> {
+  await unlessReplaced(
+    page.evaluate((text) => {
+      void window.infinitary.devices.join(text);
+    }, link),
+    undefined,
+  );
+}
+
+/**
  * Returns once a window beside a command is welcomed by it. The command takes
  * seconds on a busy runner; past ten the window draws under a notice and
  * starts over at the welcome (`LocalWindow.ready`, `BesideWindow`), which

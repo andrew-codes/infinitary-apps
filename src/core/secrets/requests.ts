@@ -290,6 +290,7 @@ type Kept = {
 export class SecretRequests {
   private readonly intents = new Map<string, Promise<Kept>>();
   private readonly requests = new Map<string, Kept>();
+  private readonly earlier = new Set<string>();
   private paused = false;
   private readonly active = new Set<Promise<unknown>>();
 
@@ -347,12 +348,18 @@ export class SecretRequests {
         expires: 0,
       };
       this.requests.set(receipt.request, kept);
+      this.earlier.add(receipt.request);
       this.intents.set(intent, Promise.resolve(kept));
     }
   }
 
   async list(): Promise<SecretReference[]> {
     return this.backend.list();
+  }
+
+  /** Whether this use ended before the app last started, so its receipt says how it ended and nothing was refused now. */
+  settledEarlier(request: string): boolean {
+    return this.earlier.has(request);
   }
 
   receipts(): UseReceipt[] {
@@ -462,8 +469,12 @@ export class SecretRequests {
     }
   }
 
-  /** Trusted consumers submit brokered operations; AXI still exposes no raw result reader. */
-  async broker(input: BrokeredUse): Promise<UseReceipt> {
+  /**
+   * Trusted consumers submit brokered operations; AXI still exposes no raw
+   * result reader. `waits` is a use an agent asked for, which waits for the
+   * captain however long, as a task's run does.
+   */
+  async broker(input: BrokeredUse, waits = false): Promise<UseReceipt> {
     if (!validBrokeredUse(input)) throw new Error("Invalid brokered request.");
     const copied = structuredClone(input);
     return this.submit(
@@ -471,6 +482,7 @@ export class SecretRequests {
       brokerInputDigest(copied),
       (request, expires) =>
         this.backend.prepareBrokered?.(copied, request, expires) ?? Promise.resolve(undefined),
+      waits,
     );
   }
 
@@ -841,6 +853,13 @@ export function validInjection(input: Injection): boolean {
   );
 }
 
+/** Whether a program can receive a secret in this variable: a valid name nothing else controls. */
+export function mayHoldKey(name: string): boolean {
+  return (
+    /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && !controlVariable(name) && !keepsHostVariable(name)
+  );
+}
+
 /** Interpreter and launcher controls cannot be credential delivery variables. */
 function controlVariable(name: string): boolean {
   return (
@@ -877,7 +896,8 @@ export type SecretsCommand = Pick<SecretRequests, "list" | "receipts" | "check" 
   cancelAsk?: (id: string) => boolean | Promise<boolean>;
   /** This task's ask by its id: waiting, or how it ended; none for an id it never asked with. */
   askStatus?: (id: string) => SecretAskStatus | undefined | Promise<SecretAskStatus | undefined>;
-} & Partial<SecretBringCommand>;
+} & Partial<SecretBringCommand> &
+  Partial<SecretGiveCommand>;
 /**
  * Discovery alone, for a task on another computer (docs/secrets.md, "Current
  * command seam"): the same metadata a local task lists, asked of the home.
@@ -887,3 +907,4 @@ export type SecretsCatalog = Pick<SecretsCommand, "list">;
 export { SECRETS_COMMAND } from "./commandWords";
 
 import type { SecretBringCommand } from "./bring";
+import type { SecretGiveCommand } from "./give";

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.inputmethod.InputMethodManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -28,11 +29,14 @@ import com.getinfinitary.kit.PhonePanelFailure
 import com.getinfinitary.kit.PhonePanelFile
 import com.getinfinitary.kit.PhonePanelFiles
 import com.getinfinitary.kit.PhonePanelGate
+import com.getinfinitary.kit.PhonePanelHandover
 import com.getinfinitary.kit.PhonePanelHold
 import com.getinfinitary.kit.PhonePanelLibrary
 import com.getinfinitary.kit.PhonePanelPush
 import com.getinfinitary.kit.PhonePanelRequest
+import com.getinfinitary.kit.PhonePanelSaid
 import com.getinfinitary.kit.PhonePanelStops
+import com.getinfinitary.kit.PhonePanelSummary
 import com.getinfinitary.kit.PhoneSession
 import com.getinfinitary.kit.list
 import com.getinfinitary.kit.numeric
@@ -41,6 +45,7 @@ import com.getinfinitary.kit.get
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -128,6 +133,14 @@ class PanelPage(
     private val stops = PhonePanelStops()
     /** The pushes its page has not heard while nobody saw it. */
     private val hold = PhonePanelHold()
+    // One call however many there are, so the page's reads run once for them all.
+    private val handover = PhonePanelHandover(scope) { list -> if (stand == Stand.Drawn) call("window.phonePanel.pushes($list)") }
+    /** What its page last said it holds, and whether that may still show. */
+    private val words = PhonePanelSaid()
+    /** What its folded header shows now: nothing once the words are too old to count as current. */
+    var summary by mutableStateOf<PhonePanelSummary?>(null)
+        private set
+    private var summaryEnds: Job? = null
     /** Its page ended out of sight: the column keeps its room without a view, since a closed WebView may not stay in it. */
     var waiting by mutableStateOf(false)
         private set
@@ -152,6 +165,7 @@ class PanelPage(
         web.settings.mediaPlaybackRequiresUserGesture = !panel.playsUntapped(card != null)
         web.onLift = ::tapped
         web.webViewClient = Client(served)
+        offerFocus(web)
         WebViewCompat.addWebMessageListener(web, BRIDGE, setOf(ORIGIN)) { source, message, _, isMainFrame, reply ->
             // The sandboxed frame never reaches native code, even if a WebView gave it the listener.
             if (isMainFrame && source === view) receive(message, reply)
@@ -199,6 +213,10 @@ class PanelPage(
                     "files" to JsonObject(files.files.mapValues { JsonPrimitive(it.value.integrity) }),
                     "cardViews" to JsonArray(panel.cardViews.map(::JsonPrimitive)),
                 )
+                // The WebView can keep a part of the panel as TalkBack first read it, still empty, and then miss what is
+                // drawn in it, so the panel's accessibility tree is rebuilt as it fills
+                // (docs/android/words-drawn-after-an-empty-read.md).
+                fields["rebuildsAccessibility"] = JsonPrimitive(true)
                 card?.let { fields["card"] = cardInput(it) }
                 input = JsonObject(fields)
                 view?.loadDataWithBaseURL("$ORIGIN/panel/", PAGE, "text/html", "utf-8", null)
@@ -240,11 +258,12 @@ class PanelPage(
         val sight = when {
             !active -> PhonePanelStops.Sight.Hidden
             card == null && panel.ownPresence && said != true -> PhonePanelStops.Sight.Deciding
-            shown && !collapsed -> PhonePanelStops.Sight.InView
-            else -> PhonePanelStops.Sight.Hidden
+            !shown -> PhonePanelStops.Sight.Hidden
+            collapsed -> PhonePanelStops.Sight.Header
+            else -> PhonePanelStops.Sight.InView
         }
         // Before any later push, so the page hears them in order.
-        if (stops.see(sight)) remount() else catchUp()
+        if (stops.see(sight)) remount() else { catchUp(); confirm() }
     }
 
     /** The panel changed on the computer (a new version, a stop): a new version draws from its own files. */
@@ -275,6 +294,8 @@ class PanelPage(
         input = null
         stand = Stand.Loading
         hold.clear()
+        handover.clear()
+        words.clear(); showSummary()
     }
 
     /** The page and its file go: the panel left the column, or its card left Home. */
@@ -325,6 +346,7 @@ class PanelPage(
     fun setState(collapsed: Boolean, shown: Boolean, active: Boolean) {
         if (collapsed == this.collapsed && shown == this.shown && active == this.active) return
         this.collapsed = collapsed; this.shown = shown; this.active = active
+        view?.let(::offerFocus)
         look()
         // Told on the app's return too: the page's answer says its render process is still running.
         tellState()
@@ -367,36 +389,49 @@ class PanelPage(
 
     /** One of the panels' turns ([PhonePanelHold.TURN_MS]): a page in view takes any reread that waited for reach. */
     fun take(turn: Int) {
-        if (hearsNow || PhonePanelHold.handsOver(turn, keepsItselfOff = panel.ownPresence && said == false)) catchUp()
+        if (hearsNow || PhonePanelHold.handsOver(turn, keepsItselfOff = panel.ownPresence && said == false, stops.sight)) catchUp()
+        confirm()
     }
+
+    private val takesTurns: Boolean get() = card == null && PhonePanelHold.takesTurns(stops.sight, panel.actsOutOfSight)
 
     /** Hands the page what it missed. */
     private fun catchUp() {
         if (stand != Stand.Drawn) return
-        when (val due = hold.take(hearsNow, acts = card == null && panel.actsOutOfSight, inReach = session.inReach)) {
+        when (val due = hold.take(hearsNow, takesTurns, inReach = session.inReach)) {
             PhonePanelHold.Due.Nothing -> Unit
-            is PhonePanelHold.Due.Pushes -> hand(due.list)
-            PhonePanelHold.Due.Reread -> call("window.phonePanel?.resync()")
+            is PhonePanelHold.Due.Pushes -> { words.handed(); handover.pushes(due.list) }
+            PhonePanelHold.Due.Reread -> { words.handed(); handover.then { call("window.phonePanel?.resync()") } }
         }
+    }
+
+    /** Holds what the page said as current, or asks it to say when all it was handed is drawn ([PhonePanelSaid]). */
+    private fun confirm() {
+        if (card != null || stand != Stand.Drawn) return
+        words.confirm(stops.sight, session.readsCurrent, session.heardAwake)?.let { mark ->
+            // Behind the pushes still being written, or the page would answer before it hears them.
+            handover.then { call("window.phonePanel?.settle($mark)") }
+        }
+        showSummary()
+    }
+
+    private fun showSummary() {
+        val now = session.awake()
+        summary = words.shown(now)
+        summaryEnds?.cancel()
+        val until = words.until
+        summaryEnds = if (summary == null || until == null) null else scope.launch { delay(until - now); showSummary() }
     }
 
     /**
-     * Pushes from the computer the page may hear: one alone, or a replay's in order in one call. A page nobody sees hears
-     * them later ([PhonePanelHold]).
+     * The computer's pushes, one live or a replay's in order: the ones its panel hears reach the page now, or its hold
+     * notes them.
      */
-    fun push(pushes: List<PhonePanelPush>) {
-        if (stand != Stand.Drawn || pushes.isEmpty()) return
-        if (hearsNow) hand(pushes) else hold.miss(pushes, keep = card == null && panel.actsOutOfSight)
-    }
-
-    private fun hand(pushes: List<PhonePanelPush>) {
-        if (pushes.size == 1) {
-            val push = pushes[0]
-            call("window.phonePanel.push(${PhoneJson.write(JsonPrimitive(push.channel))}, ${PhoneJson.write(push.payload)})")
-            return
-        }
-        val list = JsonArray(pushes.map { PhoneJson.obj("channel" to JsonPrimitive(it.channel), "payload" to it.payload) })
-        call("window.phonePanel.pushes(${PhoneJson.write(list)})")
+    fun hear(pushes: List<PhonePanelPush>) {
+        if (stand != Stand.Drawn) return
+        val own = pushes.filter(panel::hears)
+        if (own.isEmpty()) return
+        if (hearsNow) { words.handed(); handover.pushes(own) } else hold.miss(own, keep = takesTurns)
     }
 
     /** The phone reloaded what it held: every read the page made runs again, once it shows. */
@@ -404,6 +439,26 @@ class PanelPage(
         if (stand != Stand.Drawn) return
         hold.missReload()
         if (hearsNow) catchUp()
+    }
+
+    /**
+     * What the phone holds became the computer's now again, as after it was out of reach: a folded header takes what its
+     * page missed at once, since its words may have run out meanwhile.
+     */
+    fun current() {
+        if (stops.sight != PhonePanelStops.Sight.Header) return
+        catchUp(); confirm()
+    }
+
+    /**
+     * A folded panel's view stays in the column out of view: it lets go of focus and the keyboard, and Tab passes it by.
+     */
+    private fun offerFocus(web: WebView) {
+        if (collapsed && web.hasFocus()) {
+            web.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(web.windowToken, 0)
+        }
+        web.isFocusable = !collapsed
+        web.isFocusableInTouchMode = !collapsed
     }
 
     private fun call(script: String) { view?.evaluateJavascript(script, null) }
@@ -441,6 +496,7 @@ class PanelPage(
             "mounted" -> {
                 stand = Stand.Drawn
                 tellState()
+                confirm()
                 answer(null)
             }
             "mount-failed" -> { stand = Stand.CouldNotOpen(PhonePanelFailure.Unreadable.sentence); answer(null) }
@@ -462,7 +518,14 @@ class PanelPage(
                 contentHeight = (payload["height"].numeric ?: 1.0).coerceIn(1.0, 20_000.0).toInt()
                 answer(null)
             }
-            "shown" -> { said = payload["shown"] == JsonPrimitive(true); look(); answer(null) }
+            "shown" -> {
+                val shows = payload["shown"] == JsonPrimitive(true)
+                // A panel may say it again after each of its reads, which moves nothing and asks for no hand-over of its own.
+                if (said != shows) { said = shows; look() }
+                answer(null)
+            }
+            "summary" -> { words.say(PhonePanelSummary.read(payload["parts"].list)); showSummary(); answer(null) }
+            "settled" -> { payload["mark"].numeric?.let { words.answered(it.toInt()); showSummary() }; answer(null) }
             // The page goes after its answer, never inside WebView's own call.
             "unresponsive" -> { answer(null); main.post { if (view === web) follow(stops.stopped()) } }
             "steady" -> { stops.steady(); answer(null) }
@@ -514,8 +577,13 @@ class PanelPage(
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            // Every WebView of the ended process is gone; `PhonePanelStops` says what this page does about it.
-            if (view === this@PanelPage.view) main.post { if (view === this@PanelPage.view) follow(stops.ended()) }
+            // Every WebView of the ended process is gone; `PhonePanelStops` says what this page does about it. It judges the
+            // end here, as the app hears it: the page's last answer can still arrive before the posted turn, and the panel
+            // would then take an end from while the app was away for one in view. Only the view's own leaving waits a turn.
+            if (view === this@PanelPage.view) {
+                val next = stops.ended()
+                main.post { if (view === this@PanelPage.view) follow(next) }
+            }
             return true
         }
     }
@@ -538,8 +606,10 @@ class PanelPage(
             if (url.scheme != "https" || url.userInfo != null || url.port != -1 || url.query != null || url.fragment != null) return null
             val host = url.host ?: return null
             if (host == ORIGIN_HOST) {
-                // The parent page's runtime alone, from the app's own copy.
-                return if (url.path == "/assets/cards/PanelHost.generated.js") runtime.shouldInterceptRequest(url) else null
+                // The parent page's catalog file and runtime alone, from the app's own copy.
+                return if (url.path == "/assets/cards/CardCatalog.generated.js" || url.path == "/assets/cards/PanelHost.generated.js") {
+                    runtime.shouldInterceptRequest(url)
+                } else null
             }
             val path = (url.path ?: "/").removePrefix("/")
             if (path.split('/').any { it == ".." || it == "." }) return null
@@ -591,19 +661,20 @@ class PanelPage(
         fun notFound() = WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
         /**
-         * The trusted parent page: the runtime the iPhone loads, with the bridge's shim before it. The runtime asks
+         * The trusted parent page: the catalog file and runtime the iPhone loads, with the bridge's shim before them. The runtime asks
          * `window.webkit.messageHandlers.panelHost` as on the iPhone, and the shim carries each ask to this host and back.
          * It frames only the panel's own host.
          */
         private val PAGE = """
             <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' $ORIGIN/assets/cards/PanelHost.generated.js; style-src 'unsafe-inline'; frame-src https://*.$SITE; base-uri 'none'; form-action 'none'">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' $ORIGIN/assets/cards/CardCatalog.generated.js $ORIGIN/assets/cards/PanelHost.generated.js; style-src 'unsafe-inline'; frame-src https://*.$SITE; base-uri 'none'; form-action 'none'">
             <style>html,body{margin:0;padding:0;background:transparent;height:100%}</style>
             <script>(function(){var port=window.$BRIDGE;var asks=new Map();var next=0;
             port.onmessage=function(event){var answer=JSON.parse(event.data);var ask=asks.get(answer.id);if(!ask)return;asks.delete(answer.id);
             if(answer.ok)ask.resolve(answer.value);else ask.reject(new Error(answer.error));};
             window.webkit={messageHandlers:{panelHost:{postMessage:function(message){return new Promise(function(resolve,reject){
             var id=++next;asks.set(id,{resolve:resolve,reject:reject});port.postMessage(JSON.stringify({id:id,message:message}));});}}}};})();</script>
+            <script src="$ORIGIN/assets/cards/CardCatalog.generated.js"></script>
             <script src="$ORIGIN/assets/cards/PanelHost.generated.js"></script></head><body></body></html>
         """.trimIndent()
     }

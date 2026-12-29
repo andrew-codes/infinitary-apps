@@ -1173,7 +1173,7 @@ describe("CrewSupervisor", () => {
           expect(resumed.promptCalls).toHaveLength(1);
           resumed.emit({
             type: "input_read",
-            textSha256: createHash("sha256").update(resumed.promptCalls[0]!).digest("hex"),
+            textSha256: createHash("sha256").update(resumed.servedPrompts[0]!).digest("hex"),
           });
           resumed.emit({ type: "request_started" });
           expect(fresh.facts.crewStatus(taskId)[0]?.restart).toEqual({
@@ -1625,7 +1625,10 @@ describe("CrewSupervisor", () => {
     // The app quits before that turn ends clean. A fresh supervisor over the
     // same database is the next boot, and its session reports no renewal.
     supervisor.disposeAll();
-    const bootCrewmate = fakeCrewmate();
+    const bootCrewmate = fakeCrewmate({
+      sessionId: "s-new",
+      resume: { backend: "pi", sessionFile: "/tmp/s-new.jsonl" },
+    });
     const fresh = reboot(
       { paths, db, workspace },
       vi.fn(async () => bootCrewmate),

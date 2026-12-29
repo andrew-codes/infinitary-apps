@@ -43,3 +43,31 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* A secret hidden in a crewmate's words (SecretText, record.html draws the same):
+   one width whatever its length, over the mark the words hold in its place, which
+   copying, Find and screen readers read until a press shows the value. */
+[data-inf-secret="hidden"],
+[data-inf-secret="gone"] {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 92px;
+  height: 1.25em;
+  overflow: hidden;
+  vertical-align: text-bottom;
+  white-space: nowrap;
+  color: transparent;
+  border-radius: var(--radius-xs);
+}
+[data-inf-secret="hidden"] {
+  background: var(--fg-3);
+  cursor: pointer;
+}
+[data-inf-secret="gone"] {
+  border: 1px dashed var(--fg-3);
+}
+/* The window's own soft ring is lost against the bar's gray. */
+[data-inf-secret="hidden"]:focus-visible,
+[data-inf-secret="gone"]:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}

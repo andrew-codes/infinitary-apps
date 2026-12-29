@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "machine-ties-light",
+      "kind": "improvement",
+      "area": "tasks",
+      "title": "A virtual machine with many open files no longer freezes the app",
+      "body": "When a task runs a virtual machine or container, Infinitary works out which task it belongs to from the files the machine holds open. With over 100,000 open files, each of those readings could freeze the window for up to 400 ms. They now take a small fraction of that, and the machine still counts toward the same task.",
+      "noPicture": "Nothing on screen changes; the window stops pausing while the reading runs.",
+      "noDocsSite": "The docs site does not describe how a machine is tied to its task.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

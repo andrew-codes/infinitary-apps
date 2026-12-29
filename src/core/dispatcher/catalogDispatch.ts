@@ -12,6 +12,8 @@ import { ambientMusicTrailValue } from "@shared/ambientActions";
 import type { PastCard } from "@shared/cards";
 import { projectCostChange } from "@shared/costLimit";
 import { CREATE_PANEL_SLOT_ID } from "@shared/createPanelSlot";
+import { hostOfSignInKey } from "@shared/forgeAccounts";
+import { englishOf, said } from "@shared/i18n/said";
 import {
   type CoreInvokeChannel,
   type InvokeRequest,
@@ -438,6 +440,18 @@ export function createCatalogDispatch({
         const was = (before.get(name) as RepoView[]).find((entry) => entry.id === repo.id);
         const details = ["name", "path", "origin"] as const;
         const changed = details.filter((key) => was && was[key] !== repo[key]);
+        // A moved folder that brought open tasks has a line of its own, with their count.
+        const came = changed.includes("path")
+          ? services.tasks.listLive().filter((task) => task.repoId === repo.id).length
+          : 0;
+        if (came > 0) {
+          const line = said("projectsFolderFollowed", { project: repo.name, count: came });
+          trail(name, { repo, description: englishOf(line), said: line }, actor);
+          changed.splice(changed.indexOf("path"), 1);
+          const [, asked] = args as InvokeRequest<"inf:repos:configure">;
+          const quiet = Object.keys(asked).every((key) => details.some((detail) => detail === key));
+          if (changed.length === 0 && quiet) continue;
+        }
         const descriptions = changed
           .map(
             (key) =>
@@ -623,7 +637,11 @@ export function createCatalogDispatch({
         trail(name, integrationSignInValue(channel, args), actor);
       } else if (name === "forge-sign-out") {
         // Names the host, and the computer when it was not this Mac's sign-in.
-        trail(name, { host: args[0], ...(whereThere ? { where: whereThere } : {}) }, actor);
+        trail(
+          name,
+          { host: hostOfSignInKey(String(args[0])), ...(whereThere ? { where: whereThere } : {}) },
+          actor,
+        );
       } else if (name === "private-site-allow") {
         trail(name, { site: addedPrivateSite(before.get(name), after) }, actor);
       } else if (name === "direction") {

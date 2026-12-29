@@ -726,6 +726,8 @@ it("INF-1482 keeps installed panels through the runbook-kind upgrade, restart an
   reopened.exec("ALTER TABLE plugins DROP COLUMN registry;");
   // And the listing a shared item was added by.
   reopened.exec("ALTER TABLE plugins DROP COLUMN listing_json;");
+  // And what the list last said of it.
+  reopened.exec("ALTER TABLE plugins DROP COLUMN listing_state_json;");
   expect(columnNames(reopened, "plugins")).toEqual(columns);
   expect(reopened.prepare("SELECT * FROM plugins").all()).toEqual(before);
   reopened.close();

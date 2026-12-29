@@ -62,8 +62,10 @@ Com dois projetos ou mais, **Filtro** à direita da barra superior foca o celula
 
 - **Início** mostra seus cartões, um de cada vez; deslize para ir ao próximo.
   Responda a um cartão no celular como faria no computador.
+  **Criticar**, **Aconselhar** e **Revisar com cuidado** também têm sua pequena seta ali: toque nela, ou mantenha o botão pressionado, para escolher o modelo.
 - **Tarefas** lista suas tarefas nos mesmos grupos do seu computador, como **Aguardando você**, **Trabalhando** e **Na fila**.
   Toque em uma tarefa para abrir o cartão ou o registro dela, onde você pode iniciá-la ou continuá-la.
+  No topo, **Seus pedidos** lista cada mensagem sua que iniciou trabalho, a mais recente primeiro, com as tarefas dela embaixo; toque em uma tarefa para abrir o registro, ou na linha de concluídas para vê-las.
 - **Atividade** mostra o que aconteceu, com o mais recente embaixo.
 
 Quando seus painéis estão ativados, uma quarta aba, **Painéis**, mostra todos eles, um embaixo do outro.
@@ -115,7 +117,7 @@ Use **Abrir** em um arquivo como no cartão dele, toque em uma imagem para passa
 ## Para onde foi o tempo de uma tarefa {#where-a-tasks-time-went}
 
 No registro de uma tarefa, **Linha do tempo** vem depois de **Info** e mostra para onde foi o tempo da tarefa, desde que foi criada até ser fechada, ou até agora.
-Cada faixa (Trabalhando, Verificações, Revisão, Aguardando você, Esperando na fila, Mesclagem e Nada registrado) mostra seus trechos em um só relógio com seu total; toque em uma faixa para listar seus trechos.
+Cada faixa (Trabalhando, Verificações, Revisão, Aguardando você, Aguardando outro trabalho, Aguardando Iniciar, Esperando na fila, Mesclagem e Nada registrado) mostra seus trechos em um só relógio com seu total; toque em uma faixa para listar seus trechos. As esperas antes do início dizem por que a tarefa ainda não tinha começado: precisava antes de outro trabalho, ninguém tinha pedido o início dela ou ela esperava a vez na fila.
 
 ## O tema próprio do seu celular {#your-phones-own-theme}
 
@@ -195,8 +197,10 @@ Nenhuma ação responde a um cartão ou muda seu trabalho.
 ## Ajustes no celular {#settings-on-the-phone}
 
 Os Ajustes do celular têm dois lados, escolhidos no topo.
-**Imediato** reúne os ajustes do seu computador: a linha dele, depois **Projetos**, **Inteligência**, **Manuais**, **Uso**, **Automação** e **Integrações**, com as mesmas palavras do seu computador.
+**Imediato** reúne os ajustes do seu computador: a linha dele, depois **Projetos**, **Inteligência**, **Manuais**, **Uso**, **Automação**, **Integrações** e **Comunidade**, com as mesmas palavras do seu computador.
 A página do seu computador também diz o que este celular pode fazer lá, mostra o Infinitary naquele computador e traz **Tailscale neste app**.
+**Comunidade** mostra os manuais e painéis que as pessoas compartilham, e **Adicionar** ali abre o mesmo cartão que no seu computador.
+Para atualizar ou remover um manual adicionado, abra **Manuais** aqui; para um painel, use os Ajustes no seu computador ou peça ao seu imediato.
 **Este celular** (**Este iPad** em um iPad) reúne os do próprio aparelho: **Notificações**, **Aparência**, **Aprovações de Segredos** e **Sobre**, com a versão do app e nossa política de privacidade.
 Depois que seu telefone entra em um computador, as palavras do próprio telefone chamam esse computador pelo nome, como em "Studio Mac mini está fora de alcance", em vez de dizer "seu computador".
 Quando seu computador tem uma atualização pronta, o celular pode iniciá-la, depois de perguntar a você primeiro.

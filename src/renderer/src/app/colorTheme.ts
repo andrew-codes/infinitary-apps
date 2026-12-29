@@ -63,7 +63,7 @@ export function followColorTheme(
     const worked = themeOf(choosing.colorTheme, choosing.own);
     const id = worked?.base === choosing.theme ? choosing.colorTheme : null;
     // An own theme saved again under its name keeps its id: its rule is part of the key.
-    const rule = id && worked ? themeRule(worked.tokens) : "";
+    const rule = id && worked ? themeRule(worked.tokens, worked.look) : "";
     const key = `${choosing.theme}:${id ?? ""}:${rule}`;
     if (key === applied) return;
     applied = key;

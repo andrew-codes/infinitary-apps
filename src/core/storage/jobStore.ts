@@ -1,5 +1,9 @@
-import { z } from "zod";
-import type { JobRow, JobRowStore } from "../session/conversationRules";
+import {
+  type JobRow,
+  type JobRowStore,
+  type KeptExit,
+  keptExitSchema,
+} from "../session/conversationRules";
 import type { AppDatabase } from "./db";
 
 /**
@@ -12,14 +16,6 @@ import type { AppDatabase } from "./db";
  * run detached, its command may have run on. The one writer of the table;
  * the live processes are the job manager's.
  */
-
-const keptExitSchema = z.object({
-  exitCode: z.number().int().nullable(),
-  durationMs: z.number().nonnegative(),
-  tail: z.string(),
-  interrupted: z.literal("client").optional(),
-  stopped: z.literal("owner").optional(),
-});
 
 type Row = {
   id: string;
@@ -76,12 +72,16 @@ export class JobStore implements JobRowStore {
   }
 
   /** The quit has sent this job its kill: the next boot names it as stopped. */
-  markStopped(id: string, _ownerId: string, at: number): void {
-    this.db.prepare("UPDATE jobs SET stopped_by_quit = 1, stopped_at = ? WHERE id = ?").run(at, id);
+  markStopped(id: string, _ownerId: string, at: number, left?: KeptExit): void {
+    this.db
+      .prepare("UPDATE jobs SET stopped_by_quit = 1, stopped_at = ?, exit = ? WHERE id = ?")
+      .run(at, left ? JSON.stringify(left) : null, id);
   }
 
-  forget(id: string, _ownerId: string): void {
-    this.db.prepare("DELETE FROM jobs WHERE id = ?").run(id);
+  forget(id: string, _ownerId: string, startedAt?: number): void {
+    this.db
+      .prepare("DELETE FROM jobs WHERE id = ? AND started_at = COALESCE(?, started_at)")
+      .run(id, startedAt ?? null);
   }
 
   /** A row's change and the lane row its end becomes commit together. */

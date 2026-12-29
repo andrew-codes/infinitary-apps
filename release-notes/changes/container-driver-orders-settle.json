@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "container-driver-orders-settle",
+      "reason": "Changes only the project's own tests: the container driver's every-order checks wait for promise jobs instead of a turn of the event loop between steps, trying the same orders in a fraction of the time, and nothing in the app changes."
+    }
+  ]
+}

@@ -23,10 +23,9 @@ import type { GuardPasskeyCase, GuardPasskeyReading } from "./browserProvided";
  * says: through the page's own function, one from a frame on the page, one
  * from a window the page opened, one from a window that window opened, or
  * one from a window document.open made. The guard goes into the page's tab
- * alone, so a window the page opens has none of its own, as in the built-in
- * engine until the host reaches that window. A reading gives what the call
- * answered, whether the authenticator was used, and the kind of each ask the
- * host heard.
+ * alone, so a window the page opens has none of its own and the page's guard
+ * alone answers for it. A reading gives what the call answered, whether the
+ * authenticator was used, and the kind of each ask the host heard.
  */
 export async function pageGuardPasskeys(
   context: BrowserCommandContext,

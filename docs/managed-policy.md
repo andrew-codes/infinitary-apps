@@ -264,7 +264,7 @@ A computer that does not list the change would run its crewmate with full access
 | Kind | What it allows |
 | --- | --- |
 | `phones` | A phone's link and the phone door, a phone's connection, built-in Tailscale for a phone away, and the phone push relay (`docs/phone-push.md`). |
-| `computer-windows` | Another computer's window controlling this first mate, and this app as a view of another (`docs/view.md`). |
+| `computer-windows` | Another computer's window controlling this first mate, a paired browser on this computer or over Tailscale, its browser door and the cards sent to notify it (`docs/browser-door.md`), and this app as a view of another (`docs/view.md`). |
 | `work-computers` | Another computer that runs work, paired by a link, a command or its address, its work connection, Bonjour, built-in Tailscale, standby copies, take-over and moving the home (`docs/helper.md`, `docs/devices.md`). |
 | `this-computer-users` | Another account on this computer running work, from this computer itself (its loopback or its own address), so it alone opens no network listener; from anywhere else its work counts as `work-computers`. |
 
@@ -405,6 +405,9 @@ A conversation already open keeps what it read until it opens again.
 
 - `disablePersonalResources`: `crewSessions.ts` opens every crew session without personal resources, and a computer that runs work reads neither the home's kept copy nor its own home folder when its own policy sets the key (`sessionHostOpen.ts`).
   `PersonalSync` sends a computer nothing while the key holds for it.
+  It waits for this contact's policy report from a computer that lists `managed-policy` (`SaidPolicies.reportedInContact`), and that report sends the set it held back.
+  A computer whose own policy sets the key refuses `inf:session:personal`.
+  It removes the set it kept at once and at each change of its policy (`followPersonalPolicy`).
   Global instructions and skills in Settings > Intelligence is a locked row (see "In Settings"); turning it on, from Settings or the first mate's `personal-resources` action, is refused with `PolicyLocked`.
   The person's own runbooks stop serving: each one's row in Settings > Runbooks is a locked row that also says a built-in its copy replaced is used, and a built-in that a turned-on copy replaced serves in its place, unless a runbook the policy locks on replaces it too (`Runbooks`).
   Copying a built-in is refused.

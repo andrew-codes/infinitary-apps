@@ -37,7 +37,14 @@ export const TEST_GROUPS = [
     shard,
     shards: 2,
   })),
-  { lane: "browser", tests: "Browser tests", projects: "--project browser", shard: 1, shards: 1, chromium: true },
+  ...[1, 2].map((shard) => ({
+    lane: `browser-${shard}`,
+    tests: "Browser tests",
+    projects: "--project browser",
+    shard,
+    shards: 2,
+    chromium: true,
+  })),
 ];
 
 /**
@@ -72,16 +79,16 @@ const journeyLane = ({ lane, shard }) => `linux-${lane === "desktop" ? "serial" 
  * (docs/testing.md, "Journey groups by measured time"). The last desktop
  * group there, PROJECT_MAC_GROUP, holds the journeys GitHub's Mac runs too
  * close to a fixed line and runs on the project's Mac (PROJECT_MAC_JOURNEYS,
- * tests/e2e/lanes.ts). The two Mac jobs, the seven parallel groups and the
- * other nine desktop groups are the 18 GitHub Macs one run holds at once, of
+ * tests/e2e/lanes.ts). The two Mac jobs, the eight parallel groups and the
+ * other twelve desktop groups are the 22 GitHub Macs one run holds at once, of
  * the 50 the organization runs, which leaves room for an alpha's run beside
  * a batch's and for requests (docs/testing.md, "The swept batch").
  */
 const MATRIX_LANES = ["linux-checks", "mac", "mac-unit"];
 const MAC_JOURNEY_LANES = ["parallel", "desktop"];
 const groups = (lane, count) => Array.from({ length: count }, (_, at) => `${lane}-${at + 1}`);
-export const PARALLEL_GROUPS = groups("parallel", 7);
-export const DESKTOP_GROUPS = groups("desktop", 10);
+export const PARALLEL_GROUPS = groups("parallel", 8);
+export const DESKTOP_GROUPS = groups("desktop", 13);
 export const PROJECT_MAC_GROUP = DESKTOP_GROUPS.at(-1);
 export const PROJECT_DESKTOP_GROUPS = groups("desktop", 2);
 
@@ -185,7 +192,8 @@ export function lanesPassed(jobs, prefix = "verify / ", startup = "Linux startup
   // took more groups, passes every lane of that kind once its whole split
   // passed: a released alpha's run still proves its stable.
   for (const tests of new Set(TEST_GROUPS.map((group) => group.tests)))
-    if (someSplitPassed(jobs, passed, (shard, shards) => `${prefix}${testGroupName({ tests, shard, shards })}`))
+    if (own(testGroupName({ tests, shard: 1, shards: 1 })) ||
+        someSplitPassed(jobs, passed, (shard, shards) => `${prefix}${testGroupName({ tests, shard, shards })}`))
       for (const group of TEST_GROUPS) if (group.tests === tests) lanes.add(group.lane);
   for (const lane of new Set(JOURNEY_GROUPS.map((group) => group.lane)))
     if (someSplitPassed(jobs, passed, (shard, count) => `${prefix}linux-e2e / journeys (${lane} ${shard}/${count})`))

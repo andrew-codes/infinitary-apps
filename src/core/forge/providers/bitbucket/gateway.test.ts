@@ -295,7 +295,7 @@ describe("the gateway on a Bitbucket Cloud repository, through crewmate tools", 
       seedDelivery(tasks, "task-1", { prNumber: 36 });
       tasks.delivery.updateChangePresentation("task-1", () => ({ revisions: [], receipts: [] }));
       const answer = (await write.run({ method, path: `${OWN}/${rest}`, body })).text;
-      expect(answer).toMatch(/open_change/);
+      expect(answer).toMatch(/infinitary-change-axi open/);
       expect(seen).toEqual([]);
     },
   );

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import * as m from "../../src/shared/i18n/messages.generated";
 import { chooseWhereFirstMateLives } from "./firstLaunch";
 import { askFirstmate } from "./lastTurn";
 import { launchApp } from "./launch";
@@ -27,6 +28,7 @@ test("an installed build offers joining at its first launch, Settings -> Devices
     await pressWindowKey(app.app, "k", ["meta"]);
     const search = commandSearch(page);
     await expect(search.dialog).toBeVisible();
+    await search.field.fill(m.commandDevicesTryAgain());
     await expect(search.row("devices.try-again")).toHaveCount(1);
     await page.keyboard.press("Escape");
     // The listed command means the build's answer has arrived, with + A phone

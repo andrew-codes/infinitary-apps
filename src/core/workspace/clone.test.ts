@@ -17,6 +17,12 @@ vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
 
+// Real git, watched: what the clone asked `git()` for.
+vi.mock("./git", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./git")>();
+  return { ...real, git: vi.fn(real.git) };
+});
+
 const TIMEOUT_MS = 60_000;
 
 type ObjectFormat = "sha1" | "sha256";
@@ -82,6 +88,21 @@ describe("the one clone of a project", () => {
       );
     },
   );
+
+  // A first clone on Windows failed with EBUSY: the cleanup `git()` starts
+  // behind a fetch unless told not to (gitCleanup.integration.test.ts) was
+  // still working inside the clone's folder when the clone was renamed into
+  // place, which Windows refuses.
+  it("tells git() to start no cleanup behind a bare clone's fetch", async () => {
+    const { root, bare } = await origin();
+    const dir = join(root, "there.git");
+    vi.mocked(git).mockClear();
+    await cloneProject(bare, dir, { bare: true, timeoutMs: TIMEOUT_MS });
+    const fetches = vi.mocked(git).mock.calls.filter(([, args]) => args[0] === "fetch");
+    expect(fetches).toHaveLength(1);
+    expect(fetches[0]?.[0]).toBe(dir);
+    expect(fetches[0]?.[1]).toContain("--no-auto-maintenance");
+  });
 
   // Outside issue #2119: a computer that runs work could not start a task in a
   // project whose repository uses SHA-256, as git fetches only between

@@ -1,4 +1,10 @@
-import type { PanelAskVia, PanelProps, PanelTaskBoard, PanelTaskRow } from "@infinitary/contracts";
+import type {
+  PanelAskVia,
+  PanelFoundTask,
+  PanelProps,
+  PanelTaskBoard,
+  PanelTaskRow,
+} from "@infinitary/contracts";
 import {
   DEPENDENCY_VISUAL,
   focusWithRing,
@@ -163,7 +169,7 @@ export default function TasksPanel({ reads, point, view, asks, rail, tasks, stor
   // Where this panel was left, as its page was born (./kept.ts).
   const [place] = useState(() => tasksPlaceOf(rail?.kept ?? null));
   const [expanded, setExpanded] = useState<ReadonlySet<PanelGroup>>(() => new Set(place.expanded));
-  const [found, setFound] = useState<{ query: string; tasks: PanelTaskRow[] }>({
+  const [found, setFound] = useState<{ query: string; tasks: PanelFoundTask[] }>({
     query: "",
     tasks: [],
   });

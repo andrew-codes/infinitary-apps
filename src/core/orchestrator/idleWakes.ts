@@ -12,7 +12,7 @@
 import { formatDurationShort } from "@shared/quotaSignals";
 import type { WorkWait } from "@shared/recovery";
 import type { CrewStop } from "@shared/tasks";
-import { type AppToolWordsMode, appTool, seatTool } from "../axi/appToolWords";
+import { appTool, seatTool } from "../axi/appToolWords";
 import { mergeWaitWords } from "../batches/lineBehind";
 import { CAPTAIN_WAIT_WORDS } from "../prompts/captainWait";
 import { type UnstartedReview, unstartedReviewWords } from "./carefulReview";
@@ -217,7 +217,7 @@ export type IdleFacts =
 // i18n-exempt: served to the crewmate, never shown to a person
 const IDLE_OPENING = "You stopped with nothing running and nothing up for the captain to decide.";
 
-export const IDLE_NUDGE_TEXT = `${IDLE_OPENING} Either finish - report under the five headings and emit your merge card - or say what blocks you.`;
+export const IDLE_NUDGE_TEXT = `${IDLE_OPENING} Either finish with your report and merge card, as your instructions say, or say what blocks you.`;
 
 /** How the nudge naming a note up on the task begins (`idleNoteNudgeText`). */
 // i18n-exempt: served to the crewmate, never shown to a person
@@ -262,16 +262,12 @@ const ANSWER_WORDS =
   "This task's deliverable is an answer, shown on your card marked answering; it takes no merge card.";
 
 /** How the nudge asks an answer task to finish: the typed flag, never the words. */
-function answerFinishWords(mode?: AppToolWordsMode): string {
+function answerFinishWords(): string {
   // i18n-exempt: served to the crewmate, never shown to a person
-  return `when nothing is left for you, ${appTool("report", mode)} with finished true - saying so in words does not close the task - or say what blocks you.`;
+  return `when nothing is left for you, ${appTool("report")} with finished true - saying so in words does not close the task - or say what blocks you.`;
 }
 
-function idleAnswerNudgeText(mode?: AppToolWordsMode): string {
-  return `${IDLE_OPENING} ${ANSWER_WORDS} Either post that card, or ${answerFinishWords(mode)}`;
-}
-
-export const IDLE_ANSWER_NUDGE_TEXT = idleAnswerNudgeText("tools");
+export const IDLE_ANSWER_NUDGE_TEXT = `${IDLE_OPENING} ${ANSWER_WORDS} Either post that card, or ${answerFinishWords()}`;
 
 /**
  * The nudge while a note is up on the task (FI3-438). A note does not hold
@@ -289,7 +285,7 @@ export function idleNoteNudgeText(
   const waits = `If that note is your outcome and only the captain can act next, ${appTool("report")} with waiting_on_captain naming it; do not post it again.`;
   if (step) return `${noted} ${STEP_ANSWER_WORDS} ${waits} Otherwise either ${STEP_FINISH_WORDS}`;
   if (answer) return `${noted} ${ANSWER_WORDS} ${waits} Otherwise, ${answerFinishWords()}`;
-  return `${noted} ${waits} Otherwise either finish - report under the five headings and emit your merge card - or say what blocks you.`;
+  return `${noted} ${waits} Otherwise either finish with your report and merge card, as your instructions say, or say what blocks you.`;
 }
 
 /**
@@ -307,11 +303,7 @@ function keptMergeStopWords(stop: KeptMergeStop): string {
   return `The kept approval of your change has not merged: it stopped at ${stop.head} because ${mergeWaitWords(stop.on)}.${red} Read that reading with ${appTool("check_change")} before you answer, never an earlier report's summary. When a red check is not your change's own, such as a cancelled duplicate run, rerun it or fix it; when only the captain can pass it, ${appTool("report")} with needs_firstmate naming it.`;
 }
 
-function idleThreadNudgeDefault(mode?: AppToolWordsMode): string {
-  return `${IDLE_THREAD_OPENING}card and you have not answered: answer in the thread with ${appTool("reply", mode)}, or pass your answer as the reply of your ${appTool("emit_card", mode)} revision, naming their message in answers_message.`;
-}
-
-export const IDLE_THREAD_NUDGE_TEXT = idleThreadNudgeDefault("tools");
+export const IDLE_THREAD_NUDGE_TEXT = `${IDLE_THREAD_OPENING}card and you have not answered: answer in the thread with ${appTool("reply")}, or pass your answer as the reply of your ${appTool("emit_card")} revision, naming their message in answers_message.`;
 
 /**
  * The nudge naming the cards the captain wrote under (INF-990 friction 4):
@@ -320,7 +312,7 @@ export const IDLE_THREAD_NUDGE_TEXT = idleThreadNudgeDefault("tools");
  */
 export function idleThreadNudgeText(waiting?: readonly WakeNote[], merge = false): string {
   const asked = !waiting?.length
-    ? idleThreadNudgeDefault()
+    ? IDLE_THREAD_NUDGE_TEXT
     : `${IDLE_THREAD_OPENING}${waitingCardWords(waiting)} and you have not answered: answer in ${waiting.length === 1 ? "that card's" : "each card's"} thread with ${appTool("reply")}, naming its card_id, or pass your answer as the reply of ${waiting.length === 1 ? "that card's" : "its"} ${appTool("emit_card")} revision under the same id, naming their message in answers_message.`;
   return merge ? `${asked} ${mergeThreadWords()}` : asked;
 }
@@ -331,8 +323,8 @@ export function idleThreadNudgeText(waiting?: readonly WakeNote[], merge = false
  * returns the card at once, before the revised version is ready.
  */
 // i18n-exempt: served to the crewmate, never shown to a person
-function mergeThreadWords(mode?: AppToolWordsMode): string {
-  return `On your merge card, when their words change the work, do not answer before the revised version is ready: post one line with ${appTool("reply", mode)} and interim true saying what you are doing, then answer with the revised card once the checks on the version you pushed pass. The app keeps the card from them until then.`;
+function mergeThreadWords(): string {
+  return `On your merge card, when their words change the work, do not answer before the revised version is ready: post one line with ${appTool("reply")} and interim true saying what you are doing, then answer with the revised card once the checks on the version you pushed pass. The app keeps the card from them until then.`;
 }
 
 type NamedTask = { id: string; key: string; title: string };
@@ -565,7 +557,7 @@ export const IDLE_WORDS: KindWords<IdleFacts> = {
       return idleNoteNudgeText(facts.note, facts.step === true, facts.answer, facts.stop);
     const stop = facts.stop ? ` ${keptMergeStopWords(facts.stop)}` : "";
     if (facts.step) return `${IDLE_STEP_NUDGE_TEXT}${stop}`;
-    if (facts.answer) return `${idleAnswerNudgeText()}${stop}`;
+    if (facts.answer) return `${IDLE_ANSWER_NUDGE_TEXT}${stop}`;
     // A change already approved owes no merge card: the stop says what it owes instead.
     return facts.stop ? `${IDLE_OPENING}${stop}` : IDLE_NUDGE_TEXT;
   },

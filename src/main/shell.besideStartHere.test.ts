@@ -1,7 +1,8 @@
+import type { AgentRunEnd } from "@core/helper/runAgent";
 import { COMMAND_NOTICE_WORDS } from "@shared/commandNotice";
 import * as m from "@shared/i18n/messages.generated";
 import { describe, expect, it } from "vitest";
-import { besideShell, silentRun } from "../../tests/helpers/besideShell";
+import { besideShell, commandRun, silentRun } from "../../tests/helpers/besideShell";
 import { stopEachTest } from "../../tests/helpers/shellStandIns";
 import { ownedRunOf } from "./runCommand";
 
@@ -259,5 +260,153 @@ describe("Start it here over a silent command", () => {
       .toHaveProperty("command", { state: "stopped", ending: "not-answering" });
     expect(at.shell.restartCommand()).toBe(false);
     expect(at.starter.restart).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A run of the window's own agent stuck on a startup step since long before the window opened,
+ * whose door never opens.
+ */
+function stuckRun(pid: number) {
+  const startedAt = new Date(Date.now() - 600_000).toISOString();
+  return {
+    pid,
+    startedAt,
+    agent: true as const,
+    recovers: true as const,
+    progress: { step: "personal-workspace" as const, since: startedAt },
+  };
+}
+
+describe("Start it here over a command stuck on a startup step", () => {
+  // A background run that freezes on the same startup step each time it starts: once its force
+  // stop ended it, the job's next run would take the folder and freeze there too. The window lets
+  // the job go, stops that next run, and starts here only once the folder is free.
+  it("lets the job go and starts here once the folder is free, never beside the job's next run", async () => {
+    const first = stuckRun(41);
+    const next = stuckRun(42);
+    const command = commandRun();
+    const at = besideShell(command.doorDir, {
+      starts: true,
+      readyMs: 300,
+      answerWaitMs: 200,
+      stopWaitMs: 600,
+      records: { running: true, run: first, lastStop: null },
+      ownedRun: (status) => ownedRunOf(status),
+    });
+    await at.shell.start();
+    await expect
+      .poll(() => at.shell.thisMac(), { timeout: 5_000 })
+      .toMatchObject({
+        command: {
+          state: "stopped",
+          ending: "not-answering",
+          byWindow: true,
+          start: { step: "personal-workspace", phase: "stalled" },
+        },
+      });
+    // The job starts its next run as soon as the force stop ended the first, and that run holds
+    // the folder until the job is let go.
+    at.starter.stop.mockImplementation(
+      async (how: { forget: boolean; force?: unknown; run?: unknown }) => {
+        if (how.force) {
+          at.command.records = { running: true, run: next, lastStop: null };
+          return "ended" satisfies AgentRunEnd;
+        }
+        if (how.run === null) at.command.records = { running: false, run: null, lastStop: null };
+        return undefined;
+      },
+    );
+    const heldAtStart: (boolean | null)[] = [];
+    at.relaunch.mockImplementation(() => heldAtStart.push(at.command.records.running));
+    expect(at.shell.startHere()).toBe(true);
+    await expect
+      .poll(() => at.relaunch.mock.calls, { timeout: 5_000 })
+      .toEqual([[{ startHere: true, letGoJob: true }]]);
+    expect(at.starter.stop.mock.calls).toEqual([
+      [{ forget: false, force: { pid: first.pid, startedAt: first.startedAt } }],
+      [{ forget: false, run: null }],
+    ]);
+    expect(heldAtStart).toEqual([false]);
+  });
+
+  // The service manager would not let the job go: its next run is asked to stop through the
+  // folder, and the window starts here once that run let the folder go, or offers Start it here
+  // again where it did not.
+  it("stops the job's next run itself where the job would not go", async () => {
+    for (const leaves of [true, false]) {
+      const first = stuckRun(41);
+      const next = stuckRun(42);
+      const command = commandRun();
+      const at = besideShell(command.doorDir, {
+        starts: true,
+        readyMs: 300,
+        answerWaitMs: 200,
+        stopWaitMs: 300,
+        records: { running: true, run: first, lastStop: null },
+        ownedRun: (status) => ownedRunOf(status),
+      });
+      await at.shell.start();
+      await expect
+        .poll(() => at.shell.thisMac(), { timeout: 5_000 })
+        .toMatchObject({ command: { state: "stopped", start: { phase: "stalled" } } });
+      at.starter.stop.mockImplementation(async (how: { forget: boolean; force?: unknown }) => {
+        if (!how.force) throw new Error("launchd kept the job");
+        at.command.records = { running: true, run: next, lastStop: null };
+        if (leaves)
+          setTimeout(() => {
+            at.command.records = { running: false, run: null, lastStop: null };
+          }, 100);
+        return "ended" satisfies AgentRunEnd;
+      });
+      expect(at.shell.startHere()).toBe(true);
+      if (leaves) {
+        await expect
+          .poll(() => at.relaunch.mock.calls, { timeout: 5_000 })
+          .toEqual([[{ startHere: true, letGoJob: true }]]);
+      } else {
+        await expect
+          .poll(() => at.shell.thisMac(), { timeout: 5_000 })
+          .toMatchObject({ command: { state: "stopped", ending: "not-answering" } });
+        expect(at.relaunch).not.toHaveBeenCalled();
+      }
+      expect(at.starter.stopped[0]).toEqual({ pid: next.pid, startedAt: next.startedAt });
+    }
+  });
+
+  // A first mate that opened its door and then went silent is past every startup step: Start it
+  // here leaves its job alone, and the app starting again opens beside the run the job started.
+  it("leaves the job alone over a run that went silent after it connected", async () => {
+    const command = silentRun();
+    const first = {
+      pid: 41,
+      startedAt: new Date().toISOString(),
+      agent: true as const,
+      recovers: true as const,
+    };
+    await command.open({ pid: first.pid, startedAt: first.startedAt }).settled();
+    const at = besideShell(command.doorDir, {
+      starts: true,
+      readyMs: 2_000,
+      answerWaitMs: 200,
+      records: { running: true, run: first, lastStop: null },
+      ownedRun: (status) => ownedRunOf(status),
+    });
+    await at.shell.start();
+    await expect
+      .poll(() => at.shell.thisMac())
+      .toMatchObject({ command: { state: "stopped", ending: "not-answering", byWindow: true } });
+    const next = { ...first, pid: 42, startedAt: new Date(Date.now() + 1).toISOString() };
+    at.starter.stop.mockImplementation(async () => {
+      at.command.records = { running: true, run: next, lastStop: null };
+      return "ended";
+    });
+    expect(at.shell.startHere()).toBe(true);
+    await expect
+      .poll(() => at.relaunch.mock.calls)
+      .toEqual([[{ startHere: true, letGoJob: true }]]);
+    expect(at.starter.stop.mock.calls).toEqual([
+      [{ forget: false, force: { pid: first.pid, startedAt: first.startedAt } }],
+    ]);
   });
 });

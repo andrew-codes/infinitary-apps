@@ -77,13 +77,20 @@ export function answerUnansweredCalls(manager: SessionManager, now = Date.now())
       };
       manager.appendMessage(answer);
     }
-    for (const later of tail) {
-      if (later.type !== "message") {
-        if (later.type === "custom") manager.appendCustomEntry(later.customType, later.data);
-      } else if (later.message.role === "user" || later.message.role === "assistant")
-        manager.appendMessage(later.message);
-    }
+    writeAgain(manager, tail);
     return missing.length;
   }
   return 0;
+}
+
+/** Writes what turns the model never answered left (`refusedTurn`) at the branch's end, in its order. */
+export function writeAgain(manager: SessionManager, entries: readonly SessionEntry[]): void {
+  for (const entry of entries) {
+    if (entry.type === "custom") manager.appendCustomEntry(entry.customType, entry.data);
+    else if (
+      entry.type === "message" &&
+      (entry.message.role === "user" || entry.message.role === "assistant")
+    )
+      manager.appendMessage(entry.message);
+  }
 }

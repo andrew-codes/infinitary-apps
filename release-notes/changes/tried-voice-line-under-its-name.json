@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "tried-voice-line-under-its-name",
+      "kind": "fix",
+      "area": "settings",
+      "title": "A tried voice's check line starts under its name",
+      "body": "In Settings, Live voice, the line under a voice that says how its check went now starts under the voice's name, in line with the words above it.",
+      "picture": {
+        "dark": "tried-voice-line-under-its-name-dark.webp",
+        "light": "tried-voice-line-under-its-name-light.webp",
+        "alt": "Settings, Live voice, with Grok Voice tried: the line under it saying Grok Voice could not be reached starts directly under the voice's name."
+      },
+      "noDocsSite": "No docs site page describes where the check line under a voice sits.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

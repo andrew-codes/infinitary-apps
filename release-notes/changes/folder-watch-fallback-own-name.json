@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "folder-watch-fallback-own-name",
+      "reason": "Only where the Mac's folder watch program cannot run does the app watch folders by itself; those watches no longer report the watched folder's own change as a name inside it. Readers already look again on such a report, so nothing a person sees changes, and the case's test now passes on a Mac."
+    }
+  ]
+}

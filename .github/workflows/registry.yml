@@ -13,7 +13,9 @@ name: registry
 # scripts write the registry branch alone. Every job runs on GitHub's hosted
 # Ubuntu with no cache.
 #
-# A report, and anything that waited, starts it by hand (registry-upkeep.yml).
+# A report, anything that waited and a listing with no entry in details.json
+# start it by hand (registry-upkeep.yml), and so does a maintainer who takes a
+# listed item's pictures down.
 
 on:
   pull_request_target:
@@ -29,6 +31,14 @@ on:
         description: A listing report's issue number
         required: false
         default: ""
+      details:
+        description: A listed id whose contents to read again into details.json
+        required: false
+        default: ""
+      pictures_down:
+        description: A listed id whose pictures to take down, leaving it listed
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -36,13 +46,15 @@ permissions:
 # One run at a time for an item; a newer start waits for the running one, so
 # a review already counted against the day's cap finishes.
 concurrency:
-  group: registry-${{ github.event.pull_request.number || inputs.pull || inputs.report }}
+  group: registry-${{ github.event.pull_request.number || inputs.pull || inputs.report || inputs.details || inputs.pictures_down }}
   cancel-in-progress: false
 
 env:
   CLAUDE_CODE_VERSION: 2.1.353
   PULL: ${{ github.event.pull_request.number || inputs.pull }}
   REPORT: ${{ inputs.report }}
+  DETAILS: ${{ inputs.details }}
+  PICTURES_DOWN: ${{ inputs.pictures_down }}
 
 jobs:
   check:
@@ -74,7 +86,7 @@ jobs:
         id: check
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/registry/check.ts --pull "$PULL" --report "$REPORT" --out "$RUNNER_TEMP/check"
+        run: node scripts/registry/check.ts --pull "$PULL" --report "$REPORT" --details "$DETAILS" --pictures-down "$PICTURES_DOWN" --out "$RUNNER_TEMP/check"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: registry-check

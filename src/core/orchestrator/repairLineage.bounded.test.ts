@@ -36,7 +36,10 @@ import { declareMergeRepair } from "./mergeAuthorization";
  * independent review of INF-17016). Both hold once the batch has ended, by a
  * merge, a close, a stop or a move to another branch, except that a version of
  * the change that merged with the batch hides nothing, its files being on the
- * default branch (INF-17264).
+ * default branch (INF-17264). The default branch's own commits are never the
+ * approved version's work, also where the new base is older than the one it
+ * sat on (INF-18540: a repair onto a merged version counted 1,836 files the
+ * default branch had changed since).
  *
  * A bounded check: every approved base below, by every new base, by every
  * repair, by every set of declared paths from the seven a case can touch, runs
@@ -79,6 +82,8 @@ const PATHS = ["own.ts", "own2.ts", "extra.md", "other.ts", "batch.ts", "fix.ts"
 /**
  * Where the approved head was built:
  * - main: on the default branch, with no record naming a base.
+ * - newer-main: on the default branch once it moved on, which each new base
+ *   but the default branch's own was built before.
  * - batch: on a held batch's version the crewmate was told to rebuild on.
  * - stale: on the same batch version, with records that also name a stray
  *   version it never sat on and the open batch carrying the change's own
@@ -105,6 +110,7 @@ const PATHS = ["own.ts", "own2.ts", "extra.md", "other.ts", "batch.ts", "fix.ts"
  */
 const BASES = [
   "main",
+  "newer-main",
   "batch",
   "stale",
   "part",
@@ -151,6 +157,7 @@ const isEnded = (base: Base): base is (typeof ENDED)[number] =>
  */
 const APPROVED: Record<Base, readonly string[]> = {
   main: OWN,
+  "newer-main": OWN,
   batch: OWN,
   stale: OWN,
   part: OWN,
@@ -224,6 +231,8 @@ function project() {
     batch: at(newMain, "batch.ts", "batch2.ts"),
     part: at(newMain, "part.ts"),
   };
+  // Versions built before the default branch moved on, as another task's merged one may be.
+  const olderBases = { main: newMain, batch: at(batch, "batch2.ts"), part };
   // A rebase merge writes each of the batch's commits again on the default branch.
   const landed = (...commits: string[]) => {
     run(repo, "checkout", "--detach", newMain);
@@ -247,6 +256,7 @@ function project() {
   const partOnOwn = at(first, "part.ts");
   const own: Record<Base, { first: string; head: string }> = {
     main: ownOn(start),
+    "newer-main": ownOn(newMain),
     batch: onBatch,
     stale: onBatch,
     part: onPart,
@@ -280,6 +290,7 @@ function project() {
     stray,
     newMain,
     newBases,
+    olderBases,
     mergedBases,
     withOwn,
     own,
@@ -698,7 +709,11 @@ describe.each<[string, readonly Base[]]>([
       });
       const approved = facts.own[base];
       const newBases =
-        base === "batch-merged" || base === "merged-own" ? facts.mergedBases[base] : facts.newBases;
+        base === "batch-merged" || base === "merged-own"
+          ? facts.mergedBases[base]
+          : base === "newer-main"
+            ? facts.olderBases
+            : facts.newBases;
       const swept = NEW_BASES.flatMap((newBase) =>
         (Object.keys(REPAIRS) as Repair[]).map((repair) => ({
           newBase,
@@ -722,6 +737,7 @@ describe.each<[string, readonly Base[]]>([
               approved.head,
               newBases[newBase],
             ),
+            workBranch: newBases.main,
           }),
         ),
       );

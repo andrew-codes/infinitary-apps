@@ -13,8 +13,9 @@ import {
   providerServesRole,
 } from "@shared/providers";
 import {
+  type CreditsOffered,
   creditsOfferOf,
-  formatResetText,
+  formatResetDate,
   type QuotaSnapshotView,
   savedResetsNow,
 } from "@shared/quota";
@@ -411,10 +412,10 @@ export class Flagship {
 
   /**
    * The spent-allowance card's offer to keep going (INF-4104 piece 2): the
-   * account's provider says its credits are available and its switch is
-   * off. Undefined when there is nothing to offer.
+   * account's provider says its credits are available, or never says, and
+   * its switch is off. Undefined when there is nothing to offer.
    */
-  creditsOffer(accountId: string): { usedPercent?: number; balance?: string } | undefined {
+  creditsOffer(accountId: string): CreditsOffered | undefined {
     const row = this.snapshotRow(accountId);
     // The switch itself, not the row's mark: a refusal held while it is on
     // leaves the row unmarked, and the switch is not offered again.
@@ -452,7 +453,7 @@ export class Flagship {
       case "no_headroom": {
         if (pause.model) {
           const reset =
-            pause.resetsAt !== undefined ? formatResetText(pause.resetsAt, Date.now()) : undefined;
+            pause.resetsAt !== undefined ? formatResetDate(pause.resetsAt, Date.now()) : undefined;
           const name = claudeModelName(pause.model) ?? pause.model;
           return `${modelCreditsSpentWords(name, label)}${reset ? ` (${reset})` : ""}.`;
         }
@@ -578,11 +579,13 @@ export class Flagship {
     const now = Date.now();
     const left = effectiveFromProvider(row, now).effectivePercentRemaining;
     const serves = left !== undefined && left <= 0 ? limitingResetOf(row, now) : undefined;
-    if (serves !== undefined) return formatResetText(serves, now);
+    if (serves !== undefined) return formatResetDate(serves, now);
     const bounding = [...row.windows]
       .filter((window) => typeof window.percentRemaining === "number" && !boundsNothing(window.id))
       .sort((a, b) => (a.percentRemaining ?? 0) - (b.percentRemaining ?? 0))[0];
-    return bounding?.resetText;
+    return bounding?.resetsAtMs !== undefined
+      ? formatResetDate(bounding.resetsAtMs, now)
+      : bounding?.resetText;
   }
 
   /**

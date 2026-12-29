@@ -337,6 +337,8 @@ describe("running in the background on Windows", () => {
       account: "DESKTOP-7Q2\\ada",
       schtasks: async (args) => {
         asked.push([...args]);
+        // The program the task starts takes the work folder, as the work's run does.
+        if (args[0] === "/Run") lockFolder(ctx.dataDir);
         return { ok: true, output: "SUCCESS" };
       },
     };

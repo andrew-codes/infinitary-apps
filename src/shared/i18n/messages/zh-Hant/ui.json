@@ -30,10 +30,10 @@
     "plural": "count",
     "other": "{count} 張卡片"
   },
-  "uiCardListLabel": "等你處理的卡片",
+  "uiCardListLabel": "開啟的卡片",
   "uiCardListShow": "清單",
   "uiCardListStack": "卡片堆",
-  "uiCardListTitle": "等你處理",
+  "uiCardListTitle": "開啟的卡片",
   "uiCardListWorking": "船員正在工作",
   "uiCardMaximize": "放大卡片",
   "uiCardNextQuestion": "下一個問題",
@@ -51,6 +51,35 @@
   "uiCardStackShowNew": "顯示下一張新卡片",
   "uiCardTaskRecord": "任務紀錄",
   "uiCardViews": "檢視",
+  "uiChecksCancelledHeading": "完成前遭取消",
+  "uiChecksCountCancelled": "{count} 項已取消",
+  "uiChecksCountFailed": "失敗 {count}",
+  "uiChecksCountNotPassed": "{count} 項沒有通過",
+  "uiChecksCountPassed": "通過 {count}",
+  "uiChecksCountRunning": "執行中 {count}",
+  "uiChecksFailed": "{check} 失敗",
+  "uiChecksFailedCount": {
+    "plural": "count",
+    "other": "{count} 項檢查失敗"
+  },
+  "uiChecksFailedFirst": "{check} 最先失敗",
+  "uiChecksFailedFirstMore": {
+    "plural": "count",
+    "other": "{check} 最先失敗，之後還有 {count} 項失敗"
+  },
+  "uiChecksFailedList": "失敗的檢查",
+  "uiChecksFailedRunning": "{check} 失敗。其他檢查仍在執行。",
+  "uiChecksFold": "檢查",
+  "uiChecksNoneFailed": {
+    "plural": "count",
+    "other": "沒有檢查失敗。{count} 項在完成前遭取消。"
+  },
+  "uiChecksNotPassed": {
+    "plural": "count",
+    "other": "{count} 項檢查沒有通過"
+  },
+  "uiChecksNotPassedList": "沒有通過的檢查",
+  "uiChecksPassedOnRerun": "重新執行已通過",
   "uiConsentNotNow": "暫時不要",
   "uiFileViewerNextPage": "下一頁",
   "uiFileViewerNotViewable": "這個檔案不是檢視器能顯示的 PDF、錄製內容、圖片或聲音。請儲存後再開啟。",
@@ -60,6 +89,11 @@
   "uiFileViewerUnreadable": "無法顯示這個檔案。請儲存後再開啟。",
   "uiFileViewerZoomIn": "放大",
   "uiFileViewerZoomOut": "縮小",
+  "uiListShowFewer": "顯示較少",
+  "uiListShowMore": {
+    "plural": "count",
+    "other": "再顯示 {count} 個"
+  },
   "uiLogReaderClose": "關閉日誌",
   "uiLogReaderDone": "完成",
   "uiLogReaderFrom": "來自 {title} 的日誌",
@@ -115,6 +149,10 @@
   "uiTaskFactsBrowser": "瀏覽器",
   "uiTaskFactsBudget": "預算：{spent}",
   "uiTaskFactsChecks": "檢查",
+  "uiTaskFactsChecksAfter": "{duration}後{checks}",
+  "uiTaskFactsChecksFor": "{checks}，持續 {duration}",
+  "uiTaskFactsChecksIn": "{checks}，耗時 {duration}",
+  "uiTaskFactsChecksStarted": "{started} 開始",
   "uiTaskFactsDifficulty": "難度",
   "uiTaskFactsFoldedDone": {
     "plural": "count",
@@ -158,6 +196,7 @@
   "uiTaskPriorityLow": "低",
   "uiTaskPriorityNormal": "普通",
   "uiTaskPriorityUrgent": "緊急",
+  "uiTaskResourceGraphics": "圖形晶片 {percent}%",
   "uiTaskResourceMemoryGb": "{size} GB 記憶體",
   "uiTaskResourceMemoryMb": "{size} MB 記憶體",
   "uiTaskResourceRun": "執行",
@@ -183,6 +222,7 @@
     "other": "這台電腦上的命令已結束 · 剩餘 {processes} 個處理程序"
   },
   "uiTaskResourceRunReadingsUnavailable": "沒有讀數",
+  "uiTaskResourceRunRebuild": "優先執行：重建已核准的變更",
   "uiTaskResourceRunRunning": "正在 {computer} 上執行",
   "uiTaskResourceRunRunningHere": "正在這台電腦上執行",
   "uiTaskResourceRunUnavailable": "無法取得 {computer} 上的執行狀態",

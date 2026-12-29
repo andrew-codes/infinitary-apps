@@ -37,7 +37,7 @@ export function freshFence(
   const at = (options.now ?? Date.now)();
   if (noted) {
     if (reader.kind === "panel") options.panelReads?.(reader.panel.key, label, at);
-    else options.reads?.note(reader.kind === "task" ? reader.taskId : FIRSTMATE_READER, at);
+    else options.reads?.note(reader.kind === "task" ? reader.taskId : FIRSTMATE_READER, at, label);
   }
   return { label, value: randomBytes(FENCE_VALUE_BYTES).toString("hex"), at };
 }
@@ -62,7 +62,7 @@ export function fenceLook(
   if (!label) return look;
   const noted = keptLabelOf(row) !== undefined;
   if (reader.kind === "task" && look.items.length > 0 && noted)
-    options.reads?.note(FIRSTMATE_READER, (options.now ?? Date.now)());
+    options.reads?.note(FIRSTMATE_READER, (options.now ?? Date.now)(), label);
   return {
     ...look,
     items: look.items.map((item) =>

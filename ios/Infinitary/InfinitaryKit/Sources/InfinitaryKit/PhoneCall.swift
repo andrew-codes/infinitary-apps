@@ -6,11 +6,13 @@ import Observation
 public enum PhoneCallLive: Sendable, Equatable {
     case connecting, live
     case ended(String?)
-    /// A piece of the first mate's speech: 24 kHz 16-bit mono.
-    case audio(Data)
+    /// A piece of the first mate's speech: 24 kHz 16-bit mono, and the reply it belongs to (`call-turns`).
+    case audio(Data, reply: String? = nil)
     /// The captain talked over it: what is queued is dropped.
     case cut
     case heard(String), said(String)
+    /// One exchange of the call as it now stands, whole (`call-turns`).
+    case turn(PhoneCallTurn)
     /// Requests the call started that have no result yet.
     case working(Int)
     /// A move the voice made on the phone's cards, which the phone runs and answers (`call-voice-moves`).
@@ -30,7 +32,8 @@ public enum PhoneCallLive: Sendable, Equatable {
             case "ended": .ended(payload["ended"].text)
             default: nil
             }
-        case "audio": payload["pcm"].text.flatMap { Data(base64Encoded: $0) }.map { .audio($0) }
+        case "audio": payload["pcm"].text.flatMap { Data(base64Encoded: $0) }.map { .audio($0, reply: payload["reply"].text) }
+        case "turn": PhoneCallTurn.read(payload["turn"]).map { .turn($0) }
         case "cut": .cut
         case "words":
             payload["text"].text.flatMap { text in
@@ -43,7 +46,9 @@ public enum PhoneCallLive: Sendable, Equatable {
         case "working": payload["open"].numeric.map { .working(Int($0)) }
         case "move":
             payload["moveId"].text.flatMap { id in
-                payload["move"].text.map { .move(PhoneVoiceMove(id: id, move: $0, card: payload["card"].text)) }
+                payload["move"].text.map {
+                    .move(PhoneVoiceMove(id: id, move: $0, card: payload["card"].text, cardID: payload["cardId"].text))
+                }
             }
         case "armed":
             .armed(payload["cardId"].text.flatMap { card in payload["actionId"].text.map { PhoneCallArmed(card: card, action: $0) } })
@@ -54,12 +59,16 @@ public enum PhoneCallLive: Sendable, Equatable {
 }
 
 /// A move a call's voice made on the phone's cards (docs/live-voice.md, "From a phone"): one of the window's card
-/// commands by its id, such as `cards.next`, and for `cards.go-to` the title words the captain said.
+/// commands by its id, such as `cards.next`, and for `cards.go-to` the card the voice picked from the cards list, by
+/// its id (`call-voice-card-ids`) and its exact title.
 public struct PhoneVoiceMove: Sendable, Equatable {
     public let id: String
     public let move: String
     public let card: String?
-    public init(id: String, move: String, card: String? = nil) { self.id = id; self.move = move; self.card = card }
+    public let cardID: String?
+    public init(id: String, move: String, card: String? = nil, cardID: String? = nil) {
+        self.id = id; self.move = move; self.card = card; self.cardID = cardID
+    }
 }
 
 /// What the phone's run of a voice move came to: it ran, with the card in front once it had and, for a card it
@@ -87,25 +96,18 @@ public struct PhoneCallArmed: Sendable, Equatable {
     public init(card: String, action: String) { self.card = card; self.action = action }
 }
 
-/// The title words a voice's Go to a card is matched by, as the window matches them (`goToCard`,
-/// `src/renderer/src/call/voiceMove.ts`).
+/// The card a voice's Go to a card names, as the window finds it (`goToCard`, `src/renderer/src/call/voiceMove.ts`).
 public enum PhoneVoiceMoves {
-    /// The card whose title holds most of the spoken words, each the start of a title word; the first wins a tie,
-    /// and none when no word is found.
-    public static func goTo(_ spoken: String, among cards: [(id: String, title: String)]) -> String? {
-        let said = words(spoken)
-        var best: (id: String, score: Int)?
-        for card in cards {
-            let title = words(card.title)
-            let score = said.filter { word in title.contains { $0.hasPrefix(word) } }.count
-            if score > (best?.score ?? 0) { best = (card.id, score) }
-        }
-        return best?.id
+    /// The card with the move's id, or from a home that sends no id the card whose title is the move's title,
+    /// whatever its case; none when no card is either, so nothing moves.
+    public static func goTo(_ move: PhoneVoiceMove, among cards: [(id: String, title: String)]) -> String? {
+        if let id = move.cardID { return cards.first { $0.id == id }?.id }
+        guard let title = move.card.map(folded), !title.isEmpty else { return nil }
+        return cards.first { folded($0.title) == title }?.id
     }
 
-    /// Lowercase runs of letters and digits of any script.
-    public static func words(_ text: String) -> [String] {
-        text.lowercased().split { !($0.isLetter || $0.isNumber) }.map(String.init)
+    private static func folded(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 }
 
@@ -155,7 +157,10 @@ struct PhoneCallsShown: Decodable, Sendable { let shown: Bool }
     /// is open and again on each change.
     func start(hear: @escaping @MainActor ([Float]) -> Void, lost: @escaping @MainActor () -> Void,
                played: @escaping @MainActor (PhoneCallOutput) -> Void) async throws
-    func play(_ pcm: Data)
+    /// Plays a piece of speech; `reply` names the reply it belongs to, whose words follow its sound.
+    func play(_ pcm: Data, reply: String?)
+    /// How much of `reply` the captain has heard; nil before any of its sound came.
+    func played(_ reply: String) -> PhoneCallPlayed?
     func cut()
     /// Closes the sound, one that is still opening too: the microphone is off, and that `start` fails.
     func stop()
@@ -222,10 +227,10 @@ public struct PhoneSpeechGate {
 /// The speech that left the phone and has no answer from the home yet. Past its limit new speech is dropped rather than
 /// heard late (docs/live-voice/phone-speech.md).
 ///
-/// Answers come in order behind whatever the home is sending. So while none comes, the phone cannot tell a stalled
-/// upload from a long board that holds back only the answers, and speech keeps leaving for some seconds more. An answer
-/// says when the home heard its piece. Speech heard late shows an upload slower than speech: more of it would only be
-/// heard later still.
+/// Answers from a home without `call-between-parts` come in order behind whatever it is sending. So while none comes,
+/// the phone cannot tell a stalled upload from a long board that holds back only the answers, and speech keeps leaving
+/// for some seconds more. An answer says when the home heard its piece. Speech heard late shows an upload slower than
+/// speech: more of it would only be heard later still.
 struct PhoneSpeechOnItsWay {
     /// Two seconds of speech.
     static let pieces = 20
@@ -262,37 +267,6 @@ struct PhoneSpeechOnItsWay {
     }
 }
 
-/// The words of a call as the lines above the message box show them: what the captain was heard to say and what the
-/// first mate says back, until a recorded round takes their place. One exchange at a time, in memory alone.
-public struct PhoneCallCaption: Equatable, Sendable {
-    /// The captain's words; empty while only the first mate has spoken.
-    public var you: String
-    public var mate: String
-}
-
-struct PhoneCallCaptions {
-    private(set) var shown: PhoneCallCaption?
-    /// A spoken request became a round and nothing has been said back since. The provider writes the captain's words
-    /// out on its own time, often after the request they became, so words heard now are that round's own.
-    private var roundUnanswered = false
-    /// A recorded round stands in the caption's place, and its reply line holds what comes back.
-    private var roundShown = false
-
-    /// A message opened a round in the conversation: spoken on the call, or typed beside it.
-    mutating func round(spoken: Bool) { shown = nil; roundUnanswered = spoken; roundShown = true }
-    /// No request is left working.
-    mutating func answered() { roundUnanswered = false }
-    mutating func heard(_ text: String) {
-        guard !roundUnanswered else { return }
-        shown = PhoneCallCaption(you: text.trimmingCharacters(in: .whitespacesAndNewlines), mate: "")
-        roundShown = false
-    }
-    mutating func said(_ text: String) {
-        if roundShown { roundUnanswered = false } else if shown != nil { shown!.mate += text }
-        else { shown = PhoneCallCaption(you: "", mate: text) }
-    }
-}
-
 /// The phone's side of a call with the first mate (docs/live-voice.md, "From a phone"): it starts and ends the call,
 /// sends the microphone, plays the voice and names the card in front. The home holds the call itself, with the live
 /// voice model picked there, so no sound goes anywhere but the home.
@@ -306,7 +280,11 @@ struct PhoneCallCaptions {
     /// When the call came on: the timer counts from here.
     public private(set) var liveAt: Date?
     public private(set) var problem: Problem?
-    public private(set) var caption: PhoneCallCaption?
+    /// The call's newest turns, oldest first, and a call's that just ended for a round's reading time
+    /// (docs/live-voice/the-words.md).
+    public private(set) var turns: [PhoneDrawnTurn] = []
+    /// The ended call's turns go: what no request took is on no record, so it dissolves.
+    public private(set) var turnsLeaving = false
     public private(set) var muted = false
     public private(set) var working = false
     /// The button the voice got ready and waits on the captain's yes for, lit on its card.
@@ -324,6 +302,8 @@ struct PhoneCallCaptions {
     /// drawn. Without it a move answers that no card is in front.
     @ObservationIgnored public var mover: (@MainActor (PhoneVoiceMove) async -> PhoneVoiceMoved)?
     @ObservationIgnored weak var link: (any PhoneCallLink)?
+    /// The newest moment on the record as the phone knows it, by the home's clock; given by the session.
+    @ObservationIgnored var recorded: @MainActor () -> Double = { 0 }
 
     /// One press of Call, from its start to its end. An answer that comes after the hang-up finds it over and opens
     /// nothing.
@@ -333,14 +313,24 @@ struct PhoneCallCaptions {
         /// The phone's sound is open for it.
         var sound = false
         /// Speech that came before the loudspeaker was open.
-        var early: [Data] = []
+        var early: [(pcm: Data, reply: String?)] = []
         var card: String?
         var onItsWay = PhoneSpeechOnItsWay()
         /// Where the voice played as the home was last told.
         var output: PhoneCallOutput?
         /// The newest move's run: moves run one after another, in the order the voice made them.
         var moving: Task<Void, Never>?
+        /// The home sends turns; one that sends none is read from its words alone.
+        var sendsTurns = false
+        /// On a home that sends no turns, whose words the recorded round last shown takes: a spoken one takes the words
+        /// heard late too, which the provider often writes after the request they became.
+        var roundTakes: Side?
+        /// Exchanges read from words so far.
+        var exchanges = 0
+        /// Follows the voice's sound with its words.
+        var pacing: Task<Void, Never>?
     }
+    private enum Side { case captain, mate }
     @ObservationIgnored private var current: Attempt?
     /// The attempt whose start is out: what the home pushes before it answers is about this one.
     @ObservationIgnored private var opening: Attempt?
@@ -349,7 +339,13 @@ struct PhoneCallCaptions {
     /// call the home names after a start is that start's.
     @ObservationIgnored private var settled: Task<Void, Never>?
     @ObservationIgnored private var gate = PhoneSpeechGate()
-    @ObservationIgnored private var captions = PhoneCallCaptions() { didSet { if caption != captions.shown { caption = captions.shown } } }
+    /// Lets an ended call's turns go once they were read.
+    @ObservationIgnored private var leaving: Task<Void, Never>?
+
+    /// How often the voice's words are read against its sound: a few times a word.
+    static let pace = Duration.milliseconds(80)
+    /// The strip's reading time (`READING_MS`, src/renderer/src/app/lastTurnFade.ts), then its dissolve.
+    public static let reading = Duration.seconds(15), dissolve = Duration.milliseconds(700)
 
     public init() {}
 
@@ -359,7 +355,8 @@ struct PhoneCallCaptions {
         let call = Attempt()
         call.card = card
         current = call
-        gate = PhoneSpeechGate(); captions = PhoneCallCaptions()
+        gate = PhoneSpeechGate()
+        dropTurns()
         problem = nil; muted = false; working = false; liveAt = nil; stage = .connecting
         let before = settled
         let opened = Task {
@@ -412,8 +409,9 @@ struct PhoneCallCaptions {
         // The hang-up's stop may have come as the sound began to open or just after it had, so this start leaves nothing on.
         guard !call.over else { audio.stop(); return }
         call.sound = true
-        for piece in call.early { audio.play(piece) }
+        for piece in call.early { audio.play(piece.pcm, reply: piece.reply) }
         call.early = []
+        follow(call)
         stage = .live; liveAt = Date()
     }
 
@@ -444,9 +442,68 @@ struct PhoneCallCaptions {
         if opening !== current { tellCard(current) }
     }
 
-    /// The last turn moved. A message that opened a round in the conversation takes the caption's place.
+    /// The last turn moved. On a home that sends no turns, a message that opened a round takes the place of the words.
     func turned(from before: PhoneLastTurn?, to now: PhoneLastTurn?) {
-        if on, let now, PhoneConversation.opened(after: before, now) { captions.round(spoken: now.spoken == true) }
+        guard let current, let now else { return }
+        if current.sendsTurns { set(PhoneCallTurns.afterRecord(turns, recorded: recorded())); return }
+        guard PhoneConversation.opened(after: before, now) else { return }
+        current.roundTakes = now.spoken == true ? .captain : .mate
+        set([])
+    }
+
+    private func set(_ next: [PhoneDrawnTurn]) { if turns != next { turns = next } }
+
+    private func dropTurns() { leaving?.cancel(); leaving = nil; set([]); if turnsLeaving { turnsLeaving = false } }
+
+    /// An ended call's turns settle where they stood for a round's reading time; a recorded one then stays as its round.
+    private func keepTurns() {
+        let kept = PhoneCallTurns.ended(turns.filter { !$0.captions })
+        dropTurns()
+        guard !kept.isEmpty else { return }
+        turns = kept
+        leaving = Task { [weak self] in
+            try? await Task.sleep(for: Self.reading)
+            guard !Task.isCancelled else { return }
+            self?.turnsLeaving = true
+            try? await Task.sleep(for: Self.dissolve)
+            guard !Task.isCancelled else { return }
+            self?.dropTurns()
+        }
+    }
+
+    /// The words of a home that sends no turns, one exchange at a time.
+    private func words(_ call: Attempt, heard: String? = nil, said: String = "") {
+        guard !call.sendsTurns else { return }
+        if heard != nil { if call.roundTakes == .captain { return } } else if call.roundTakes != nil { call.roundTakes = .mate; return }
+        call.roundTakes = nil
+        if heard != nil || turns.isEmpty { call.exchanges += 1 }
+        set([PhoneCallTurns.caption(turns.last, heard: heard, said: said, working: working, count: call.exchanges,
+                                    recorded: recorded(), at: Date())])
+    }
+
+    /// Brings the voice's words to where its sound is, and keeps following it until all of it was heard.
+    private func follow(_ call: Attempt) {
+        guard !call.over else { return }
+        let played = turns.reduce(into: [String: PhoneCallPlayed]()) { played, one in
+            if let reply = one.turn.voice?.reply { played[reply] = self.played(call, reply) }
+        }
+        set(PhoneCallTurns.paced(turns) { played[$0] })
+        guard call.sound, played.values.contains(where: \.playing) else { call.pacing?.cancel(); call.pacing = nil; return }
+        guard call.pacing == nil else { return }
+        call.pacing = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.pace)
+                guard !Task.isCancelled, let self else { return }
+                self.follow(call)
+            }
+        }
+    }
+
+    /// Speech that waits for the loudspeaker was not heard yet.
+    private func played(_ call: Attempt, _ reply: String) -> PhoneCallPlayed? {
+        if call.sound { return audio?.played(reply) }
+        let queued = call.early.filter { $0.reply == reply }.reduce(0) { $0 + PhoneCallPlayback.seconds($1.pcm) }
+        return queued > 0 ? PhoneCallPlayed(seconds: 0, queued: queued) : nil
     }
 
     public func dismissProblem() { if problem != nil { problem = nil } }
@@ -464,13 +521,23 @@ struct PhoneCallCaptions {
         case .ended(let reason):
             let problem = Self.refused(reason)
             finish(call, problem == .notStarted ? broken : problem)
-        case .audio(let pcm): if call.sound { audio?.play(pcm) } else { call.early.append(pcm) }
-        case .cut: call.early = []; if call.sound { audio?.cut() }
-        case .heard(let text): captions.heard(text)
-        case .said(let text): captions.said(text)
+        case .audio(let pcm, let reply):
+            if call.sound { audio?.play(pcm, reply: reply) } else { call.early.append((pcm, reply)) }
+            follow(call)
+        case .cut:
+            follow(call)
+            call.early = []
+            if call.sound { audio?.cut() }
+        case .turn(let turn):
+            set(PhoneCallTurns.taken(call.sendsTurns ? turns : [], turn, recorded: recorded(), at: Date()))
+            call.sendsTurns = true
+            follow(call)
+        case .heard(let text): words(call, heard: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        case .said(let text): words(call, said: text)
         case .working(let open):
             working = open > 0
-            if open == 0 { captions.answered() }
+            if open == 0, call.roundTakes == .captain { call.roundTakes = .mate }
+            if !call.sendsTurns, !turns.isEmpty { words(call) }
         case .move(let move): run(move, on: call, callID)
         case .armed(let lit): if armed != lit { armed = lit }
         }
@@ -523,9 +590,11 @@ struct PhoneCallCaptions {
     private func finish(_ call: Attempt, _ problem: Problem?) {
         guard !call.over else { return }
         call.over = true; call.early = []; call.moving = nil
+        call.pacing?.cancel(); call.pacing = nil
         call.sound = false; audio?.stop()
         current = nil
-        gate = PhoneSpeechGate(); captions = PhoneCallCaptions()
+        gate = PhoneSpeechGate()
+        keepTurns()
         stage = .idle; liveAt = nil; muted = false; working = false; armed = nil
         self.problem = problem
     }

@@ -1,10 +1,10 @@
 import { appTool } from "../axi/appToolWords";
 import {
-  API_CALLS_PER_TASK,
   type ApiRoute,
   type Forge,
   type ForgeApi,
   type ForgeApiResponse,
+  isRerunPath,
 } from "../forge";
 import { type ApiDialect, apiDialectAt } from "../forge/api";
 import type { GithubGatewayService, Target } from "./githubGateway";
@@ -25,7 +25,7 @@ const REREAD_DELAY_MS = 2000;
  * What a write the host accepted leaves on its task (`GithubGatewayService.write`):
  * the comment it sent, kept so its own words never wake it, and the run it
  * started or reran, watched from its exact number and its reservation dated,
- * each read spending one call of the task's allowance through the gateway.
+ * each read going as part of the start (`HostCallShare.admit`'s `kept`).
  */
 export class SentWrites {
   constructor(
@@ -34,9 +34,7 @@ export class SentWrites {
       "tasks" | "readChecks" | "now" | "watchRun" | "sleep"
     >,
     private readonly host: {
-      /** The calls each task has spent (`GithubGatewayService.spend`). */
-      calls: ReadonlyMap<string, number>;
-      /** One read, spending one call of the task's allowance (`GithubGatewayService.send`). */
+      /** One read a check's start needs, kept calls included (`GithubGatewayService.send`). */
       send: (
         taskId: string,
         api: ForgeApi,
@@ -50,9 +48,9 @@ export class SentWrites {
    * The workflow's dispatched runs before a GitHub dispatch that will not
    * return its run's number (no `"return_run_details": true`), so the run
    * it starts can still be watched (INF-1428): afterwards, the one run of
-   * that workflow on that ref missing here is its run. One budgeted call,
-   * taken only while the dispatch itself still fits the budget; a failed
-   * read only means no run is found.
+   * that workflow on that ref missing here is its run. It never takes the
+   * last call the host has left, which is the dispatch's; a failed read only
+   * means no run is found.
    */
   async dispatchBaseline(
     taskId: string,
@@ -64,7 +62,7 @@ export class SentWrites {
     if (route.method !== "POST" || !isDispatch(target.forge, restOf(route))) return undefined;
     const body = objectOf(parsed);
     if (body.return_run_details === true) return undefined;
-    if ((this.host.calls.get(taskId) ?? 0) + 2 > API_CALLS_PER_TASK) return undefined;
+    if ((target.api.calls?.left(route.method, route.path) ?? 2) < 2) return undefined;
     const ref = typeof body.ref === "string" ? body.ref.replace(/^refs\/(heads|tags)\//, "") : "";
     try {
       const runs = await this.dispatchedRuns(taskId, target.api, route);
@@ -365,9 +363,22 @@ export const KIND_REST: Record<
  * these at once (INF-729).
  */
 export function startsRun(forge: Forge, route: ApiRoute): boolean {
-  if (!route.own || route.method !== "POST") return false;
-  const rest = route.rest.split("/").map(decodeURIComponent).join("/");
-  return isDispatch(forge, rest) || isPipelineStart(forge, rest) || route.rerun;
+  return route.own && startsAnyRun(forge, route);
+}
+
+/**
+ * A start or rerun on whichever project its path names, as an account's call
+ * has no project of its own. It says only that the call goes in the hour's
+ * last tenth (`HostCallShare.admit`); consent asks `startsRun`.
+ */
+export function startsAnyRun(forge: Forge, route: ApiRoute): boolean {
+  if (route.method !== "POST") return false;
+  const rest = restOf(route);
+  return (
+    isDispatch(forge, rest) ||
+    isPipelineStart(forge, rest) ||
+    isRerunPath(apiDialectAt(forge.kind, forge.host), rest)
+  );
 }
 
 function restOf(route: ApiRoute): string {

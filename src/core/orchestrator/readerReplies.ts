@@ -6,7 +6,7 @@ import {
   notesWithAuthorWordsMarked,
   readerSavedAnswer,
   readerSavedLine,
-  readerWroteReplyCard,
+  readerWroteCard,
   withReaderDataReminder,
 } from "./readerData";
 
@@ -14,7 +14,7 @@ import {
  * A captain's reply under a card as every agent reads it (docs/agents-reach.md,
  * "An unsafe data reader"): their words, the Pointed at block for their notes,
  * then the settings the card sent. A reply under a card whose words a reader
- * wrote (`readerWroteReplyCard`) carries those words beside theirs, so each
+ * wrote (`readerWroteCard`) carries those words beside theirs, so each
  * read here marks them; the record keeps the reply as typed, and the
  * person's screens show it so.
  */
@@ -24,8 +24,8 @@ export type CardReply = {
   answers?: readonly CardAnswer[] | undefined;
 };
 
-export type ReplyOrigins = Parameters<typeof readerWroteReplyCard>[0];
-export type ReplyCard = Parameters<typeof readerWroteReplyCard>[1];
+export type ReplyOrigins = Parameters<typeof readerWroteCard>[0];
+export type ReplyCard = Parameters<typeof readerWroteCard>[1];
 
 /** Where a saved message was typed: its card and the line it was saved as (`AskRecord.typedUnder`). */
 export type TypedUnder = { cardId: string; line: number };
@@ -62,8 +62,7 @@ export function replyMark(cardId: string): (words: string) => string {
  * one reminder (`withReaderDataReminder`). Any other card's reply is as typed.
  */
 export function servedReplyLine(tasks: ReplyOrigins, card: ReplyCard, reply: CardReply): string {
-  if (!readerWroteReplyCard(tasks, card))
-    return cardReplyText(reply.text, reply.notes, reply.answers);
+  if (!readerWroteCard(tasks, card)) return cardReplyText(reply.text, reply.notes, reply.answers);
   return markedReply(reply, replyMark(card.id));
 }
 
@@ -96,7 +95,7 @@ export function servedTypedReply(
   under: ReplyUnder,
 ): { text: string; mark: (words: string) => string } | undefined {
   const { card, message } = under;
-  if (card && !readerWroteReplyCard(tasks, card)) return undefined;
+  if (card && !readerWroteCard(tasks, card)) return undefined;
   const mark = replyMark(typed.cardId);
   const text = (message && writtenAgain(saved, message, mark)) ?? mark(saved);
   return { text: withReaderDataReminder(text), mark };

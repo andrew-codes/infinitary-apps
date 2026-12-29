@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "claude-crew-command-empty-input",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Claude crewmates no longer hang on a command that waits for input",
+      "body": "Some commands a Claude crewmate ran never ended: when a command carried a block of text and also read its input, it waited for input nobody would send, and the crewmate sat inside it until it timed out or was stopped. Those commands now find their input empty and end by themselves.",
+      "noPicture": "No view changes: commands that never ended now end.",
+      "noDocsSite": "No page covers what input a crewmate's commands get.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

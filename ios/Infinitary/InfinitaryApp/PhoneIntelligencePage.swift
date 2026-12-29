@@ -177,7 +177,7 @@ private struct PhoneAccountRow: View {
                     .accessibilityIdentifier("intelligence-caption-\(row.id)")
             }
             Group {
-                Text([row.name, row.sub].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text(PhoneWords.row([row.name, row.sub].filter { !$0.isEmpty }).joined())
                     .font(PhoneFont.data).foregroundStyle(PhoneTheme.secondary).lineLimit(2)
                 ForEach(row.meters) { meter in PhoneAllowanceMeter(meter: meter) }
             }

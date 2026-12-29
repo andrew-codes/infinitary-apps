@@ -16,6 +16,7 @@ A list or a tally can stand as a run's whole fact, as it can fill a blank.
 
 Each state's words on rest, and those of the Lines reference, are a sentence of facts.
 They come from `checksRestSaid`, `waitingUntilSaid`, `overrideRestSaid` and `changeLinesSaid`.
+Those of someone else's pull request, on its Review state and its Careful rigor, name the author's record (`docs/delivery-rigor.md`, "Someone else's pull request").
 The tooltip and the focus line say the same sentence.
 
 A sentence is facts and words shown as they are, such as a reviewer's note.

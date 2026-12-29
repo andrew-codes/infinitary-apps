@@ -187,6 +187,28 @@ describe("the open threads read ahead", () => {
     }
   });
 
+  // INF-19716: a message's other work was read for how it was raised, though the walk asks that
+  // only of a task holding an origin (`ownOrigin`), and most work holds none.
+  it("reads how work was raised only for the work that holds an origin", () => {
+    const f = fixture();
+    try {
+      outsideCensus(() => {
+        seedTask(f.tasks, { id: "root", title: "Plan the release", status: "running" });
+        f.message("m-root", "root");
+        HOPS.part(f, "root", "plain-part");
+        HOPS.report(f, "root", "passed-on");
+      });
+      const { runs } = statementsDuring(f.db, () => f.ending.openThreads());
+      const raised = runs
+        .filter((run) => run.source.startsWith("SELECT id, shape_json FROM"))
+        .flatMap((run) => JSON.parse(String(run.args[0])) as string[]);
+      expect(raised).toContain("passed-on");
+      expect(raised).not.toContain("plain-part");
+    } finally {
+      f.db.close();
+    }
+  });
+
   // Bounded check: every chain of up to three hops of every kind, each chain
   // its own message, all read ahead in one projection.
   it("returns each message's own thread for every chain of up to three links", () => {

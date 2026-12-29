@@ -67,6 +67,9 @@ function generator(seed: number) {
       ["~/", "/", "Application Support"],
       ["file:///Users/sam/", "/", "Application%20Support"],
       ["C:\\Users\\sam\\", "\\", "AppData"],
+      ["C:/Users/sam/", "/", "AppData"],
+      ["C:\\\\Users\\\\sam\\\\", "\\\\", "AppData"],
+      ["\\\\nas\\team\\sam\\", "\\", "Application Support"],
     ] as const);
     const count = Math.max(keys, 1 + Math.floor(next() * 5));
     const holding = new Set<number>();
@@ -85,7 +88,11 @@ function generator(seed: number) {
         const name = last
           ? pick(["README.md", "notes"])
           : signed
-            ? pick([folder(), signedFolder(slash === "\\"), signedFolder(slash === "\\")])
+            ? pick([
+                folder(),
+                signedFolder(slash.startsWith("\\")),
+                signedFolder(slash.startsWith("\\")),
+              ])
             : pick([folder(), between]);
         text += name;
         shown += name;
@@ -124,7 +131,13 @@ function generator(seed: number) {
       ", --out=docs/plan",
     ]);
   const signedPiece = (): Words => {
-    const cut = pick(["/Volumes/Studio Mac", "~/Backups/Studio Mac", "C:\\Backups\\Studio Mac"]);
+    const cut = pick([
+      "/Volumes/Studio Mac",
+      "~/Backups/Studio Mac",
+      "C:\\Backups\\Studio Mac",
+      "D:/Backups/Studio Mac",
+      "\\\\nas\\Backups\\Studio Mac",
+    ]);
     const found = pick([
       () => path(0, true),
       () => path(0, true),

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HookCallback, HookInput } from "@anthropic-ai/claude-agent-sdk";
+import type { SkippedProjectFile } from "@shared/skippedProjectFiles";
 import { describe, expect, it } from "vitest";
 import { installClaudePlugin } from "../../../tests/helpers/claudePluginHome";
 import { codingSpec } from "../../../tests/helpers/codingSession";
@@ -14,7 +15,7 @@ import {
   skillDeclaresHooks,
   stagedSkillNames,
 } from "./claudeClientTools";
-import { claudeProjectResources } from "./claudeProjectResources";
+import { type ClaudeProjectResources, claudeProjectResources } from "./claudeProjectResources";
 import { claudeSessionOptions } from "./claudeSessionOptions";
 
 // INF-4201: with the app's tools plugin a crewmate's session keeps hooks on,
@@ -60,6 +61,41 @@ describe("whether a skill declares hooks", () => {
     ["no frontmatter", "# Rivets\n\nhooks: none here\n"],
   ])("does not count %s", (_, markdown) => {
     expect(skillDeclaresHooks(markdown)).toBe(false);
+  });
+});
+
+// Outside request #1246's approved plan: "no shell command holds a Claude crewmate's turn for more
+// than two minutes", and a run that asked for 3 days "keeps the rest of them". Published clients
+// before 2.1.354 leave a moved command 30 minutes, so they are not handed the time.
+describe("the time a crewmate's command may hold its turn", () => {
+  const handed = (clientVersion?: string, seatOnly = false) => {
+    const coding = codingSpec({
+      binding: { backend: "claude", accountId: "acct_claude" },
+      cwd: ".",
+    });
+    return claudeSessionOptions({
+      spec: seatOnly ? { ...coding, builtins: "none" } : coding,
+      env: {},
+      executable: undefined,
+      ...(clientVersion ? { clientVersion } : {}),
+      stderr: () => {},
+      attachment: { session: { sessionId: randomUUID() } },
+    }).env?.CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS;
+  };
+
+  it.each(["2.1.354", "2.1.358", "2.2.0"])("is two minutes on client %s", (version) => {
+    expect(handed(version)).toBe("120000");
+  });
+
+  it.each(["2.1.234", "2.1.353", undefined])(
+    "stays the client's own on %s, which would cut a 3-day run short",
+    (version) => {
+      expect(handed(version)).toBeUndefined();
+    },
+  );
+
+  it("is never handed to the first mate's seat, which runs no shell", () => {
+    expect(handed("2.1.358", true)).toBeUndefined();
   });
 });
 
@@ -270,12 +306,32 @@ describe("the client skills a session's options keep", () => {
     expect(oneShot.skills).toBeUndefined();
   });
 
-  it("skips a plugin folder without a manifest", () => {
+  it("skips a plugin folder without a manifest", async () => {
     const root = scratchDir("infinitary-no-manifest-");
     writeSkill(join(root, "skills"), "orphan", "---\nname: orphan\n---\nBody.\n");
-    expect(stagedSkillNames([root])).toEqual({ kept: [], unkept: [] });
+    expect(await stagedSkillNames([root])).toEqual({ kept: [], unkept: [] });
   });
 });
+
+/** The gate's refusal words, or undefined when it lets the call through. */
+async function refusal(gate: HookCallback, toolInput: unknown): Promise<string | undefined> {
+  const answer = await gate(
+    {
+      hook_event_name: "PreToolUse",
+      tool_name: "Skill",
+      tool_input: toolInput,
+      tool_use_id: "toolu_skill",
+      session_id: "s",
+      transcript_path: "t",
+      cwd: ".",
+    } as HookInput,
+    "toolu_skill",
+    { signal: new AbortController().signal },
+  );
+  const output = (answer as { hookSpecificOutput?: { permissionDecisionReason?: string } })
+    .hookSpecificOutput;
+  return output?.permissionDecisionReason;
+}
 
 // INF-9557's review: the gate that refuses a skill declaring hooks fails
 // closed for a call it cannot match while some staged skill declares hooks,
@@ -290,33 +346,15 @@ describe("the gate on a Skill call while hooks are on", () => {
     return root;
   }
 
-  /** The gate's refusal words, or undefined when it lets the call through. */
-  async function refusal(plugins: string[], toolInput: unknown): Promise<string | undefined> {
-    const answer = await claudeSkillHooksGate(plugins)(
-      {
-        hook_event_name: "PreToolUse",
-        tool_name: "Skill",
-        tool_input: toolInput,
-        tool_use_id: "toolu_skill",
-        session_id: "s",
-        transcript_path: "t",
-        cwd: ".",
-      } as HookInput,
-      "toolu_skill",
-      { signal: new AbortController().signal },
-    );
-    const output = (answer as { hookSpecificOutput?: { permissionDecisionReason?: string } })
-      .hookSpecificOutput;
-    return output?.permissionDecisionReason;
-  }
-
   const hooked = "---\nname: gauges\nhooks:\n  Stop: []\n---\nBody.\n";
   const plain = "---\nname: rivets\ndescription: Counts.\n---\nBody.\n";
 
   it("matches a skill by a name with a comment after it", async () => {
     const commented = "---\nname: rivets # counts them\ndescription: Counts.\n---\nBody.\n";
     const plugins = [plugin({ gauges: hooked, "rivets-folder": commented })];
-    expect(await refusal(plugins, { skill: "project:rivets" })).toBeUndefined();
+    expect(
+      await refusal(claudeSkillHooksGate(plugins), { skill: "project:rivets" }),
+    ).toBeUndefined();
   });
 
   it("refuses a hooked skill, and a call it cannot read or match, each for its own reason", async () => {
@@ -324,17 +362,106 @@ describe("the gate on a Skill call while hooks are on", () => {
     const hookedWords =
       "This skill declares hooks of its own, and hooks a skill declares do not run in this session, so it was not loaded.";
     const uncheckedWords =
-      "A skill staged in this session now declares hooks, and this call names no skill the app could check, so it was not loaded.";
-    expect(await refusal(plugins, { skill: "project:gauges" })).toBe(hookedWords);
-    expect(await refusal(plugins, {})).toBe(uncheckedWords);
-    expect(await refusal(plugins, { skill: "simplify" })).toBe(uncheckedWords);
-    expect(await refusal(plugins, { skill: "project:rivets" })).toBeUndefined();
+      "A skill staged in this session now declares hooks or leads outside the working copy, and this call names no skill the app could check, so it was not loaded.";
+    expect(await refusal(claudeSkillHooksGate(plugins), { skill: "project:gauges" })).toBe(
+      hookedWords,
+    );
+    expect(await refusal(claudeSkillHooksGate(plugins), {})).toBe(uncheckedWords);
+    expect(await refusal(claudeSkillHooksGate(plugins), { skill: "simplify" })).toBe(
+      uncheckedWords,
+    );
+    expect(
+      await refusal(claudeSkillHooksGate(plugins), { skill: "project:rivets" }),
+    ).toBeUndefined();
   });
 
   it("lets every call through while no staged skill declares hooks", async () => {
     const plugins = [plugin({ rivets: plain })];
-    expect(await refusal(plugins, {})).toBeUndefined();
-    expect(await refusal(plugins, { skill: "simplify" })).toBeUndefined();
+    expect(await refusal(claudeSkillHooksGate(plugins), {})).toBeUndefined();
+    expect(await refusal(claudeSkillHooksGate(plugins), { skill: "simplify" })).toBeUndefined();
+  });
+});
+
+// Nothing a crewmate is served as its project's own comes from outside its
+// working copy, and it is told what was left out (docs/delivery-rigor.md,
+// "Why instruction first"); a fenced session reads nothing past its working
+// copy (docs/agents-reach.md, "An unsafe data reader").
+describe("a Claude crewmate whose working copy links its instructions and skills", () => {
+  const skill = "---\nname: polish\ndescription: Polishes.\n---\nBody.\n";
+
+  function world() {
+    const home = scratchDir("infinitary-claude-links-");
+    const cwd = join(home, "repo");
+    const elsewhere = join(home, "elsewhere", "polish");
+    for (const folder of [join(cwd, ".claude", "skills"), join(cwd, "tools", "polish"), elsewhere])
+      mkdirSync(folder, { recursive: true });
+    writeFileSync(join(home, "elsewhere", "rules.md"), "Kept somewhere else.\n");
+    writeFileSync(join(elsewhere, "SKILL.md"), skill);
+    writeFileSync(join(cwd, "tools", "polish", "SKILL.md"), skill);
+    const read = async () => {
+      const skipped: SkippedProjectFile[] = [];
+      const { project } = await claudeProjectResources(
+        { cwd, projectFilesSkipped: (files) => skipped.push(...files) },
+        home,
+        join(home, "staged"),
+        () => {},
+      );
+      return { project, skipped };
+    };
+    return { home, cwd, elsewhere, read };
+  }
+
+  function prompt(cwd: string, project: ClaudeProjectResources, fenced: boolean): string {
+    const spec = codingSpec({ binding: { backend: "claude", accountId: "acct_claude" }, cwd });
+    return JSON.stringify(
+      claudeSessionOptions({
+        spec: fenced ? { ...spec, fenced: true } : spec,
+        env: {},
+        executable: undefined,
+        stderr: () => {},
+        attachment: { session: { sessionId: randomUUID() }, project },
+      }).systemPrompt,
+    );
+  }
+
+  it.each([
+    { who: "an unsafe data reader", fenced: true },
+    { who: "an ordinary crewmate", fenced: false },
+  ])("serves $who none that lead out of it, and tells it which", async ({ fenced }) => {
+    const { home, cwd, elsewhere, read } = world();
+    symlinkSync(join(home, "elsewhere", "rules.md"), join(cwd, "AGENTS.md"));
+    symlinkSync(elsewhere, join(cwd, ".claude", "skills", "polish"), "junction");
+    const { project, skipped } = await read();
+    expect(skipped).toEqual([
+      { path: "AGENTS.md", why: "outside" },
+      { path: ".claude/skills/polish", why: "outside" },
+    ]);
+    expect(project.skillsPlugin).toBeUndefined();
+    const served = prompt(cwd, project, fenced);
+    expect(served).not.toContain("Kept somewhere else.");
+    expect(served).toContain("AGENTS.md, .claude/skills/polish");
+  });
+
+  it("serves those that stay inside it, until one leads out", async () => {
+    const { home, cwd, elsewhere, read } = world();
+    writeFileSync(join(cwd, "CLAUDE.md"), "Rivets are counted in pairs.\n");
+    symlinkSync("CLAUDE.md", join(cwd, "AGENTS.md"));
+    symlinkSync(join(cwd, "tools", "polish"), join(cwd, ".claude", "skills", "polish"), "junction");
+    const { project, skipped } = await read();
+    expect(skipped).toEqual([]);
+    expect(prompt(cwd, project, false)).toContain("Rivets are counted in pairs.");
+    expect(project.stagedSkills).toEqual(["project:polish"]);
+
+    const gate = claudeSkillHooksGate([project.skillsPlugin as string], {
+      plugin: project.skillsPlugin as string,
+      cwd,
+    });
+    expect(await refusal(gate, { skill: "project:polish" })).toBeUndefined();
+    renameSync(join(cwd, "tools", "polish"), join(home, "moved"));
+    symlinkSync(elsewhere, join(cwd, "tools", "polish"), "junction");
+    expect(await refusal(gate, { skill: "project:polish" })).toBe(
+      "This project skill now leads outside the working copy through a link, so it was not loaded.",
+    );
   });
 });
 

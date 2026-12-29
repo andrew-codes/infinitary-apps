@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { inSeatCommands } from "../axi/appToolWords";
 import { createAppTools } from "../pi/appTools";
 import { buildFirstmateSystemPrompt, FIRSTMATE_PROMPT_CORE } from "../pi/piResources";
 import { BUILTIN_RUNBOOK_ORDER, Runbooks } from "../runbooks/runbooks";
@@ -17,7 +18,7 @@ import {
 /**
  * The rule (INF-10098, docs/orchestrator-contract.md, "Guides read when
  * their moment comes"): every guide the first mate's instructions name, the
- * read they name answers whole. A guide the prompt names and the read cannot
+ * read they name answers whole, its tools named by their commands. A guide the prompt names and the read cannot
  * answer is a rule the first mate is told exists and can never read.
  *
  * A bounded check over the real bundled runbooks: every switch setting with
@@ -88,10 +89,10 @@ describe("every guide the first mate is told of, its read answers whole", () => 
         expect(byId.value, `${label}: ${manifest.id}`).toEqual({
           guide: manifest.id,
           runbook: manifest.name,
-          text: whole,
+          text: inSeatCommands(whole),
         });
         // The index line shows the runbook's name beside its id, so a read by name answers the same.
-        expect(JSON.parse(await read(manifest.name)).value.text).toBe(whole);
+        expect(JSON.parse(await read(manifest.name)).value.text).toBe(inSeatCommands(whole));
       }
       for (const manifest of withGuide.filter((each) => !on.has(each.id)))
         expect(await read(manifest.id)).toMatch(/could not answer: No runbook guide/);
@@ -113,7 +114,11 @@ describe("every guide the first mate is told of, its read answers whole", () => 
     );
     expect(books.firstmate().text).not.toMatch(/^- sequences /m);
     const { value } = JSON.parse(await appState(books)("sequences"));
-    expect(value).toEqual({ guide: "my-workflows", runbook: "My workflows", text: edited.trim() });
+    expect(value).toEqual({
+      guide: "my-workflows",
+      runbook: "My workflows",
+      text: inSeatCommands(edited.trim()),
+    });
   });
 
   // docs/runbooks.md lets a person turn the built-in back on beside its copy; the read of its id then
@@ -130,7 +135,7 @@ describe("every guide the first mate is told of, its read answers whole", () => 
     expect(index).toMatch(/^- sequences \(/m);
     const builtin = readFileSync(join(root, "sequences", "guide.md"), "utf8").trim();
     expect(JSON.parse(await appState(books)("sequences")).value.guide).toBe("sequences");
-    expect(JSON.parse(await appState(books)("sequences")).value.text).toBe(builtin);
+    expect(JSON.parse(await appState(books)("sequences")).value.text).toBe(inSeatCommands(builtin));
     expect(JSON.parse(await appState(books)("my-workflows")).value.guide).toBe("my-workflows");
   });
 
@@ -143,17 +148,17 @@ describe("every guide the first mate is told of, its read answers whole", () => 
       const { value } = JSON.parse(await read(name));
       expect(value).toEqual({
         guide: name,
-        text: FIRSTMATE_GUIDES[name as keyof typeof FIRSTMATE_GUIDES],
+        text: inSeatCommands(FIRSTMATE_GUIDES[name as keyof typeof FIRSTMATE_GUIDES]),
       });
     }
     // The two moved whole from the core keep their first and last words.
-    expect(JSON.parse(await read("escalation")).value.text).toBe(ESCALATION_GUIDE);
+    expect(JSON.parse(await read("escalation")).value.text).toBe(inSeatCommands(ESCALATION_GUIDE));
     expect(ESCALATION_GUIDE).toMatch(
       /^Only when the user rejects a result.*Carry the host's other hold ways as actions\.$/,
     );
-    expect(JSON.parse(await read("follow-ups")).value.text).toBe(FOLLOW_UPS_GUIDE);
+    expect(JSON.parse(await read("follow-ups")).value.text).toBe(inSeatCommands(FOLLOW_UPS_GUIDE));
     expect(FOLLOW_UPS_GUIDE).toMatch(
-      /^Search tasks first;.*Partial or unsure tasks stay with a verdict\.$/,
+      /^Crewmates file follow-ups at high or normal\..*Partial or unsure tasks stay with a verdict\.$/,
     );
   });
 
@@ -164,7 +169,8 @@ describe("every guide the first mate is told of, its read answers whole", () => 
     const text = JSON.parse(await appState(booksWith(new Set()))("composition")).value.text;
     const prompt = buildFirstmateSystemPrompt();
     for (const passage of [
-      "Any body may bring its own <style>, classes, <canvas> and an inline <script> (no src)",
+      "Any body may bring its own <style>, classes, <canvas> and an inline <script>, which may add behavior",
+      'A body may name a code library as <script src="path.js"></script>',
       "Motion may start on arrival, a press or a drag, and may play once or loop",
       "Answers, plans, decisions and notes may include demos.",
       'Pictures in one <figure class="inf-pictures"> are a group',
@@ -180,7 +186,9 @@ describe("every guide the first mate is told of, its read answers whole", () => 
     expect(text).toContain(
       "named by its absolute path in the evidence folder of a task the card names in task_id or related",
     );
-    expect(text).toContain("only through the reads and sql views emit_card declares");
+    expect(text).toContain(
+      "only through the reads and sql views infinitary-card-axi emit declares",
+    );
     // The demo and sound markup reaches a crewmate only in its evidence paragraph, which the first mate never reads.
     expect(text).toContain('<figure data-inf-demo="path.mp4"><img src="poster.png"');
     expect(text).toContain('<figure data-inf-sound="path.m4a">');

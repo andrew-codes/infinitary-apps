@@ -788,8 +788,8 @@ export function buildEmittedCard(
         ...(danger ? { danger: true } : {}),
         ...(action.declines ? { declines: true as const } : {}),
         ...(action.care ? { care: action.care } : {}),
-        ...(action.confirmDiscard ? { confirmDiscard: true as const } : {}),
         ...(action.critique ? { critique: true as const } : {}),
+        ...(action.advise ? { advise: true as const } : {}),
         ...(action.until ? { until: action.until } : {}),
       };
     });

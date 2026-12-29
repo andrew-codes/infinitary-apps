@@ -28,7 +28,9 @@ function otherSystemOnly(path: string): boolean {
     path.startsWith("scripts/linux-") ||
     path.startsWith("scripts/mac-") ||
     path === "scripts/load-supervisor.c" ||
+    path === "scripts/task-keeper.c" ||
     path === "scripts/fseventsd-restart.c" ||
+    path === "scripts/folder-watch.c" ||
     path === "scripts/git-launcher.c"
   );
 }

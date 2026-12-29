@@ -10,7 +10,7 @@ import { windowsPowerShell, windowsPowerShellEnv } from "../storage/ownerOnly";
 import type { BuildDownload } from "./releaseBuilds";
 import { UPDATE_CHANNEL_MARKER } from "./updateChannels";
 import {
-  downloadChecked,
+  downloadUpdate,
   readChannelMarker,
   rememberUpdateChannel,
   restoreChannelMarker,
@@ -33,8 +33,9 @@ import {
  * Version row (`takeWindowsHandOverResult`).
  *
  * Nothing here checks who published the installer yet: until the Windows
- * package is signed, an update trusts the download site and its checksum,
- * as a Linux package does.
+ * package is signed, an update trusts only the checksum our download host
+ * published, as a Linux package does, whichever place sent the file
+ * (./updateSource.ts).
  */
 
 export type WindowsInstallation = {
@@ -433,7 +434,7 @@ export function createWindowsInstaller(
     let earlier: string | null = null;
     let remembered = false;
     try {
-      await downloadChecked(options.fetchImpl, plan.download, file);
+      await downloadUpdate(options.fetchImpl, plan.download, file);
       await beforeReplace?.();
       try {
         earlier = await readChannelMarker(options.dataRoot);

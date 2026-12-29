@@ -1,12 +1,12 @@
 /**
  * INF-8232's plan, part 3 ("Give a GitHub write one tool rule and one
- * approval card"): a crewmate's github_write that the app keeps goes to the
+ * approval card"): a crewmate's infinitary-forge-axi write that the app keeps goes to the
  * write action of the connection serving its sign-in, so it asks on the
  * app's approval card under the integrations' typed yeses, and the next
  * write a yes covers goes with no card through either tool. A yes from the
  * action gate passes no write; a write that asks needs the crewmate's
  * reason; and a task on a computer that cannot give one keeps today's ask.
- * Each case drives the crewmate's github_write tool and the integrations
+ * Each case drives the crewmate's infinitary-forge-axi write tool and the integrations
  * call over the GitHub stand-in, and reads what reached it and the record.
  */
 import type { IntegrationAsk } from "@shared/writeAsk";
@@ -26,7 +26,7 @@ const REASON = "File the meter bug the captain found where the site tracks it.";
 
 const ISSUE = { method: "POST", path: "/repos/acme/site/issues", body: '{"title":"meter"}' };
 
-describe("a kept github_write goes on the app's approval card", () => {
+describe("a kept infinitary-forge-axi write goes on the app's approval card", () => {
   it("asks once for another repository, then Allow for this task lets the next one go with no card through either tool (R2)", async () => {
     const { write, integrations, presented, asksOf, seen } = await oneCard();
     const before = seen.length;
@@ -84,7 +84,7 @@ describe("a kept github_write goes on the app's approval card", () => {
     const { write, presented, asksOf, seen } = await oneCard();
     const before = seen.length;
     const answer = (await write.run(ISSUE)).text;
-    expect(answer).toContain("call github_write again with reason");
+    expect(answer).toContain("call infinitary-forge-axi write again with reason");
     expect(presented).toEqual([]);
     expect(asksOf("task-1")).toEqual([]);
     expect(seen).toHaveLength(before);
@@ -172,12 +172,12 @@ describe("a shipping task starts its own project's check", () => {
       const answer = await crewmate.call("GitHub", "write", input, undefined, REASON);
       expect(answer.refused).toBe("refused");
       expect(answer.text).toContain(
-        "Call github_write with method POST, path /repos/octo/meter/actions/workflows/verify.yml/dispatches and the same body.",
+        "Call infinitary-forge-axi write with method POST, path /repos/octo/meter/actions/workflows/verify.yml/dispatches and the same body.",
       );
       const ahead = await crewmate.ahead?.([
         { name: "GitHub", action: "write", input, reason: REASON },
       ]);
-      expect(JSON.stringify(ahead)).toContain("Call github_write with method POST");
+      expect(JSON.stringify(ahead)).toContain("Call infinitary-forge-axi write with method POST");
     }
     expect(reviews).toEqual([]);
     expect(presented).toEqual([]);
@@ -327,7 +327,7 @@ describe("an intake send task's reply on its own project", () => {
     expect(blocked).toContain("Crew actions is Automatic review");
     expect(presented.map((ask) => ask.once)).toEqual([true, undefined]);
     // The reviewer read the write once, as github_write; its connection's call reused that answer.
-    expect(reviews.map((review) => review.tool)).toEqual(["github_write"]);
+    expect(reviews.map((review) => review.tool)).toEqual(["infinitary-forge-axi write"]);
     expect(seen).toHaveLength(before);
 
     world.setVerdict("allow");

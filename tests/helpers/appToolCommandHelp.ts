@@ -9,8 +9,8 @@ import {
   APP_TOOL_COMMANDS,
   isBridgedAppTool,
 } from "../../src/core/axi/appToolRegistry";
-import { appCommandLines } from "../../src/core/axi/appToolSwitch";
 import { runTaskAxiCli } from "../../src/core/axi/cli";
+import { appCommandLines } from "../../src/core/axi/servedAppCommands";
 import { CREWMATE_TOOLS } from "../../src/core/pi/crewmateTaskTools";
 
 /**

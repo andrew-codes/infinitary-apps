@@ -1,6 +1,7 @@
 import { checkTimes, ForgeError } from "../../forge";
 import {
   type ForgeWorkflows,
+  mayBeReplaced,
   replacementOf,
   WORKFLOW_JOB_PAGES,
   WORKFLOW_JOBS_PER_PAGE,
@@ -42,6 +43,8 @@ type PipelineJson = {
     commit?: { hash?: string } | null;
     selector?: { type?: string; pattern?: string } | null;
   } | null;
+  /** What started it: `pipeline_trigger_manual` when someone asked for it, `pipeline_trigger_push` on a push. */
+  trigger?: { type?: string } | null;
   created_on?: string | null;
   completed_on?: string | null;
 };
@@ -78,6 +81,7 @@ export class BitbucketWorkflows implements ForgeWorkflows {
     private readonly client: BitbucketClient,
     private readonly repositoryPath: () => string,
     private readonly webPath: () => string,
+    private readonly defaultBranch: () => Promise<string>,
   ) {}
 
   async run(id: number): Promise<WorkflowRun> {
@@ -88,6 +92,9 @@ export class BitbucketWorkflows implements ForgeWorkflows {
     const cancelled = await this.pipeline(id);
     const own = workflowOf(cancelled);
     if (own === undefined) return undefined;
+    const branch = cancelled.target?.ref_type === "branch" ? cancelled.target.ref_name : undefined;
+    const byHand = cancelled.trigger?.type === "pipeline_trigger_manual";
+    if (branch && !(await mayBeReplaced({ branch, byHand }, this.defaultBranch))) return undefined;
     const read = await this.client.get<{ values?: PipelineJson[] } | null>(
       `${this.repositoryPath()}/pipelines?sort=-created_on&pagelen=${NEWEST_PIPELINES}`,
     );

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "away-computer-account-items",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Accounts on a computer that is asleep no longer say to update it",
+      "body": "While another of your computers was asleep or offline, its accounts' menu items in Settings, Intelligence, such as Use on, Keep going on credits, Rename and Paused, said to update Infinitary there first, even when it was up to date. They now stay as that computer last offered them, and picking one says the computer is out of reach. Add project says the same beside an account on a computer that is away.",
+      "noPicture": "Only menu items on a computer that is asleep or offline change, from dimmed with a wrong line to what they already show while it is awake.",
+      "noDocsSite": "No docs site page describes what an account's menu shows while its computer is asleep or offline.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

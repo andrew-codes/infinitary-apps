@@ -33,6 +33,7 @@ import type {
   SessionBinding,
   SessionFactory,
   SessionImage,
+  SessionSpec,
 } from "../../src/core/session/session.ts";
 import type { BoundTool, ToolOutput } from "../../src/core/session/tools.ts";
 import { readSession } from "../../src/core/storage/sessionReader.ts";
@@ -48,13 +49,13 @@ import { type ReachedTool, RecordedRefusal, reachedToolsOf, shellCallOf } from "
 import { approvalHost, refuseOverlap } from "./host.ts";
 import { readOnlyVault } from "./readOnlyVault.ts";
 import {
-  armMismatch,
   commandHelpBytes,
+  commandsMismatch,
   firstUseReads,
-  inToolArm,
-  servedInArm,
-  type ToolArm,
-} from "./toolArm.ts";
+  servedAsCommands,
+} from "./servedCommands.ts";
+import { ceilingReading } from "./claudeCodeCompareCeiling.ts";
+import { type Computer, computerWords, type Selection, thisComputer } from "./claudeCodeCompareChange.ts";
 import type { ComparisonReceipt } from "./claudeCodeCompareRecords.ts";
 import { type CompareCase, type MeteredPhase, checkCompareRoles, comparedSignIn, comparisonMeter } from "./claudeCodeCompareRuntime.ts";
 import { COMPARE_CLIENT_CHANGED, COMPARE_LIMITS } from "./claudeCodeCompareScore.ts";
@@ -125,8 +126,6 @@ export type Sheet = {
   version: string;
   sourceHash: string;
   module: string;
-  /** How the evaluated crewmates reach the app's tools (docs/account-evaluation.md, "Tools or commands"). */
-  arm: ToolArm;
   roles: Record<Role, AccountModel>;
   limits: Limits;
   /**
@@ -163,6 +162,14 @@ export type Sheet = {
     cases: CompareCase[];
     design: string;
     expectedPairs: number;
+    /** The seats, tasks and repeats a filtered sheet keeps; such a sheet alone gives no verdict. */
+    only?: Selection;
+    /** Whether the version was in main's history; a change under test is not yet. */
+    mergedVersion: boolean;
+    /** What every run on this sheet is timed on. */
+    computer: Computer;
+    timing: string;
+    ceiling: ReturnType<typeof ceilingReading>;
   };
 };
 export type EvalHost = Awaited<ReturnType<typeof approvalHost>>;
@@ -182,6 +189,8 @@ export type WorkspaceHost = EvalHost & {
    * `FOLLOW_UPS` times, each on the same session, as a running crewmate takes them.
    */
   followUp?: () => Promise<string | undefined>;
+  /** The whole spec as the app opens it, its shell and task channel laid in, such as into a task's container. */
+  enclose?: (spec: SessionSpec) => Promise<SessionSpec>;
 };
 /** How many follow-up messages one case's session may take after its first turn. */
 export const FOLLOW_UPS = 3;
@@ -213,6 +222,11 @@ export type EvaluationModule = {
    * grows never shortens a case below what its module states.
    */
   wholeAllowances?: boolean;
+  /**
+   * A refused or failed call ends only its own case. For a module whose right answer may be a call
+   * the runner holds, such as closing finished work, which would otherwise leave the rest unrun.
+   */
+  refusalsEndCase?: boolean;
   /** A module whose cases must not run again on a provider failure sets 0; at most 2. */
   providerReruns?: number;
   /** Whole-task cases: coding tools in a working copy, under these limits instead of byte reservations. */
@@ -223,6 +237,9 @@ export type EvaluationModule = {
     roundInput: number;
     design: string;
     expectedPairs: number;
+    only?: Selection;
+    /** Read by the launcher from the repository; the full round is refused without it. */
+    mergedVersion?: boolean;
     continuation: boolean;
   };
 };
@@ -242,8 +259,6 @@ export type Options = {
   approvedHash?: string;
   live?: boolean;
   claudeCrewTurn?: boolean;
-  /** Tools unless named: the arm every case's host is prepared in. */
-  arm?: ToolArm;
 };
 /**
  * Where a seat's sessions open, and what stops a Claude seat's client (`stoppableClient`) when a
@@ -472,7 +487,9 @@ export function accountModels(
   const choose = (ref: { accountId: string; provider: string; model: string }): AccountModel => {
     const account = vault.get(ref.accountId);
     if (!account || !account.enabled || account.providerId !== ref.provider)
-      throw new Error("Account is missing, disabled, or belongs to another provider");
+      throw new Error(
+        `Account ${ref.accountId} is missing, disabled, or belongs to another provider in ${userData}; name another app data folder with --user-data DIR`,
+      );
     if (account.cutOff) throw new Error("Account has a standing cut-off; run refused");
     return {
       ...ref,
@@ -717,8 +734,8 @@ export function evaluationLimits(evaluation: EvaluationModule): Limits {
 }
 
 /**
- * One case's isolated host, prepared in the run's arm. A seat that does not serve its arm (a module
- * whose host ignores it) is refused before any model is called.
+ * One case's isolated host. A seat that does not serve the app's tools as commands (a module whose
+ * host leaves one typed) is refused before any model is called.
  */
 export async function prepareHost(
   evaluation: EvaluationModule,
@@ -728,28 +745,27 @@ export async function prepareHost(
   protectedDirs: readonly string[],
   comparison?: CompareCase,
 ): Promise<EvalHost & { firstUseReads: number; helpBytes: number; ownShell?: BoundTool | undefined }> {
-  const arm = comparison?.seat === "plain" ? "tools" : (options.arm ?? "tools");
-  const host = await inToolArm(arm, () =>
-    evaluation.host(
-      test,
-      dir,
-      { provider: options.roles[test.role].provider, id: options.roles[test.role].model },
-      protectedDirs,
-    ),
+  const host = await evaluation.host(
+    test,
+    dir,
+    { provider: options.roles[test.role].provider, id: options.roles[test.role].model },
+    protectedDirs,
   );
+  // The comparison's plain Claude has none of the app's tools or words.
+  if (comparison?.seat === "plain") return Object.assign(host, { firstUseReads: 0, helpBytes: 0 });
   if (test.role === "firstmate") host.spec = { ...host.spec, tools: host.spec.tools.map(withoutEffects) };
   const original = host.prompt;
-  const served = servedInArm(arm, test.role, host);
+  const served = servedAsCommands(test.role, host);
   if (comparison?.seat === "firstmate") served.prompt = original;
   const own = served.ownShell !== undefined;
-  const mismatch = armMismatch(arm, test.role, served.spec.tools, served.fenced, own);
+  const mismatch = commandsMismatch(test.role, served.spec.tools, served.fenced, own);
   if (mismatch) {
     await host.close();
     throw new Error(mismatch);
   }
   return Object.assign(served, {
-    firstUseReads: firstUseReads(arm, test.role, host),
-    helpBytes: await commandHelpBytes(arm, test.role, host, served),
+    firstUseReads: firstUseReads(test.role, host),
+    helpBytes: await commandHelpBytes(test.role, host, served),
   });
 }
 
@@ -762,9 +778,9 @@ export async function runEvaluation(
   let limits = evaluationLimits(evaluation);
   if (comparison) {
     checkCompareRoles(options.roles);
-    if (options.arm !== "commands" || comparison.cases.length !== evaluation.cases.length ||
+    if (comparison.cases.length !== evaluation.cases.length ||
       limits.providerReruns !== 0 || hash(limits.workspace) !== hash(COMPARE_LIMITS))
-      throw new Error("The Claude comparison needs the commands arm and matched workspace limits without retries");
+      throw new Error("The Claude comparison needs matched workspace limits without retries");
     if (!(await comparisonClientHolds(comparison.client, deps.clientBase?.())))
       throw new Error("The comparison needs its manifest's Claude client, reporting the manifest's version");
   }
@@ -784,8 +800,9 @@ export async function runEvaluation(
     !Number.isSafeInteger(limits.builderCalls) ||
     limits.builderCalls < 1 ||
     // A builder that looks at each picture it captures, as the picture evaluation's do, needs more
-    // requests than one that only reads and reports.
-    limits.builderCalls > 16
+    // requests than one that only reads and reports, and an intake sender that owes two thank-yous
+    // more again (`TWO_THANK_YOUS_CALLS`).
+    limits.builderCalls > 24
   )
     throw new Error("Invalid builder call allowance");
   if (
@@ -897,7 +914,6 @@ export async function runEvaluation(
     version: options.version,
     sourceHash: options.sourceHash,
     module: evaluation.name,
-    arm: options.arm ?? "tools",
     roles: options.roles,
     limits,
     rerunRoom: {
@@ -917,6 +933,11 @@ export async function runEvaluation(
             cases: comparison.cases,
             design: comparison.design,
             expectedPairs: comparison.expectedPairs,
+            ...(comparison.only ? { only: comparison.only } : {}),
+            mergedVersion: comparison.mergedVersion ?? true,
+            computer: thisComputer(),
+            timing: `Times on this sheet compare only with runs on ${computerWords(thisComputer())}. Tokens compare across computers, since the provider counts them.`,
+            ceiling: ceilingReading(comparison.roundInput, comparison.cases.map(({ group, seat }) => ({ task: group.split("-")[0]!, seat }))),
           },
         }
       : {}),
@@ -932,7 +953,7 @@ export async function runEvaluation(
     options.live && claude
       ? claudeRoleFolders(userData, options.roles, deps.crewFolder ?? claudeCrewFolder())
       : {};
-  if (comparison && folders.builder) refusePlainAccount(folders.builder);
+  if (comparison?.cases.some(({ seat }) => seat === "plain") && folders.builder) refusePlainAccount(folders.builder);
   mkdirSync(out, { recursive: true });
   if (existsSync(join(out, "run-started.json")))
     throw new Error(
@@ -1023,6 +1044,7 @@ export async function runEvaluation(
         const cut = (reason: string) => {
           bounded = reason;
           if (reason === "case call limit" || (workspace && CASE_CUTS.has(reason))) return;
+          if (evaluation.refusalsEndCase && reason === "tool refusal or failure") return;
           stop = reason;
         };
         /**
@@ -1132,7 +1154,7 @@ export async function runEvaluation(
                 let images: ToolOutput["images"];
                 let hostText: string | undefined;
                 // The app tool a stand-in shell call reached, which the call is recorded and
-                // scored as (docs/account-evaluation.md, "Tools or commands").
+                // scored as (docs/account-evaluation.md, "The app's tools as commands").
                 let called = { name: tool.name as string, args: args as unknown };
                 let shell: ReturnType<typeof shellCallOf>;
                 // Each tool a stand-in line reached, in order, with its own result: a line may
@@ -1181,6 +1203,8 @@ export async function runEvaluation(
                       return true;
                     });
                     shell = shellCallOf(answer);
+                    // A command that fails is an error result in each client's own shell.
+                    if (shell && shell.exitCode !== 0) refusedByApp = true;
                     reached = reachedToolsOf(answer);
                     if (reached.length === 1) called = { name: reached[0]!.tool, args: reached[0]!.params };
                     appRefused = reached.some((call) => call.refusal !== undefined);
@@ -1262,7 +1286,7 @@ export async function runEvaluation(
                 }).run({ command, argv, cwd });
                 return { exitCode: exitCode ?? 1, stdout: text };
               });
-            session = await watcher.factory(connect.factory).open({
+            const opening: SessionSpec = {
               ...host.spec,
               ...(channel ? { shell: withCaseShell(host.spec.shell, channel.shell) } : {}),
               // Claude's client keeps its own scratch, which it never removes, in
@@ -1292,11 +1316,16 @@ export async function runEvaluation(
                   retries: LIMITS.retries,
                 },
               },
-            });
+            };
+            session = await watcher
+              .factory(connect.factory)
+              .open((await (host as WorkspaceHost).enclose?.(opening)) ?? opening);
             // A whole task waits for its builder's background work as a paired trial does.
             if (comparison || workspace) background = new BackgroundWork(session);
+            const observe = host.observe;
             unsubscribe = session.subscribe((event) => {
               background?.observe(event);
+              observe?.(event);
               if (event.type === "turn_end") turnUsages.push(turnUsage(event.usage));
               if (event.type === "request_started") {
                 requestsBegun++;

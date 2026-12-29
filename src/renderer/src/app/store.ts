@@ -1,3 +1,4 @@
+import type { ForgeSignInOn } from "@shared/cardEffects";
 import type { StripPage } from "@shared/conversation";
 import type { DeviceArrival } from "@shared/deviceArrival";
 import type { ThisMac } from "@shared/devices";
@@ -59,8 +60,8 @@ import { type VoiceSlice, voiceSlice } from "./voice";
  */
 export type ShellView = "home" | "settings";
 
-/** What command search lists alone: open cards (Go to a card) or Settings' rows (Find a setting). */
-export type CommandSearchOnly = "cards" | "settings" | null;
+/** What command search lists alone: open cards (Go to a card), the shown card's sections (Go to a section) or Settings' rows (Find a setting). */
+export type CommandSearchOnly = "cards" | "sections" | "settings" | null;
 
 /** The window's own state: where it is, what it read from the core, and its boot. */
 type ShellCore = {
@@ -190,7 +191,7 @@ type ShellCore = {
    */
   pendingPrivateSite: string | null;
   /** A computer's own sign-in where projects live that Settings -> Projects starts on arrival. */
-  pendingDeviceForgeSignIn: { deviceId: string; host: string } | null;
+  pendingDeviceForgeSignIn: ForgeSignInOn | null;
   /**
    * What this app is on its Mac (docs/view.md): the one holding Firstmate,
    * or one controlling Firstmate on another Mac, with how well it hears it.
@@ -832,6 +833,7 @@ export const useShellStore = create<ShellState>()((set, get) => ({
         ...(event.eligibility ? { eligibility: event.eligibility } : {}),
         ...(event.words ? { words: event.words } : {}),
         ...(event.withdrawn ? { withdrawn: true as const } : {}),
+        ...(event.interrupted ? { interrupted: true as const } : {}),
       };
       set((s) => {
         const turn = s.lastTurn;

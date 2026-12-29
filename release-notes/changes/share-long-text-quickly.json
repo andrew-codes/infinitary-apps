@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "share-long-text-quickly",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Sharing a card with a long log opens quickly",
+      "body": "The Share panel of a card holding a long log, such as a test run's output with encoded text in it, now opens within a second and hides the same private details. Before, it could take several seconds while the app searched the log for private details.",
+      "noPicture": "The Share panel looks the same; it opens sooner.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

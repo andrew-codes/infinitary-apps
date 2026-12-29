@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "call-voice-sentences-spaced",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "On a call, your first mate's sentences no longer run together",
+      "body": "When your first mate's voice said two things in a row on a call, its words could show with no space between the sentences, such as \"Going to card four.No card is titled card four.\" They now show with a space, above the message box and on your iPhone, iPad and Android phone.",
+      "noPicture": "The fix adds one ordinary space between two sentences, which a picture of the fixed line does not set apart from any other text.",
+      "noDocsSite": "The first mate page's call section says the voice's words show above the message box; it never described them running together.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

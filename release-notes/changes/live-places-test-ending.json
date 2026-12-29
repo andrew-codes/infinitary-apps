@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "live-places-test-ending",
+      "reason": "Internal: the test that follows Google and X content waits for every conversation it opened to close, and for every sweep of that content under way to end, before it removes its folder, so a run no longer fails on a folder either made again. Nothing a person sees in the app changes."
+    }
+  ]
+}

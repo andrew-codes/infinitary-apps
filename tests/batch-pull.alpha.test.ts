@@ -5,6 +5,7 @@ import {
   BATCH_PULL_CONFIRM,
   BATCH_PULL_GROUP_CONFIRM,
 } from "../scripts/batch-pull.mjs";
+import { DESKTOP_GROUPS } from "../scripts/check-lanes.mjs";
 import { verifyBatchEvidence } from "../scripts/main-alpha-proof.mjs";
 import {
   confirmedRun,
@@ -95,7 +96,7 @@ describe("the alpha's proof following a covered push to a batch pull request's r
 describe("the batch's verdict and the alpha's proof, as they stood with the first-failure job", () => {
   const SWEEP = "Merge batch · Desktop checks / Merge batch · ";
   const unit = `${SWEEP}${FAILED_JOB.slice(FAILED_JOB.lastIndexOf(" · ") + " · ".length)}`;
-  const macJourneys = `${SWEEP}Desktop journeys (Mac; group 2/10)`;
+  const macJourneys = `${SWEEP}Desktop journeys (Mac; group 2/${DESKTOP_GROUPS.length})`;
   const macNative = `${SWEEP}Replay and package (Mac)`;
   const linuxJourney = runJobNames("batch-pull-request.yml", passedRun)
     .findLast((name) => name.includes("App journeys (Linux; serial group "))
@@ -229,6 +230,7 @@ describe("the batch's verdict and the alpha's proof, as they stood with the firs
       // A batch that touches no Windows-relevant file, so its Windows check skips.
       "windows-paths": { result: "success", outputs: { windows: "false" } },
       windows: { result: "skipped" },
+      "desktop-paths": { result: "success", outputs: { "desktop-skip": "false" } },
       "android-paths": { result: "success", outputs: { android: "false" } },
       android: { result: "skipped" },
       "mac-retry": { result: "skipped" },

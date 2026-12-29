@@ -6,6 +6,7 @@ import {
   LEFT_OUT_WORDS,
   type MergedBase,
 } from "../../src/core/batches/combine";
+import type { ConfirmedFix } from "../../src/core/batches/trial";
 import type { BatchUnmerged } from "../../src/core/batches/unmerged";
 import type {
   Forge,
@@ -193,6 +194,10 @@ function standInHost(ways: MergeWays) {
     duringClose: undefined as (() => void) | undefined,
     /** The host does not answer a pull request's reading, as when GitHub answers 502. */
     pullUnreadable: false,
+    /** Every pull request's reading waits for this, so the pass asking keeps the record it read. */
+    pullWaits: undefined as Promise<void> | undefined,
+    /** Something that happens as the host is next asked for a pull request, once. */
+    duringPull: undefined as (() => void) | undefined,
     /** The connection drops as the next pull request opens: its answer is lost, and so is every read after. */
     loseNextOpen: false,
     offline: false,
@@ -346,6 +351,10 @@ function standInHost(ways: MergeWays) {
       host.rewrites.push({ number: pull.number, ...(title ? { title } : {}) });
     },
     pull: async (number: number): Promise<ForgePull> => {
+      if (host.pullWaits) await host.pullWaits;
+      const act = host.duringPull;
+      host.duringPull = undefined;
+      act?.();
       if (host.pullUnreadable) throw new ForgeError("transient", "GitHub answered 502.");
       const pull = synced(host.pulls.get(number) as StandInPull);
       return {
@@ -469,6 +478,8 @@ function standInHost(ways: MergeWays) {
  * app has read the branch without it, or it never lands.
  */
 export type PushCut = "landed" | "lands-later" | "lost";
+/** A read a pass makes that a test can keep waiting (`slowRead`). */
+export type SlowRead = "combine" | "builtOnVersion" | "story" | "checks";
 
 export function setup(
   ways: MergeWays = EVERY_WAY,
@@ -513,6 +524,13 @@ export function setup(
       land?.();
     }
   };
+  const { checks } = forge;
+  forge.checks = async (change) => {
+    await slowReads.get("checks");
+    return checks(change);
+  };
+  /** The story each task last confirmed on its own branch, which the app keeps across a restart. */
+  const confirmedStories = new Map<string, ConfirmedFix>();
   /** Each task's standing merge approval: the version the captain approved. */
   const approvals = new Map<string, string>();
   const approvedOrigins = new Map<string, string | null>();
@@ -562,6 +580,10 @@ export function setup(
   /** The looks for leftover branches waiting for the test to let them go, while `looksHeld`. */
   const looks: (() => void)[] = [];
   let looksHeld = false;
+  /** The reads that wait for the test to let them go, as git does on a computer short of processor time. */
+  const slowReads = new Map<SlowRead, Promise<void>>();
+  /** How many more reads of a merged batch's landed commits fail to fetch the default branch. */
+  let landedUnread = 0;
   const heard = {
     settled: [] as string[][],
     sentBack: [] as { taskId: string; reason: string }[],
@@ -572,7 +594,7 @@ export function setup(
     /** Each failure of a held batch's early run with its fix: the fix's task and the checks that failed. */
     trialFailed: [] as { task: string; failed: string[] | undefined }[],
     /** Each early run with a confirmed fix that did not start, though nothing was left out. */
-    trialNotStarted: [] as { taskId: string; head: string; reason: string }[],
+    trialNotStarted: [] as { taskId: string; head: string; reason: string; retry?: true }[],
     /** Each stop-rule refusal on a held batch's fix or member (INF-5323). */
     repairRefused: [] as {
       kind: "fix" | "member";
@@ -667,7 +689,11 @@ export function setup(
       },
       merged: (taskId) => mergedTasks.get(taskId),
       mergedBase: (change) => mergedBases.get(change.taskId),
-      story: async (member) => storyOf(member),
+      story: async (member) => {
+        const told = storyOf(member);
+        await slowReads.get("story");
+        return told;
+      },
       settle: (taskIds) => heard.settled.push(taskIds),
       // As the app does it: a change sent back keeps its approval, and its crewmate hears why.
       sentBack: (change, sent) =>
@@ -678,8 +704,10 @@ export function setup(
       unmerged: (facts) => heard.unmerged.push(facts),
       trialFailed: ({ trial }) =>
         heard.trialFailed.push({ task: trial.task, failed: trial.failed }),
-      trialNotStarted: ({ taskId, head, reason }) =>
-        heard.trialNotStarted.push({ taskId, head, reason }),
+      trialNotStarted: ({ taskId, head, reason, retry }) =>
+        heard.trialNotStarted.push({ taskId, head, reason, ...(retry ? { retry } : {}) }),
+      confirmedFix: (_repo, taskId) =>
+        closedTasks.has(taskId) ? undefined : confirmedStories.get(taskId),
       repairRefused: ({ open, kind, taskId, head, reason, base, trial, repairOnly }) =>
         heard.repairRefused.push({
           kind,
@@ -694,8 +722,10 @@ export function setup(
       checksRead: (repoId) => heard.checksRead.push(repoId),
       taskNote: (taskId, text) => heard.taskNotes.push({ taskId, text }),
       // As git reads it (combine.test.ts): the open batch version a change's branch builds on.
-      builtOnVersion: async (input) =>
-        input.versions.find((version) => builtOn.get(input.head) === version),
+      builtOnVersion: async (input) => {
+        await slowReads.get("builtOnVersion");
+        return input.versions.find((version) => builtOn.get(input.head) === version);
+      },
       ...(opts.name ? { name: opts.name } : {}),
       ...(opts.mergeWait ? { mergeWait: opts.mergeWait } : {}),
       ...(opts.request ? { request: opts.request } : {}),
@@ -722,6 +752,7 @@ export function setup(
         heard.combinedOn.push(input.held);
         heard.combinedRegenerates.push(input.regenerates);
         heard.excludedHeads.push(input.excludeHeads);
+        await slowReads.get("combine");
         const base = host.branches.get(input.defaultBranch) as string;
         let head = base;
         const members: BatchMember[] = [];
@@ -866,6 +897,12 @@ export function setup(
       landed: async (input) => {
         heard.landedReads += 1;
         heard.landedMembers.push(structuredClone(input.members));
+        // As a fetch that fails (combine.deliveredVersion.test.ts, "throws when the default branch
+        // cannot be fetched").
+        if (landedUnread > 0) {
+          landedUnread -= 1;
+          throw new Error("could not fetch the default branch");
+        }
         return new Map(
           input.members.map((member) => [
             member.taskId,
@@ -942,6 +979,20 @@ export function setup(
         for (const go of looks.splice(0)) go();
       };
     },
+    /** Each `read` from now on waits until the answered function lets it go. */
+    slowRead(read: SlowRead) {
+      let go = () => {};
+      slowReads.set(
+        read,
+        new Promise<void>((resolve) => {
+          go = resolve;
+        }),
+      );
+      return () => {
+        slowReads.delete(read);
+        go();
+      };
+    },
     get batches() {
       return app.batches;
     },
@@ -951,12 +1002,40 @@ export function setup(
       approvedOrigins.set(change.taskId, repos.get(REPO)?.origin ?? null);
       return app.batches.enqueue(REPO, change);
     },
+    /** A crewmate confirms its change's story on its own branch, as `open_change` does: kept, then told to the batch. */
+    confirm(change: BatchChange, sameFiles?: (first: string, second: string) => boolean) {
+      const { taskId, branch, head, title, squashSubject, body } = change;
+      const story = {
+        taskId,
+        branch,
+        head,
+        title,
+        body,
+        ...(squashSubject ? { squashSubject } : {}),
+      };
+      confirmedStories.set(taskId, story);
+      return app.batches.revise(REPO, story, sameFiles);
+    },
+    /** The next `times` reads of a merged batch's landed commits cannot fetch the default branch. */
+    landedUnreadFor(times: number) {
+      landedUnread = times;
+    },
     /** What the captain does while the next batch is being combined. */
     whileCombining(run: () => void) {
       duringCombine = run;
     },
     /** One more pass, after every pass already asked for. */
     pass: () => app.batches.pass(REPO),
+    /** One pass, with `act` run while it reads the open batch's pull request from the host. */
+    async duringPass(act: () => void) {
+      let acted = 0;
+      host.duringPull = () => {
+        acted++;
+        act();
+      };
+      await app.batches.pass(REPO);
+      if (acted === 0) throw new Error("The pass never read the batch's pull request");
+    },
     advance(ms: number) {
       clock += ms;
     },

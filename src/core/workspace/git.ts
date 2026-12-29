@@ -1,14 +1,23 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { appendFile, open, readFile, realpath, rename, rm, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { appendFile, lstat, open, readFile, realpath, rename, rm, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { cutText } from "@shared/textCut";
 import { RENAMED_FROM_LIMIT, UNPUSHED_LIMIT, type Unpushed } from "@shared/workCopies";
 import { operationRefs } from "../forge/gitEndpoint/appOperation";
-import { bundledGit, gitOperationKey, gitRouteParameters, hostEnv } from "../hostEnv";
+import { bundledGit, gitOperationKey, gitRouteParameters, hostEnv, hostPath } from "../hostEnv";
+import { processRoots } from "../placed/processRoots";
 import { atUtilityQos } from "../utilityQos";
+import { asCloneCommand, stageAll, withInnerStatus } from "./cloneCommands";
+import {
+  cloneAround,
+  cloneEnvironment,
+  ownGitDir,
+  refuseLinksWithin,
+  withoutSignIn,
+} from "./cloneSettings";
 import { fetchFailureKind } from "./fetchFailure";
 import {
   GitCleanups,
@@ -16,6 +25,7 @@ import {
   packLeftLooseObjects,
   WITHOUT_WORKTREE_PRUNING,
 } from "./gitCleanup";
+import { HOOKS_OFF, searchPathHooksOff } from "./gitHooksOff";
 import { removeLeftOverLocks } from "./gitLeftOverLocks";
 import { runGitProcess } from "./gitProcess";
 import { gitStarts } from "./gitStarts";
@@ -77,6 +87,12 @@ export async function git(
     /** Laid over the app's environment; a name set to undefined drops the inherited one. */
     env?: NodeJS.ProcessEnv;
     timeoutMs?: number;
+    /**
+     * How long each git this call starts may run, the reads of its version
+     * and hooks included, each with the whole of it to itself. Counted where
+     * git runs, so a held main thread spends none of it (`gitProcess.ts`).
+     */
+    limitMs?: number;
     trim?: boolean;
     /** What git reads on its standard input, such as a list too long for its arguments. */
     input?: string;
@@ -87,9 +103,41 @@ export async function git(
     signal?: AbortSignal;
     /** Hears git's process number as it starts (`gitProcess.ts`). */
     onStart?: (pid: number) => void;
+    /** Leaves the project's own `commit.gpgsign` standing, for the one read of it (`signedMerge.ts`). */
+    ownSigning?: boolean;
+    /**
+     * Reads a task's clone by its own settings and not the app's
+     * (`cloneSettings.ts`). Only for one no container has had yet.
+     */
+    cloneOwnSettings?: true;
   } = {},
 ): Promise<string> {
-  if (args[0] === "worktree")
+  if (!options.cloneOwnSettings && cloneAround(repoDir)) {
+    const asked = asCloneCommand(args);
+    if (asked.kind === "status") {
+      const whole = {
+        timeoutMs: options.timeoutMs,
+        limitMs: options.limitMs,
+        signal: options.signal,
+        trim: false,
+      };
+      const status = await withInnerStatus(
+        (at, asks) => git(at, asks, whole),
+        repoDir,
+        asked.args,
+        await runGit(repoDir, asked.args, { ...options, trim: false }),
+      );
+      return options.trim === false ? status : status.trim();
+    }
+    if (asked.kind === "stage-all") {
+      await stageAll((asks, input) =>
+        runGit(repoDir, asks, { ...options, trim: false, ...(input && { input }) }),
+      );
+      return "";
+    }
+    args = asked.args;
+  }
+  if (args[0] === "worktree" || deletesBranch(args))
     return withWorktreeFiles(repoDir, () => runGit(repoDir, args, options), options);
   if (commandOf(args) !== "fetch") return runGit(repoDir, args, options);
   const fetch = () => runGit(repoDir, args, { ...options, noCleanup: true });
@@ -107,7 +155,12 @@ export async function git(
     );
     return fetch();
   });
-  if (!args.includes("--no-auto-maintenance")) void cleanAfterFetch(repoDir);
+  if (!args.includes("--no-auto-maintenance")) {
+    const cleanup = cleanAfterFetch(repoDir);
+    cleaning.add(cleanup);
+    const settle = () => cleaning.delete(cleanup);
+    cleanup.then(settle, settle);
+  }
   return said;
 }
 
@@ -117,6 +170,28 @@ function commandOf(args: readonly string[]): string | undefined {
   while (args[at] === "-c") at += 2;
   return args[at];
 }
+
+/** Git takes a deleted branch's settings out of `.git/config`, so this writes that file too. */
+function deletesBranch(args: readonly string[]): boolean {
+  return commandOf(args) === "branch" && args.includes("-D");
+}
+
+/** The commands that write no ref and no object; any other is taken for one that can. */
+const READS = new Set([
+  "cat-file",
+  "config",
+  "diff",
+  "diff-files",
+  "for-each-ref",
+  "log",
+  "ls-files",
+  "ls-tree",
+  "merge-base",
+  "rev-list",
+  "rev-parse",
+  "show",
+  "status",
+]);
 
 const cleanups = new GitCleanups({
   clean: async (gitFolder) => {
@@ -164,14 +239,29 @@ const cleanups = new GitCleanups({
  */
 export const holdCleanups = (): (() => void) => cleanups.hold();
 
+/** The cleanups fetches asked for that have not ended, for `cleanupsSettled`. */
+const cleaning = new Set<Promise<void>>();
+
+/**
+ * Resolves once every cleanup a fetch asked for has ended. Whoever removes a
+ * project's folder, such as a test's scratch folder, waits here first: a
+ * cleanup still running there fails and warns after the folder is gone, and
+ * under vitest a warning after the test file ended fails the whole run.
+ */
+export async function cleanupsSettled(): Promise<void> {
+  while (cleaning.size > 0) await Promise.allSettled([...cleaning]);
+}
+
 /** Asks for the cleanup a fetch in `repoDir` would have started, and never fails the fetch. */
 async function cleanAfterFetch(repoDir: string): Promise<void> {
+  // A cleanup of the folder a clone's settings are in would not see what its checkout holds.
+  if (cloneAround(repoDir)) return;
   const gitFolder = await gitFolderOf(repoDir).catch(() => undefined);
   if (gitFolder) await cleanups.ask(gitFolder);
 }
 
 /** The git folder every working copy of one repository shares, by its one real path. */
-async function gitFolderOf(
+export async function gitFolderOf(
   repoDir: string,
   options: NonNullable<Parameters<typeof git>[2]> = {},
 ): Promise<string> {
@@ -185,9 +275,10 @@ async function gitFolderOf(
 
 /**
  * Canonical-common-directory queue for worktree operations, task remote
- * writes and task branch marks: git locks `.git/config` for each write and
- * fails a second writer at once instead of waiting. Never call it from inside
- * a queued `run`, which would wait on itself.
+ * writes, task branch marks and branch deletions: git locks `.git/config` for
+ * each write and fails a second writer, at once before git 2.56 and after a
+ * second's wait since. Never call it, or `git` for a command it queues, from
+ * inside a queued `run`, which would wait on itself.
  */
 export async function withWorktreeFiles<T>(
   repoDir: string,
@@ -252,27 +343,34 @@ export function inheritWorktreeRemotes(
     const pushes = remote
       ? [remote.pushOrigin ?? remote.origin]
       : effectiveConfigValues(await configValues(dir, [], "remote.origin.pushurl"));
-    const file = await git(repo, ["rev-parse", "--path-format=absolute", "--git-path", "config"]);
-    await editGitConfig(
-      file,
-      async (lock) => {
-        for (const key of [
-          `remote.${name}.url`,
-          `remote.${name}.pushurl`,
-          `remote.${name}.fetch`,
-          `remote.${name}.push`,
-          `branch.${branch}.remote`,
-          `branch.${branch}.pushRemote`,
-          `branch.${branch}.merge`,
-        ])
-          await unsetConfig(repo, ["config", "--file", lock, "--unset-all", key]);
-        await appendFile(
-          lock,
-          `\n[remote ${gitConfigValue(name)}]\n${origins.map((value) => `\turl = ${gitConfigValue(value)}\n`).join("")}${pushes.map((value) => `\tpushurl = ${gitConfigValue(value)}\n`).join("")}\tfetch = ${gitConfigValue(`+refs/heads/*:refs/remotes/${name}/*`)}\n\tpush = ${gitConfigValue(`refs/heads/${branch}:refs/heads/${branch}`)}\n[branch ${gitConfigValue(branch)}]\n\tremote = ${gitConfigValue(name)}\n\tpushRemote = ${gitConfigValue(name)}\n\tmerge = ${gitConfigValue(`refs/heads/${branch}`)}\n`,
-        );
-      },
+    const bind = (file: string, follow: boolean, said = (address: string) => address) =>
+      editGitConfig(
+        file,
+        async (lock) => {
+          for (const key of [
+            `remote.${name}.url`,
+            `remote.${name}.pushurl`,
+            `remote.${name}.fetch`,
+            `remote.${name}.push`,
+            `branch.${branch}.remote`,
+            `branch.${branch}.pushRemote`,
+            `branch.${branch}.merge`,
+          ])
+            await unsetConfig(repo, ["config", "--file", lock, "--unset-all", key]);
+          await appendFile(
+            lock,
+            `\n[remote ${gitConfigValue(name)}]\n${origins.map((value) => `\turl = ${gitConfigValue(said(value))}\n`).join("")}${pushes.map((value) => `\tpushurl = ${gitConfigValue(said(value))}\n`).join("")}\tfetch = ${gitConfigValue(`+refs/heads/*:refs/remotes/${name}/*`)}\n\tpush = ${gitConfigValue(`refs/heads/${branch}:refs/heads/${branch}`)}\n[branch ${gitConfigValue(branch)}]\n\tremote = ${gitConfigValue(name)}\n\tpushRemote = ${gitConfigValue(name)}\n\tmerge = ${gitConfigValue(`refs/heads/${branch}`)}\n`,
+          );
+        },
+        true,
+        follow,
+      );
+    await bind(
+      await git(repo, ["rev-parse", "--path-format=absolute", "--git-path", "config"]),
       true,
     );
+    // The crewmate's own git, inside its container, reads the clone's own settings, which hold no sign-in.
+    if (cloneAround(repo)) await bind(join(await ownGitDir(repo), "config"), false, withoutSignIn);
   });
 }
 
@@ -394,33 +492,51 @@ async function unsetConfig(repo: string, args: string[]): Promise<void> {
   });
 }
 
-export async function configValues(
-  repo: string,
-  scope: string[],
-  key: string,
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const data = await git(repo, ["config", ...scope, "--null", "--get-all", key], {
-    trim: false,
-    ...(signal ? { signal } : {}),
-  }).catch((error: unknown) => {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      (error as Error & { code?: number }).code === 1
-    )
-      return "";
-    throw error;
-  });
+export async function configValues(repo: string, scope: string[], key: string): Promise<string[]> {
+  const data = await readConfig(repo, [...scope, "--null", "--get-all", key]);
   return data ? data.split("\0").slice(0, -1) : [];
 }
 
-export function effectiveConfigValues(values: string[]): string[] {
+/**
+ * Every setting whose name `pattern` matches, read by one git: its values in
+ * git's order, by its name as git writes it, the section and the last part in
+ * lower case.
+ */
+export async function configMatching(
+  repo: string,
+  pattern: string,
+  limitMs?: number,
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const found = new Map<string, string[]>();
+  const data = await readConfig(repo, ["--null", "--get-regexp", pattern], limitMs);
+  for (const entry of data.split("\0").slice(0, -1)) {
+    // A setting written with no value has no line of its own for one.
+    const end = entry.indexOf("\n");
+    const name = end < 0 ? entry : entry.slice(0, end);
+    const values = found.get(name) ?? [];
+    values.push(end < 0 ? "" : entry.slice(end + 1));
+    found.set(name, values);
+  }
+  return found;
+}
+
+/** What `git config` prints, or nothing where it ends 1: no such setting. */
+async function readConfig(repo: string, args: string[], limitMs?: number): Promise<string> {
+  return git(repo, ["config", ...args], {
+    trim: false,
+    ...(limitMs ? { limitMs } : {}),
+  }).catch((error: unknown) => {
+    if ((error as { code?: unknown }).code === 1) return "";
+    throw error;
+  });
+}
+
+export function effectiveConfigValues(values: readonly string[]): string[] {
   return values.slice(values.lastIndexOf("") + 1);
 }
 
 /** Git's quoted-value grammar; private values never become process arguments. */
-function gitConfigValue(value: string): string {
+export function gitConfigValue(value: string): string {
   return `"${value
     .replace(/\\/g, "\\\\")
     .replace(/"/g, '\\"')
@@ -435,11 +551,15 @@ async function editGitConfig(
   file: string,
   edit: (lock: string) => Promise<void>,
   privateValues = false,
+  /** Off for a file a command in a container can write: a link there could name any file of this computer's. */
+  follow = true,
 ): Promise<void> {
-  file = await realpath(file).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
-    return file;
-  });
+  if (follow)
+    file = await realpath(file).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return file;
+    });
+  else if ((await lstat(file).catch(() => undefined))?.isSymbolicLink()) await rm(file);
   const mode = await stat(file)
     .then((entry) => entry.mode & 0o777)
     .catch((error: NodeJS.ErrnoException) => {
@@ -471,7 +591,26 @@ function runGit(
   options: Parameters<typeof startGit>[2],
 ): Promise<string> {
   // The whole start waits its turn, the environment it builds included: that is half its cost.
-  return gitStarts.start(() => startGit(repoDir, args, options));
+  const start = (hooksOff: readonly string[]) =>
+    gitStarts.start(() => startGit(repoDir, args, options, hooksOff));
+  // The app's own git is newer than the one version that needs its hooks named
+  // (tests/release-contract.test.ts), so only the search path's git is asked.
+  if (bundledGit()) return start([]);
+  // Read as the command itself will read them: its folder, and its environment's settings.
+  const read = (cloneEnv?: NodeJS.ProcessEnv) =>
+    searchPathHooksOff(repoDir, {
+      path: options.env?.PATH ?? hostPath(),
+      env: () => ({
+        ...hostEnv({ GIT_CONFIG_PARAMETERS: undefined }),
+        ...cloneEnv,
+        ...options.env,
+      }),
+      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.limitMs ? { limitMs: options.limitMs } : {}),
+    }).then(start);
+  return options.cloneOwnSettings || !cloneAround(repoDir)
+    ? read()
+    : cloneGitEnvironment(repoDir).then(read);
 }
 
 async function startGit(
@@ -480,6 +619,7 @@ async function startGit(
   options: {
     env?: NodeJS.ProcessEnv;
     timeoutMs?: number;
+    limitMs?: number;
     trim?: boolean;
     input?: string;
     signal?: AbortSignal;
@@ -487,24 +627,36 @@ async function startGit(
     noCleanup?: boolean;
     ownGroup?: boolean;
     onStart?: (pid: number) => void;
+    ownSigning?: boolean;
+    cloneOwnSettings?: true;
   },
+  hooksOff: readonly string[],
 ): Promise<string> {
   const app = bundledGit();
+  // Asked in one go for every other folder, since a wait here would reorder every caller's steps.
+  const clone = options.cloneOwnSettings ? null : cloneAround(repoDir);
+  if (clone && !READS.has(commandOf(args) ?? "")) await refuseLinksWithin(clone);
+  const cloneEnv = clone ? await cloneGitEnvironment(repoDir) : undefined;
   // Checkouts and removals can touch tens of thousands of files: below the UI.
   const command = atUtilityQos(app?.binary ?? "git", ["-C", repoDir, ...args]);
   // A push carries a key for itself alone; any other command fetches with the key every child carries.
   const key = gitOperationKey(operationRefs(args), args.join(" ").slice(0, 120));
-  // Worktree/commit plumbing must not stall on user hooks or signing,
+  // Worktree/commit plumbing must not stall on user hooks or signing (a local
+  // merge signs by asking for it, under its own time limit: `signedMerge.ts`),
   // and a host the app signs in to answers only through its git endpoint (`hostEnv.ts`).
   const parameters = [
-    "'commit.gpgsign=false'",
-    "'core.hooksPath=/dev/null'",
-    ...(options.noCleanup || cleanups.held ? ["'maintenance.auto=false'"] : []),
+    ...(options.ownSigning ? [] : ["'commit.gpgsign=false'"]),
+    ...HOOKS_OFF,
+    ...hooksOff,
+    // A person's own settings can ask for these, and each would act on a clone by its own.
+    ...(clone ? ["'core.fsmonitor=false'", "'submodule.recurse=false'"] : []),
+    ...(clone || options.noCleanup || cleanups.held ? ["'maintenance.auto=false'"] : []),
     ...gitRouteParameters(),
   ].join(" ");
   const stdout = await runGitProcess(command.file, command.args, {
     maxBuffer: 16 * 1024 * 1024,
     ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+    ...(options.limitMs ? { limitMs: options.limitMs } : {}),
     ...(options.input === undefined ? {} : { input: options.input }),
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.ownGroup ? { ownGroup: true } : {}),
@@ -512,6 +664,7 @@ async function startGit(
     env: {
       // Named here, so `hostEnv` reads none of the route's hosts for settings this replaces.
       ...hostEnv({ GIT_CONFIG_PARAMETERS: parameters }),
+      ...cloneEnv,
       ...options.env,
       // Where that git's own parts are: never the caller's to change.
       ...app?.env,
@@ -527,6 +680,16 @@ async function startGit(
 }
 
 /**
+ * What git's environment names for `dir` when it lies in a task's clone, so
+ * that git reads the app's settings and never the clone's (`cloneSettings.ts`);
+ * undefined for any other folder.
+ */
+export async function cloneGitEnvironment(dir: string): Promise<NodeJS.ProcessEnv | undefined> {
+  const clone = cloneAround(dir);
+  return clone ? cloneEnvironment(clone, dir, (at, args) => runGit(at, args, {})) : undefined;
+}
+
+/**
  * Writes one blob's bytes into `to`, a new file at 0600, streamed rather than
  * read into memory as `git()` reads its output: a merge card's file may be
  * up to 1 GB (docs/forge.md, "Files on a merge card").
@@ -535,9 +698,10 @@ export async function writeGitBlob(repoDir: string, object: string, to: string):
   const app = bundledGit();
   const command = atUtilityQos(app?.binary ?? "git", ["-C", repoDir, "cat-file", "blob", object]);
   const child = spawn(command.file, command.args, {
-    env: { ...hostEnv(), ...app?.env },
+    env: { ...hostEnv(), ...(await cloneGitEnvironment(repoDir)), ...app?.env },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  if (child.pid !== undefined) child.once("exit", processRoots.addOwnWork(child.pid));
   const stderr: Buffer[] = [];
   child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
   const exited = new Promise<number | null>((resolve, reject) => {

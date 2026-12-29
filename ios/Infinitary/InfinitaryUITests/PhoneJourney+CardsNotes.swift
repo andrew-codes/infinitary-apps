@@ -9,9 +9,13 @@ extension PhoneJourney {
     /// appearing cohesive", built as direction B, and "pay attention to keeping the focused text input in viewport not
     /// scrolled away". INF-4353, the captain: "this annotate button doesn't work at all.. bug?", on a card the pager moved
     /// to. The captain: "after the "point at" annotation selects an element, we should deactivate annotation, not leaving
-    /// it still activated". Data: a first mate card whose body holds two paragraphs and a list, behind a card shown ahead
+    /// it still activated". INF-19245, the captain: "selecting some text in a card and then press annotate no longer works -
+    /// doesn't do anything", on words in a boxed row. INF-19379: a note's Cancel leaves none of its words selected.
+    /// Data: a first mate card whose body holds two paragraphs, a list, a boxed row and a fold, behind a card shown ahead
     /// of it. Completion: the pager moves to the notes card, whose body drew beside the shown card, and words long-pressed
-    /// there open the note editor from the selection's Annotate with nothing on it touched before;
+    /// there open the note editor from the selection's Annotate with nothing on it touched before, and after its Cancel a
+    /// long press beside those words opens it again; words long-pressed in the boxed row and in the fold's title each open
+    /// it naming them;
     /// Point at, then a tap on the first paragraph, opens the note editor under it inside the card, whose
     /// comment stays in view above the keyboard and queues one note, and Point at is off once it picked; words
     /// long-pressed in the second paragraph open it again from the selection's Annotate, and it queues as-is; on an
@@ -27,8 +31,12 @@ extension PhoneJourney {
         let title = try XCTUnwrap(fixture["title"] as? String)
         let part = try XCTUnwrap(fixture["part"] as? String)
         let words = try XCTUnwrap(fixture["words"] as? String)
+        let row = try XCTUnwrap(fixture["row"] as? String)
+        let fold = try XCTUnwrap(fixture["fold"] as? String)
         let editor = app.descendants(matching: .any).matching(identifier: "note-editor").firstMatch
         verifyAnnotateAfterPaging(from: lead, line: leadLine, to: title, words: words, editor: editor)
+        verifyAnnotateNames(row, picture: "0a-annotate-a-boxed-row", editor: editor)
+        verifyAnnotateNames(fold, picture: "0b-annotate-a-fold-title", editor: editor)
         let first = app.webViews.staticTexts[part].firstMatch
         XCTAssertTrue(first.waitForPresence(timeout: 20), app.debugDescription)
         let point = app.buttons["point-at"]
@@ -172,6 +180,38 @@ extension PhoneJourney {
                       "Annotate on a card the pager moved to did not open the note editor\n\(app.debugDescription)")
         picture("0-annotate-after-paging")
         let cancel = app.buttons["note-cancel"]
+        XCTAssertTrue(waitForPhonePress(cancel), app.debugDescription)
+        tapOnPhone(cancel)
+        XCTAssertTrue(editor.waitForAbsence(timeout: 10), app.debugDescription)
+        // INF-19379: a word Cancel left selected took the next long press beside it, which then opened no menu.
+        picture("0c-cancelled-note-leaves-no-selection")
+        selected.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).press(forDuration: 1.2)
+        XCTAssertTrue(openAnnotateFromSelection(),
+                      "A long press beside a cancelled note's words offers no Annotate\n\(app.debugDescription)")
+        XCTAssertTrue(editor.waitForPresence(timeout: 10),
+                      "Annotate beside a cancelled note's words did not open the note editor\n\(app.debugDescription)")
+        XCTAssertTrue(waitForPhonePress(cancel), app.debugDescription)
+        tapOnPhone(cancel)
+        XCTAssertTrue(editor.waitForAbsence(timeout: 10), app.debugDescription)
+    }
+
+    /// INF-19245: words long-pressed outside any paragraph or list item open the note editor naming words of theirs.
+    private func verifyAnnotateNames(_ words: String, picture name: String, editor: XCUIElement) {
+        // A fold's title reads as a control, not static text, and the page's own groups repeat the words they hold.
+        let text = app.webViews.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ AND elementType != %d", words, XCUIElement.ElementType.other.rawValue)).firstMatch
+        XCTAssertTrue(text.waitForPresence(timeout: 10), "The card never shows \(words)\n\(app.debugDescription)")
+        reveal(text)
+        // Near its start: a fold's title is as wide as the card, and its words may end before its middle.
+        text.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).press(forDuration: 1.2)
+        XCTAssertTrue(openAnnotateFromSelection(), "The selection in \(words) offers no Annotate\n\(app.debugDescription)")
+        XCTAssertTrue(editor.waitForPresence(timeout: 10), "Annotate on \(words) did not open the note editor\n\(app.debugDescription)")
+        let excerpt = app.staticTexts["note-excerpt"].label
+        XCTAssertFalse(excerpt.isEmpty, app.debugDescription)
+        XCTAssertTrue(words.contains(excerpt), "The editor names \(excerpt), not words of \(words)")
+        picture(name)
+        let cancel = app.buttons["note-cancel"]
+        reveal(cancel)
         XCTAssertTrue(waitForPhonePress(cancel), app.debugDescription)
         tapOnPhone(cancel)
         XCTAssertTrue(editor.waitForAbsence(timeout: 10), app.debugDescription)

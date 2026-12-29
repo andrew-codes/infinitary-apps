@@ -99,9 +99,9 @@ export class PluginHost {
    *
    * `firstParty` marks the host's own UI (the built-in plugin): its panels
    * carry no attribution, because the app never names itself in its own
-   * chrome. `unattributed` marks the captain's own panels, which name no
-   * maker either: they are the captain's. Every other plugin is attributed by its
-   * manifest name.
+   * chrome. `unattributed` marks a panel that names no maker: the
+   * captain's own, and one added from a folder that names none. Every other
+   * plugin is attributed by its manifest name.
    */
   registerPlugin(
     manifest: PluginManifest,

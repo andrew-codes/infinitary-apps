@@ -90,6 +90,16 @@ const OUT_OF_GRAPHICS_MEMORY = [
   "Failed to download data from buffer: BufferManager::Download",
 ];
 
+/**
+ * The errors a card without 16-bit shader work gives (#1366, #1545): the
+ * voice helper's at the encoder's first pass, as read in the published Linux
+ * app, and transformers.js 4.2.0's in the window at the load.
+ */
+const NO_HALF_PRECISION = [
+  "Non-zero status code returned while running Cast node. Name:'graph_input_cast0' Status Message: shader_helper.cc:403 GenerateSourceCode Program Cast requires f16 but the device does not support it.",
+  "The device (webgpu) does not support fp16.",
+];
+
 /** A recognizer the test answers by hand, one per start. */
 class FakeRecognizers {
   started: Array<{
@@ -186,10 +196,11 @@ describe("RecognizerClient", () => {
 
   // #1503: the window words a card that could not hold the model itself, so
   // the error says so in a typed reason; any other error names none.
-  it("names a graphics card that could not hold the model in the error, and no reason otherwise", async () => {
+  // #1366, #1545: a card without 16-bit shader work has a reason of its own, since the memory one's words are untrue of it.
+  it("names a graphics card that could not hold or cannot run the model in the error, and no reason otherwise", async () => {
     const client = new RecognizerClient(recognizers.start);
     const failures: Array<RecognizerError["failure"]> = [];
-    for (const message of [...OUT_OF_GRAPHICS_MEMORY, "no device"]) {
+    for (const message of [...OUT_OF_GRAPHICS_MEMORY, ...NO_HALF_PRECISION, "no device"]) {
       const words = client.transcribe(new Float32Array(4));
       const recognizer = recognizers.started[0];
       recognizer?.reply((recognizer?.sent.length ?? 1) - 1, { type: "error", message });
@@ -197,7 +208,14 @@ describe("RecognizerClient", () => {
       expect(error).toBeInstanceOf(RecognizerError);
       failures.push((error as RecognizerError).failure);
     }
-    expect(failures).toEqual(["graphics-memory", "graphics-memory", "graphics-memory", null]);
+    expect(failures).toEqual([
+      "graphics-memory",
+      "graphics-memory",
+      "graphics-memory",
+      "graphics-f16",
+      "graphics-f16",
+      null,
+    ]);
   });
 
   it("ignores a released recognizer's late replies and failure", async () => {
@@ -272,17 +290,21 @@ describe("createRecognizerHandler", () => {
 
   // #1503: a warm-up on a card that could not hold the model failed in
   // silence, so nothing could move the helper before the recording failed.
-  it("answers a warm-up the graphics card had no memory for as an error, and any other failed warm-up as ready", async () => {
+  // #1366, #1545: a warm-up on a card without 16-bit shader work did the same.
+  it("answers a warm-up the graphics card cannot hold or run as an error, and any other failed warm-up as ready", async () => {
     const failingWith = (message: string) =>
       createRecognizerHandler(
         async () => whisperHearing(() => Promise.reject(new Error(message))).asr,
       );
     const [outOfMemory = ""] = OUT_OF_GRAPHICS_MEMORY;
-    await expect(failingWith(outOfMemory)({ id: 1, type: "init" })).resolves.toEqual({
-      id: 1,
-      type: "error",
-      message: outOfMemory,
-    });
+    const [noHalfPrecision = ""] = NO_HALF_PRECISION;
+    for (const message of [outOfMemory, noHalfPrecision]) {
+      await expect(failingWith(message)({ id: 1, type: "init" })).resolves.toEqual({
+        id: 1,
+        type: "error",
+        message,
+      });
+    }
     await expect(failingWith("shader compile failed")({ id: 2, type: "init" })).resolves.toEqual({
       id: 2,
       type: "ready",

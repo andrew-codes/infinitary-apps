@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Core } from "@core/index";
+import { PluginRecords } from "@core/plugins/pluginRecords";
 import { PROJECT_RUNBOOK_CONSENT } from "@core/projectFiles/projectRunbooks";
+import { runbookConsentTitle } from "@core/runbooks/words";
 import { openDatabase } from "@core/storage/db";
 import { repoProjectId } from "@core/storage/projectStore";
 import { UsageStore } from "@core/storage/usageStore";
@@ -19,6 +21,8 @@ import {
   seedAccountRoot,
   seedAccountStore,
 } from "../e2e/accountFixtures";
+import { redirectGitClones } from "../e2e/homeFixtures";
+import { AUTHOR, authorRepository, listing, standInIndex } from "../e2e/listedItems";
 import { seedHostedOrigins, seedProject } from "../e2e/projectSeed";
 import { seedQuotaFixture } from "../e2e/quotaFixtures";
 import { starterFor } from "../e2e/starters";
@@ -301,15 +305,149 @@ function seedWork(userData: string, now: number): void {
 
 const allowanceDir = (root: string) => join(root, "allowance");
 
-/** Before the computer starts: its accounts, their readings, its projects and its recorded usage. */
-export function seedPhoneSettings(root: string, userData: string): void {
+/**
+ * Before the computer starts: its accounts, their readings, its projects, its
+ * recorded usage and a runbook added from Community. The answer ends what it
+ * started and named in the environment.
+ */
+export async function seedPhoneSettings(
+  root: string,
+  userData: string,
+): Promise<{ close(): Promise<void> }> {
   const now = Date.now();
   mkdirSync(userData, { recursive: true });
   seedAccounts(userData, now);
   // Read once the computer's allowance reader starts, in place of every provider's own address.
   process.env.INFINITARY_QUOTA_FIXTURE_DIR = seedAllowance(allowanceDir(root), now);
   seedWork(userData, now);
+  const list = await seedAddedRunbook(root, userData, now);
   seedOtherComputer(userData, now);
+  return {
+    close: async () => {
+      for (const name of ["INFINITARY_QUOTA_FIXTURE_DIR", ...Object.keys(list.env)])
+        delete process.env[name];
+      await list.close();
+    },
+  };
+}
+
+/**
+ * A runbook added from Community at 1.0.0, whose list holds a newer version
+ * (INF-17153's approved plan, part "updates-and-withdrawals"). The list and
+ * the author's repository are this computer's own, so a phone's Update
+ * fetches a real commit. The list's last answer is kept as the computer keeps
+ * it, so the row has its mark from the start.
+ */
+export const PHONE_ADDED_RUNBOOK = "standup-notes";
+
+async function seedAddedRunbook(root: string, userData: string, now: number) {
+  const id = PHONE_ADDED_RUNBOOK;
+  const author = authorRepository();
+  const kept = join(userData, "plugins", id);
+  cpSync(join(author.local, id), kept, { recursive: true });
+  const manifest = JSON.parse(readFileSync(join(kept, "runbook.json"), "utf8"));
+  writeFileSync(
+    join(author.local, id, "runbook.json"),
+    JSON.stringify({ ...manifest, version: "1.1.0" }),
+  );
+  writeFileSync(join(author.local, id, "guide.md"), "Name each blocker first.\n");
+  const newer = author.commit("Name blockers first");
+  const shared = shareItems(author);
+  const listed = listing({
+    id,
+    kind: "runbook",
+    name: manifest.name,
+    description: manifest.description,
+    versions: [
+      { version: "1.0.0", commit: author.listed, listedOn: "2026-12-20" },
+      { version: "1.1.0", commit: newer, listedOn: "2026-12-21" },
+    ],
+  });
+  mkdirSync(join(userData, "cache"), { recursive: true });
+  writeFileSync(
+    join(userData, "cache", "listings.json"),
+    JSON.stringify({ readAt: now, index: { version: 1, listings: [listed, ...shared] } }),
+  );
+  const index = await standInIndex([listed, ...shared]);
+  redirectGitClones(root, [{ origin: author.address, local: author.local }]);
+  const env = {
+    INFINITARY_LISTINGS_URL: index.url,
+    GIT_CONFIG_GLOBAL: join(root, ".gitconfig"),
+    GIT_CONFIG_NOSYSTEM: "1",
+  };
+  Object.assign(process.env, env);
+  const db = openDatabase(userData);
+  new PluginRecords(db).commit(id, {
+    kind: "runbook",
+    source: "git",
+    spec: `${author.address}#${author.listed}`,
+    pinned: author.listed,
+    name: AUTHOR,
+    version: "1.0.0",
+    title: manifest.name,
+    capabilities: {},
+    listing: {
+      id,
+      version: "1.0.0",
+      author: AUTHOR,
+      repositoryId: listed.repositoryId,
+      folder: id,
+    },
+    stagedAt: now,
+  });
+  db.close();
+  return { env, close: index.close };
+}
+
+/** What the same list offers this computer to add, by the id each item is listed under. */
+export const PHONE_SHARED = {
+  recap: "evening-recap",
+  clock: "tokyo-clock",
+  /** Listed at a commit its author's repository does not hold, so its Add is refused. */
+  lost: "lost-clock",
+} as const;
+
+const RECAP_NAME = "Evening recap";
+
+/**
+ * The items the phone's Community page adds (INF-17153's approved plan, part
+ * "phone-community"): a runbook of their own, so an add never meets the added
+ * runbook's Update and Remove.
+ */
+function shareItems(author: ReturnType<typeof authorRepository>) {
+  const description = "Gathers what each task did today into one evening note.";
+  const folder = join(author.local, PHONE_SHARED.recap);
+  mkdirSync(folder);
+  writeFileSync(
+    join(folder, "runbook.json"),
+    JSON.stringify({
+      id: PHONE_SHARED.recap,
+      name: RECAP_NAME,
+      description,
+      author: "Ana",
+      version: "1.0.0",
+      firstmate: "guide.md",
+    }),
+  );
+  writeFileSync(join(folder, "guide.md"), "Each evening, say what each task did today.\n");
+  const at = (commit: string) => [{ version: "1.0.0", commit, listedOn: "2026-12-24" }];
+  return [
+    listing({
+      id: PHONE_SHARED.recap,
+      kind: "runbook",
+      name: RECAP_NAME,
+      description,
+      versions: at(author.commit("Share the evening recap")),
+    }),
+    listing({ id: PHONE_SHARED.clock, kind: "panel", versions: at(author.listed) }),
+    listing({
+      id: PHONE_SHARED.lost,
+      kind: "panel",
+      name: "World clocks",
+      description: "Four cities in one row.",
+      versions: at("0".repeat(40)),
+    }),
+  ];
 }
 
 /** The computer that runs work beside the phone check's computer, by its id and name. */
@@ -418,6 +556,28 @@ function firstmateTook(core: Core, ruleId: string): Promise<void> {
 }
 
 /**
+ * The Morning summary's schedule, which the phones' journeys read as "Every
+ * day at 8:00 AM", and its time zone. The rule is on, the computer keeps the real
+ * clock, and every reader expects it to have no runs, so its next run must not
+ * fall while a test or a phone journey runs. Los Angeles, unless its 8:00 AM is
+ * under three hours away; then Manila, whose 8:00 AM is at least nine hours off
+ * whenever that is so, since the two are 15 or 16 hours apart.
+ */
+export function morningSpec(now: number) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    hour: "numeric",
+    minute: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const part = (type: string) => Number(parts.find((one) => one.type === type)?.value);
+  const minutes = part("hour") * 60 + part("minute");
+  const ahead = (8 * 60 - minutes + 24 * 60) % (24 * 60);
+  const timeZone = ahead < 3 * 60 ? "Asia/Manila" : "America/Los_Angeles";
+  return { kind: "daily", hour: 8, minute: 0, timeZone } as const;
+}
+
+/**
  * Once the computer runs: its automations, each saved through the action
  * Settings → Automation saves with. One runs each morning, one is paused,
  * one is a draft waiting for its review, and one was due once and has run:
@@ -430,7 +590,7 @@ async function seedPhoneAutomations(core: Core): Promise<Record<string, string>>
   const save = (rule: AutomationSave) => core.dispatch("inf:automation:save", [rule]);
   const morning = await save({
     name: "Morning summary",
-    spec: { kind: "daily", hour: 8, minute: 0, timeZone: "America/Los_Angeles" },
+    spec: morningSpec(Date.now()),
     prompt: "Summarize what changed in the project since yesterday. It is {{scheduled time}}.",
     projectId: website,
     enable: true,
@@ -515,6 +675,8 @@ export async function phoneSettingsState(core: Core, rules: Record<string, strin
   const list = await core.dispatch("inf:automation:list", []);
   const repos = await core.dispatch("inf:repos:list", []);
   const books = await core.dispatch("inf:settings:runbooks:get", []);
+  const cards = await core.dispatch("inf:cards:list", []);
+  const shared = await core.dispatch("inf:settings:listings:get", [false]);
   return {
     rules: Object.fromEntries(
       Object.entries(rules).map(([name, id]) => [
@@ -529,17 +691,29 @@ export async function phoneSettingsState(core: Core, rules: Record<string, strin
           delivery: repo.delivery,
           autonomy: repo.autonomy,
           decisionCards: repo.decisionCards ?? null,
+          mergeNotes: repo.mergeNotes ?? null,
           rigor: repo.rigor ?? null,
           costLimit: repo.costLimit ?? null,
         },
       ]),
     ),
     runbooks: Object.fromEntries(books.map((book) => [book.id, book.enabled])),
+    /** The version kept of each runbook added from elsewhere. */
+    runbookVersions: Object.fromEntries(
+      books.flatMap(({ id, added }) => (added ? [[id, added.version]] : [])),
+    ),
     /** Whether each project runbook has a change waiting for Apply, by its folder's name. */
     runbookChanges: Object.fromEntries(
       books.flatMap(({ project }) =>
         project ? [[project.folder, project.waiting ? "waiting" : "none"]] : [],
       ),
     ),
+    shared: {
+      added: Object.fromEntries(
+        Object.values(PHONE_SHARED).map((id) => [id, shared.added?.includes(id) ?? false]),
+      ),
+      /** How many cards ask to add the runbook a journey presses Add on. */
+      asks: cards.filter((card) => card.title === runbookConsentTitle(RECAP_NAME)).length,
+    },
   };
 }

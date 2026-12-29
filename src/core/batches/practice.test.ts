@@ -19,13 +19,7 @@ import {
 } from "../../../tests/helpers/combineHost";
 import { practiceAt, report, SHARED, type Told } from "../../../tests/helpers/practiceAt";
 import type { Forge } from "../forge/forge";
-import {
-  type CombineInput,
-  combine,
-  LEFT_OUT_WORDS,
-  PRACTICE_REF_PREFIX,
-  versionsClash,
-} from "./combine";
+import { type CombineInput, combine, LEFT_OUT_WORDS, PRACTICE_REF_PREFIX } from "./combine";
 import { combined, pruned, toldRebuild } from "./line";
 import { BatchPractice } from "./practice";
 import { BatchRebuilds } from "./rebuild";
@@ -37,20 +31,17 @@ vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
 
-// Every clash read still runs real git: the spy only counts the reads practice asks for.
-vi.mock("./combine", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./combine")>();
-  return { ...actual, versionsClash: vi.fn(actual.versionsClash) };
-});
-
 // Integration budget (docs/test-cohorts.md): real git against a bare host, as combine.test.ts.
 vi.setConfig({ testTimeout: 10_000 });
+
+/** The changes one combine was asked to try. */
+const tried = (input: CombineInput) => input.changes.map(({ taskId }) => taskId);
 
 // Intent: INF-7484's approved plan, from the captain's ask to use the time approved changes
 // wait for a batch to resolve their clashes: a practice combine of the waiting line finds a
 // clash among waiting changes, among changes rebuilt on one batch, or with the default
-// branch, and tells each clashing change's crewmate once to rebuild now; a change that also
-// clashes with an earlier one still being rebuilt waits for that rebuild first.
+// branch, and tells each clashing change's crewmate once to rebuild now. INF-19268's approved
+// plan ("Fit on approval") tries each change once, and has several crewmates rebuild at once.
 
 /** A crewmate's rebuild: its own work again on `on`, fetched from `ref`, with the clash resolved. */
 function rebuild(
@@ -87,7 +78,7 @@ describe("a practice combine of the changes waiting in line", () => {
     await home.run();
     expect(home.told.map((entry) => entry.taskId)).toEqual([parser.taskId, reportChange.taskId]);
     await home.run();
-    expect(reads).toHaveLength(1);
+    expect(reads.map(tried)).toEqual([[parser.taskId], [reportChange.taskId]]);
   });
 
   it("tells the later of two waiting changes that clash to rebuild on the practice version, once, and carries its rebuilt version behind", async () => {
@@ -370,6 +361,7 @@ describe("a practice combine of the changes waiting in line", () => {
       taskId: "task-waiting",
       head: waiting.head,
       state: "rebuilding",
+      ahead: "task-member",
     });
 
     const rebuilt = rebuild(at, waiting, told.branch, told.on, "'date', 'total', 'tax', 'fee'");
@@ -555,8 +547,8 @@ describe("a practice combine of the changes waiting in line", () => {
   // Intent: INF-15998, the follow-up to the captain's "what is this guy that's not checked?": a
   // pull request stacked on the branch of a task with no change in the line or the open batch,
   // such as one not approved yet, had no practice result, so the panel counted it as not checked
-  // yet. It now reads as waiting for that task; one stacked on a branch no open task has still
-  // has no result.
+  // yet. It now reads as waiting for that task; one stacked on a branch no open task has says why
+  // the batch cannot take it (INF-19268's approved plan: each change's result once its try ends).
   it("reads a stacked pull request whose branch is an open task's with no change in line as waiting for that task", async () => {
     const at = host();
     // That task pushed its branch and is not approved yet, so nothing in line has its branch.
@@ -588,7 +580,14 @@ describe("a practice combine of the changes waiting in line", () => {
 
     const unowned = practiceAt(at, { line: [stack] }, [], undefined, undefined, () => undefined);
     await unowned.run();
-    expect(unowned.snapshot()?.entries).toEqual([]);
+    expect(unowned.snapshot()?.entries).toEqual([
+      {
+        taskId: stack.taskId,
+        head: stack.head,
+        state: "refused",
+        reason: LEFT_OUT_WORDS.stacked(unapproved.branch),
+      },
+    ]);
   });
 
   // Intent: INF-10344: a rebuild instruction names one base. A version rebuilt on a batch that
@@ -843,7 +842,9 @@ describe("a practice combine of the changes waiting in line", () => {
     expect(combined.map((input) => input.mergeCommits)).toEqual([false]);
   });
 
-  it("tells a chain of three clashing changes one at a time, each once the one ahead of it was rebuilt", async () => {
+  // Intent: INF-19268's approved plan: "Fixing clashes runs in parallel, joining the tip does not",
+  // so a rebuilt version is tried on the tip as it then is, and one that no longer fits is told again.
+  it("tells every change of a clashing chain at once, and again only the rebuilt version another one overtook", async () => {
     const at = host();
     const first = report(at, "task-first", "'tax'", 1_000);
     const second = report(at, "task-second", "'fee'", 2_000);
@@ -851,66 +852,78 @@ describe("a practice combine of the changes waiting in line", () => {
     const home = practiceAt(at, { line: [first, second, third] });
 
     await home.run();
-    // The third clashes with the second as well, so it waits for the second's rebuild.
-    expect(home.told.map((entry) => entry.taskId)).toEqual(["task-second"]);
-    const [{ told }] = home.told as [Told];
-
-    const rebuilt = {
-      ...rebuild(at, second, told.branch, told.on, "'tax', 'fee'"),
-      onBatch: { head: told.on, members: told.members },
-    };
-    home.set({ line: [first, rebuilt, third] });
-    await home.run();
-
     expect(home.told.map((entry) => entry.taskId)).toEqual(["task-second", "task-third"]);
-    const last = (home.told[1] as Told).told;
-    expect(last.members).toEqual([
-      { taskId: "task-first", head: first.head },
-      { taskId: "task-second", head: rebuilt.head },
+    const [forSecond, forThird] = home.told.map((entry) => entry.told) as [
+      Told["told"],
+      Told["told"],
+    ];
+    const onFirst = [{ taskId: "task-first", head: first.head }];
+    expect([forSecond.members, forThird.members]).toEqual([onFirst, onFirst]);
+
+    const rebuiltOn = (told: Told["told"], old: BatchChange, rows: string) => ({
+      ...rebuild(at, old, told.branch, told.on, rows),
+      onBatch: { head: told.on, members: told.members },
+    });
+    const newSecond = rebuiltOn(forSecond, second, "'tax', 'fee'");
+    home.set({ line: [first, newSecond, third] });
+    await home.run();
+    // The second joined; the third is still being rebuilt as it was told, so nobody is told.
+    expect(home.told).toHaveLength(2);
+
+    const newThird = rebuiltOn(forThird, third, "'tax', 'tip'");
+    home.set({ line: [first, newSecond, newThird] });
+    await home.run();
+    expect(home.told.map((entry) => entry.taskId)).toEqual([
+      "task-second",
+      "task-third",
+      "task-third",
     ]);
+    const last = (home.told[2] as Told).told;
+    expect(last.members).toEqual([...onFirst, { taskId: "task-second", head: newSecond.head }]);
     expect(run(at.home, "show", `${last.on}:${SHARED}`)).toBe(
       "export const rows = ['tax', 'fee'];",
     );
-    // The second's rebuilt version is not told again.
     await home.run();
-    expect(home.told).toHaveLength(2);
+    expect(home.told).toHaveLength(3);
   });
 
   // Intent: INF-17002's durable fix, from the captain's ask that a batch pass never again holds
-  // the crew's batch steps for minutes: a practice repeated while the changes' versions stay the
-  // same asks git again about no pair of versions it already read.
-  it("asks git again about no pair of waiting versions it already read once the default branch moves", async () => {
+  // the crew's batch steps for minutes, and INF-19268's approved plan: "A told change is tried
+  // again only when its new version arrives or what it clashes with leaves."
+  it("tries no change again when the default branch moves elsewhere, and a told one once what it clashes with leaves", async () => {
     const at = host();
     const first = report(at, "task-first", "'tax'", 1_000);
     const second = report(at, "task-second", "'fee'", 2_000);
-    const third = report(at, "task-third", "'tip'", 3_000);
-    const home = practiceAt(at, { line: [first, second, third] });
-    const asked = vi.mocked(versionsClash);
-    asked.mockClear();
-
+    const reads: CombineInput[] = [];
+    const home = practiceAt(at, { line: [first, second] }, reads);
     await home.run();
-    // The third clashes with the second as well, so it waits for the second's rebuild.
-    const waits = {
-      taskId: third.taskId,
-      head: third.head,
-      state: "waiting-repair",
-      ahead: second.taskId,
+    const rebuilding = {
+      taskId: second.taskId,
+      head: second.head,
+      state: "rebuilding",
+      ahead: first.taskId,
     };
-    expect(home.snapshot()?.entries).toContainEqual(waits);
-    expect(asked.mock.calls).toContainEqual([at.home, second.head, third.head, undefined, false]);
+    expect(home.snapshot()?.entries).toContainEqual(rebuilding);
 
     run(at.work, "checkout", "--quiet", "-B", "main", "origin/main");
     write(at.work, "src/title.ts", "export const title = 'Meter';\n");
     run(at.work, "add", "-A");
     run(at.work, "commit", "-qm", "feat(title): title the meter");
     run(at.work, "push", "--quiet", "origin", "HEAD:refs/heads/main");
-    const moved = run(at.work, "rev-parse", "HEAD");
-    asked.mockClear();
+    reads.length = 0;
     await home.run();
+    expect(reads).toEqual([]);
+    expect(home.snapshot()?.entries).toContainEqual(rebuilding);
 
-    expect(home.snapshot()?.entries).toContainEqual(waits);
-    // Only the default branch moved: each change is read against its new version alone.
-    expect(new Set(asked.mock.calls.map(([, ours]) => ours))).toEqual(new Set([moved]));
+    // The change it clashes with leaves: it is tried again, and fits.
+    reads.length = 0;
+    home.set({ line: [second] });
+    await home.run();
+    expect(reads.map(tried)).toEqual([[second.taskId]]);
+    expect(home.snapshot()?.entries).toEqual([
+      { taskId: second.taskId, head: second.head, state: "fits" },
+    ]);
+    expect(home.told).toHaveLength(1);
   });
 
   it("reads a version rebuilt on a practice version, after a retell on the open batch it was built over, as built on the practice version", async () => {
@@ -1377,8 +1390,9 @@ describe("a practice combine of the changes waiting in line", () => {
   });
 
   // Intent: INF-9159 simultaneous clicks scenario: when two merge clicks arrive while practice
-  // is between combine and stands(), the stale run tells nothing and the next run tells once.
-  it("drops a stale practice run when simultaneous clicks arrive mid-combine and wakes once on recheck", async () => {
+  // is between combine and stands(), nothing is told of the version read before them, and the
+  // new one is told once, in the same run since INF-19268's approved plan tries each change alone.
+  it("tells nothing of a version replaced mid-combine by simultaneous clicks, and the new one once", async () => {
     const at = host();
     const first = report(at, "task-first", "'PDF', 'CSV'", 1_000);
     const second = report(at, "task-second", "'PDF', 'JSON'", 2_000);
@@ -1426,15 +1440,7 @@ describe("a practice combine of the changes waiting in line", () => {
       tellOpen: () => {},
     });
 
-    // First run sees inputs moved before stands(): tells nothing (never the stale second.head)
-    // and keeps no reading of it, while the change that stood keeps its own (INF-17282's plan).
-    await practice.run(repo);
-    expect(told).toEqual([]);
-    expect(practice.snapshot(repo.id, record)?.entries).toEqual([
-      { taskId: first.taskId, head: first.head, state: "fits" },
-    ]);
-
-    // Next pass runs against the updated line: tells task-second at secondV2Head once, with no duplicate wake.
+    // The run that saw the line move tries what is there now: never the stale second.head.
     await practice.run(repo);
     expect(told.map((entry) => [entry.taskId, entry.told.head])).toEqual([
       ["task-second", secondV2Head],
@@ -1488,7 +1494,7 @@ describe("a version rebuilt on a practice version when the open batch drops a ch
       record: () => record,
       save,
       stillAt: () => true,
-      tellOpen: (repoId, c, reason) => rebuilds.tellRebuild(repoId, c, reason),
+      tellOpen: (...told) => rebuilds.tellRebuild(...told),
     });
     return {
       told,

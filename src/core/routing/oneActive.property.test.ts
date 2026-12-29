@@ -120,7 +120,7 @@ describe("one-active provider invariant (INF-9071 part 1)", () => {
           providerId: ANTIGRAVITY_PROVIDER_ID,
           candidates,
           ...(activeId ? { pinnedAccountId: activeId } : {}),
-          ...(protectId ? { protect: { accountId: protectId, floorPercent: 15 } } : {}),
+          ...(protectId ? { protect: { accountId: protectId } } : {}),
           ...(bands ? { bands: true } : {}),
           project,
         });

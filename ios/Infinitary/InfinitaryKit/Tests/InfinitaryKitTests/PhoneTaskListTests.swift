@@ -45,7 +45,10 @@ struct PhoneTaskListTests {
         let reason: String
         /// The priority mark's level, absent where the row draws none.
         let priority: String?
+        /// Where a search's words matched, absent where the row draws no such line (INF-8383 part 2).
+        let match: Match?
     }
+    private struct Match: Decodable { let place: String; let snippet: String }
     private struct Trailing: Decodable {
         let outOfReach: Bool; let connecting: Bool; let reach: String
     }
@@ -87,6 +90,8 @@ struct PhoneTaskListTests {
                     #expect(status.mark == want.mark, "\(want.key): its mark")
                     #expect(status.reason == want.reason, "\(want.key): its reason")
                     #expect(PhoneTaskList.priority(row.task)?.rawValue == want.priority, "\(want.key): its priority mark")
+                    #expect(PhoneTaskList.matchLine(row.task) == want.match.map { .init(place: $0.place, snippet: $0.snippet) },
+                            "\(want.key): where the words matched")
                 }
             }
         }

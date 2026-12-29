@@ -183,5 +183,8 @@ infinitary start-at-boot --off
   確認兩台電腦連上同一個私人網路，而且連接埠 47623 已照第 3 步允許。
 - **Infinitary 停止了，你不知道原因。**
   `infinitary status` 會說明它上次停止的原因，`infinitary start-at-boot` 指出的日誌會說明其餘的部分。
+- **任務在一台沒有人在旁邊的 Mac 上等待 macOS。**
+  macOS 會在那台 Mac 自己的螢幕上詢問，任務會寫明這個問題。
+  請參閱[macOS 詢問檔案或檔案夾](/zh-hant/troubleshooting/#macos-asks-about-files-or-folders)。
 
 另請參閱[你的其他電腦](/zh-hant/your-other-computers/)和[疑難排解](/zh-hant/troubleshooting/)。

@@ -5,10 +5,11 @@ import { PERSONAL_WORKSPACE_NAME } from "../paths";
 const WINDOWS_PATH = /^(?:[A-Za-z]:[\\/]|\\\\)/;
 
 /**
- * The path rules of the computer that wrote an absolute path: a home moved
- * from Windows to Linux or a Mac, or back, keeps paths in its own form, which
- * this computer's rules misread (#1550). The manifest names no system, so
- * the old home's data folder says which.
+ * The path rules of the computer that wrote an absolute path, which this
+ * computer's rules misread: a home moved from Windows to Linux or a Mac, or
+ * back, keeps paths in its own form (#1550), and a computer that runs work
+ * sends the home paths in its own (#1396). Neither names its system beside
+ * the path, so the path says which.
  */
 export function pathRulesOf(path: string): PlatformPath {
   return WINDOWS_PATH.test(path) ? win32 : posix;

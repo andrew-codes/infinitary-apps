@@ -1,11 +1,8 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { RESOURCE_READ_TIMEOUT_MS } from "@shared/resourceReadTimeout";
 import { hostEnv } from "../hostEnv";
 import { hostPlatform } from "../platform";
+import { programOutput } from "../programThread";
 import { topBytes } from "./fseventsdReading";
-
-const exec = promisify(execFile);
 
 /** How many programs one reading names. */
 const LARGEST_PROGRAMS = 10;
@@ -49,12 +46,16 @@ export async function readLargestPrograms(
     }),
   ]).finally(() => clearTimeout(late));
   try {
-    const { stdout } = await exec(
-      "/usr/bin/top",
-      ["-l", "1", "-o", "mem", "-n", String(LARGEST_PROGRAMS), "-stats", "pid,mem,command"],
-      { env: hostEnv({ LC_ALL: "C" }), encoding: "utf8", timeout: RESOURCE_READ_TIMEOUT_MS },
+    const listed = await programOutput(
+      {
+        file: "/usr/bin/top",
+        args: ["-l", "1", "-o", "mem", "-n", String(LARGEST_PROGRAMS), "-stats", "pid,mem,command"],
+        env: hostEnv({ LC_ALL: "C" }),
+        maxBuffer: 1024 * 1024,
+      },
+      RESOURCE_READ_TIMEOUT_MS,
     );
-    const programs = programsFromTop(stdout);
+    const programs = programsFromTop(listed);
     if (programs.length === 0) return null;
     const byPid = await tasks;
     return programs.map(({ pid, ...program }) => {

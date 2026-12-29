@@ -28,6 +28,12 @@ A partir daí, os programas executados na sua conta podem lê-los.
 Criptografe o disco para protegê-los em caso de roubo do computador.
 systemd 250–255: Outros membros do grupo tss também podem abri-los.
 
+No Ubuntu 24.04, por exemplo, o cartão de reinicialização pode oferecer o comando `sudo usermod -aG tss` seguido do nome da sua conta.
+Isso dá à sua conta acesso a todo o TPM.
+Escolha **Executar via SSH** em um computador que controla seu imediato ou escolha **Copiar linha**, execute o comando e escolha **Executei por conta própria**.
+Se o comando for concluído com sucesso, reinicie o computador Linux e desbloqueie o chaveiro uma vez para que o TPM possa abrir os segredos nas próximas reinicializações.
+Se o cartão indicar pacotes ausentes em vez do comando, instale-os primeiro.
+
 Os segredos ficam no computador onde seu imediato mora.
 Em um computador que controla seu imediato de outro lugar, **Ajustes** e depois **Segredos** mostra os mesmos segredos.
 Ali você pode adicionar, substituir e esquecer um segredo, encerrar um acesso, revisar ou cancelar um pedido em espera, e exportar ou excluir o **Histórico de uso**.
@@ -92,6 +98,8 @@ O cartão diz exatamente o que o receberia:
 
 - **Segredo**: cada segredo, e o nome com que o programa o recebe.
 - **Executa**: o comando exato.
+- **Roda em**: o contêiner próprio da tarefa, quando os comandos dela [rodam em um](/pt-br/projects/#working-copies).
+  O programa inicia ali, e o segredo não fica protegido dos outros programas desse contêiner enquanto ele roda.
 - **Motivo do tripulante**: o motivo do tripulante, com as próprias palavras.
 
 **Tudo o que foi verificado** lista o que o Infinitary verificou sobre o programa, e o que não conseguiu verificar.
@@ -133,6 +141,30 @@ Uma execução que pede enquanto o cartão está aberto entra nele, e tocar no c
 Um pedido que o Infinitary faz para si mesmo, e não para um tripulante, fica com um cartão próprio.
 Um celular, Mac ou PC com Windows que aprova pelo computador onde seu imediato mora permite todas as execuções marcadas com um toque e uma confirmação nele, como Face ID, Touch ID ou Windows Hello, desta vez ou em cada tarefa.
 Um aparelho com uma versão mais antiga do Infinitary permite uma execução marcada a cada toque.
+
+### Quando uma conexão precisa de um {#when-a-connection-needs-one}
+
+Um servidor MCP que executa um programa pode precisar de uma chave que você já guarda em Segredos.
+Peça ao seu imediato para dá-la: o Infinitary mostra um cartão com o segredo, a conexão, o programa dela e a variável em que a chave chega.
+**Permitir** pede que você confirme uma vez, e a conexão passa a receber a chave em cada início sem mais perguntas.
+O que você tinha ali em Sempre permitir continua, e você pode adicionar um novo servidor com o mesmo toque.
+Se o programa não iniciar com a chave, nada muda.
+A conexão guarda a própria cópia: **Substituir** a atualiza ali também, enquanto **Esquecer** a deixa ali até você remover a conexão.
+
+### Quando outro serviço precisa de um {#when-another-service-needs-one}
+
+Seu imediato também pode dar um segredo guardado a qualquer outra coisa em Ajustes que peça uma chave, para que você nunca precise colá-la ali:
+
+- um serviço de **Pesquisa na web**, o Gemini em **Voz ao vivo**, um modelo de decisão e os **Relatórios de uso**
+- o bot do Discord, seu próprio cliente do Google e seu próprio app para um servidor MCP
+- um host de código, como o GitLab, e uma API personalizada
+
+O cartão mostra o segredo, o que o recebe e cada endereço para onde a chave é enviada.
+**Permitir** pede que você confirme uma vez; depois o Infinitary testa a chave ali e só guarda uma cópia se funcionar.
+A cópia é usada sem mais perguntas até você removê-la em Ajustes.
+O Google e um servidor MCP ainda pedem que você faça login no navegador depois.
+**Substituir** atualiza a cópia ali também, enquanto **Esquecer** a deixa ali e diz onde.
+Você ainda pode digitar uma chave em Ajustes.
 
 ## Decisões salvas {#saved-decisions}
 

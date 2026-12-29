@@ -8,10 +8,15 @@ import {
 import type { McpPolicy } from "@shared/mcpPolicy";
 import { GOOGLE_DATA_FENCE } from "@shared/outsideData";
 import { httpSecretBroker } from "../../../secrets/httpBroker";
-import type { IntegrationBinding, IntegrationCaller, IntegrationSignInTarget } from "../../binding";
+import type {
+  IntegrationBinding,
+  IntegrationCaller,
+  IntegrationKeyField,
+  IntegrationSignInTarget,
+} from "../../binding";
 import { type IntegrationKeys, REDACTED } from "../../secrets";
 import type { GoogleClient, GoogleEndpoints } from "./client";
-import { readGoogleClientFile } from "./clientFile";
+import { isGoogleClientId, readGoogleClientFile } from "./clientFile";
 import {
   CLIENT_REFUSALS,
   errorOf,
@@ -375,6 +380,81 @@ export function googleIntegration(options: GoogleIntegrationOptions): Integratio
       }
     };
 
+  /**
+   * Whether Google knows this client and its secret: a code it never issued
+   * is refused as a grant only once the client itself was taken.
+   */
+  const takesClient = async (id: string, secret: string): Promise<boolean> => {
+    const response = await fetchImpl(options.endpoints.token, {
+      method: "POST",
+      redirect: "error",
+      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code: "infinitary-check",
+        redirect_uri: "http://127.0.0.1",
+        client_id: id,
+        client_secret: secret,
+      }).toString(),
+      signal: timeout(),
+    });
+    const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    return errorOf(body).reasons.includes("invalid_grant");
+  };
+
+  /** An account's own client as a place a kept secret can go (docs/secrets.md, "The other places a key goes"). */
+  const keyField: IntegrationKeyField = {
+    id: "google-client",
+    // i18n-exempt: served to the asking agent, which reads English
+    takes:
+      "the client secret of a Google Desktop app client; with: client (its client ID); name: a signed-in Google account to change its client, or none to set up the next account, which the captain then signs in",
+    settings: ["client"],
+    target: async (id, { client = "" }) => {
+      const clientId = client.trim();
+      if (!isGoogleClientId(clientId))
+        // i18n-exempt: served to the asking agent, which reads English
+        return { refused: "with.client must be a client ID ending in .apps.googleusercontent.com" };
+      const account = () =>
+        id === undefined ? next() : signedIn().find((entry) => entry.id === id);
+      const secret = () => account()?.clients.read()?.secret ?? null;
+      return {
+        name: INTEGRATION_KIND_NAMES.google,
+        field: m.integrationsSlackSetupClientSecret(),
+        sentTo: [new URL(options.endpoints.token).origin],
+        adds: false,
+        replaces: secret() !== null,
+        details: [{ name: m.integrationsSlackSetupClientId(), value: clientId }],
+        at: () => ({
+          account: account()?.id ?? null,
+          signedInAs: account()?.record()?.account ?? null,
+          secret: secret(),
+          client: clientId,
+        }),
+        give: async (key) => {
+          const to = account();
+          if (!to || !(await takesClient(clientId, key.value.toString("utf8"))))
+            throw new Error(m.integrationsGoogleClientFileNotJson());
+          await to.keepClient({ id: clientId, secret: key.value }, (label) => key.keep(label));
+        },
+      };
+    },
+    holding: (refs) =>
+      all().flatMap((account) => {
+        const own = account.clients.read();
+        return own && refs.includes(own.secret) ? [account.id] : [];
+      }),
+    replaced: (refs) => {
+      for (const account of all()) {
+        const own = account.clients.read();
+        if (!own || !refs.includes(own.secret)) continue;
+        const { refused: _cleared, ...client } = own;
+        account.clients.write(client);
+        options.changed();
+        void account.check();
+      }
+    },
+  };
+
   /** Let go of the held sign-in: Google forgets it unless an account keeps a sign-in on its grant. */
   const letHeldGo = async () => {
     const was = held;
@@ -398,6 +478,7 @@ export function googleIntegration(options: GoogleIntegrationOptions): Integratio
       await first?.moveKeys();
     },
     kind: "google",
+    keyField,
     // The first account keeps the fixed id and name every earlier build gave the one row (INF-946).
     identity: { id: GOOGLE_FIRST_ID, name: INTEGRATION_KIND_NAMES.google, several: true },
     fence: GOOGLE_DATA_FENCE,

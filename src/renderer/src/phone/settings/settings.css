@@ -1,0 +1,513 @@
+/* The phone layout's Settings pages (design skill PhoneView, "Settings"). */
+.phone-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.phone-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.phone-group > .phone-label {
+  margin: 0;
+}
+.phone-settings ul {
+  padding: 0;
+  list-style: none;
+}
+.phone-note {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+.phone-note[data-tone="warn"],
+.phone-row-words small[data-tone="warn"] {
+  color: var(--warn);
+}
+/* Always in the page, so a screen reader hears a refusal as it lands. */
+.phone-problem:empty {
+  position: absolute;
+}
+.phone-page-name,
+.phone-heading h3,
+.phone-heading p,
+.phone-usage-label,
+.phone-ask,
+.phone-state,
+.phone-path,
+.phone-run p {
+  margin: 0;
+}
+.phone-page-name {
+  font-size: var(--text-lg);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.phone-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.phone-heading h3 {
+  font-size: var(--text-base);
+  font-weight: 500;
+}
+.phone-heading strong {
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.phone-heading p {
+  color: var(--fg-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+}
+.phone-heading .phone-path,
+.phone-path {
+  color: var(--fg-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.phone-row-mark {
+  display: inline-flex;
+  color: var(--fg-3);
+}
+.phone-row-chevron {
+  display: inline-flex;
+  color: var(--fg-3);
+}
+.phone-row data {
+  color: var(--fg-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.phone-row[data-depth="1"] {
+  padding-inline-start: var(--space-6);
+}
+.phone-kept-lines {
+  white-space: pre-line;
+}
+.phone-row-words > button {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+}
+/* A phone's width holds the update row's name and tag, or its button, never both: the button goes
+   last, under what it acts on. The row's own layout is inline, which only !important outranks. */
+.phone-settings [data-setting="home-update"] > :first-child {
+  display: flex;
+  flex-direction: column;
+}
+.phone-settings [data-setting="home-update"] > :first-child > :first-child {
+  display: contents !important;
+}
+.phone-settings [data-setting="home-update"] > :first-child > :first-child > :first-child {
+  flex-wrap: wrap;
+}
+.phone-settings [data-setting="home-update"] > :first-child > :first-child > :last-child {
+  order: 1;
+  align-self: flex-start;
+  height: auto !important;
+  margin-top: var(--space-3);
+}
+.phone-settings [data-setting="home-update"] > :first-child > :first-child > :last-child:empty {
+  display: none !important;
+}
+.phone-settings button[role="switch"] {
+  position: relative;
+}
+/* A switch is smaller than a finger: its press reaches 44 px. */
+.phone-settings button[role="switch"]::after {
+  position: absolute;
+  inset: -12px -8px;
+  content: "";
+}
+
+/* One choice: segments, and rows */
+.phone-segments {
+  display: flex;
+  padding: 3px;
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+}
+.phone-segments label {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: calc(var(--radius-m) - 2px);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.phone-segments label:has(:checked) {
+  background: var(--bg-0);
+  color: var(--fg-1);
+}
+.phone-segments label > i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.phone-segments input,
+.phone-choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  appearance: none;
+}
+.phone-segments label:has(:focus-visible),
+.phone-choice:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.phone-choice {
+  position: relative;
+}
+.phone-segments[data-off],
+.phone-list[data-off] {
+  opacity: 0.5;
+}
+.phone-switch-row {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.phone-switch-row:has(.phone-info) {
+  display: flex;
+  align-items: center;
+}
+.phone-heading-info {
+  flex-direction: row;
+  align-items: center;
+}
+.phone-info {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-3);
+}
+.phone-amount {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-2);
+  font-family: var(--font-mono);
+}
+.phone-amount input {
+  box-sizing: border-box;
+  width: 120px;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--field-line, var(--line-2));
+  border-radius: var(--radius-m);
+  background: var(--bg-1);
+  color: var(--fg-1);
+  font: inherit;
+  font-size: var(--text-md);
+}
+.phone-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.phone-choices > button,
+.phone-rule > button:not(.phone-row),
+.phone-amount > button {
+  min-height: 44px;
+}
+.phone-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.phone-summary > .phone-label {
+  margin: 0;
+}
+.phone-summary > small {
+  flex: none;
+  color: var(--fg-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+/* Intelligence */
+.phone-account {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.phone-account + .phone-account:not([data-seat="middle"], [data-seat="last"]) {
+  border-top: 1px solid var(--line-1);
+}
+.phone-seat {
+  position: relative;
+  flex: none;
+  width: 10px;
+}
+/* The group's rail runs through its members' stops, open for the one in use. */
+.phone-seat::before {
+  position: absolute;
+  inset-block: calc(-1 * var(--space-3));
+  inset-inline-start: 4px;
+  width: 2px;
+  background: var(--line-2);
+  content: "";
+}
+[data-seat="first"] > .phone-seat::before {
+  top: 9px;
+}
+[data-seat="last"] > .phone-seat::before {
+  bottom: calc(100% - 9px);
+}
+.phone-seat::after {
+  position: absolute;
+  top: 4px;
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--field-line, var(--line-2));
+  border-radius: 50%;
+  background: var(--bg-1);
+  content: "";
+}
+.phone-seat[data-in-use]::after {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.phone-account-facts,
+.phone-account-meters {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.phone-account-meters[data-dimmed] {
+  opacity: 0.6;
+}
+.phone-account-meters > p,
+.phone-account-sign-in {
+  margin: 0;
+  color: var(--fg-3);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.phone-account-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-base);
+}
+.phone-account-head > small {
+  margin-inline-start: auto;
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.phone-account-head > small[data-tone="warn"] {
+  color: var(--warn);
+}
+.phone-account-head > small[data-tone="danger"] {
+  color: var(--danger);
+}
+.phone-mark {
+  padding: 0 6px;
+  border-radius: var(--radius-s);
+  background: var(--bg-2);
+  color: var(--fg-2);
+  font-size: var(--text-xs);
+}
+.phone-mark[data-sign] {
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font-size: var(--text-sm);
+}
+.phone-meter {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.phone-meter > span:first-child {
+  color: var(--fg-3);
+  overflow-wrap: anywhere;
+}
+.phone-meter > small {
+  grid-column: 2 / -1;
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+.phone-meter-bar {
+  position: relative;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-3);
+}
+.phone-meter-bar > i {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: inherit;
+}
+/* How much of the window has passed. */
+.phone-meter-bar > b {
+  position: absolute;
+  inset-block: -3px;
+  width: 2px;
+  background: var(--fg-2);
+}
+
+/* Usage */
+.phone-usage-label {
+  color: var(--fg-3);
+  font-size: var(--text-sm);
+}
+.phone-total,
+.phone-counts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.phone-total > span,
+.phone-counts span,
+.phone-total small,
+.phone-counts small,
+.phone-days-ends,
+.phone-days-peak {
+  color: var(--fg-3);
+  font-size: var(--text-xs);
+}
+.phone-total > strong {
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: 500;
+}
+.phone-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.phone-counts strong {
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+.phone-days {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 72px;
+  border-bottom: 1px solid var(--line-1);
+}
+.phone-days > i {
+  flex: 1;
+  min-width: 0;
+  background: var(--accent);
+}
+/* Today is still filling. */
+.phone-days > i:last-child {
+  opacity: 0.45;
+}
+.phone-days-ends {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+}
+
+/* Automation */
+.phone-rule + .phone-rule,
+.phone-run + .phone-run {
+  border-top: 1px solid var(--line-1);
+}
+.phone-rule > button:not(.phone-row),
+.phone-rule > .phone-problem:not(:empty) {
+  margin: 0 var(--space-4) var(--space-3);
+}
+.phone-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--fg-2);
+  font-size: var(--text-sm);
+}
+.phone-run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+}
+.phone-run > small {
+  color: var(--fg-3);
+  font-size: var(--text-sm);
+}
+.phone-run summary {
+  min-height: 44px;
+  color: var(--fg-2);
+  line-height: 44px;
+}
+.phone-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.phone-facts dt {
+  color: var(--fg-3);
+}
+.phone-facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.phone-prompt {
+  padding: var(--space-3);
+  border-radius: var(--radius-m);
+  background: var(--bg-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.phone-links {
+  display: flex;
+  flex-direction: column;
+}
+.phone-links > a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-size: var(--text-base);
+}
+
+/* The parts of the wide window's Settings drawn here, at a finger's size. */
+.phone-window-part :is(button, select):not([role="switch"]) {
+  min-height: 44px;
+}

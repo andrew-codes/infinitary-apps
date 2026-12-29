@@ -30,6 +30,7 @@ import type { PlacedCopies } from "./placedCopies";
 import { PlacedSession } from "./placedSession";
 import type { PlacedSessionsOptions } from "./placedSessions";
 import {
+  appCommandsRefusal,
   approvalNow,
   approvalRefusal,
   askedSpec,
@@ -45,6 +46,7 @@ import {
   PERSONAL_HOOKS,
   POLICY_SKILL_SWITCHES,
   PROJECT_RUNBOOKS,
+  PROJECT_RUNS_IN,
   providerSpeedThere,
   type ReopenProgress,
   readyPlacedPrompt,
@@ -127,6 +129,18 @@ export class PlacedOpens {
         deviceId,
         FENCED_READER,
       );
+    if (spec.runsIn && !this.reach.listsChange(deviceId, PROJECT_RUNS_IN))
+      throw new ComputerBehindError(
+        `${this.reach.nameOf(deviceId)} must be updated before it can run this task's commands in a container.`,
+        deviceId,
+        PROJECT_RUNS_IN,
+      );
+    const behind = appCommandsRefusal(
+      spec,
+      { deviceId, name: this.reach.nameOf(deviceId) },
+      (change) => this.reach.listsChange(deviceId, change),
+    );
+    if (behind) throw behind;
     if (spec.runbookSkills?.length && !this.options.devices.takesCurrentWork(deviceId))
       throw new Error(
         `Update Infinitary on ${this.reach.nameOf(deviceId)} before it can receive this task's runbook skills.`,
@@ -163,6 +177,8 @@ export class PlacedOpens {
     if (spec.personalResources) await this.reach.personal?.bring(deviceId);
     const task = spec.owner;
     const placed = this.reach.load(task, deviceId);
+    // The reports it gives the conversation once open (`replays`).
+    await placed.ledgerRead;
     const refresh = this.options.browsers?.()?.legacyRefreshRequired?.(deviceId, task);
     if (refresh && placedSpec.reattach) throw new NeedsNewConversation(task);
     if (refresh)
@@ -280,6 +296,7 @@ export class PlacedOpens {
         // Never sent to a computer without the change, which `order` refuses first.
         hooks: () =>
           this.reach.listsChange(deviceId, PERSONAL_HOOKS) ? hooksNow(spec) : undefined,
+        projectFilesSkipped: (files) => spec.projectFilesSkipped?.(files),
         inReach: () => this.options.devices.inReach(deviceId),
         takesIdleLetGo: () => this.reach.listsChange(deviceId, IDLE_LET_GO),
         takesFirstSteer: () => this.reach.listsChange(deviceId, STEER_FIRST),
@@ -315,7 +332,8 @@ export class PlacedOpens {
     if (replays.length > 0)
       session.onceHeard(() => {
         placed.replaying = (async () => {
-          for (const line of replays) await replayReport(session, line);
+          for (const line of replays)
+            await replayReport(session, line, placed.task, this.reach.host());
         })();
       });
     return session;

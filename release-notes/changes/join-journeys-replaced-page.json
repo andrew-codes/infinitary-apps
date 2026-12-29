@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "join-journeys-replaced-page",
+      "reason": "Test fix only: the end-to-end tests that join another first mate by its link share one helper, which no longer fails when the join replaces the page before the call answers. The app is unchanged."
+    }
+  ]
+}

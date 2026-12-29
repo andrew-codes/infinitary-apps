@@ -219,7 +219,7 @@ export class ResourcePressure {
   ): void {
     // A critical reading before its hold opens a warning, never a critical one.
     const pressure = warning.critical ? "critical" : "warning";
-    const processes = observation.processes;
+    const processes = memoryUse(observation.processes);
     const tasks =
       processes?.status === "sampled"
         ? processes.tasks.map((task) => {
@@ -315,6 +315,17 @@ export type PressureTaskFacts = {
 };
 
 type LineRunState = "waiting" | "running";
+
+/** What a memory warning tells of each share: its graphics use says nothing about memory. */
+function memoryUse(processes: ProcessResources | undefined): ProcessResources | undefined {
+  if (processes?.status !== "sampled") return processes;
+  const { graphicsFraction: _graphics, ...other } = processes.other;
+  return {
+    ...processes,
+    tasks: processes.tasks.map(({ graphicsFraction: _share, ...task }) => task),
+    other,
+  };
+}
 
 /** Undefined for a task the record does not know or that has closed: its use is a leftover, not a holding. */
 export function pressureTaskState(

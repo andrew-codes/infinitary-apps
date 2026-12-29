@@ -8,6 +8,7 @@
   "pastEndingFirstmateChose": "Votre second a choisi {label}",
   "pastEndingHostWithdrawal": "Retirée par l’app",
   "pastEndingPutOffByReply": "Reportée par votre réponse",
+  "pastEndingQuietMerge": "Non affichée : les notes des travaux qui fusionnent seuls sont désactivées",
   "pastEndingSettledByReply": "Réglée par votre réponse",
   "pastEndingTaskRetired": "Retirée à la fin de la tâche",
   "pastEndingUnknown": "Fermée",

@@ -5,24 +5,41 @@ import batchesManifest from "../../resources/runbooks/batches/panel/manifest.jso
   type: "json",
 };
 import * as words from "../../resources/runbooks/batches/panel/messages.generated";
+import { captainTurn, renderWake } from "../../src/core/orchestrator/wakes";
 import { openDatabase } from "../../src/core/storage/db";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
 import { RepoRegistry } from "../../src/core/workspace/repoRegistry";
 import { BATCH_HOLD_WORDS } from "../../src/renderer/src/settings/projectsWords";
 import type { BatchRecord } from "../../src/shared/batches";
+import * as m from "../../src/shared/i18n/messages.generated";
 import { panelCommandId } from "../../src/shared/keyboard";
 import { scratchDir } from "../helpers/scratchDirs";
 import { seedDelivery } from "../helpers/taskDelivery";
-import { BRANCH, batchesPanel, CHANGES, HEAD, PANEL, REPO, RUNNING } from "./batchPanelFixtures";
+import {
+  BRANCH,
+  batchesPanel,
+  CHANGES,
+  HEAD,
+  PANEL,
+  REAL_CANCELLED,
+  REAL_FAILED,
+  REAL_RED,
+  REPO,
+  RUNNING,
+} from "./batchPanelFixtures";
 import { panelBody } from "./frames";
 import { seedGitHubSignIn, seedRepo, startGitHubStub } from "./githubStub";
 import { leaveSettings } from "./handoverCards";
-import { launchApp, SHORT_TICK } from "./launch";
+import { askFirstmate } from "./lastTurn";
+import { type LaunchedApp, launchApp, SHORT_TICK } from "./launch";
+import { mockSpawnGoal } from "./mockProvider";
 import { shownPanelCardBody } from "./panelCards";
 import { heroShot, regionShot } from "./pictures";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
+import { served } from "./providerRequest";
 import { recordCard } from "./rails";
+import { FILED_REPAIR_TITLE, filedRepair } from "./scenarios/filedRepair";
 import { settingsSection } from "./settings";
 import { focusOn, pressKey, pressKeyTakingFrame, runFromSearch } from "./windowKeys";
 
@@ -91,12 +108,15 @@ async function launchHeld({
   trial = false,
   refusal,
   passed,
+  real = false,
 }: {
   repair: false | "working" | "stopped";
   trial?: boolean;
   refusal?: { kind: "fix" | "member"; reason: string; notCarried?: boolean };
   /** The checks a rerun declaration at the held version names. */
   passed?: string[];
+  /** Hold it on batch #3211's real red checks, saved before failed and cancelled were told apart. */
+  real?: boolean;
 }) {
   const userDataDir = scratchDir("infinitary-batch-panel-");
   const { repoDir } = seedRepo(userDataDir);
@@ -107,7 +127,9 @@ async function launchHeld({
     title: "Batch of 2 changes",
     headSha: trial ? TRIAL_HEAD : HEAD,
   });
-  github.setChecks(trial ? RUNNING : refusal?.notCarried ? PASSED : FAILED);
+  github.setChecks(
+    trial ? RUNNING : refusal?.notCarried ? PASSED : real ? [...REAL_RED, ...PASSED] : FAILED,
+  );
   seedGitHubSignIn(userDataDir);
 
   const db = openDatabase(userDataDir);
@@ -253,7 +275,13 @@ async function launchHeld({
       ],
       hold: refusal?.notCarried
         ? { reason: "checks", head: HEAD, checks: [], detail: refusal.reason, at: now - 4 * 60_000 }
-        : { reason: "checks", head: HEAD, checks: ["unit-tests"], at: now - 4 * 60_000 },
+        : {
+            reason: "checks",
+            head: HEAD,
+            checks: real ? [...REAL_CANCELLED, ...REAL_FAILED] : ["unit-tests"],
+            ...(real ? {} : { notRun: [] }),
+            at: now - 4 * 60_000,
+          },
       holds: 1,
       ...(repair ? { repair: "t-repair" } : {}),
     },
@@ -346,12 +374,14 @@ async function launchHeld({
   new RepoRegistry(db, userDataDir).recordBatch(REPO, record);
   db.close();
 
-  const launched = await launchApp({
-    userDataDir,
-    withMockProvider: true,
-    env: { ...github.env, ...SHORT_TICK },
-  });
-  return { launched, github, keys };
+  const start = () =>
+    launchApp({
+      userDataDir,
+      withMockProvider: true,
+      scenarios: [filedRepair],
+      env: { ...github.env, ...SHORT_TICK },
+    });
+  return { launched: await start(), relaunch: start, github, keys };
 }
 
 test("the Batches panel shows a held batch, its line and its last day, and points from each by keys", async () => {
@@ -435,18 +465,24 @@ test("the Batches panel shows a held batch, its line and its last day, and point
       await runFromSearch(app, page, panelCommandId(PANEL, "open"));
       const card = shownPanelCardBody(page, PANEL, "details");
       const open = card.locator("[data-batches-details-open]");
-      await expect(open).toContainText(words.batchesPanelFailedNames({ names: "unit-tests" }));
+      await expect(card.locator("[data-batches-details-lead]")).toHaveText(
+        m.uiChecksFailed({ check: "unit-tests" }),
+      );
       // The host's own reading of the batch's checks, once the app's pass read it.
-      // Every word before the read time, which depends on when the pass ran.
-      await expect(open).toContainText(
-        words
-          .batchesPanelChecksFull({ passed: "1", failed: "1", running: "0", time: "@" })
-          .split("@")[0] as string,
+      const checks = open.locator('[data-batches-details-fold="checks"]');
+      await expect(checks.locator('[data-checks-count="failed"]')).toHaveText(
+        m.uiChecksCountFailed({ count: "1" }),
+      );
+      await expect(checks.locator('[data-checks-count="passed"]')).toHaveText(
+        m.uiChecksCountPassed({ count: "1" }),
       );
       await expect(card.locator('[data-batches-finished-row="30"]')).toContainText(
         words.batchesPanelMergedNumber({ number: "30" }),
       );
       await expect(card.locator("[data-batches-details-line]")).toContainText(keys.legend);
+      const changes = open.locator('[data-batches-details-fold="changes"]');
+      await focusOn(changes);
+      await pressKey(changes, "Enter");
       const member = card.locator('[data-batches-stop="member:t-parser"]');
       await expect(member).toHaveText(keys.parser);
       await expect(card.locator('[data-batches-stop="member:t-export"]')).toHaveText(keys.export);
@@ -546,6 +582,180 @@ test("a held batch whose repair is working names it and asks nothing of the capt
     await github.close();
   }
 });
+
+/**
+ * The captain's ask on the enlarged panel: "we should not need to display so much details there"
+ * and "whenever we do need to show a lot of info, it should not be rendered as a giant text blob".
+ *
+ * - Promised result: on a batch held by 2 failed and 61 cancelled checks, the card and Settings
+ *   each name the check that failed first and fold the rest behind counts, and keys alone open
+ *   them to their kinds and a kind to its checks.
+ * - Data: `launchHeld`'s project, its hold saved without which checks were cancelled, as an earlier
+ *   version of the app saved it, and the GitHub stand-in serving batch #3211's real names.
+ * - Completion signal: the lines, counts and rows as drawn, once the app's own pass read GitHub.
+ * - Platform prerequisites and shared resources: as the file's first journey.
+ */
+test("a batch held by 63 checks names the one that failed first and folds the rest, by keys", async () => {
+  test.setTimeout(3 * 60_000);
+  const evidence =
+    test.info().repeatEachIndex === 0 ? process.env.INFINITARY_TASK_EVIDENCE_DIR : undefined;
+  const { launched, github } = await launchHeld({ repair: "working", real: true });
+  const { app, page } = launched;
+  const first = m.uiChecksFailedFirst({ check: "Code checks and build (Linux)" });
+  try {
+    await expect(batchesPanel(page)).toBeAttached({ timeout: 30_000 });
+    await runFromSearch(app, page, panelCommandId(PANEL, "open"));
+    const card = shownPanelCardBody(page, PANEL, "details");
+    const open = card.locator("[data-batches-details-open]");
+    const checks = open.locator('[data-batches-details-fold="checks"]');
+
+    await test.step("the card opens on the check that failed first, with the rest folded and counted", async () => {
+      await expect(card.locator("[data-batches-details-lead] > span > span").first()).toHaveText(
+        first,
+        { timeout: 30_000 },
+      );
+      await expect(checks.locator("[data-checks-count]")).toHaveText([
+        m.uiChecksCountFailed({ count: "2" }),
+        m.uiChecksCountCancelled({ count: "61" }),
+        m.uiChecksCountPassed({ count: "2" }),
+      ]);
+      await expect(open.locator("[data-checks-list]")).toHaveCount(0);
+      if (evidence) await regionShot(open, join(evidence, "batches-details-63-checks.png"));
+    });
+
+    await test.step("Enter opens the checks to their kinds, and a kind to its checks", async () => {
+      await focusOn(checks);
+      await pressKey(checks, "Enter");
+      await expect(checks).toBeFocused();
+      await expect(open.locator('[data-checks-list="failed"] [data-check]')).toHaveCount(2);
+      const cancelled = open.locator('[data-checks-list="cancelled"]');
+      await expect(cancelled.locator(":scope > ul > li")).toHaveCount(15);
+      const journeys = cancelled.locator('[data-check-kind="Desktop journeys"]');
+      await pressKey(journeys, "Enter");
+      await expect(journeys).toBeFocused();
+      await expect(cancelled.locator("ul ul li")).toHaveCount(13);
+      if (evidence) await regionShot(open, join(evidence, "batches-details-63-checks-open.png"));
+    });
+
+    await test.step("Space opens the batch's changes", async () => {
+      const changes = open.locator('[data-batches-details-fold="changes"]');
+      await focusOn(changes);
+      await pressKey(changes, "Space");
+      await expect(open.locator('[data-batches-stop^="member:"]')).toHaveCount(2);
+    });
+
+    await test.step("Settings says the same and folds them the same way", async () => {
+      await pressKeyTakingFrame(
+        card.getByRole("button", { name: words.batchesPanelOpenSettings() }),
+        "Enter",
+      );
+      const held = settingsSection(page, "projects").locator(`[data-batch-hold="${REPO}"]`);
+      await expect(held.locator("[data-batch-hold-lead] > span > span").first()).toHaveText(first);
+      const fold = held.locator(`[data-batch-hold-checks="${REPO}"]`);
+      await expect(fold.locator("[data-checks-count]")).toHaveText([
+        m.uiChecksCountFailed({ count: "2" }),
+        m.uiChecksCountCancelled({ count: "61" }),
+        m.uiChecksCountPassed({ count: "2" }),
+      ]);
+      if (evidence) await regionShot(held, join(evidence, "batches-settings-63-checks.png"));
+      await pressKey(fold, "Enter");
+      await expect(held.locator('[data-checks-list="failed"] [data-check]')).toHaveCount(2);
+      await expect(held.locator('[data-checks-list="cancelled"] > ul > li')).toHaveCount(15);
+      await leaveSettings(page);
+    });
+  } finally {
+    await launched.close();
+    await github.close();
+  }
+});
+
+// INF-19750, from the captain's "why no one repairing this?" under batch #3016: the first mate had
+// filed that batch's repair while a pass of the batch ran, and the app closed before the pass
+// ended. Here one waits on the host from before the filing until after the restart.
+test("a repair filed while a pass runs is named at once, and still after the app restarts", async () => {
+  test.setTimeout(4 * 60_000);
+  const evidence =
+    test.info().repeatEachIndex === 0 ? process.env.INFINITARY_TASK_EVIDENCE_DIR : undefined;
+  const { launched: first, relaunch, github } = await launchHeld({ repair: false });
+  let launched = first;
+  const opened = async () => {
+    const panel = batchesPanel(launched.page);
+    await expect(panel).toBeAttached({ timeout: 30_000 });
+    if ((await panel.getAttribute("data-side-panel-collapsed")) !== null)
+      await panel.getByRole("button", { name: `Expand ${batchesManifest.title}` }).click();
+    return { panel, body: panelBody(launched.page, PANEL) };
+  };
+  /** The panel and Settings name `key` as the repair, and neither says nobody is fixing it. */
+  const named = async (key: string, when: string) => {
+    const { panel, body } = await opened();
+    await expect(body.locator('[data-batches-who="repairing"]')).toHaveText(
+      words.batchesPanelWhoRepairing({ key }),
+    );
+    await expect(body.locator('[data-batches-who="none"]')).toHaveCount(0);
+    await expect(body.locator('[data-batches-control="try-again"]')).toHaveCount(0);
+    if (evidence) await regionShot(panel, join(evidence, `batches-panel-${when}.png`));
+    await runFromSearch(launched.app, launched.page, panelCommandId(PANEL, "open"));
+    await pressKeyTakingFrame(
+      shownPanelCardBody(launched.page, PANEL, "details").getByRole("button", {
+        name: words.batchesPanelOpenSettings(),
+      }),
+      "Enter",
+    );
+    const held = settingsSection(launched.page, "projects").locator(`[data-batch-hold="${REPO}"]`);
+    await expect(held).toHaveAttribute("data-batch-hold-state", "repairing");
+    await expect(held.locator("[data-batch-hold-who]")).toHaveText(
+      BATCH_HOLD_WORDS.who("repairing", key) as string,
+    );
+    if (evidence) await regionShot(held, join(evidence, `batches-settings-${when}.png`));
+    await leaveSettings(launched.page);
+  };
+  let reads: ReturnType<typeof github.holdPullReads> | undefined;
+  try {
+    await expect((await opened()).body.locator('[data-batches-who="none"]')).toHaveText(
+      words.batchesPanelWhoNone(),
+    );
+    reads = github.holdPullReads(31);
+    await expect.poll(reads.waiting, { timeout: 30_000 }).toBeGreaterThan(0);
+
+    const key = await fileRepair(launched);
+    await named(key, "repair-filed");
+
+    await launched.close();
+    launched = await relaunch();
+    await named(key, "repair-after-restart");
+  } finally {
+    reads?.release();
+    await launched.close();
+    await github.close();
+  }
+});
+
+/** The first mate starts the held batch's repair, its call answered; the task's key. */
+async function fileRepair(launched: LaunchedApp): Promise<string> {
+  if (!launched.mockProvider) throw new Error("Filing a repair needs the mock provider");
+  const ask = "Get batch 31 fixed.";
+  const answer = launched.mockProvider.scriptFirstmateTurn(
+    served({ kind: "user", origin: "captain", body: renderWake(captainTurn(ask, false)) }),
+    [
+      {
+        name: "spawn_crewmate",
+        args: {
+          title: FILED_REPAIR_TITLE,
+          goal: mockSpawnGoal(FILED_REPAIR_TITLE),
+          user_words: ask,
+          repo_id: REPO,
+          shape: { repairs_batch: true },
+        },
+      },
+    ],
+  );
+  await askFirstmate(launched.page, ask);
+  await expect.poll(answer.outcome).toMatchObject({ state: "closed" });
+  const { tasks } = await launched.page.evaluate(() => window.infinitary.tasks.board());
+  const filed = tasks.find((task) => task.title === FILED_REPAIR_TITLE);
+  if (!filed) throw new Error(`No repair was filed: ${answer.outcome().results.join("\n")}`);
+  return filed.key;
+}
 
 // INF-9564's approved part 2, from batch #611: a held batch whose repair stopped, with no check
 // running, no fix joining and a rerun declaration that names another check than the one the hold

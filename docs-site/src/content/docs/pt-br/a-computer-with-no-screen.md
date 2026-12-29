@@ -183,5 +183,8 @@ O cartão desaparece de todas as janelas assim que Segredos abre.
   Confira se os dois computadores estão na mesma rede privada e se a porta 47623 está liberada, como no passo 3.
 - **O Infinitary parou e você não sabe por quê.**
   `infinitary status` diz por que ele parou da última vez, e o log indicado por `infinitary start-at-boot` diz o resto.
+- **Uma tarefa aguarda o macOS em um Mac que ninguém está usando.**
+  O macOS pergunta na tela daquele Mac, e a tarefa mostra a pergunta.
+  Veja [O macOS pergunta sobre arquivos ou pastas](/pt-br/troubleshooting/#macos-asks-about-files-or-folders).
 
 Veja também [Seus outros computadores](/pt-br/your-other-computers/) e [Solução de problemas](/pt-br/troubleshooting/).

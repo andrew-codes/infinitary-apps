@@ -41,6 +41,9 @@ biometric = "1.4.0"
 glance = "1.2.0"
 # Folds and hinges for the tablet and foldable layouts (docs/android.md, "Tablets and foldables").
 window = "1.5.1"
+# The calls Android 10 has, which the kit is held to (docs/android-build.md, "The Android 10 call check").
+animalsniffer = "2.0.1"
+gummy-bears = "0.17.0"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
@@ -90,6 +93,7 @@ biometric = { module = "androidx.biometric:biometric", version.ref = "biometric"
 glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 glance-appwidget-testing = { module = "androidx.glance:glance-appwidget-testing", version.ref = "glance" }
 window = { module = "androidx.window:window", version.ref = "window" }
+gummy-bears-api29 = { module = "com.toasttab.android:gummy-bears-api-29", version.ref = "gummy-bears" }
 
 [plugins]
 android-test = { id = "com.android.test", version.ref = "agp" }
@@ -99,4 +103,5 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
 play-publisher = { id = "com.github.triplet.play", version.ref = "play-publisher" }
+animalsniffer = { id = "ru.vyarus.animalsniffer", version.ref = "animalsniffer" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

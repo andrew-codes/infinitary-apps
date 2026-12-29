@@ -163,8 +163,8 @@ struct PhoneCardRowSlot: Identifiable {
     /// A card beside the shown one is built only while the row moves; while it is still, its edge is a plain surface with
     /// its body loading behind it (INF-3460).
     var built = true
-    /// A revision builds the card's pane again to draw its new body (INF-2565), so its offer is part of who it is.
-    var id: String { "\(built ? "" : "edge:")\(card.id):\(card.offerID ?? card.body):\(card.isPast)" }
+    /// A revision builds the card's pane again to draw its new body (INF-2565), so what its face draws is part of who it is.
+    var id: String { "\(built ? "" : "edge:")\(card.id):\(card.faceID):\(card.isPast)" }
 }
 
 /// The edge of a card beside the shown one while the row is still: only its surface, which is all its 8 points show.

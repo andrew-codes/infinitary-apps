@@ -5,11 +5,14 @@
  * carried no put-off card's choice or reply, or news no steer sent (a job's
  * end, a batch's word) starts - and never again after that while the card
  * stays kept; the put-off choices reaching the task, a reply under such a
- * card, the crewmate's plain reports, a standing notice and a turn the host
- * only resumes move nothing, and nothing before the click counts.
+ * card, the crewmate's plain reports, a standing notice, a quiet look, a new
+ * conversation's reason and a turn the host only resumes move nothing, and
+ * nothing before the click counts. The look and the reason come from outside
+ * report #2004: a turn that reads only a look, a new conversation's reason
+ * beside it, leaves the task as it was.
  *
  * A bounded check: every order of up to three events after the clicks, from
- * eleven kinds, each with and without a steer and a check-back before the
+ * thirteen kinds, each with and without a steer and a check-back before the
  * clicks, for a task with two cards put off together, run on the real
  * put-off store, task record, lane and card store; every lane row goes out
  * the way a turn takes it (`PutOffs.noteRowsOut`), and each steer is
@@ -37,6 +40,8 @@ const KINDS = [
   "notice",
   "second-choice",
   "reply",
+  "look",
+  "restart",
 ] as const;
 type Kind = (typeof KINDS)[number];
 
@@ -196,6 +201,18 @@ describe("a put-off holds its task until the task's first move of its own (#346)
               });
             if (kind === "resumed")
               wake(task.id, { facts: { kind: "turn-resumed", stopped: "quit" } });
+            if (kind === "look")
+              wake(task.id, { facts: { kind: "quiet-look", wait: { kind: "checks" } } });
+            if (kind === "restart")
+              wake(task.id, {
+                facts: {
+                  kind: "conversation-restart",
+                  restart: { from: "/tmp/earlier.jsonl", changed: "context" },
+                  taskKey: task.key,
+                  // Both shapes a restart is saved in, in turn.
+                  ...(n % 2 === 0 ? { carriesOn: true as const } : {}),
+                },
+              });
             moved ||= OWN.has(kind);
             const read = putOffs.witness(task.id);
             if (read !== (moved ? undefined : "word"))
@@ -207,7 +224,7 @@ describe("a put-off holds its task until the task's first move of its own (#346)
           expect(putOffs.forTask(task.id)).toHaveLength(2);
           cases += 1;
         }
-    // 1 + 11 + 121 + 1331 orders, with and without the moves before the click.
-    expect(cases).toBe(2 * 1464);
+    // 1 + 13 + 169 + 2197 orders, with and without the moves before the click.
+    expect(cases).toBe(2 * 2380);
   }, 120_000);
 });

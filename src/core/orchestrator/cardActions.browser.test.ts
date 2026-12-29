@@ -5,6 +5,7 @@
  * Each case drives a real CrewSupervisor through the crew harness
  * (tests/helpers/crewHarness.ts) and reads what it answers, the cards and the record.
  */
+
 import type { Card } from "@shared/cards";
 import {
   SAVED_SIGN_IN_FAILED_LABEL,
@@ -21,6 +22,7 @@ import {
   setup,
   tick,
 } from "../../../tests/helpers/crewHarness";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import { startWords } from "../browser/pageStartSteps";
 import { BROWSER_SIGN_IN_STEP, EMIT_CARD_TOOL } from "../pi/cardTool";
 import { CREWMATE_BROWSER_LINE } from "../pi/piResources";
@@ -196,8 +198,11 @@ describe('the captain takes a task\'s browser over (docs/task-browser.md, "Takin
     h.supervisor.cardActions.act(again.id, "leave");
     await tick();
     expect(h.tasks.get(h.taskId)).toMatchObject({ status: "active", closedReason: null });
-    expect(h.crewmate.steer).toHaveBeenCalledTimes(1);
-    expect(h.crewmate.steer.mock.calls[0]?.[0]).toContain('chose "Leave waiting"');
+    // Its turns are over, so the choice is its next turn's words, told once.
+    expect(h.crewmate.promptCalls.filter((said) => said.includes('chose "Leave waiting"'))).toEqual(
+      [h.crewmate.promptCalls.at(-1)],
+    );
+    expect(h.crewmate.steer).not.toHaveBeenCalled();
   });
 
   // INF-4585's plan: a sign-in request opens its site in the kept profile, so the host
@@ -951,9 +956,9 @@ describe("a task's own browser (docs/task-browser.md)", () => {
       path: ["/app/axi-bin"],
     });
     expect(h.sessionSpecs.at(-1)?.instructions.base).toContain(CREWMATE_BROWSER_LINE);
-    expect(h.sessionSpecs.at(-1)?.tools.filter((tool) => tool.name.startsWith("browser_"))).toEqual(
-      [],
-    );
+    expect(
+      heldTools(h.sessionSpecs.at(-1)).filter((tool) => tool.name.startsWith("browser_")),
+    ).toEqual([]);
 
     const bare = setup(fakeCrewmate());
     await bare.supervisor.intake.commission({
@@ -965,7 +970,7 @@ describe("a task's own browser (docs/task-browser.md)", () => {
     expect(bare.sessionSpecs.at(-1)?.shell).toBeUndefined();
     expect(bare.sessionSpecs.at(-1)?.instructions.base).not.toContain(CREWMATE_BROWSER_LINE);
     const emitCardOf = (harness: typeof h) =>
-      harness.sessionSpecs.at(-1)?.tools.find((tool) => tool.name === "emit_card");
+      heldTools(harness.sessionSpecs.at(-1)).find((tool) => tool.name === "emit_card");
     expect(emitCardOf(h)?.parameters.properties).toHaveProperty("browser_button");
     expect(emitCardOf(bare)?.parameters.properties).not.toHaveProperty("browser_button");
   });

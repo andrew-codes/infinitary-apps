@@ -1,0 +1,6 @@
+# A project's moved folder and the working copies that follow it, under Git
+# for Windows (docs/fleet.md, "Following a moved folder"): drive letters,
+# back slashes and a link written both ways. It writes only throwaway
+# folders under the runner account's temporary folder.
+name: Follow a project's moved folder on Windows
+test: src/core/workspace/folderFollow.bounded.test.ts

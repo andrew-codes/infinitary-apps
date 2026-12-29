@@ -5,11 +5,15 @@ import { join, matchesGlob } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   bundleFindings,
+  commitEdit,
   confirmInternal,
   LISTING_LOCALES,
   listingFindings,
   moveBuild,
+  openEdit,
   type PlayCall,
+  PlayRefusal,
+  playCaller,
   playToken,
   resolveRequest,
 } from "../scripts/android-release.ts";
@@ -292,7 +296,11 @@ describe("Play's tracks", () => {
       const track = /^\/edits\/edit-1\/tracks\/(\w+)$/.exec(path)?.[1];
       if (method === "GET" && track) return tracks[track] ?? { track, releases: [] };
       if (method === "PUT" && track) return body;
-      if (method === "POST" && path === "/edits/edit-1:commit") return { id: "edit-1" };
+      if (
+        method === "POST" &&
+        path === "/edits/edit-1:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW"
+      )
+        return { id: "edit-1" };
       if (method === "DELETE") return null;
       throw new Error(`Unexpected ${method} ${path}`);
     };
@@ -333,7 +341,7 @@ describe("Play's tracks", () => {
       "POST /edits {}",
       "GET /edits/edit-1/tracks/internal",
       'PUT /edits/edit-1/tracks/alpha {"track":"alpha","releases":[{"name":"0.1.0","versionCodes":["7"],"status":"completed"}]}',
-      "POST /edits/edit-1:commit",
+      "POST /edits/edit-1:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW",
     ]);
   });
 
@@ -347,6 +355,113 @@ describe("Play's tracks", () => {
       "GET /edits/edit-1/tracks/internal",
       "DELETE /edits/edit-1",
     ]);
+  });
+
+  // Every Play commit, the upload's, the listing's and a move's, asks Play to refuse while Google reviews earlier
+  // changes, instead of Play's default of canceling that review (the Android release's Play commits rule, after the
+  // first public release's review was at risk from an internal upload).
+  describe("a commit while Google reviews", () => {
+    // Play's HTTP answers through playCaller, each answer in turn, recording each request.
+    function playAnswering(...answers: { status: number; body?: unknown }[]) {
+      const requests: string[] = [];
+      const request = (async (url: string | URL | Request, init?: RequestInit) => {
+        requests.push(
+          `${init?.method} ${String(url).replace(/^.*\/applications\/com\.getinfinitary\.app/, "")}`,
+        );
+        const { status, body } = answers.shift() ?? { status: 200 };
+        return new Response(status === 204 ? null : JSON.stringify(body ?? {}), { status });
+      }) as typeof fetch;
+      return { call: playCaller("token", request), requests };
+    }
+    // Google's "Changes in review error message sample" on the edits.commit reference page.
+    const inReview =
+      "You already have changes in review. Cancel this review or wait for it to complete before you try again. See https://developers.google.com/android-publisher/api-ref/rest/v3/applications.tracks.releases";
+    const inReviewAnswer = {
+      status: 400,
+      body: {
+        error: {
+          code: 400,
+          message: inReview,
+          status: "FAILED_PRECONDITION",
+          details: [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              reason: "CHANGES_ALREADY_IN_REVIEW",
+              domain: "googleapis.com",
+              metadata: {
+                editId: "edit-9",
+                method: "edits.commit",
+                service: "androidpublisher.googleapis.com",
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    it("stops with the reason and deletes the edit when Google is reviewing, without canceling the review", async () => {
+      const { call, requests } = playAnswering(inReviewAnswer, { status: 204 });
+      const refusal = commitEdit(call, "edit-9", "the upload");
+      await expect(refusal).rejects.toThrow(
+        `Play did not commit the upload, and kept nothing of it. Play answered HTTP 400 to POST /edits/edit-9:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW: ${inReview}`,
+      );
+      await expect(refusal).rejects.toThrow("start a new request once it decides");
+      expect(requests).toEqual([
+        "POST /edits/edit-9:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW",
+        "DELETE /edits/edit-9",
+      ]);
+    });
+
+    it("keeps the review rule when Play asks for the changes to wait for Send for review", async () => {
+      // The refusal Gradle Play Publisher retried on (its CommitResponse.failedToSendForReview).
+      const { call, requests } = playAnswering({
+        status: 400,
+        body: {
+          error: {
+            code: 400,
+            message:
+              "Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true.",
+          },
+        },
+      });
+      await expect(commitEdit(call, "edit-9", "the listing")).resolves.toBeUndefined();
+      expect(requests).toEqual([
+        "POST /edits/edit-9:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW",
+        "POST /edits/edit-9:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true",
+      ]);
+    });
+
+    it("stops a move while Google reviews, and keeps nothing of it", async () => {
+      const { call: answering, calls } = play(internal);
+      const call: PlayCall = async (method, path, body) => {
+        if (path.includes(":commit")) {
+          calls.push(`${method} ${path}`);
+          throw new PlayRefusal(400, inReview, `${method} ${path}`);
+        }
+        return answering(method, path, body);
+      };
+      await expect(moveBuild(call, "production", "7", "0.1.0")).rejects.toThrow(
+        "Play did not commit the move of version code 7 to the production track",
+      );
+      expect(calls.slice(-2)).toEqual([
+        "POST /edits/edit-1:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW",
+        "DELETE /edits/edit-1",
+      ]);
+    });
+
+    it("reads the edit Gradle Play Publisher left open, and refuses when it left none", () => {
+      const folder = mkdtempSync(join(tmpdir(), "play-edit-"));
+      try {
+        const file = join(folder, "com.getinfinitary.app.txt");
+        expect(() => openEdit(file)).toThrow(
+          `Gradle Play Publisher left no open edit in ${file}, so nothing was committed`,
+        );
+        writeFileSync(file, "06461375385463316512\n");
+        expect(openEdit(file)).toBe("06461375385463316512");
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    });
   });
 
   it("asks Google for a token with a signed assertion for the Android Publisher scope", async () => {
@@ -475,6 +590,24 @@ describe("android-release.yml", () => {
     ).toContain(`--artifact-dir ${fetched?.path?.replace(/^android\//, "")}`);
     expect(JSON.stringify(all.launch)).not.toMatch(/secrets\./);
   });
+
+  // Gradle Play Publisher leaves its edit open, so each job that publishes through it commits right after.
+  it.each([
+    ["upload", "publishReleaseBundle", "commit upload"],
+    ["move", "publishListing", "commit listing"],
+  ])(
+    "commits the %s job's %s edit in the next step, with Play's credentials",
+    (id, task, command) => {
+      const steps = (jobs[id]?.steps ?? []) as { run?: string; env?: Record<string, string> }[];
+      const publish = steps.findIndex((step) => step.run?.includes(`:app:${task}`));
+      const next = steps[publish + 1];
+      expect(publish).toBeGreaterThanOrEqual(0);
+      expect(next?.run).toBe(`node scripts/android-release.ts ${command}`);
+      expect(JSON.stringify(next?.env ?? (jobs[id] as { env?: unknown }).env)).toContain(
+        "secrets.PLAY_SERVICE_ACCOUNT_JSON",
+      );
+    },
+  );
 
   it("lets only the tag job's token write", () => {
     const writing = Object.entries(jobs)

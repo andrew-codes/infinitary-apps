@@ -84,7 +84,7 @@ export function createFlagDuplicateTool(delegate: DuplicateDelegate) {
     description: [
       "Record and close a repeated card. Only when the user says it is a duplicate,",
       "pass the duplicate's card id and the id of the earlier card it repeats from context or the on-screen hint.",
-      "Never call on your own or to tidy the stack - use close_card.",
+      "Never call to tidy the stack - use close_card.",
     ].join(" "),
     parameters: Type.Object({
       // The description names both ids (the duplicate's card id and the earlier card it repeats).
@@ -153,8 +153,7 @@ export function createFlagMissedEscalationTool(delegate: MissedEscalationDelegat
     label: "Flag missed escalation",
     description: [
       "Record a routine fleet event that should have reached the user. Only when they say it",
-      "was missed AND supervision_log confirms routine handling; never on a hunch or for an event",
-      "that reached them. It only labels: no card, message or task change.",
+      "was missed AND supervision_log confirms routine handling. It only labels: no card, message or task change.",
     ].join(" "),
     parameters: Type.Object({
       task_id: Type.String(),
@@ -164,8 +163,7 @@ export function createFlagMissedEscalationTool(delegate: MissedEscalationDelegat
       outcome_id: Type.Optional(
         Type.Number({
           description:
-            "The supervision_log outcome id (#N) when a specific one is meant; " +
-            "otherwise the task's most recent routine outcome is labelled",
+            "The supervision_log outcome id (#N) meant; omit for the task's most recent routine one",
         }),
       ),
     }),

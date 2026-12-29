@@ -55,11 +55,11 @@ class PhoneWeakLinkTest {
         PhoneJson.parse(answer)
     }
 
-    /** The relay's connections so far, as the bytes each carried down to the phone, and how many it refused. */
-    private class Readings(val down: List<Int>, val refused: Int)
+    /** The relay's connections so far, as the bytes each carried down to the phone and up from it, and how many it refused. */
+    private class Readings(val down: List<Int>, val up: List<Int>, val refused: Int)
 
     private suspend fun readings(): Readings = home("relay-readings", method = "GET").let { read ->
-        Readings(read["dials"].list.map { it["down"].whole!! }, read["refused"].whole!!)
+        Readings(read["dials"].list.map { it["down"].whole!! }, read["dials"].list.map { it["up"].whole!! }, read["refused"].whole!!)
     }
 
     /** How many of the first reads - the cards, the feed and the task board - the home has answered so far. */
@@ -218,6 +218,64 @@ class PhoneWeakLinkTest {
         assertTrue("The card list outlasted the phone's wait for one message: $list bytes in $took s", took > 50)
         assertNull("Nothing cut the connection", session.lastCut)
         assertEquals("Out of reach never shows while the card list arrives", 0, watch.said(PhoneReach.Lost))
+    }
+
+    /** A call's side of the computer that answers its start at once; its speech goes over the session's own connection. */
+    private class Line(private val session: PhoneSession) : PhoneCallLink {
+        var sent = 0
+        override suspend fun liveVoiceState() = "ready"
+        override suspend fun startCall(card: String?) = PhoneCallStarted(true, "weak-link-call", null)
+        override suspend fun sendSpeech(callId: String, pcm: ByteArray): Double? { sent += 1; return session.callLink.sendSpeech(callId, pcm) }
+        override suspend fun showOnCall(callId: String, card: String?) {}
+        override suspend fun tellOutput(callId: String, output: PhoneCallOutput) {}
+        override suspend fun answerMove(callId: String, moveId: String, moved: PhoneVoiceMoved) {}
+        override suspend fun endCall(callId: String) {}
+    }
+
+    private class Microphone : PhoneCallAudio {
+        var hear: ((FloatArray) -> Unit)? = null
+        override suspend fun allowed() = true
+        override suspend fun start(hear: (FloatArray) -> Unit, lost: () -> Unit, played: (PhoneCallOutput) -> Unit) { this.hear = hear }
+        override fun play(pcm: ByteArray, reply: String?) {}
+        override fun played(reply: String): PhoneCallPlayed? = null
+        override fun cut() {}
+        override fun stop() { hear = null }
+        override val speaking = false
+        override val level = 0.0
+    }
+
+    /**
+     * INF-17322: two traced phone calls lost 3.2 s and 1.3 s of the captain's words, each after exactly the 20 pieces of
+     * speech a phone then sent unanswered. The computer ends a frame it began before anything else, so its answers to speech
+     * wait behind a long card list, while the speech itself arrives. The list of a megabyte takes about 8 s here.
+     */
+    @Test fun wordsSaidOnACallWhileALongCardListArrivesAreSent() = check {
+        val session = joined()
+        val watch = Watch(scope, session)
+        session.start()
+        watch.inReach(within = 30.0)
+        watch.until(30.0, "the first reads answered") { !session.awaitsAnswer }
+        val line = Line(session); val microphone = Microphone()
+        val call = PhoneCall(scope, line, System::currentTimeMillis)
+        call.audio = microphone
+        call.start(null)
+        watch.until(5.0, "the call is on") { microphone.hear != null }
+        shape(bytesPerSec = 125_000, delayMs = 50)
+        val up = readings().up.last()
+        val archive = home("heavy-archive")["card"].text!!
+        try {
+            val pieces = 60
+            val spoken = FloatArray(PhoneContract.callAudioInRate / 10) { 0.2f }
+            repeat(pieces) { microphone.hear?.invoke(spoken); watch.hold(0.1) }
+            assertTrue("The card list had arrived, so nothing kept the answers waiting", session.cards.value.none { it.id == archive })
+            assertEquals("Words said while the card list arrived never left the phone", pieces, line.sent)
+            watch.hold(1.0)
+            // Each sample is two bytes, and base64 makes four characters of three.
+            assertTrue("Words sent never reached the computer", readings().up.last() - up > pieces * spoken.size * 2 * 4 / 3)
+        } finally {
+            call.hangUp()
+            home("away-cleanup")
+        }
     }
 
     /** INF-2832: a computer that answers the phone's pings but never a read, and sends nothing else, is stuck and is cut. */

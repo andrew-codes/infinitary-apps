@@ -94,8 +94,9 @@ function world() {
       await line.forTask(task).claim({ pid, demand: needs });
       return pid;
     },
-    reopen: () => {
+    reopen: async () => {
       line.dispose();
+      await line.written();
       step(10_000);
       line = start();
     },
@@ -148,7 +149,7 @@ async function play(events: readonly Event[]): Promise<void> {
       groups.some((group) => group.pid === run.pid && group.state === "running");
     const run = live.find((each) => each.task === "A" && !each.over && started(each));
     if (event === "killed") {
-      w.reopen();
+      await w.reopen();
       endedAway(live);
       // This line sees its runs' groups gone only at its first look, after the next event.
       continue;
@@ -162,7 +163,7 @@ async function play(events: readonly Event[]): Promise<void> {
           .map((each) => each.taskId + (each.ageMs ?? 0)),
       );
       const gone = live.filter((each) => waiting.has(each.task + (w.clock.wall - each.joined)));
-      w.reopen();
+      await w.reopen();
       endedAway(gone);
     } else if (event === "ask") await ask("A");
     else if (event === "newcomer") await ask(`N${++newcomers}`);
@@ -209,7 +210,7 @@ describe("a started run the app's end killed", () => {
     const joined = w.clock.wall;
     w.step(272 * 60_000);
     w.look(room);
-    w.reopen();
+    await w.reopen();
     w.groups.clear();
     w.look(room);
     await w.ask("R", { cpu: 4, memoryBytes: 1024 ** 3 });
@@ -227,7 +228,7 @@ describe("a started run the app's end killed", () => {
     const pid = await w.ask("A");
     const joined = w.clock.wall;
     w.look();
-    w.reopen();
+    await w.reopen();
     w.groups.set(pid, leftover(pid));
     w.look();
     w.groups.delete(pid);
@@ -246,7 +247,7 @@ describe("a started run the app's end killed", () => {
       .forTask("A")
       .cancel(w.line().forTask("A").groups()[0]?.id ?? "");
     cut();
-    w.reopen();
+    await w.reopen();
     expect(w.line().snapshot().runs).toHaveLength(1);
     w.look();
     await w.ask("A");

@@ -5,65 +5,26 @@ import { describe, expect, it, vi } from "vitest";
 import { setupWithFlagship } from "../../../tests/helpers/firstmateFlagship";
 import { fakeClockEachTest, setup, tick } from "../../../tests/helpers/firstmateHarness";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { appToolCommandsOn } from "../axi/appToolSwitch";
-import { withAppToolWords } from "../axi/appToolWords";
-import { SEAT_TOOL_NAMES } from "../axi/seatRegistry";
+import { seatTool } from "../axi/appToolWords";
+import { SEAT_TOOL_NAMES, type SeatToolName } from "../axi/seatRegistry";
 import type { SessionSpec } from "../session/session";
 import { AgentSql } from "../sql/agentSql";
 import { seedProject } from "../workspace/seedProject";
 
-// Intent: INF-9584's approved plan, part 6 (`switch`): the first mate keeps
-// its tools. A wake reaching it from a call chain that began in a crewmate's
-// command words, such as a crewmate's command answer, still names its tools.
+// Intent: INF-10069's approved plan, part `firstmate-commands`, and direction d:d-ujycf8: the
+// first mate reaches the app's tools only as commands, and "served words name commands".
 
 fakeClockEachTest();
 
-describe("the first mate's words", () => {
-  it("name its tools in a wake sent from a crewmate's command words", async () => {
-    const { agent, session } = setup();
-    withAppToolWords("commands", () =>
-      agent.notifyOp(
-        {
-          facts: {
-            kind: "checks-settled",
-            outcome: "first-failure",
-            change: "PR #23",
-            checks: [{ name: "unit", state: "failure" }],
-          },
-        },
-        "agent",
-      ),
-    );
-    await tick();
-    const woke = session.prompts.join("\n");
-    expect(woke).toContain("The first failed check on PR #23");
-    expect(woke).toContain("check_change");
-    expect(woke).not.toContain("infinitary-change-axi");
-  });
-});
-
-// Intent: INF-10069's approved plan, part `firstmate-commands`: the first mate's tools become
-// commands behind "the same per-runtime switch as crewmates", with what it is served "unchanged
-// with it off", and "served words name commands". Its first rule, checked over every runtime, build
-// and setting below: it is served commands exactly when its runtime's switch is on. INF-15553's
-// answer `switch-now`, "Switch Claude now; Pi after its title fix passes a rerun", turns it on in
-// release builds for a Claude first mate, and for a Pi one since INF-16711's rerun passed, so only
-// the setting `none` still serves a first mate its tools.
-describe("a first mate whose runtime's switch is on", () => {
-  /** What the first mate on `backend` is served by an app whose switch reads `build`. */
-  async function served(
-    backend: "claude" | "pi",
-    build?: { version: string; env: Record<string, string> },
-  ): Promise<SessionSpec> {
+describe("the first mate's commands", () => {
+  /** What the first mate on `backend` is served. */
+  async function served(backend: "claude" | "pi"): Promise<SessionSpec> {
     const provider = backend === "claude" ? CLAUDE_PROVIDER_ID : "openai-codex";
     const model = backend === "claude" ? "claude-opus" : "gpt-5.5";
     const { agent, settings, specs } = setupWithFlagship({
       accounts: [{ id: "acct", providerId: provider, label: "One", enabled: true }],
       availableModels: [{ provider, id: model }],
       claudeSeat: true,
-      ...(build
-        ? { appToolCommands: (runtime) => appToolCommandsOn("firstmate", runtime, build) }
-        : {}),
     });
     settings.setFirstmateModel({ provider, id: model });
     await agent.converse("hello");
@@ -71,41 +32,17 @@ describe("a first mate whose runtime's switch is on", () => {
     return specs[0] as SessionSpec;
   }
 
-  const words = (spec: SessionSpec) => ({
-    tools: spec.tools.map(({ name, description, parameters }) => ({
-      name,
-      description,
-      parameters,
-    })),
-    base: spec.instructions.base,
-    guides: spec.instructions.served?.text,
-  });
-
-  it("is served commands exactly then, and the same words as before the switch otherwise", async () => {
-    const VERSIONS = ["0.8.19", "0.8.19-alpha.193", "0.8.19-beta.1"];
-    const SETTINGS = ["", "all", "claude", "pi", "none"];
-    for (const backend of ["claude", "pi"] as const) {
-      const before = words(await served(backend));
-      for (const version of VERSIONS)
-        for (const setting of SETTINGS) {
-          const env: Record<string, string> = setting
-            ? { INFINITARY_APP_TOOL_COMMANDS: setting }
-            : {};
-          const now = words(await served(backend, { version, env }));
-          const at = `${backend} ${version} ${setting}`;
-          if (setting !== "none") {
-            expect(
-              now.tools.map((tool) => tool.name),
-              at,
-            ).toEqual(["app_command", "read_more"]);
-            expect(now.base, at).toContain("infinitary-card-axi emit");
-          } else expect(now, at).toEqual(before);
-        }
-    }
+  it.each(["claude", "pi"] as const)("are all it is served on %s", async (backend) => {
+    const spec = await served(backend);
+    expect(spec.tools.map((tool) => tool.name)).toEqual(["app_command", "read_more"]);
+    const held = (spec.appCommands ?? []).map((tool) => tool.name);
+    expect(held).toEqual(expect.arrayContaining(["emit_card", "spawn_crewmate", "app_state"]));
+    for (const name of held)
+      expect(spec.instructions.base, name).toContain(`\`${seatTool(name as SeatToolName)}`);
   });
 
   it("reads its wakes and its turn's state in commands", async () => {
-    const { agent, session } = setup({ appToolCommands: () => true });
+    const { agent, session } = setup();
     await agent.notifyOp(
       {
         facts: {
@@ -125,7 +62,7 @@ describe("a first mate whose runtime's switch is on", () => {
   });
 
   it("reads no bare tool name in its instructions, a verb's help or a refusal", async () => {
-    const { agent, specs } = setup({ appToolCommands: () => true });
+    const { agent, specs } = setup();
     await agent.converse("what is open?");
     const spec = specs[0] as SessionSpec;
     const run = async (command: string) => {
@@ -165,48 +102,35 @@ describe("a first mate whose runtime's switch is on", () => {
       ).toEqual([]);
   });
 
-  it("starts a crewmate on the brief it would have had", async () => {
-    const start = async (commands: boolean) => {
-      const { agent, specs, crewSpecs, tasks } = setup({ appToolCommands: () => commands });
-      await agent.converse("start the color work");
-      const call = {
-        title: "Color audit",
-        goal: "Audit the colors with emit_card",
-        user_words: "start the color work",
-      };
-      const [name, args] = commands
-        ? [
-            "app_command",
-            {
-              command: `infinitary-crew-axi spawn --title "Color audit" --goal "${call.goal}" --user-words '${call.user_words}'`,
-            },
-          ]
-        : ["spawn_crewmate", call];
-      await specs[0]?.tools.find((tool) => tool.name === name)?.run(args);
-      await vi.waitFor(() => expect(crewSpecs).toHaveLength(1));
-      const task = tasks.list().find((entry) => entry.title === call.title);
-      return JSON.stringify([words(crewSpecs[0] as SessionSpec), task?.goal])
-        .replaceAll(task?.id ?? "", "<task>")
-        .replaceAll(/infinitary-agent-\w+/g, "<home>");
-    };
-    expect(await start(true)).toBe(await start(false));
+  it("starts a crewmate from a command line, with the goal and words it was given", async () => {
+    const { agent, specs, crewSpecs, tasks } = setup();
+    await agent.converse("start the color work");
+    await specs[0]?.tools
+      .find((tool) => tool.name === "app_command")
+      ?.run({
+        command:
+          "infinitary-crew-axi spawn --title 'Color audit' --goal 'Audit the colors with emit_card' --user-words 'start the color work'",
+      });
+    await vi.waitFor(() => expect(crewSpecs).toHaveLength(1));
+    const task = tasks.list().find((entry) => entry.title === "Color audit");
+    expect(task?.goal).toBe("Audit the colors with emit_card");
+    expect(task?.intent?.userWords).toBe("start the color work");
   });
 });
 
 // Intent: INF-10069's approved plan, part `firstmate-reads`: "two read-only commands inside the
-// project, read a file and search", built "as command verbs, not typed tools"; "where the first
-// mate's commands are off it hands reads to a crewmate as today, and no typed tool is added".
+// project, read a file and search", built "as command verbs, not typed tools".
 describe("the first mate's reads of a project", () => {
-  it("are verbs of its command tool that read the project's folder, and absent without commands", async () => {
-    const on = setup({ appToolCommands: () => true });
-    const repo = seedProject(on.db, {
+  it("are verbs of its command tool that read the project's folder", async () => {
+    const seat = setup();
+    const repo = seedProject(seat.db, {
       id: "repo-meterlab",
       name: "meterlab",
       path: scratchDir("infinitary-meterlab-"),
     });
     writeFileSync(join(repo.path, "README.md"), "# meterlab\n\nReads a water meter's pulses.\n");
-    await on.agent.converse("what does meterlab's README say?");
-    const spec = on.specs[0] as SessionSpec;
+    await seat.agent.converse("what does meterlab's README say?");
+    const spec = seat.specs[0] as SessionSpec;
     expect(spec.instructions.base).toContain("`infinitary-project-axi read --");
     expect(spec.instructions.base).toContain("`infinitary-project-axi search --");
     const command = spec.tools.find((tool) => tool.name === "app_command");
@@ -218,18 +142,11 @@ describe("the first mate's reads of a project", () => {
       command: `infinitary-project-axi search --project ${repo.id} --text 'water meter'`,
     });
     expect(search?.text).toContain("README.md,3,Reads a water meter's pulses.");
-
-    const off = setup({ appToolCommands: () => false });
-    await off.agent.converse("what does meterlab's README say?");
-    const typed = off.specs[0] as SessionSpec;
-    expect(typed.tools.map((tool) => tool.name)).not.toContain("read_project_file");
-    expect(typed.tools.map((tool) => tool.name)).not.toContain("search_project");
-    expect(typed.instructions.base).not.toContain("infinitary-project-axi");
   });
 });
 
 // Intent: INF-16650's plan, part 1 (`agent-sql`): the first mate holds `infinitary-task-axi sql`
-// only where its seat serves commands, with no `--out` and no typed tool.
+// with no `--out` and no typed tool.
 describe("the first mate's record query", () => {
   const agentSql = new AgentSql({
     service: {
@@ -246,10 +163,10 @@ describe("the first mate's record query", () => {
     holds: () => ({ held: {}, mark: "" }),
   });
 
-  it("is a verb of its command tool that answers a table, and absent without commands", async () => {
-    const on = setup({ appToolCommands: () => true, agentSql });
-    await on.agent.converse("how many tasks merged last week in each project?");
-    const spec = on.specs[0] as SessionSpec;
+  it("is a verb of its command tool that answers a table", async () => {
+    const seat = setup({ agentSql });
+    await seat.agent.converse("how many tasks merged last week in each project?");
+    const spec = seat.specs[0] as SessionSpec;
     expect(spec.instructions.base).toContain("`infinitary-task-axi sql --query");
     expect(spec.tools.map((tool) => tool.name)).not.toContain("sql");
     const command = spec.tools.find((tool) => tool.name === "app_command");
@@ -263,11 +180,5 @@ describe("the first mate's record query", () => {
     await expect(
       command?.run({ command: "infinitary-task-axi sql --query 'SELECT 1 AS n' --out rows.jsonl" }),
     ).rejects.toThrow("Unknown flag: --out");
-
-    const off = setup({ appToolCommands: () => false, agentSql });
-    await off.agent.converse("how many tasks merged last week in each project?");
-    const typed = off.specs[0] as SessionSpec;
-    expect(typed.tools.map((tool) => tool.name)).not.toContain("sql");
-    expect(typed.instructions.base).not.toContain("infinitary-task-axi sql");
   });
 });

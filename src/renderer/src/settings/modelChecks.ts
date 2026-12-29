@@ -3,14 +3,15 @@ import { formatDate, formatList } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import { checksModelsFree, type ModelCheckList, type ModelCheckOutcome } from "@shared/modelCheck";
 import { catalogEntry } from "@shared/providers";
+import type { DeviceSignIns } from "@shared/signIns";
 import { create } from "zustand";
 import { levelList } from "./levelDrops";
 
 /**
  * Check for new models (docs/model-lists.md, "Checking one account now"):
- * what each of this Mac's account rows says about its last check, kept in a
- * store so the row's menu item and the command search entry, which runs
- * from anywhere, tell the same row.
+ * what each account row says about its last check, this Mac's own and each
+ * computer that runs work's, kept in a store so the row's menu item and the
+ * command search entry, which runs from anywhere, tell the same row.
  */
 
 /**
@@ -36,10 +37,19 @@ export const useModelChecks = create<{ lines: Readonly<Record<string, ModelCheck
   lines: {},
 }));
 
-function setLine(accountId: string, line: ModelCheckLine | undefined): void {
+/**
+ * The store's key for a row's line: this Mac's account by its id, a
+ * computer that runs work's as `accountId@deviceId`, since each computer
+ * names its own accounts.
+ */
+export function checkLineKey(accountId: string, deviceId?: string): string {
+  return deviceId ? `${accountId}@${deviceId}` : accountId;
+}
+
+function setLine(key: string, line: ModelCheckLine | undefined): void {
   useModelChecks.setState((state) => {
-    const { [accountId]: _was, ...rest } = state.lines;
-    return { lines: line ? { ...rest, [accountId]: line } : rest };
+    const { [key]: _was, ...rest } = state.lines;
+    return { lines: line ? { ...rest, [key]: line } : rest };
   });
 }
 
@@ -119,28 +129,49 @@ export function checkedLines(list: ModelCheckList | undefined): {
 }
 
 /**
- * Whether a row offers Check for new models: one of this Mac's own accounts,
- * switched on, whose provider has a read that sends nothing the person must
- * approve. A computer that runs work's rows share `AccountRow`'s menu but
- * offer none: `ComputerAccountGroups` passes them no check.
+ * Whether a row offers Check for new models: an account switched on, on this
+ * Mac or on a computer that runs work, whose provider has a read that sends
+ * nothing the person must approve.
  */
 export function offersModelCheck(account: Pick<AccountView, "providerId" | "enabled">): boolean {
   return account.enabled && checksModelsFree(account.providerId);
 }
 
 /**
- * Checks one account now and tells its row. A second press while the check
- * runs starts nothing more. Never rejects: a refused request is told on the
- * row in its own words.
+ * What a computer that runs work's row offers: nothing when its account
+ * offers no check; the item dim, saying to update Infinitary there, while
+ * that computer is in reach and cannot take the check; else the check. A
+ * computer out of reach still offers it, whatever its version, and its check
+ * answers failed.
  */
-export async function checkModels(account: Pick<AccountView, "id" | "providerId">): Promise<void> {
+export function computerModelCheck(
+  device: Pick<DeviceSignIns, "modelCheck" | "reach"> & { who: string },
+  account: Pick<AccountView, "providerId" | "enabled">,
+): { off: string } | { on: true } | null {
+  if (!offersModelCheck(account)) return null;
+  return device.modelCheck || device.reach !== "in-reach"
+    ? { on: true }
+    : { off: m.viewModelCheckUpdateThere({ mac: device.who }) };
+}
+
+/**
+ * Checks one account now and tells its row, on the computer that runs work
+ * `deviceId` names, else this Mac. A second press while the check runs
+ * starts nothing more. Never rejects: a refused request is told on the row
+ * in its own words.
+ */
+export async function checkModels(
+  account: Pick<AccountView, "id" | "providerId">,
+  deviceId?: string,
+): Promise<void> {
   const accountId = account.id;
+  const key = checkLineKey(accountId, deviceId);
   const providerName = catalogEntry(account.providerId)?.name ?? account.providerId;
-  if (useModelChecks.getState().lines[accountId]?.state === "running") return;
-  setLine(accountId, { state: "running" });
+  if (useModelChecks.getState().lines[key]?.state === "running") return;
+  setLine(key, { state: "running" });
   let done: ModelCheckLine;
   try {
-    const { outcome, list } = await window.infinitary.models.check(accountId);
+    const { outcome, list } = await window.infinitary.models.check(accountId, deviceId);
     done =
       outcome === "checked"
         ? { state: "done", outcome, ...checkedLines(list) }
@@ -155,8 +186,8 @@ export async function checkModels(account: Pick<AccountView, "id" | "providerId"
           : m.settingsSubscriptionsModelCheckFailed(),
     };
   }
-  setLine(accountId, done);
+  setLine(key, done);
   setTimeout(() => {
-    if (useModelChecks.getState().lines[accountId] === done) setLine(accountId, undefined);
+    if (useModelChecks.getState().lines[key] === done) setLine(key, undefined);
   }, CHECK_LINE_SHOWN_MS);
 }

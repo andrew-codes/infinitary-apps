@@ -131,10 +131,28 @@ if [ -n "$person" ]; then
   printf 'x-infinitary-local-key: %s\n' "$secret" >"$header"
   secret=
   cwd=$PWD
+  # The commands that take words read them from standard input when their
+  # last argument is -, unless a -- before it made it a word. curl reads
+  # that input itself, before its time limit starts, and the -- sent ahead
+  # keeps words that begin with - words.
+  words=
+  case "${1:-} ${2:-}" in
+    'note '* | 'say '* | 'card reply' | 'task steer') words=1 ;;
+  esac
   count=$#
   while [ "$count" -gt 0 ]; do
     arg=$1
     shift
+    if [ -n "$words" ] && [ "$count" -eq 1 ] && [ "$arg" = - ]; then
+      if [ -t 0 ]; then
+        printf 'Type your words, then press Return and Control-D to send them, or Control-C to stop.\n' >&2
+      fi
+      # Closed, it would leave curl reading the pipe its own answer goes to.
+      (exec 3<&0) 2>/dev/null || exec </dev/null
+      set -- "$@" --data-urlencode "arg=--" --data-urlencode "arg@-"
+      break
+    fi
+    [ "$arg" != -- ] || words=
     set -- "$@" --data-urlencode "arg=$arg"
     count=$((count - 1))
   done
@@ -162,11 +180,22 @@ if [ -n "$person" ]; then
   esac
   exit "$code"
 fi
+# A shell ends at the statement whose process the system refuses to start, with
+# 128 or 254 in bash and 2 in dash. A claim then says so in a code of its own,
+# so its waiting wrapper asks again rather than taking it for a refusal.
+starting=
+if [ "$tool" = infinitary-load-axi ] && [ "${1:-}" = claim ]; then
+  trap 'case $starting:$? in 1:2 | 1:128 | 1:254) printf "error: this computer cannot start another process right now, so the request was not sent\ncode: CLAIM_UNSTARTED\n" ;; esac' EXIT
+fi
 # The working folder as the app names it: Git Bash on Windows says /c/...,
 # and pwd -W says C:/...
 cwd=$PWD
 case ${OSTYPE:-} in
-  msys* | cygwin*) cwd=$(pwd -W) ;;
+  msys* | cygwin*)
+    starting=1
+    cwd=$(pwd -W)
+    starting=
+    ;;
 esac
 # Only this Mac's loopback and a port number.
 case $address in
@@ -231,6 +260,7 @@ if [ "$load_operation" = receipt ]; then
   rm -f "$output"
   trap - TERM INT HUP
 else
+  starting=1
   answer=$("$curl" -q --silent --show-error --noproxy '*' --max-time 120 \
     -H @"$key" \
     --data-urlencode "tool=$tool" \
@@ -241,6 +271,7 @@ else
     --data-urlencode "shell=$shell" \
     "$@" "http://$address/run" 2>&1)
   status=$?
+  starting=
 fi
 if [ "$status" -eq 28 ] && [ -n "$load_operation" ]; then
   case $load_operation in claim) failure=CLAIM_UNAVAILABLE ;; receipt) failure=RECEIPT_UNAVAILABLE ;; esac

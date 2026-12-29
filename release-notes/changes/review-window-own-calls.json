@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "review-window-own-calls",
+      "reason": "Internal: the journey that reads a review window runs each of its two commands in its own shell call and reads a slow command's kept answer, so a busy test runner no longer fails it; every check it makes is kept."
+    }
+  ]
+}

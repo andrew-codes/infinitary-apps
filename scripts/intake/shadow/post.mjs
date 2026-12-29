@@ -1,19 +1,22 @@
 /**
  * The posting job of GitHub's side of intake, with no model (docs/outside-intake.md, "On GitHub"):
- * it posts each reply the gate passed as this repository's workflow account, applies the reply's
+ * it posts each bug reply the gate passed as this repository's workflow account, applies the reply's
  * mark, since a workflow's own comment starts no workflow, and labels what the local round takes
  * over. It holds the only token here that can write to an issue, and never the plan's token.
  *
  * It trusts nothing it was handed beyond the gate's word: each item is read again just before its
- * writes, and a reply goes out only when its text still has the hash the gate recorded.
+ * writes, a reply goes out only when its text still has the hash the gate recorded and is one
+ * GitHub's side may send, and main's setting is read just before the first write, so a run from
+ * before the setting changed, started again, does only what main allows now.
  */
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HANDOFF_LABELS, isRegistryItem, NEEDS_MAINTAINER, NEEDS_REPRODUCE, removeLabel, WAITING } from "../../intake-labels.mjs";
+import { HANDOFF_LABELS, isRegistryItem, NEEDS_MAINTAINER, NEEDS_REPRODUCE, PR_WELCOME, removeLabel, WAITING } from "../../intake-labels.mjs";
 import { applyDisposition, readMark } from "../../triage-mark.mjs";
-import { GITHUB_SENDS, postsUntil } from "../sending.mjs";
-import { hashOf, hasCrewReply, newestOutsideAct, owesReply, readMetas } from "./gate.mjs";
+import { mayWelcomeBug } from "../draft-check.mjs";
+import { GITHUB_HANDS_OVER, GITHUB_REPLIES, postsUntil, readSetting, SETTING_FILE } from "../sending.mjs";
+import { hashOf, hasCrewReply, mayReply, newestOutsideAct, owesReply, readMetas } from "./gate.mjs";
 import { gitHubReader } from "./github.mjs";
 
 /** GitHub asks for at least a second between writes that notify people. */
@@ -26,44 +29,54 @@ const LABEL_TRIES = 3;
  * What to do with one decided item from its facts read just now: `skip` with why, `label`, or
  * `post` with the label that goes on first. The agents and the gate saw earlier facts, so
  * anything that moved since the read leaves the item alone: a new outside act starts a run of its own, and a crew reply or
- * a hand-off label means someone else has the item.
+ * a hand-off label means someone else has the item. With `replies` off, or on an issue older than
+ * `postsUntil`, a bug it would answer is labeled for the local round, which then gives that first reply.
  */
-export function settle({ decision, meta, now }) {
+export function settle({ decision, meta, now, replies }) {
   const { action } = decision;
   if (!action || (!action.post && !action.label)) return { do: "skip", why: "nothing to do" };
   if (!meta) return { do: "skip", why: "its facts could not be read" };
   if (meta.kind !== "issue" || meta.state !== "open") return { do: "skip", why: "not an open issue" };
   if (isRegistryItem(meta.labels ?? [])) return { do: "skip", why: "the registry answers it" };
   if ((meta.labels ?? []).some((name) => name === WAITING || HANDOFF_LABELS.includes(name))) return { do: "skip", why: "already labeled" };
+  // Listed by hand, or labeled since: a hand-off label would stay on it, as `githubTakes` says.
+  if ((meta.labels ?? []).includes(PR_WELCOME)) return { do: "skip", why: "welcomed, so a local round answers it" };
   if (!owesReply(meta)) return { do: "skip", why: "a crew reply came first" };
   if (Date.parse(newestOutsideAct(meta)) !== Date.parse(decision.actAt)) return { do: "skip", why: "someone wrote since it was read" };
   if (!action.post) return { do: "label", label: action.label };
   if (hasCrewReply(meta)) return { do: "skip", why: "the crew already replied" };
+  if (readMark(decision.body) === PR_WELCOME && !mayWelcomeBug(meta.labels ?? [])) return { do: "skip", why: "already taken on" };
   if (meta.openPulls?.length) return { do: "label", label: NEEDS_MAINTAINER };
-  if (!(now < postsUntil(meta.createdAt))) return { do: "skip", why: "the local round has it by now" };
   if (decision.decision !== "would-send" || typeof decision.body !== "string" || decision.passed !== hashOf(decision.body))
     return { do: "label", label: NEEDS_MAINTAINER, why: "its text is not the one the gate passed" };
+  if (!mayReply({ reading: decision.reading, disposition: readMark(decision.body) })) return { do: "label", label: NEEDS_MAINTAINER, why: "GitHub's side never sends such a reply" };
+  // Past its time a reply could meet a local round's own, so the draft is handed over instead.
+  if (!replies || !(now < postsUntil(meta.createdAt))) return { do: "label", label: action.label ?? NEEDS_MAINTAINER };
   return { do: "post", label: action.label, body: decision.body };
 }
 
+const REFUSED = "GitHub refused or limited an earlier write";
 const limited = (error) => error?.status === 403 || error?.status === 429;
 
 /**
  * Settles every decision in turn. `github` is actions/github-script's client, used for writes
- * alone, and `gh` a `gitHubReader`. Returns one outcome for each item and whether anything now
+ * alone, `gh` a `gitHubReader`, and `mainSetting` reads the settings main holds now, asked once,
+ * just before the first item is settled. Returns one outcome for each item and whether anything now
  * waits for the local round. A comment is sent once, whatever GitHub answers; only label calls,
  * which end the same however often they run, are tried again.
  */
-export async function postReplies({ github, gh, owner, repo, decisions, now = Date.now, pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export async function postReplies({ github, gh, owner, repo, decisions, mainSetting, now = Date.now, pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   const outcomes = [];
   let owed = false;
-  let stopped = false;
+  /** Why every later item is left alone, once something failed that would fail for them too. */
+  let stopped = null;
+  let setting = null;
   const again = async (call) => {
     for (let attempt = 1; ; attempt++) {
       try {
         return await call();
       } catch (error) {
-        if (limited(error)) stopped = true;
+        if (limited(error)) stopped = REFUSED;
         if (limited(error) || attempt === LABEL_TRIES) throw error;
         await pause(PAUSE_MS * attempt);
       }
@@ -88,12 +101,23 @@ export async function postReplies({ github, gh, owner, repo, decisions, now = Da
   for (const decision of decisions) {
     const { number } = decision;
     if (stopped) {
-      outcomes.push({ number, outcome: "left", failed: true, why: "GitHub refused or limited an earlier write" });
+      outcomes.push({ number, outcome: "left", failed: true, why: stopped });
       continue;
     }
     if (!decision.action?.post && !decision.action?.label) continue;
     const meta = (await readMetas(gh, [number], { pulls: true }))[number];
-    const step = settle({ decision, meta, now: now() });
+    try {
+      setting ??= await mainSetting();
+    } catch {
+      stopped = "main's setting could not be read";
+      outcomes.push({ number, outcome: "left", failed: true, why: stopped });
+      continue;
+    }
+    if (!setting.handsOver) {
+      outcomes.push({ number, outcome: "skipped", failed: false, why: "main's setting is off now" });
+      continue;
+    }
+    const step = settle({ decision, meta, now: now(), replies: setting.replies });
     if (step.do === "skip") {
       outcomes.push({ number, outcome: "skipped", failed: !meta, why: step.why });
       continue;
@@ -122,7 +146,7 @@ export async function postReplies({ github, gh, owner, repo, decisions, now = Da
         request: { retries: 0, signal: AbortSignal.timeout(WRITE_TIMEOUT_MS) },
       });
     } catch (error) {
-      if (limited(error)) stopped = true;
+      if (limited(error)) stopped = REFUSED;
       const handed = await handBack(number, step.label);
       outcomes.push({ number, outcome: "post failed", failed: true, why: `GitHub answered ${error?.status ?? "nothing in time"}${handed ? "" : "; not labeled either"}` });
       continue;
@@ -159,20 +183,27 @@ export function readDecisions({ dir, listFile }) {
   return [...byNumber.values()];
 }
 
+/** The settings as `main` holds them now, whatever version this run checked out; this run's own can only narrow them. */
+export async function settingOnMain(gh, { replies = GITHUB_REPLIES } = {}) {
+  const file = await gh.read(`/{repo}/contents/${SETTING_FILE}?ref=main`);
+  const now = readSetting(Buffer.from(file.content, "base64").toString("utf8"));
+  return { ...now, replies: now.replies && replies };
+}
+
 /**
  * The workflow step. It writes each outcome to `posted.json`, sets `owed` for the hand-off job, and
  * fails the job after the last item when any went wrong, so `cursor.mjs` keeps
  * the list's window where it was and has this run's items read once more.
  */
-export async function postRun({ github, context, core, temp, sends = GITHUB_SENDS }) {
-  if (!sends) {
-    core.info("GitHub's side does not send: nothing was posted.");
+export async function postRun({ github, context, core, temp, handsOver = GITHUB_HANDS_OVER }) {
+  if (!handsOver) {
+    core.info("GitHub's side does not hand over: nothing was written.");
     return;
   }
   const { owner, repo } = context.repo;
   const gh = gitHubReader({ repository: `${owner}/${repo}`, token: process.env.GITHUB_TOKEN });
   const decisions = readDecisions({ dir: join(temp, "gates"), listFile: join(temp, "list", "list.json") });
-  const { outcomes, owed } = await postReplies({ github, gh, owner, repo, decisions });
+  const { outcomes, owed } = await postReplies({ github, gh, owner, repo, decisions, mainSetting: () => settingOnMain(gh) });
   writeFileSync(join(temp, "posted.json"), `${JSON.stringify({ outcomes }, null, 2)}\n`);
   core.setOutput("owed", String(owed));
   for (const { number, outcome, label, why } of outcomes) core.info(`#${number}: ${outcome}${label ? `, ${label}` : ""}${why ? ` (${why})` : ""}`);

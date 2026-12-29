@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "custom-reply-refusal-stops",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A custom connection's unusable replies no longer repeat without end",
+      "body": "When a model on a custom API sent a tool call Infinitary cannot use, such as one with no name, a name over 64 characters or an id it had already used, the work asked again every 15 minutes with no end and only said the reply was unsupported. Infinitary now stops after the third such reply in a row and says which rule or limit was met. A repeated id is also caught before its tool runs, so it no longer blocks the rest of the conversation.",
+      "noPicture": "Only the words on the failure line and card changed, not how they look.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

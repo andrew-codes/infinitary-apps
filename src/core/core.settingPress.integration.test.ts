@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { fakeHost } from "../../tests/helpers/bootedCore";
@@ -61,6 +61,34 @@ it("changes nothing when an earlier change in line made the press's facts untrue
   const now = () => core.services.supervisor.cards.snapshot().find((each) => each.id === card.id);
   await expect.poll(() => now()?.actions.length).toBe(0);
   expect(isOn()).toBe(false);
+});
+
+// INF-19703's review: a change made while the disk confirms no save read as failed, so the press's
+// card came back saying that nothing changed; and what a press starts saves after the press
+// answered, so nobody heard that a power cut could undo it.
+it("changes the setting by a press the disk did not confirm, says so, and brings no card back", async () => {
+  const wanted = !isOn();
+  const { card, button } = offerScheduler(wanted);
+  const start = vi.spyOn(core.services.settingPress, "start");
+  let said = 0;
+  const off = core.events.subscribe((channel) => {
+    if (channel === "inf:save:unconfirmed") said += 1;
+  });
+  const log = join(core.services.paths.userData, "firstmate.db-wal");
+  chmodSync(log, 0o000);
+  try {
+    // The press's own answer goes nowhere here; what it asked for in turn is under test.
+    core.services.supervisor.cardActions.act(card.id, button.id);
+    await expect.poll(() => start.mock.results.length).toBe(1);
+    await start.mock.results[0]?.value;
+  } finally {
+    chmodSync(log, 0o600);
+    start.mockRestore();
+    off();
+  }
+  expect(isOn()).toBe(wanted);
+  expect(said).toBe(1);
+  expect(core.services.supervisor.cards.snapshot().map((each) => each.id)).not.toContain(card.id);
 });
 
 it("forgets a kept job by the captain's press", async () => {

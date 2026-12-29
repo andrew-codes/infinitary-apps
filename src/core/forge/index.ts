@@ -8,6 +8,7 @@ import {
 } from "@shared/forge";
 import { changeRequestHost, serverFactsAt } from "@shared/forgeKinds";
 import type { RepoView } from "@shared/repos";
+import { type ApiDialect, GITHUB_RERUN } from "./api";
 import type { Forge, ForgeLocation } from "./forge";
 import { bitbucketApiBaseFor } from "./providers/bitbucket/client";
 import { bitbucketDataCenterBaseFor } from "./providers/bitbucket/dataCenterClient";
@@ -18,6 +19,7 @@ import {
   createGitHubSignIn,
   githubOAuthBaseUrl,
 } from "./providers/github/oauth";
+import { GITLAB_RERUN } from "./providers/gitlab/api";
 import { gitlabApiBaseFor } from "./providers/gitlab/client";
 import { gitlabOAuthBaseFor } from "./providers/gitlab/oauth";
 import { createGitLabServer } from "./providers/gitlab/signIn";
@@ -44,7 +46,6 @@ export type {
   ReleaseUpload,
 } from "./api";
 export {
-  API_CALLS_PER_TASK,
   API_RESPONSE_MAX_BYTES,
   nextPagePath,
   OversizedAnswer,
@@ -74,10 +75,13 @@ export type {
   ForgeProject,
   ForgePull,
   ForgePullComment,
+  ForgePullOptions,
   ForgeReadiness,
   ForgeRuleset,
   ForgeSkipMerge,
   MergeAnswer,
+  WatchedChecks,
+  WatchedRun,
 } from "./forge";
 export {
   allowanceResetOf,
@@ -142,6 +146,7 @@ export type { LocatedReleaseFile } from "./releaseFile";
 export { PLACED_RELEASE_FILE_REFUSAL, releaseFileIn } from "./releaseFile";
 export type { SignInRefusal, SignInWay } from "./signInRefusal";
 export {
+  blockedProjectError,
   renderSignInRefusal,
   SignInRequiredError,
   signInRefusal,
@@ -326,3 +331,9 @@ export function createForgeResolver(
 
 export { isForkReview } from "@shared/mergeReview";
 export { forkStoryForge } from "./forkStory";
+
+/** Whether a path under a project runs a run, pipeline or job again, whichever project it is. */
+export function isRerunPath(dialect: ApiDialect | undefined, rest: string): boolean {
+  if (dialect === "github") return GITHUB_RERUN.test(rest);
+  return dialect === "gitlab" && GITLAB_RERUN.test(rest);
+}

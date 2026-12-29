@@ -1,5 +1,5 @@
-import type { InsertTaskEvent } from "../storage/taskEventStore";
-import type { TaskClosedReason } from "../storage/taskRecords";
+import type { InsertTaskEvent, TaskEvent } from "../storage/taskEventStore";
+import type { TaskClosedReason, TaskRecord } from "../storage/taskRecords";
 import type { TaskChange } from "./taskWriter";
 
 /** The task event each close reason writes (`TaskService.close`). */
@@ -15,6 +15,30 @@ export const CLOSE_EVENT_KIND: Record<TaskClosedReason, InsertTaskEvent["kind"]>
   failed: "failed",
   superseded: "status",
 };
+
+/** The kinds of line a close writes. Of these only `failed` may fold, and never a close: `KEPT_KEYS` keeps its `status`. */
+const CLOSE_KINDS: ReadonlySet<string> = new Set(Object.values(CLOSE_EVENT_KIND));
+
+/** A line `TaskService.close` wrote; its data names the status and reason it closed with. */
+export function isCloseLine(event: Pick<TaskEvent, "kind" | "data">): boolean {
+  const { status, reason } = event.data ?? {};
+  return (
+    CLOSE_KINDS.has(event.kind) && (status === "done" || status === "dropped") && Boolean(reason)
+  );
+}
+
+/** The line that closed a task as its record stands, its newest one with that status and reason. */
+export function closeLineOf(
+  events: readonly TaskEvent[],
+  record: Pick<TaskRecord, "status" | "closedReason">,
+): TaskEvent | undefined {
+  return events.findLast(
+    (event) =>
+      isCloseLine(event) &&
+      event.data?.status === record.status &&
+      event.data?.reason === record.closedReason,
+  );
+}
 
 /**
  * The tasks one committed change closed, read from the close events

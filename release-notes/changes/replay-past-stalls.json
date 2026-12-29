@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "replay-past-stalls",
+      "reason": "Internal: a developer evaluation replays real past waits on the first mate's scheduled turn and scores what it did, so a change to what that turn is shown is measured first; nothing in the app changes."
+    }
+  ]
+}

@@ -9,8 +9,8 @@ import InfinitaryKit
                                               routes: AVAudioSession.routeChangeNotification)
     private let meter = CallMeter()
     private var watching: [NSObjectProtocol] = []
-    /// When what has been queued so far has played out, on `ProcessInfo.systemUptime`'s clock.
-    private var playedOutAt = 0.0
+    /// What has been queued so far, on `ProcessInfo.systemUptime`'s clock.
+    private var playback = PhoneCallPlayback()
 
     func allowed() async -> Bool { await AVAudioApplication.requestRecordPermission() }
 
@@ -36,22 +36,27 @@ import InfinitaryKit
         ]
     }
 
-    func play(_ pcm: Data) {
-        playedOutAt = max(playedOutAt, ProcessInfo.processInfo.systemUptime)
-            + Double(pcm.count / 2) / Double(PhoneContract.callAudioOutRate)
+    func play(_ pcm: Data, reply: String?) {
+        playback.play(pcm, reply: reply, now: Self.now)
         keeper.use { $0?.play(pcm) }
     }
 
-    func cut() { playedOutAt = 0; keeper.use { $0?.cut() } }
+    func played(_ reply: String) -> PhoneCallPlayed? { playback.played(reply, now: Self.heard) }
+
+    func cut() { playback.cut(now: Self.heard); keeper.use { $0?.cut() } }
 
     func stop() {
         for watch in watching { NotificationCenter.default.removeObserver(watch) }
         watching = []
-        playedOutAt = 0
+        playback = PhoneCallPlayback()
         keeper.close()
     }
 
-    var speaking: Bool { ProcessInfo.processInfo.systemUptime < playedOutAt }
+    private static var now: Double { ProcessInfo.processInfo.systemUptime }
+    /// The moment of that clock the captain hears now: the output plays a little late, a Bluetooth headset later still.
+    private static var heard: Double { now - AVAudioSession.sharedInstance().outputLatency }
+
+    var speaking: Bool { playback.speaking(now: Self.now) }
     var level: Double { meter.level }
 }
 
@@ -198,7 +203,7 @@ private final class CallEngine: PhoneCallSoundEngine {
     private var queue: [Float] = []
     private var next = 1
     private var played = 0
-    private var playedOutAt = 0.0
+    private var playback = PhoneCallPlayback()
 
     static var asked: PhoneCallStandInSound? {
         let environment = ProcessInfo.processInfo.environment
@@ -218,14 +223,15 @@ private final class CallEngine: PhoneCallSoundEngine {
             }
         }
     }
-    func play(_ pcm: Data) {
-        playedOutAt = max(playedOutAt, ProcessInfo.processInfo.systemUptime) + Double(pcm.count / 2) / Double(PhoneContract.callAudioOutRate)
+    func play(_ pcm: Data, reply: String?) {
+        playback.play(pcm, reply: reply, now: ProcessInfo.processInfo.systemUptime)
         played += pcm.count
         if let folder { try? Data("\(played)".utf8).write(to: folder.appending(path: "played")) }
     }
-    func cut() { playedOutAt = 0 }
-    func stop() { speech?.cancel(); speech = nil; queue = []; playedOutAt = 0 }
-    var speaking: Bool { ProcessInfo.processInfo.systemUptime < playedOutAt }
+    func played(_ reply: String) -> PhoneCallPlayed? { playback.played(reply, now: ProcessInfo.processInfo.systemUptime) }
+    func cut() { playback.cut(now: ProcessInfo.processInfo.systemUptime) }
+    func stop() { speech?.cancel(); speech = nil; queue = []; playback = PhoneCallPlayback() }
+    var speaking: Bool { playback.speaking(now: ProcessInfo.processInfo.systemUptime) }
     var level: Double { speaking ? 0.5 : 0 }
 
     private func piece() -> [Float] {

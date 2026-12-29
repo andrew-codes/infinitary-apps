@@ -9,7 +9,7 @@ import { type LaunchedApp, launchApp, SHORT_TICK } from "./launch";
 import { resizeWindow } from "./layout";
 import { SPAWN_PROMPT_MARKER, startMockProvider } from "./mockProvider";
 import { promptInput } from "./prompt";
-import { latestContext, providerMessages, requestToolNames } from "./providerRequest";
+import { crewmateToolNames, latestContext, providerMessages } from "./providerRequest";
 import { expandDock } from "./rails";
 import { readSavedData } from "./savedData";
 import {
@@ -50,7 +50,7 @@ test("a crewmate's turn the app closes under three times picks up again at the n
         (body) =>
           body.includes(RESTART_REPLAY_PROMPT_MARKER) &&
           !body.includes(FIRSTMATE_PERSONA) &&
-          requestToolNames(body).includes("report") &&
+          crewmateToolNames(body).includes("report") &&
           providerMessages(body).at(-1)?.role === "user",
       );
   const latestWords = () => providerMessages(deliveries().at(-1) ?? "").at(-1)?.text ?? "";

@@ -1,6 +1,9 @@
 import { execFile } from "node:child_process";
 import {
+  appendFileSync,
   chmodSync,
+  constants,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -21,7 +24,12 @@ import { processRoots } from "../placed/processRoots";
 import type { TaskRecord } from "../storage/taskRecords";
 import { KeptRunning, runKeptJobHere } from "./keptRunning";
 import { KEPT_INDEX_DIR, KEPT_LEFTOVERS_FILE, keepLeftovers } from "./leftBehind";
-import { LeftoverPrograms, leftBehindHere, placedLeftovers } from "./leftoverPrograms";
+import {
+  LeftoverPrograms,
+  leftBehindHere,
+  placedLeftovers,
+  sweepLeftovers,
+} from "./leftoverPrograms";
 import { legacyStateOf } from "./seedTask";
 import { readStops, taskStopsCommand } from "./taskStops";
 import { TEMP_DIR_NAME } from "./taskTemp";
@@ -259,6 +267,69 @@ describe("a closed task's leftover programs", () => {
   });
 
   /**
+   * INF-19949's goal, after a close ended Docker Desktop's virtual machine
+   * and every container in it: closing or moving a task never ends a machine
+   * other work shares, while each other holder still ends whoever started it
+   * (the captain's answer on the review of INF-3447's piece 1).
+   */
+  it("leaves a shared virtual machine running at a close, and ends the task's own", async () => {
+    const root = scratchDir("infinitary-leftover-shared-");
+    const crewmatesDir = join(root, "crewmates");
+    const temp = join(crewmatesDir, "task-closed", TEMP_DIR_NAME);
+    mkdirSync(temp, { recursive: true });
+    const world = new MachineWorld(temp, root);
+    try {
+      const { startedAt, stay, end } = await world.start();
+      const record = {
+        id: "task-closed",
+        key: "INF-1",
+        status: "done",
+        closedReason: "merged",
+        startedAt,
+        worktreeDir: "",
+        workspaceState: "removed",
+        deviceId: null,
+      } as unknown as TaskRecord;
+      const notes: (Record<string, unknown> | undefined)[] = [];
+      const sweeps = new LeftoverPrograms({
+        crewmatesDir,
+        graceMs: 2000,
+        tasks: {
+          get: (id) => (id === record.id ? record : undefined),
+          note: (_id, _text, options) => notes.push(options.data),
+          graph: { carrierOf: () => undefined, escalatedTo: () => [] },
+        },
+      });
+      await sweeps.begin("task-closed");
+
+      expect(await alive(stay)).toEqual(stay);
+      expect(await alive(end)).toEqual({});
+      expect(endedPids(leftoversOf(notes[0])?.programs)).toEqual(Object.values(end).sort());
+    } finally {
+      world.end();
+    }
+  });
+
+  it("leaves a shared virtual machine running when an open task moves off a computer", async () => {
+    const root = scratchDir("infinitary-leftover-shared-move-");
+    const tasks = new PlacedTasks(join(root, "work"), join(root, "worktrees"));
+    const world = new MachineWorld(tasks.ensure("task-moved").temp, root);
+    try {
+      const { startedAt, stay, end } = await world.start();
+      const report = await placedLeftovers(tasks, { graceMs: 2000 })("task-moved", {
+        startedAt,
+        keeps: "keep",
+      });
+
+      expect(await alive(stay)).toEqual(stay);
+      expect(await alive(end)).toEqual({});
+      expect(endedPids(report.programs)).toEqual(Object.values(end).sort());
+    } finally {
+      world.end();
+    }
+  });
+
+  /**
    * The captain's answer on the review of piece 1: a task carried on by
    * another still loses its folders, so what holds them ends, while its
    * registered stops go to the task that carries the work on, here and on
@@ -461,6 +532,223 @@ class GuardWorld {
     return pid;
   }
 }
+
+/** Those of the programs still running, by the name the test gave them. */
+async function alive(pids: Record<string, number>): Promise<Record<string, number>> {
+  const still: Record<string, number> = {};
+  for (const [name, pid] of Object.entries(pids)) if (await running(pid)) still[name] = pid;
+  return still;
+}
+
+const endedPids = (programs: readonly { pid: number; outcome: string }[] = []): number[] =>
+  programs
+    .filter(({ outcome }) => outcome === "ended")
+    .map(({ pid }) => pid)
+    .sort();
+
+/** Apple's program for a virtual machine, which Docker Desktop's, Colima's and tart's run as; qemu on Linux. */
+const MACHINE =
+  process.platform === "darwin" ? "com.apple.Virtualization.VirtualMachine" : "qemu-system-x86_64";
+
+/**
+ * Stand-in machines around one task, holding files as a real one does: its
+ * disk open for writing, and a file of the task's folder a container mounts.
+ * Each is a copy of Node under the machine's name, since a Mac refuses to run
+ * a copy of its own programs and names a linked one by its target. Setting
+ * the title names it on Linux, where Node renames its main thread.
+ */
+class MachineWorld {
+  private readonly pids: number[] = [];
+  private readonly outside: string;
+
+  constructor(
+    private readonly folder: string,
+    root: string,
+  ) {
+    this.outside = join(root, "outside");
+    mkdirSync(this.outside);
+    writeFileSync(join(folder, "mounted.txt"), "a file a container reads");
+    copyFileSync(process.execPath, join(this.outside, MACHINE), constants.COPYFILE_FICLONE);
+    chmodSync(join(this.outside, MACHINE), 0o755);
+  }
+
+  async start() {
+    // Keeps its disk in the folder, so only its age keeps it.
+    const older = await this.machine("older", this.folder);
+    // Birth stamps count whole seconds: the task starts two seconds later.
+    await new Promise((resolve) => setTimeout(resolve, 2_100));
+    const startedAt = Date.now();
+    const shared = await this.machine("shared", this.outside);
+    const own = await this.machine("own", this.folder);
+    const ordinary = await detached(
+      `exec sleep 306 3<"${join(this.folder, "mounted.txt")}"`,
+      this.outside,
+      join(this.outside, "ordinary.pid"),
+    );
+    this.pids.push(ordinary);
+    return { startedAt, stay: { older, shared }, end: { own, ordinary } };
+  }
+
+  end(): void {
+    killAll(this.pids);
+  }
+
+  private async machine(name: string, diskFolder: string): Promise<number> {
+    const ready = join(this.outside, `${name}.ready`);
+    const pidFile = join(this.outside, `${name}.pid`);
+    const script = `const fs = require("node:fs"); process.title = process.argv[1]; fs.openSync(process.argv[2], "a+"); fs.openSync(process.argv[3], "r"); fs.writeFileSync(process.argv[4], ""); setTimeout(() => {}, 300_000);`;
+    const start = `(exec "$1" -e "$2" "$3" "$4" "$5" "$6" </dev/null >/dev/null 2>&1 & echo $! > "$7")`;
+    await exec(
+      "/bin/sh",
+      [
+        "-c",
+        start,
+        "sh",
+        join(this.outside, MACHINE),
+        script,
+        MACHINE,
+        join(diskFolder, `${name}.img`),
+        join(this.folder, "mounted.txt"),
+        ready,
+        pidFile,
+      ],
+      { cwd: this.outside, timeout: 2_000 },
+    );
+    const pid = Number(readFileSync(pidFile, "utf8").trim());
+    this.pids.push(pid);
+    await vi.waitFor(() => expect(existsSync(ready)).toBe(true), WAIT);
+    return pid;
+  }
+}
+
+/**
+ * INF-18976's goal: "Close runs the task's stops inside, then destroys only
+ * its own container", and its review: a stop written for the inside, such as
+ * `rm -rf /var/lib/app`, must never run on the computer.
+ */
+describe("the leftovers of a task whose commands ran in a container", () => {
+  /** A task whose stops say in one file where each ran, in the order they did. */
+  function contained() {
+    const root = scratchDir("infinitary-leftover-contained-");
+    const crewmatesDir = join(root, "crewmates");
+    const taskFolder = join(crewmatesDir, "task-first");
+    const log = join(root, "ran.log");
+    const enter = join(root, "enter");
+    writeFileSync(enter, '#!/bin/sh\nPLACE=inside exec /bin/sh "$@"\n', { mode: 0o755 });
+    const add = (name: string, inside: boolean, folder = taskFolder) =>
+      taskStopsCommand(folder, Date.now, undefined, undefined, inside).add({
+        label: name,
+        command: `echo "${name} \${PLACE:-on the computer}" >>'${log}'`,
+      });
+    const environment = (close = async () => {}) => ({
+      name: "Docker",
+      enter,
+      close: async () => {
+        await close();
+        appendFileSync(log, "destroyed\n");
+      },
+    });
+    const ran = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
+    return { root, crewmatesDir, taskFolder, add, environment, ran };
+  }
+
+  it("runs its own stops inside, then destroys the container, then runs the computer's own", async () => {
+    const { taskFolder, add, environment, ran } = contained();
+    add("machine", false);
+    add("database", true);
+    add("server", true);
+    const report = await sweepLeftovers({ taskFolder, folders: [], environment: environment() });
+    expect(ran()).toEqual([
+      "server inside",
+      "database inside",
+      "destroyed",
+      "machine on the computer",
+    ]);
+    expect(report.stops).toEqual([
+      { label: "server", outcome: "ran" },
+      { label: "database", outcome: "ran" },
+      { label: "machine", outcome: "ran" },
+    ]);
+  });
+
+  it("names a container it could not destroy, and still finishes the close", async () => {
+    const { taskFolder, add, environment, ran } = contained();
+    add("machine", false);
+    const report = await sweepLeftovers({
+      taskFolder,
+      folders: [],
+      environment: environment(() => Promise.reject(new Error("no engine"))),
+    });
+    expect(ran()).toEqual(["machine on the computer"]);
+    expect(report.stops).toEqual([
+      { label: "Docker", outcome: "failed" },
+      { label: "machine", outcome: "ran" },
+    ]);
+  });
+
+  it("runs an inside stop nowhere once its container, or the way into it, is gone", async () => {
+    for (const gone of ["container", "way in"] as const) {
+      const { taskFolder, add, environment, ran } = contained();
+      add("server", true);
+      const { enter: _enter, ...noWayIn } = environment();
+      const report = await sweepLeftovers({
+        taskFolder,
+        folders: [],
+        ...(gone === "way in" ? { environment: noWayIn } : {}),
+      });
+      expect(report.stops, gone).toEqual([{ label: "server", outcome: "failed" }]);
+      expect(ran(), gone).toEqual(gone === "way in" ? ["destroyed"] : []);
+      expect(report.keptInFile, gone).toBeUndefined();
+      expect(readStops(taskFolder).stops, gone).toEqual([]);
+    }
+  });
+
+  it("hands the task that carries its work on only the stops of the computer", async () => {
+    const { crewmatesDir, taskFolder, add, environment, ran } = contained();
+    add("machine", false);
+    add("server", true);
+    const next = join(crewmatesDir, "task-next");
+    const report = await sweepLeftovers({
+      taskFolder,
+      folders: [],
+      environment: environment(),
+      handTo: { folder: next, key: "INF-2" },
+    });
+    expect(ran()).toEqual(["server inside", "destroyed"]);
+    expect(report).toMatchObject({ handed: 1, handedTo: "INF-2" });
+    // The next task has a container of its own, which a handed stop never enters.
+    add("page", true, next);
+    await sweepLeftovers({ taskFolder: next, folders: [], environment: environment() });
+    expect(ran().slice(2)).toEqual(["page inside", "destroyed", "machine on the computer"]);
+  });
+
+  it("ends the container of an open task that left this computer, and keeps the computer's stops for its close", async () => {
+    const { crewmatesDir, taskFolder, add, environment, ran } = contained();
+    add("machine", false);
+    add("server", true);
+    let close = (): Promise<void> => Promise.reject(new Error("no engine"));
+    const notes: string[] = [];
+    const sweeps = new LeftoverPrograms({
+      crewmatesDir,
+      environments: { closing: async () => environment(() => close()) },
+      tasks: {
+        get: () => undefined,
+        note: (_id, line) => notes.push(words(line)),
+        graph: { carrierOf: () => undefined, escalatedTo: () => [] },
+      },
+    });
+    await expect(sweeps.leave("task-first")).rejects.toThrow("no engine");
+    expect(notes).toEqual(['Leftovers at close: stop "server" ran.']);
+    close = async () => {};
+    expect(await sweeps.leave("task-first")).toEqual({
+      stops: [],
+      programs: [],
+      holders: "checked",
+    });
+    expect(ran()).toEqual(["server inside", "destroyed"]);
+    expect(readStops(taskFolder).stops.map((stop) => stop.label)).toEqual(["machine"]);
+  });
+});
 
 describe("what a close leaves, and a look clearing it", () => {
   /**

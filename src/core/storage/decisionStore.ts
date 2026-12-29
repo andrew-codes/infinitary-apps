@@ -1,5 +1,5 @@
 import type { QuotaBudget } from "@shared/budget";
-import { RISK_DIMENSIONS, riskDeclarationSchema } from "@shared/cards";
+import { riskDeclarationSchema } from "@shared/cards";
 import {
   type DecisionAnswer,
   decisionAnswerSchema,
@@ -82,22 +82,29 @@ const mergeReceiptSchema = z.object({
     })
     .optional()
     .catch(undefined),
-  /** The direction whose unclear or missing risk reading stopped the model's merge answer. */
+  /**
+   * The direction whose unclear or missing reading stopped the model's merge
+   * answer; beside an ask naming the same direction, the one whose ban on some
+   * merges may cover this one.
+   */
   stoppedBy: z.string().optional().catch(undefined),
   /**
    * On a task set at its start to merge by itself: the direction and item the
    * first mate cited, and why its merge waits for the person when it does
    * (`startHold`). The setting merges it otherwise; `choice` stays the
    * question's own answer. The hold is read when the merge card goes up: a
-   * later revision or retirement of the direction, or a missing receipt, does
-   * not end the setting's approval.
+   * later revision or retirement of the direction does not end the setting's
+   * approval. A ban read since does, and so does no answer at all where the
+   * direction's words were not read as permitting (`MergeDirections.current`).
    */
   start: z
     .object({
       id: z.string(),
       revision: z.number(),
       item: z.string().optional(),
-      hold: z.enum(["changed", "unread", "risk", "ask"]).optional(),
+      // An older build drops a hold it does not know, and `start` with it, so a
+      // banned merge also carries its ban as the answer's `choice`.
+      hold: z.enum(["changed", "unread", "risk", "ask", "unpermitted", "banned"]).optional(),
     })
     .optional()
     .catch(undefined),
@@ -109,24 +116,12 @@ const mergeReceiptSchema = z.object({
     })
     .optional(),
 });
-/** A kept reading another build wrote in a shape this one cannot read is not kept here. */
-const radarReadingSchema = z.enum([
-  "none",
-  "merge-all-low",
-  "merge-no-high",
-  "ask-any-high",
-  "ask-not-all-low",
-  ...RISK_DIMENSIONS.map((dimension) => `ask-high-${dimension}` as const),
-  "unsure",
-]);
-type RadarReading = z.infer<typeof radarReadingSchema>;
-
 export type MergeReceipt = z.infer<typeof mergeReceiptSchema> & { row: number };
 
 /**
  * Whether a merge answer leaves the merge to the person. On a task set at its
- * start to merge by itself, only the cited direction's hold does (`startHold`),
- * whatever the question chose; otherwise any ask answer does. The merge gate,
+ * start to merge by itself, only a hold does (`startHold`), whatever the
+ * question chose; otherwise any ask answer does. The merge gate,
  * the batch's coverage and the dispatch read it alike, so a card the app
  * takes is never one they refuse.
  */
@@ -512,10 +507,11 @@ export class DecisionStore {
   }
 
   /**
-   * A direction's risk radar reading kept for its words (`MergeReadings`): one
-   * row per answer, under kind `merge-reading`, its direction's id as `wake`,
-   * the words' digest and reading question version as `rule`, and the reading
-   * as `verdict`. Turning the merge use off keeps it, since it reads no change.
+   * A direction's reading kept for its words (`MergeReadings`): one row per
+   * answer, under kind `merge-reading`, its direction's id as `wake`, the
+   * words' digest and the asking question's version as `rule`, and the reading
+   * as `verdict`, which only that question's owner can tell from an option it
+   * no longer offers. Turning the merge use off keeps it, since it reads no change.
    */
   recordMergeReading(
     at: number,
@@ -541,14 +537,13 @@ export class DecisionStore {
     directionId: string,
     wordsSha: string,
     version: string,
-  ): { directionId: string; wordsSha: string; version: string; reading: RadarReading } | undefined {
+  ): { directionId: string; wordsSha: string; version: string; reading: string } | undefined {
     const row = prepared(
       this.db,
       // i18n-exempt: the decision ledger’s prepared SQL
       `SELECT verdict FROM decisions WHERE kind='merge-reading' AND wake=? AND rule=? ORDER BY id DESC LIMIT 1`,
     ).get(directionId, `${wordsSha}:${version}`) as { verdict: string | null } | undefined;
-    const reading = radarReadingSchema.safeParse(row?.verdict);
-    return reading.success ? { directionId, wordsSha, version, reading: reading.data } : undefined;
+    return row?.verdict ? { directionId, wordsSha, version, reading: row.verdict } : undefined;
   }
 
   /**
@@ -778,6 +773,19 @@ export class DecisionStore {
       this.db
         .prepare("SELECT 1 FROM decisions WHERE kind = 'sort' AND task_id = ? AND wake = ? LIMIT 1")
         .get(taskId, wake) !== undefined
+    );
+  }
+
+  /** Whether a report sorted on the task since then answered its program and was held (`heldPart`). */
+  heldPartSince(taskId: string, since: number): boolean {
+    return (
+      this.db
+        .prepare(
+          // i18n-exempt: SQL, never shown to a person
+          `SELECT 1 FROM decisions WHERE kind = 'sort' AND task_id = ? AND at >= ?
+           AND json_extract(facts_json, '$.heldPart') = 1 LIMIT 1`,
+        )
+        .get(taskId, since) !== undefined
     );
   }
 

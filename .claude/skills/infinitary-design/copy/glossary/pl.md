@@ -5,6 +5,7 @@ The register is calm, plain Polish, the way a careful colleague writes, never cu
 The person is addressed as "ty", with "twój/twoja/twoje" in lowercase mid-sentence and "swój" where the reader is the subject; buttons, menu items and commands use the imperative, as macOS Polish does ("Otwórz", "Pokaż następną kartę"), and so do instructions in sentences ("Wybierz", "Kliknij").
 A sentence never puts the reader in a gendered past form: "zrobiłeś" and "wybrałaś" become an impersonal or noun form ("Wybrano", "Zapisano", "Twój wybór"); where grammar forces a gender on a role, the masculine default is used ("kapitan", "pierwszy oficer", "członek załogi", "autor"), a feed line about a task agrees with "zadanie" in the neuter ("Scalone", "Uruchomione"), and a line about a change agrees with "zmiana" in the feminine.
 A filled value such as a name, a key or a count stays in its own form, so a sentence puts a noun before it that carries the case ("w projekcie {project}", "z komputerem {computer}"), never a case ending on the value itself.
+A blank that can hold this computer is the exception: it fills in its own form there, so it stands where that form reads (Terms, "this computer").
 Quotation marks are „ ”, with « » inside them; a dash between clauses is a spaced en dash " – "; a menu item that opens a dialog ends in an ellipsis with no space ("Ustawienia…").
 Numbers use a decimal comma and a no-break space between thousands, and a no-break space sits between a number and its unit ("1,6 GB", "5 min", "2 godz."), while the percent sign follows the number with no space ("40%").
 The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zadanie"), "few" for 2–4, 22–24 but not 12–14 ("2 zadania"), "many" for 0, 5–21 and 25–31 ("5 zadań"), and "other", which only a fraction takes, uses the genitive singular ("1,5 zadania").
@@ -23,6 +24,7 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | action (an integration action) | działanie | |
 | administrative template (Windows) | szablon administracyjny | Windows' own Polish word; the Group Policy editor's folder is „Szablony administracyjne”. |
 | administrator password | Hasło administratora | The account password for sudo, not a password to sign in over SSH. |
+| advice (on a review's findings) | porada | The Advise button: "Doradź". |
 | agent plugins | wtyczki agenta | Only the plugins turned on in the person's coding agent; a panel stays "panel". |
 | AI-powered agent (what Google's Gmail and Calendar servers serve) | agent oparty na AI | "Agenci AI" for AI agents in general; AI stays AI, never SI. |
 | alias (another name a knowledge entry is found by) | inna nazwa | "Inne nazwy: …" for "Also found as"; "alias" reads as a shell word. |
@@ -56,10 +58,13 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | branch | gałąź | Feminine; "main branch" is "gałąź główna". |
 | brief (a crewmate's) | opis zadania | What the crewmate was asked; kept apart from "plan". |
 | bring up to date | zaktualizować | Replaces rebase and conflict; "rozmija się z nowszą pracą" says what happened. |
+| browser (a web browser paired with the first mate) | przeglądarka | Feminine; the button that pairs one is „Steruj z przeglądarki”, the feature's one name. |
 | built in place | zbudowane bezpośrednio w folderze | Says where the work happened without "in place" jargon. |
+| cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | oznaczenie pamięci podręcznej | |
 | Calendar, Drive, Docs, Sheets (Google's products) | Kalendarz, Dysk, Dokumenty, Arkusze | Google's own Polish names; Gmail stays Gmail. |
 | call (a voice call with the first mate) | połączenie | Neuter; kept apart from "wywołanie", one request an integration sends, and from "rozmowa", a conversation. |
 | call (one request an integration action sends) | wywołanie | Neuter; "{place} zatrzymało wywołanie" is avoided by putting the noun first: "wywołanie zatrzymane przez {place}". |
+| camera (a computer's own, which a card may ask for) | kamera | Feminine. |
 | Can control your first mate (a computer's switch in Settings → Devices) | Może sterować twoim pierwszym oficerem | Quoted „Może sterować twoim pierwszym oficerem” mid-sentence; a computer it is off for "nie może sterować". |
 | Can run your first mate, Runs your first mate (a computer's switches) | Może uruchamiać twojego pierwszego oficera; Uruchamia twojego pierwszego oficera | "Uruchamiać" for the capability and the switch; "działa na nim twój pierwszy oficer" in a sentence. |
 | Can take work (a computer's switch in Settings → Devices) | Może przyjmować pracę | Quoted „Może przyjmować pracę” mid-sentence; "przyjmuje pracę" for a computer that takes work. |
@@ -67,6 +72,7 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | captain | kapitan | The word a ship's crew uses; masculine default, see the register. |
 | card | karta | Feminine; "karty", "kart". |
 | certificate | certyfikat | "Certyfikat urzędu certyfikacji" for an organization certificate. |
+| certificate log (public, where certificates are recorded) | dziennik certyfikatów | "publiczne dzienniki certyfikatów". |
 | Chat (card button) | Czat | Pages name it as the button shows. |
 | CI's queue (where a check run waits) | kolejka swojego CI | As the app says it: „czeka w kolejce swojego CI”; CI stays as written. |
 | claim (recorded claim) | twierdzenie | "Zapisane twierdzenie" |
@@ -134,6 +140,7 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | Full access | Pełny dostęp | a Crew actions mode |
 | gate (what work passes before it merges) | bramka | Kept apart from "kontrole" and "recenzja". |
 | General (Settings section) | Ogólne | As macOS Polish names its General settings. |
+| Graphics chip | układ graficzny | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | zasady grupy | Windows' own Polish word. |
 | guest (an anonymous viewer of a shared card) | gość | "Gość 3". |
 | guidance (words held for a crewmate) | wskazówka |  |
@@ -169,6 +176,7 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | Leave (a device) | Opuść | A line says what happened without a past-tense gender: "{name} nie ma już wśród twoich urządzeń". |
 | let go (an update given up) | przerwano | "Aktualizację przerwano", "aktualizacja zostanie przerwana". |
 | level (premium / high / medium / low) | poziom | Settings → Models places; "model slots" is "poziomy modeli", never "sloty". |
+| license (a shared runbook's or panel's) | Licencja | |
 | link (a shared card's web link) | link | |
 | live validation | sprawdzenie na żywo | Trying the change for real; kept apart from "kontrole". |
 | live voice / live voice model | głos na żywo / model głosu na żywo | Settings → Intelligence's section for speech-to-speech models such as Grok Voice and Gemini Live. |
@@ -189,7 +197,9 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | merged locally | scalono lokalnie | The "local merge" pill is "Scalono lokalnie". |
 | Merges on its own | Scala samodzielnie | |
 | message box | pole wiadomości | |
+| microphone | mikrofon | Masculine. |
 | middle half (Usage, Cost per task) | środkowa połowa | The band between the quarter and three-quarter marks of a week's tasks. |
+| Mine (Community's tab, and the mark on the person's own item) | Moje | What the person made, whether or not it is shared; tab and mark read the same. |
 | model | model | |
 | Models (Settings section) | Modele | |
 | Models board | Tablica modeli | The board of models under Inteligencja in Settings. |
@@ -227,6 +237,7 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | practice version (of the next batch) | próbna wersja |  |
 | preset (keyboard) | zestaw | "Zestaw skrótów klawiszowych" where the sentence needs it. |
 | priority: urgent / high / normal / low (a task's) | Pilny / Wysoki / Zwykły / Niski | Agrees with "priorytet"; the record's Priority cell, the priority mark's label and Tasks' By priority headers; normal shows only as a header. |
+| private window (a browser's) | okno prywatne | "poza oknem prywatnym". |
 | project | projekt | |
 | project files (a repository's `.infinitary` folder) | pliki projektu | The docs page and glossary entry for the folder. |
 | Projects (Settings section) | Projekty | |
@@ -269,20 +280,24 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | Runbooks | Procedury | A plain word for a settings section a non-developer reads. |
 | runner (a CI's machine that runs checks) | runner | Masculine, plural "runnery", as Polish developers say it. |
 | Runs on | Działa na | |
+| sample (a voice's, under Hear it) | próbka | "Posłuchaj" is Hear it. |
 | sandbox | piaskownica | Claude Code's and Codex's own; the key `sandbox` stays as written. |
 | Save secret / Don't save (an ask for a secret) | Zapisz sekret / Nie zapisuj | The ask card's buttons; never the word for keep. |
 | saved reset (a provider's, refills the allowance) | zapisany reset | ChatGPT's saved resets for Codex; one is "wykorzystany" only when the person chooses it, through Codex. |
 | Secrets | Sekrety | As GitHub's Polish pages name secrets. |
 | Secrets approvals (the phone's Settings row) | Zatwierdzanie sekretów | Under This phone. |
+| section (of a card) | sekcja | A heading, folded section, question or figure of a card, as Go to a section lists them. Feminine. |
 | send back (a change out of a batch) | odesłać | "Odeślij z wyjaśnieniem"; the change "wraca" to its crewmate. |
 | server (a Discord server) | serwer | „na serwerze”, „do serwera”. |
 | session (a provider's allowance window, such as Claude's five hours) | sesja | "limit sesji"; never for a conversation, which is "rozmowa". |
 | Settings | Ustawienia | Plural, so "Ustawienia są otwarte". |
 | Sharing (Settings section) | Udostępnianie | As macOS Polish names Sharing. |
+| sign (a commit), signing key | podpisać, klucz do podpisywania | "podpisane commity". |
 | sign-in / sign in | logowanie / zalogować się | "zaloguj się ponownie". |
 | skills (an agent's) | umiejętności | |
 | spending budget (a pay-per-use account's own amount per day, week or month) | budżet wydatków | „Budżet” alone on the button, the row and the task's facts; the menu item says „Budżet wydatków” and the command „Ustaw budżet wydatków”; the crew "rozkłada pracę" (paces) within it. Kept apart from "limit" (a plan's allowance). |
 | squash (the host's merge method) | squash | Kept as GitHub's method name. |
+| Stable, Alpha (the update channels) | Stabilny, Alfa | Quoted in a sentence, so the name keeps its form: w kanale „Stabilny”. |
 | standing reply (your words kept on a task, which pass its holds) | stała odpowiedź | |
 | start | uruchomić | |
 | Start now (a task's or a card's button) | Uruchom teraz |  |
@@ -298,11 +313,14 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | tablet | tablet | Masculine ("tablety"); an iPad or an Android tablet. |
 | tag (a name a project gives one commit, such as v1.2.0) | tag | Git's own word, as Polish developer tools say it; "tag osiągnięty" for work a tag holds. |
 | tag (a project's name for a kind of task) | etykieta | As GitHub's Polish pages name labels; a task "ma" its tags. |
+| tailnet (a person's Tailscale network) | twoja sieć Tailscale | Never "tailnet", as the Tailscale rows already say. |
+| Take back (a listing the person shared) | Wycofaj | Ends the listing only; copies people added stay, so it never reads as deleting. |
 | Take over (become your first mate's computer) | Przejmij rolę | The button; "przejąć pracę" in a sentence. |
 | task | zadanie | Neuter: "1 zadanie", "2 zadania", "5 zadań". |
 | task board | tablica zadań | "Tablica" alone for the board itself. |
 | task key (a project's task numbering, "INF") | prefiks zadań | Kept apart from "klucz", which unlocks something. |
 | task key (a task's own, such as INF-12, on a crew label) | numer zadania | The project's numbering stays "prefiks zadań". |
+| task status (Backlog / Queued / Starting / Working / Idle / Interrupted / Waiting on you / Done / Dropped) | Backlog / W kolejce / Uruchamianie / W toku / Bezczynne / Przerwane / Czeka na ciebie / Gotowe / Porzucone | The word beside a task's status mark, on the desktop and the phone alike. |
 | Text size; Text Size, Control Center (iOS's own names) | Rozmiar tekstu; Wielkość tekstu, Centrum sterowania | iOS's own Polish names for the control. |
 | the branch work goes into | gałąź, do której trafia praca |  |
 | the checks | kontrole | Plural of "kontrola", as GitHub's Polish pages name checks. |
@@ -311,8 +329,9 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | the checks passed | kontrole zaliczone | |
 | the project's host | hosting projektu | |
 | the record (a task's record) | dziennik, dziennik zadania | A record of every task. |
+| Theme look: corners, lines, glow, quiet text, scroll bar | rogi, linie, poświata, tekst drugorzędny, pasek przewijania | What a person's own theme sets beside its colors. |
 | Theme: Device / Dark / Light | Motyw: Jak na urządzeniu / Ciemny / Jasny | Kept apart from "Wygląd" (Appearance). |
-| this computer | ten komputer | Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). |
+| this computer | ten komputer | Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). A blank it fills stands where the nominative or accusative reads ("agentom AI, które uruchamia {computer}", "przeniesie się na {to}", "opuści {from}"), never after "z komputerem" or "na komputerze", and after "na" only as a goal, never as where something is ("Działa na {computer}" becomes "Uruchamia je {computer}"); a blank that leads a sentence holds "Ten komputer", since a computer's name fills the same blank. |
 | This phone, This iPad (the phone's Settings side) | Ten telefon; Ten iPad | The side of the phone's Settings for the device's own settings; the other side is First mate. |
 | thread (a card's replies) | wątek | Kept apart from "gałąź", a branch. |
 | time zone | strefa czasowa | As Settings → Automation names it; "w strefie {zone}" for times in a zone. |
@@ -325,6 +344,7 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | Use this client for an AI-powered agent (Google Cloud's checkbox) | „Use this client for an AI-powered agent” | Google's console shows its own translation, which the app cannot check, so the label stays English in quotes. |
 | user (another user account on this computer) | użytkownik | "jako {user}"; "Działa jako {user}" for running as that user. |
 | version (replaces SHA, hash) | wersja | |
+| video generation, video (Settings > Intelligence list) | generowanie filmów, film | A video a crewmate makes as part of its work; a card's own recording keeps the demo words. |
 | vote (on a shared card's options) | głos, głosowanie | "głosy", "głosów"; to vote is "zagłosować". |
 | waiting on others (sub-line under Working) | czeka na innych | |
 | Waiting on you (board lane) | Czeka na ciebie | |

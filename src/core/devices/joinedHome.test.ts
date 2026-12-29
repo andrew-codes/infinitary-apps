@@ -96,6 +96,39 @@ it("keeps a window's own color themes beside its look", () => {
   expect(joined.look()?.appearance).not.toHaveProperty("ownColorThemes");
 });
 
+// The approved plan for a theme's look: an older version reads both files of own themes strictly,
+// so each look lives in a file beside them and comes back joined to its theme.
+it("keeps own themes' looks in files of their own, out of what an older version reads", () => {
+  const dir = scratchDir("joined-theme-looks-");
+  const joined = new JoinedHome(dir);
+  const plain = {
+    id: "own-square",
+    name: "Square",
+    colors: {
+      background: "#05070d",
+      text: "#e9eef8",
+      accent: "#7fdcff",
+      hot: "#ffa257",
+      danger: "#ff6b6b",
+      captain: "#b99aff",
+    },
+  };
+  const square = { ...plain, look: { corners: 0, scrollBar: { width: 6 } } };
+  joined.setLook({
+    appearance: { ...DEFAULT_APPEARANCE, theme: "dark", ownColorThemes: [square] },
+    layout: DEFAULT_LAYOUT,
+  });
+  joined.keepOwnListCopy({ styles: [], themes: [square] });
+  const file = (name: string) => JSON.parse(readFileSync(join(dir, name), "utf8"));
+  expect(file("own-color-themes.json")).toEqual({ version: 1, themes: [plain] });
+  expect(file("own-list.json")).toEqual({ version: 1, list: { styles: [], themes: [plain] } });
+  const again = new JoinedHome(dir);
+  expect(again.look()?.appearance.ownColorThemes).toEqual([square]);
+  expect(again.ownListCopy()?.themes).toEqual([square]);
+  joined.keepOwnListCopy({ styles: [], themes: [plain] });
+  expect(new JoinedHome(dir).ownListCopy()?.themes).toEqual([plain]);
+});
+
 it("keeps a window's color theme beside its look, where an older version still reads the look", () => {
   const dir = scratchDir("joined-color-theme-");
   const joined = new JoinedHome(dir);

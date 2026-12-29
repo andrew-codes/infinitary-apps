@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import com.getinfinitary.kit.PhoneContract
 import com.getinfinitary.kit.StandInComputer
 import kotlinx.serialization.json.JsonElement
 import org.junit.Assert.assertEquals
@@ -24,7 +25,7 @@ import org.robolectric.annotation.Config
 /**
  * docs/keyboard.md, every action works from the keyboard: the parts INF-10381's part 3 adds to a card - its risk dots, its
  * task key, the card its asked line names, its pager count and its back's settings - each take focus with Tab and act on
- * Enter, as a press does.
+ * Enter, as a press does; and so does a review button's chevron.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class, sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
@@ -102,6 +103,33 @@ class CardPartsKeysTest : PhoneScreenFixture() {
         until { computer.answer(cards); shows("thread-settings") }
         enterOnFocused(hasTestTag("thread-settings-toggle"))
         until { shows("thread-settings-rows") }
+    }
+
+    /**
+     * docs/keyboard.md: "On Android Tab goes from the button's words to its chevron, and Enter or Space opens the menu
+     * there." The chevron is a touch half of its own, drawn over the pill.
+     */
+    @Test fun aReviewButtonsModelMenuOpensFromTheKeyboard() {
+        val careful = mapOf("id" to "review-carefully", "label" to "Review carefully", "care" to "reviewed")
+        val asking = MergeCardFixture.cardsWith(
+            MergeCardFixture.card + ("actions" to listOf(careful) + MergeCardFixture.card["actions"] as List<*>),
+        )
+        val words = hasTestTag("card-action-review-carefully")
+        val chevron = hasTestTag("review-model-review-carefully")
+        val computer = MergeCardFixture.computer()
+        inReach(computer, cards = asking, changes = listOf(PhoneContract.reviewModelMenu))
+        until { computer.answer(asking); shows("review-model-review-carefully") }
+        leaveTouchMode(window)
+        repeat(80) { if (!focused(words)) press(window, KeyEvent.KEYCODE_TAB) }
+        assertTrue("no Tab reached the button's words", focused(words))
+        press(window, KeyEvent.KEYCODE_TAB)
+        for (key in listOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE)) {
+            assertTrue("the chevron is not the focused half", focused(chevron))
+            press(window, key)
+            until { shows("review-model-auto") }
+            enterOnFocused(hasTestTag("review-model-auto"))
+            until { !shows("review-model-auto") }
+        }
     }
 
     private fun wordsOf(tag: String): String =

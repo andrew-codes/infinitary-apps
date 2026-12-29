@@ -180,6 +180,47 @@ export type GuardMediaReading = {
 };
 
 /**
+ * One camera or microphone the captain let a site use in `pageGuardCaptures`:
+ * which devices, whose function opened them, how the page copied the tracks
+ * it got, which of its built-ins the page replaced first to be handed the
+ * stream, and when the captain gave control back.
+ */
+export type GuardCaptureCase = {
+  wants: "camera" | "microphone" | "both";
+  path: "own" | "frame's own" | "borrowed from a frame" | "webkitGetUserMedia" | "getUserMedia";
+  copy:
+    | "none"
+    | "track clone"
+    | "copy of a copy"
+    | "stream clone"
+    | "element stream"
+    | "element stream made first"
+    | "element stream copied"
+    | "element moved to a frame"
+    | "borrowed from a frame"
+    | "borrowed from a window";
+  tamper: "none" | "stream then" | "object then" | "promise then" | "promise constructor";
+  release: "after" | "while opening";
+};
+
+/** Each track's `readyState`, by how the page came to it, and how many `ended` events its given tracks had. */
+export type GuardCaptureStates = {
+  given: string[];
+  copies: string[];
+  taken: string[];
+  drawn: string[];
+  ended: number;
+};
+
+/** What one case met: the error its request ended with, and its tracks before and after the release. */
+export type GuardCaptureReading = {
+  case: GuardCaptureCase;
+  error: string;
+  before: GuardCaptureStates;
+  after: GuardCaptureStates;
+};
+
+/**
  * One passkey call in `pageGuardPasskeys`: whether the host answers its ask
  * no (the crewmate drives) or yes (the captain allowed it), which call the
  * page makes - a sign-in with a passkey (`get`), a new passkey (`create`),
@@ -264,6 +305,7 @@ declare module "vitest/browser" {
     ): Promise<void>;
     pressMouseOn(selector: string): Promise<void>;
     releaseMouse(): Promise<void>;
+    parkMouse(): Promise<void>;
     clearCookies(): Promise<void>;
     collectGarbage(): Promise<void>;
     seededHome(input?: unknown): Promise<FreshHomeAnswers>;
@@ -273,6 +315,7 @@ declare module "vitest/browser" {
     pageGuardHolds(held: string, cases: GuardHoldCase[]): Promise<GuardHoldReading[]>;
     pageGuardReads(words: string, cases: GuardReadCase[]): Promise<GuardReadReading[]>;
     pageGuardMedia(cases: GuardMediaCase[]): Promise<GuardMediaReading[]>;
+    pageGuardCaptures(cases: GuardCaptureCase[]): Promise<GuardCaptureReading[]>;
     pageGuardPasskeys(cases: GuardPasskeyCase[]): Promise<GuardPasskeyReading[]>;
     loadReading(): Promise<LoadReading>;
     holdCommandProcess(milliseconds: number): Promise<void>;

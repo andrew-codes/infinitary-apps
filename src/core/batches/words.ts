@@ -1,6 +1,15 @@
+import type { BatchHold } from "@shared/batches";
+import { namedCheck, redChecks } from "@shared/checkNames";
 import { HOME } from "@shared/deviceNames";
 import { formatList } from "@shared/i18n/format";
 import { type Said, said, saidPartSchema } from "@shared/i18n/said";
+import type { TrialBlock } from "./trial";
+
+/** What a line says of the checks that did not pass, as a hold keeps them. */
+type ChecksHeld = Pick<BatchHold, "checks" | "notRun" | "firstFailed">;
+
+/** How many checks did not pass, however they ended: what a line says that can name none. */
+const all = (held: ChecksHeld) => new Set(held.checks).size;
 
 /** The words a batch puts on the Activity feed and its tasks, from one owner. */
 export const BATCH_WORDS = {
@@ -12,10 +21,15 @@ export const BATCH_WORDS = {
     count === 1
       ? said("feedBatchMergedOne", { project, label })
       : said("feedBatchMergedMany", { project, label, count }),
-  held: (project: string, label: string, checks: readonly string[]): Said =>
-    checks.length
-      ? said("feedBatchHeldChecks", { project, label, checks: checks.join(", ") })
-      : said("feedBatchHeldUnnamed", { project, label }),
+  held: (project: string, label: string, held: ChecksHeld | undefined): Said => {
+    if (!held?.checks.length) return said("feedBatchHeldUnnamed", { project, label });
+    const named = namedCheck(redChecks(held.checks, held.notRun, held.firstFailed));
+    if ("count" in named)
+      return said("feedBatchHeldNotPassed", { project, label, count: all(held) });
+    return named.more > 0
+      ? said("feedBatchHeldFirst", { project, label, check: named.check, count: named.more })
+      : said("feedBatchHeldChecks", { project, label, checks: named.check });
+  },
   noWay: (project: string, label: string): Said => said("feedBatchHeldNoWay", { project, label }),
   /** Ready to merge, it waits for a member's crewmate to answer the captain's newer words. */
   waitsForWords: (project: string, label: string, task: string): Said =>
@@ -90,10 +104,15 @@ export const BATCH_WORDS = {
   /** A held batch runs its checks early with its declared fix, before the fix is approved. */
   trial: (project: string, label: string): Said => said("feedBatchTrial", { project, label }),
   /** That early run failed: the hold stays, and the fix's crewmate hears it. */
-  trialFailed: (project: string, label: string, checks: readonly string[]): Said =>
-    checks.length
-      ? said("feedBatchTrialFailed", { project, label, checks: checks.join(", ") })
-      : said("feedBatchTrialFailedUnnamed", { project, label }),
+  trialFailed: (project: string, label: string, held: ChecksHeld): Said => {
+    if (!held.checks.length) return said("feedBatchTrialFailedUnnamed", { project, label });
+    const named = namedCheck(redChecks(held.checks, held.notRun, held.firstFailed));
+    if ("count" in named)
+      return said("feedBatchTrialFailedNotPassed", { project, label, count: all(held) });
+    return named.more > 0
+      ? said("feedBatchTrialFailedFirst", { project, label, check: named.check, count: named.more })
+      : said("feedBatchTrialFailed", { project, label, checks: named.check });
+  },
   /** The fix's own task line as its batch's checks start with it. */
   trialTask: (label: string): Said => said("recordNoteMergeBatchTrialTask", { label }),
   /** The fix's own task line when its confirmed story started no early run, and why. */
@@ -113,7 +132,38 @@ export const BATCH_WORDS = {
   trialWaiting: (titles: readonly string[]) =>
     `${titles.map((title) => `"${title}"`).join(", ")} would wait for the change ${titles.length === 1 ? "it was" : "each was"} built on, which is neither merged nor ahead of it in the batch, so the run would not carry every held change with the fix`,
   // i18n-exempt: a reason served to the crewmate beside the combine's English left-out reasons
+  trialReplaces: (held: string, joined: string) =>
+    `${held}, the version the batch holds, already carries this change at ${joined}, and an early run only adds a fix to what the batch holds; once this version is approved it takes that one's place and the batch's checks run with it`,
+  // i18n-exempt: a reason served to the crewmate beside the combine's English left-out reasons
   trialNotCarried: (held: string) => `it could not be carried with the held batch at ${held}`,
+  // i18n-exempt: a reason served to the crewmate beside the combine's English left-out reasons
+  trialFailedToStart: (failure: string) => `the app could not combine or push it: ${failure}`,
+  // i18n-exempt: a reason served to the crewmate beside the combine's English left-out reasons
+  trialStackMoved:
+    "a held change built on another held change could not be read at its approved version where the project lives",
+  /** Why a fix's confirmed version starts no early run now (`trialStartTarget`), for its crewmate. */
+  // i18n-exempt: reasons served to the crewmate in its tools' answers, never shown to a person
+  trialBlocked: {
+    "not-held":
+      "no batch is held at its version now. While this change stays the declared fix, the run starts by itself if the batch holds for failed checks again and this version builds on the version it holds then",
+    "other-hold":
+      "the batch is held for something other than failed checks, such as a rule of the default branch",
+    passed:
+      "a rerun of the held version is declared passed, so the batch merges that version once every other check passes",
+    merging: "the batch's merge at its held version was already sent",
+    refused:
+      "a held change lost its approval or could not be carried, and the batch runs nothing until that is answered",
+    undeclared:
+      "this change is not declared the held batch's fix. Once its task declares it (batch.fix), the batch runs its checks with this version, with no second confirmation",
+    "awaits-another":
+      "the batch waits for another declared fix, the one named when changes were sent back from it",
+    "another-approved":
+      "another declared fix is approved and goes in with the held changes first, so a run with this version alone would not be the batch's. Once approved, this version joins the batch if it is still held then, and the next batch otherwise",
+    carried:
+      "this is a version the batch already carries or sent back, not a fix built on its held version. Commit the fix, push it and confirm its story at that version",
+    "in-line":
+      "this version is approved and waits in line, so it joins the held changes without an early run",
+  } satisfies Record<Exclude<TrialBlock, "stands">, string>,
   noStory: (project: string, label: string, titles: readonly string[]): Said =>
     said("feedBatchNoStory", {
       project,
@@ -150,6 +200,9 @@ export const BATCH_WORDS = {
   /** Its crewmate was told, while the change waited in line, to bring it up to date with the branch work goes into. */
   rebuildMain: (reason: string, head: string): Said =>
     said("recordNoteMergeBatchRebuildMain", { reason, head }),
+  /** Its crewmate was told to rebuild it, on any of those versions, while its own checks still ran, before it was in line. */
+  rebuildEarly: (reason: string, head: string): Said =>
+    said("recordNoteMergeBatchRebuildEarly", { reason, head }),
   /** The change ahead that a left-out change clashed with merged with its batch. */
   clashMerged: said("recordNoteMergeBatchClashMerged"),
   /** The change ahead that a left-out change clashed with left its batch. */

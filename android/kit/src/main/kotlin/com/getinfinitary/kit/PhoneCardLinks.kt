@@ -34,12 +34,16 @@ object PhoneCardLinks {
         }
     }
 
-    data class Link(val id: String, val cardId: String, val url: String, val expiresAt: Double, val changed: Boolean, val showDecision: Boolean) {
+    /** [preview]: the link's own preview, `kept` by the share service, `unsure` while it has not said, null for none. */
+    data class Link(
+        val id: String, val cardId: String, val url: String, val expiresAt: Double, val changed: Boolean, val showDecision: Boolean,
+        val preview: String? = null,
+    ) {
         companion object {
             fun read(value: JsonElement?): Link? {
                 val id = value["id"].text ?: return null
                 val url = value["url"].text ?: return null
-                return Link(id, value["cardId"].text ?: "", url, value["expiresAt"].numeric ?: 0.0, value["changed"].flag, value["showDecision"].flag)
+                return Link(id, value["cardId"].text ?: "", url, value["expiresAt"].numeric ?: 0.0, value["changed"].flag, value["showDecision"].flag, value["preview"].text)
             }
         }
     }
@@ -115,6 +119,46 @@ object PhoneCardLinks {
                 )
             }
         }
+    }
+
+    /**
+     * What a post or chat would show for the link now (`linkPostSchema`): the exact picture and words that leave on Create
+     * link or Update link, or the picture every link shares and why ([sealed]). [id] names them for the press that sends
+     * them, and is null when the shared picture stands in; [picture] is the JPEG, base64.
+     */
+    data class Post(val on: Boolean, val sealed: String?, val id: String?, val title: String, val description: String, val picture: String) {
+        companion object {
+            /** Null while the share service is closed to previews, when the sheet offers none. */
+            fun read(value: JsonElement?): Post? {
+                if (!value["offered"].flag) return null
+                return Post(
+                    value["on"].flag, value["sealed"].text, value["id"].text, value["title"].text ?: "",
+                    value["description"].text ?: "", value["picture"].text ?: return null,
+                )
+            }
+        }
+    }
+
+    /** What Update link would change about the link's preview. */
+    enum class PostOwed { Add, Remove }
+
+    /**
+     * The sentence under the preview, as SharePosts.tsx: who sees it, or why the link shows the shared picture. It is about
+     * the link as Update link would leave it, so there is none while the link holds a preview it would take away.
+     */
+    fun postWords(post: Post, on: Boolean, owed: PostOwed?): String? = when {
+        owed == PostOwed.Remove -> null
+        !on -> PhoneMessages.`cardSharePostsOff`()
+        post.sealed == "scripts" -> PhoneMessages.`cardSharePostsScripts`()
+        post.sealed == "failed" -> PhoneMessages.`cardSharePostsFailed`()
+        else -> PhoneMessages.`cardSharePostsOn`()
+    }
+
+    /** Whether Update link would change what the link shows in posts: add the preview shown, or take one away. */
+    fun postOwed(post: Post?, on: Boolean, link: Link): PostOwed? = when {
+        post == null -> null
+        on && post.id != null -> PostOwed.Add.takeIf { link.preview != "kept" }
+        else -> PostOwed.Remove.takeIf { link.preview != null }
     }
 
     /** An answer of the computer's: what it made, or its refusal by the computer's word for it. */
@@ -304,11 +348,12 @@ object PhoneCardLinks {
         else -> PhoneMessages.`cardShareRefusedUnavailable`()
     }
 
-    fun kindWords(kind: String): String = when (kind) {
+    /** A key with its words was found by the name before it, such as `API_KEY=`, and may be ordinary text. */
+    fun kindWords(detail: Detail): String = when (detail.kind) {
         "computer" -> PhoneMessages.`cardShareKindComputer`()
         "email" -> PhoneMessages.`cardShareKindEmail`()
         "address" -> PhoneMessages.`cardShareKindAddress`()
-        "key" -> PhoneMessages.`cardShareKindKey`()
+        "key" -> if (detail.text == null) PhoneMessages.`cardShareKindKey`() else PhoneMessages.`cardShareKindNamed`()
         else -> PhoneMessages.`cardShareKindPath`()
     }
 

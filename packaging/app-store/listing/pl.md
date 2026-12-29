@@ -36,17 +36,13 @@ Nie masz jeszcze komputera? Stuknij „Rozejrzyj się po przykładzie”, aby wy
 
 ## What's New
 
-- W Ustawieniach → Wygląd włącz „Przesuń, aby zdecydować”, aby odpowiadać na karty przesunięciem. Zakładka pokazuje twój wybór, zanim puścisz kartę, a „Cofnij” przez 4 sekundy przywraca przesunięcie.
-- W Ustawieniach → Urządzenia włącz „Tailscale w tej aplikacji”, aby dołączyć do swojej sieci Tailscale bez aplikacji Tailscale, nawet gdy włączony jest inny VPN.
-- Nowa zakładka „Pliki” zadania zbiera wszystkie pliki, obrazy, nagrania i klipy dźwiękowe z jego kart.
-- Panel, który pokazuje ci plik PDF lub wideo, otwiera go teraz na iPhonie i iPadzie.
-- Wklej skopiowany obraz w polu wiadomości, w odpowiedzi na kartę lub na zakładce „Członek załogi” zadania.
-- Skupienie na projekcie zawęża teraz do tego projektu także twoją rozmowę.
-- Gdy jednocześnie pracuje ponad 48 członków załogi, zbierają się w wolno obracającą się galaktykę.
-- Aplikacja mówi teraz po rosyjsku i wietnamsku oraz wyświetla wietnamskie, polskie, czeskie i tureckie litery własną czcionką.
-- Długie zakładki „Członek załogi” otwierają się od razu, a zadania i karty pozostają szybkie przy wolnym połączeniu.
+- Usunęliśmy problem, przez który nieużywana aplikacja mogła się zawieszać mniej więcej raz na minutę.
+- W ustawieniach, w sekcji Społeczność, możesz znajdować i dodawać udostępnione instrukcje i panele.
+- Znajduj wcześniejsze zadania po słowach z ich wiadomości, kart i raportów.
+- Jeśli odpowiesz na kartę scalenia przesunięciem palca, wybór zostanie zachowany, gdy zmieni się tylko stan kontroli.
+- Anulowanie notatki usuwa teraz zaznaczenie tekstu na karcie.
 
-Część z tych zmian wymaga najnowszej wersji Infinitary na twoim komputerze.
+Niektóre z tych zmian wymagają najnowszej wersji Infinitary na komputerze.
 
 ## URLs
 

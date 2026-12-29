@@ -170,7 +170,7 @@
 .fm-crew-summary .parts-bar i {
   flex-basis: 0;
   min-width: 3px;
-  border-radius: 2px;
+  border-radius: calc(2px * var(--corners, 1));
 }
 .fm-crew-summary .parts-bar [data-part="finished"] {
   background: var(--fg-3);
@@ -179,7 +179,7 @@
   background: var(--accent);
 }
 .fm-crew-summary .parts-bar [data-part="waiting"] {
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: inset 0 0 0 1px var(--field-line, var(--line-2));
 }
 .fm-crew-summary .parts .parts-bar + .row {
   margin-top: 6px;

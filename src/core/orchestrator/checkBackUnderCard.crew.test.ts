@@ -201,7 +201,7 @@ describe("a crewmate's check-back while its decision card waits on the captain",
   // whatever cards come and go and however often the app restarts.
   // Bounded: every order of four steps over a card of the first mate's
   // going up, every card coming down, the time coming, a sweep and a restart.
-  // The task is paused for the hours in a direction, which keeps its wake on
+  // The task is paused for its computer's work hours, which keeps its wake on
   // the lane, so no turn clears the check-back and only its name holds it to one.
   type Step = "card" | "down" | "due" | "sweep" | "restart";
   const STEPS: Step[] = ["card", "down", "due", "sweep", "restart"];
@@ -216,8 +216,7 @@ describe("a crewmate's check-back while its decision card waits on the captain",
       const h = await checkedBack();
       const { taskId } = h;
       h.tasks.placement.setHoursWatch(taskId, {
-        watched: true,
-        paused: { on: null, direction: "Run meter work only at night", at: clock.now },
+        paused: { on: null, workHours: true, at: clock.now },
       });
       let app = { supervisor: h.supervisor, inbox: h.inbox };
       const sent = () =>

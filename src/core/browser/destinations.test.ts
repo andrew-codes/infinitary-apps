@@ -8,6 +8,7 @@ import {
   decidePageRequest,
   decideRequest,
   isLoopbackHost,
+  makerDecides,
   originKey,
   pageBlock,
 } from "./destinations";
@@ -475,6 +476,49 @@ describe('Open over http (docs/task-browser.md, "Open over http")', () => {
             );
           }
     expect(cases).toBe(urls.length * pages.length * 2 * allowances.length);
+  });
+});
+
+describe("a request whose maker decides it", () => {
+  /**
+   * Intent: Allow once lets one page's calls through and no other's
+   * (docs/task-browser.md, "A program on the browser's computer"). Chrome's
+   * engine learns some makers late and waits only for those `makerDecides`
+   * names, so it must name every request that some page may make and another
+   * may not, over each scheme, kind of address and allowance.
+   */
+  it("names every request some page may make and another may not", () => {
+    const hosts = ["localhost:8769", "127.0.0.1:8769", "[::1]:8769", "plain.example", "10.0.0.5"];
+    const origins = ["http", "https"].flatMap((scheme) =>
+      hosts.map((host) => new URL(`${scheme}://${host}`)),
+    );
+    const keys = origins.map(
+      (url) =>
+        `${url.protocol}//${url.hostname}:${url.port || { "http:": 80, "https:": 443 }[url.protocol]}`,
+    );
+    const pairs = new Set(keys.flatMap((page) => keys.map((to) => `${page} ${to}`)));
+    const decided = new Set<string>();
+    for (const scheme of ["http", "https", "ws", "wss", "file", "msauth"])
+      for (const host of hosts)
+        for (const frame of [true, false]) {
+          const url = `${scheme}://${host}/x`;
+          const answers = [undefined, ...origins.map((page) => page.href)].map(
+            (page) =>
+              decidePageRequest(
+                { url, topLevel: false, frame, ...(page ? { page } : {}) },
+                new Set(),
+                new Set(keys),
+                undefined,
+                new Set(keys),
+                undefined,
+                frame ? new Set() : pairs,
+              ).allowed,
+          );
+          if (new Set(answers).size > 1) decided.add(url);
+        }
+    expect([...decided].filter((url) => !makerDecides(url))).toEqual([]);
+    expect(decided).toContain("https://127.0.0.1:8769/x");
+    expect(decided).toContain("http://plain.example/x");
   });
 });
 

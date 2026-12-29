@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "update-tells-background-work",
+      "kind": "fix",
+      "area": "updates",
+      "title": "A crewmate knows what became of its background work after an update",
+      "body": "When an update stopped commands and helpers a Claude crewmate had running in the background, it could lose track of them or be told one was stopped although it had finished, and do that work again. It now hears how each one really ended and where its output is, and gets the result of one that finished. An idle crewmate's background work no longer holds up the restart either.",
+      "noPicture": "Nothing on screen looks different; only what a crewmate is told after an update, and how soon the app restarts, changed.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

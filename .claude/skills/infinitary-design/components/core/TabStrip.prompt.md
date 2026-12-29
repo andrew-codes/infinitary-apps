@@ -1,5 +1,5 @@
 A tab strip: one hairline row of words over the panel it switches, drawn as the Rolling alpha panel draws its tabs (captain's pick on INF-16373's plan, 2026-12-21: "how about more like the rolling alpha panel's tabs?").
-Settings -> Intelligence's computer tabs over AI subscriptions use it (`components/devices/SignInOnAMac.prompt.md`); the code is `TabStrip` in `src/renderer/src/design/core/TabStrip.tsx`.
+Settings -> Intelligence's computer tabs over AI subscriptions (`components/devices/SignInOnAMac.prompt.md`) and Settings -> Community's tabs (`CommunityLists.prompt.md`) use it; the code is `TabStrip` in `src/renderer/src/design/core/TabStrip.tsx`.
 
 **The strip.**
 One row along the top edge of the box it sits in, inset `--space-4` like the rows under it, with a 1 px `--line-1` hairline under it and no fill of its own.

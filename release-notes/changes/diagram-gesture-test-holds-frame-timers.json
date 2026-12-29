@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "diagram-gesture-test-holds-frame-timers",
+      "reason": "Test-only: the browser test helper for word gestures in a card frame holds the frame's timers while it sends them, so a slow runner cannot let a diagram's double-click wait end between a click and the next press."
+    }
+  ]
+}

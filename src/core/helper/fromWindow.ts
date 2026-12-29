@@ -22,9 +22,10 @@ import { backgroundFromRecord, keepWindowGrant } from "./workSetup";
  * half it is (`DeviceRole`).
  *
  * - A Mac whose window joined keeps its grant in the work folder too, and
- *   its window sets its work up in the background at every connection to
- *   its home, never before a welcome (`setUpWork` in `./workSetup.ts`); the hand-over of a first
- *   mate that moved to another computer sets it up once (`workFromWindow`).
+ *   its window sets its work up in the background each time its home answers
+ *   it as a computer on its list, never before (`setUpWork` in
+ *   `./workSetup.ts`); the hand-over of a first mate that moved to another
+ *   computer sets it up once (`workFromWindow`).
  * - A Mac a command or its address added (`windowFromWork`) opens Firstmate
  *   later as a view of its home, with the grant its work keeps: no new link.
  * - A Mac whose window joined but whose work never kept the grant, added

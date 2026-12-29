@@ -16,6 +16,8 @@ export type CrewmateCase = CrewmateToolDelegate & {
   configDir: string;
   /** Each account's own login folder, as the app's factory is given it. */
   configDirOf?: (accountId: string) => string;
+  /** The version the installed client says it is; unread when left out. */
+  clientVersion?: string;
   systemPrompt: string;
   model?: string;
   thinking?: "low" | "medium" | "high" | "xhigh";
@@ -34,11 +36,20 @@ export type CrewmateCase = CrewmateToolDelegate & {
  * continuations reach the case's callbacks as the supervisor follows them.
  */
 export async function createClaudeSession(spec: CrewmateCase, query: ClaudeQueryFactory) {
-  const onRateLimit = spec.onRateLimit;
+  const { onRateLimit, clientVersion: version } = spec;
   const session = await scriptedClaudeFactory({
     configDir: spec.configDir,
     ...(spec.configDirOf ? { configDirOf: spec.configDirOf } : {}),
     query,
+    ...(version
+      ? {
+          checkClient: async () => ({
+            state: "ready",
+            executable: "/usr/local/bin/claude",
+            version,
+          }),
+        }
+      : {}),
     ...(onRateLimit ? { onRateLimit: (_accountId, reading) => onRateLimit(reading) } : {}),
     ...(spec.onServed ? { onServed: spec.onServed } : {}),
     ...(spec.log ? { log: spec.log } : {}),

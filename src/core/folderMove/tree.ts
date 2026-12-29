@@ -42,6 +42,7 @@ export const LEFT_BEHIND: ReadonlySet<string> = new Set([
  * What the move leaves behind in `work/`, the folder a computer that runs
  * work keeps (docs/helper.md, "Where it keeps its data"): what Electron
  * itself writes there, the logs its run and its service manager append to,
+ * what the guard outside it writes (docs/run.md, "When the system pauses it"),
  * the route a live controller renews, the lock of the run that holds it and
  * its display's key, beside the retired working copies and the task
  * channel's keys. A run, its service manager or a controller may still write
@@ -52,6 +53,8 @@ export const WORK_LEFT_BEHIND: ReadonlySet<string> = new Set([
   "chromium",
   "service.log",
   "work.log",
+  "guard.log",
+  "silence-guard.json",
   "route.json",
   "route.lock",
   "running.lock",

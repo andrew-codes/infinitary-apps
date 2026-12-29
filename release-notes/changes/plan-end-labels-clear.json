@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "plan-end-labels-clear",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A long plan's first and last labels no longer run into the ones beside them",
+      "body": "A crewmate's summary draws its plan as a row of dots with short labels. In a plan of more than eight dots, the first and last labels now stop short of the label beside them, on the desktop and in the iPhone, iPad and Android apps. Before, two long labels there could run together and read as one word.",
+      "picture": {
+        "dark": "plan-end-labels-clear-dark.webp",
+        "light": "plan-end-labels-clear-light.webp",
+        "alt": "A crewmate's summary with a plan of ten dots. The first label, Photo with an ellipsis, stands clear of the longer label beside it, and so does the last."
+      },
+      "noDocsSite": "The docs site does not describe how a crewmate's summary lays out its plan; only the room between its labels changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

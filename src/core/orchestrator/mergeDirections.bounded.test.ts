@@ -60,6 +60,7 @@ it("checks both project modes across answer, provenance, exact version, card ask
                     [d],
                     undefined,
                     { [d.id]: "none" },
+                    { [d.id]: "permits" },
                   );
                   const row = {
                     row: 1,

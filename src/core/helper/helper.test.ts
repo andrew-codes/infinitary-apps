@@ -36,7 +36,7 @@ import { cleanUp, LEFT_CLAUDE_ACCOUNTS } from "./cleanUp";
 import type { Conversations } from "./conversations";
 import { onHomeMac } from "./homePlace";
 import { type HelperIO, homeDialAddress, joinHome } from "./join";
-import { helperStatus, startHelper } from "./run";
+import { helperStatus, type StartHelperOptions, startHelper } from "./run";
 import type { HeldSignIns } from "./signIns";
 import { afterInstall, helperWords, INSTALLED_STAYS } from "./words";
 
@@ -957,6 +957,34 @@ describe("running work for a home", () => {
       // The leak check after each test runs before onTestFinished does.
       vi.unstubAllEnvs();
     }
+  });
+
+  // A run Task Scheduler started again held its folder for two minutes with
+  // nothing in its log to say where its start had stopped
+  // (docs/helper/a-start-that-goes-no-further.md).
+  it("has the usage reporting step in its log before that step's work, and dialing its home as the last", async () => {
+    const at = await joined();
+    const steps = () =>
+      [
+        ...readFileSync(join(at.dataDir, "work.log"), "utf8").matchAll(
+          / \[start\] (\S+) \(\d+ ms\)$/gm,
+        ),
+      ].map(([, step]) => step);
+    let atReporting: (string | undefined)[] = [];
+    const started = startHelper({
+      dataDir: at.dataDir,
+      say: () => {},
+      retryMs: [20],
+      orgTelemetry: () => {
+        atReporting = steps();
+        return {} as ReturnType<NonNullable<StartHelperOptions["orgTelemetry"]>>;
+      },
+    });
+    if (!started.ok) throw new Error(started.reason);
+    runs.push(started.run);
+    expect(atReporting.at(-1)).toBe("usage-reporting");
+    await expect.poll(() => steps().at(-1)).toBe("dialing-home");
+    expect(steps()).toContain("crew-job");
   });
 
   it("closes the work socket under managed policy and finishes an admitted local update", async () => {

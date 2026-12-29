@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "placed-answers-read-off-main-thread",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Infinitary no longer freezes for a moment after it restarts while crewmates work on other computers",
+      "body": "When your first mate's computer restarts, it reads back the answers it saved for each crewmate working on another computer. It used to read them while drawing the window, so with many long-running tasks the window could stop responding for a second or more. It now reads them in the background.",
+      "noPicture": "Nothing on screen changes; the window stays responsive after a restart.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

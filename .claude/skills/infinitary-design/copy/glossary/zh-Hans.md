@@ -21,6 +21,7 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | address (of a computer) | 地址 | The address used with SSH; also a browser page's address. |
 | administrative template (Windows) | 管理模板 | Microsoft's own Simplified Chinese name, as Group Policy's “管理模板” node shows it. |
 | administrator password | 管理员密码 | The account password for sudo, not a password to sign in over SSH. |
+| advice (on a review's findings) | 意见 | The Advise button: "征求意见". |
 | agent plugins | 智能体插件 | Only the plugins turned on in the person's coding agent; a panel stays 面板. |
 | AI-powered agent (what Google's Gmail and Calendar servers serve) | AI 智能体 | The same 智能体 as agent plugins. |
 | Allow for this task (secrets approval button) | 在此任务中允许 | Lets any program in one task use the secret until the task closes. |
@@ -46,17 +47,22 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | bot (a Discord bot) | 机器人 | Discord's own Simplified Chinese word. |
 | branch | 分支 | |
 | bring up to date | 更新到最新 | Used instead of rebase and conflict where the app speaks. |
+| browser (a web browser paired with the first mate) | 浏览器 | Settings → Devices's Browsers section and its “从网页浏览器控制” button, the feature's one name. |
 | budget (an account's spending budget) | 预算 / 支出预算 | An amount in US dollars per day, week or month; kept apart from 额度 (a plan's allowance). |
 | builder (the crewmate whose change a review reads) | 构建者 | The crewmate whose change a review reads; 服务商 as in 构建者的服务商. |
 | built in place | 就地构建 | |
+| cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | 缓存标记 | |
 | Calendar, Drive, Docs, Sheets (Google's products) | 日历、云端硬盘、文档、表格 | Google's own Simplified Chinese names; Gmail stays Gmail. |
 | call (a voice call with the first mate) | 通话 | Kept apart from 调用, one request an integration sends. |
 | call (one request an integration action sends) | 调用 | “停止了这次调用”. |
+| camera (a computer's own, which a card may ask for) | 摄像头 | As macOS and Windows Chinese name a computer's own. |
 | Can run your first mate, Runs your first mate (a computer's switches) | 可以运行你的大副; 运行你的大副 | Same verb as the runner's fixed reason. |
 | Cancel move (a task's move that waits) | 取消移动 | The record's button while the move waits. |
 | captain | 船长 | The ship's captain, the word a crew uses. |
 | card | 卡片 | Measure word 张. |
 | certificate | 证书 | Only where the person chooses an organization's CA certificate. |
+| certificate (the HTTPS certificate Tailscale gives a computer's name) | 证书 | “HTTPS 证书”, as the Tailscale rows already say. |
+| certificate log (public, where certificates are recorded) | 证书日志 | “公开的证书日志”. |
 | Chat (card button) | 聊天 | Pages name it as the button shows. |
 | check (of a finding) | 核实 | Kept apart from 检查, which is a pull request's checks. |
 | CI's queue (where a check run waits) | CI 队列 | As the app says it: “在 CI 队列中等待”. |
@@ -123,6 +129,7 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | From your projects (Settings, Runbooks group) | 来自你的项目 | Runbooks a repository keeps in its own `.infinitary/runbooks` folder. |
 | Full access | 完全访问 | a Crew actions mode |
 | gate (the checks work passes before it merges) | 把关 | The same word as the Rigor setting: 不经过任何把关. |
+| Graphics chip | 图形芯片 | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | 组策略 | Microsoft's own Simplified Chinese name. |
 | guest (an anonymous viewer of a shared card) | 访客 | “访客 3”. |
 | guidance (words held for a crewmate) | 引导 |  |
@@ -154,6 +161,7 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | Knowledge (the panel) | 知识 | The panel's name. |
 | Leave (a device) | 离开 | |
 | level (a model's level; also "slot") | 级别 | The Models board's On demand / Hard / Normal / Simple; "slot" and "slotted model" say the same thing. |
+| license (a shared runbook's or panel's) | 许可证 | |
 | link (to add a device) | 链接 | The one-time link that adds a computer or phone. |
 | live validation | 实测验证 | Trying the change for real; kept apart from the checks. |
 | live voice / live voice model | 实时语音 / 实时语音模型 | Settings → Intelligence's section for speech-to-speech models such as Grok Voice and Gemini Live. |
@@ -174,7 +182,9 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | Merges on its own / Asks first | 自动合并 / 先询问 | Used instead of autonomy. |
 | message box / main message | 消息框 / 主消息框 | |
 | metric (a reported measure) | 指标 | A log record is 日志记录. |
+| microphone | 麦克风 | |
 | middle half (Usage, Cost per task) | 中间一半 | The band between the quarter and three-quarter marks of a week's tasks. |
+| Mine (Community's tab, and the mark on the person's own item) | 我的 | What the person made, whether or not it is shared; tab and mark read the same. |
 | model | 模型 | |
 | mount (a FUSE file system's, on Linux) | 挂载 | |
 | Move to a computer (the button on a task's record) | 移到一台电脑 | Opens the picker beside 移到; its confirm button is 移动. |
@@ -191,6 +201,7 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | Override (a merge card's state where your words pass a hold) | 越过暂缓 | Names what your words do: pass a hold (暂缓). |
 | Overruled (the Wrapped number) | 推翻建议 | |
 | pace (the crew's work, to a budget) | 控制工作节奏 | 按你设定的金额控制工作节奏. |
+| pair / paired (a browser with the first mate) | 配对 | “已配对的浏览器”, as paired devices are 已配对的设备. |
 | panel | 面板 | |
 | part (of a program or task) | 部分 / 组成部分 | |
 | passcode (iOS) | 密码 | iOS's word. |
@@ -211,6 +222,7 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | press (a button) / press (a key) | 点击 / 按 | |
 | priority: urgent / high / normal / low (a task's) | 紧急 / 高 / 普通 / 低 | The record's Priority cell, the priority mark's label and Tasks' By priority headers; normal shows only as a header. |
 | private network | 私有网络 | A network that joins computers wherever they are. |
+| private window (a browser's) | 隐私窗口 | “在隐私窗口之外”. |
 | program (a script filing parts) | 程序 | |
 | project | 项目 | Mainland term. |
 | project files (the .infinitary folder) | 项目文件 | A docs page title and glossary entry; the folder name stays `.infinitary`. |
@@ -251,19 +263,23 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | Runbooks | 操作手册 | |
 | runner (a CI's machine that runs checks) | 运行器 | GitHub's Simplified Chinese docs. |
 | Runs on | 运行于 | |
+| sample (a voice's, under Hear it) | 试听 | "试听" is Hear it. |
 | Save secret / Don't save (an ask for a secret) | 保存机密 / 不保存 | The ask card's buttons; never the word for keep. |
 | saved reset (a provider's, refills the allowance) | 已保存的重置 | ChatGPT's saved resets for Codex, counted with 次; Infinitary uses one only when the person chooses Use a saved reset, through Codex. |
 | Secrets (the Settings section) | 机密 | |
 | Secrets approvals (the phone's Settings row) | 机密批准 | Under This phone. |
+| section (of a card) | 部分 | A heading, folded section, question or figure of a card, as Go to a section lists them. |
 | send back (a change out of a batch) | 退回 | |
 | server (a custom API's) | 服务器 | Only for the custom API's server, never for a computer of the person's. |
 | server (a Discord server) | 服务器 | Discord's own word for a community, never a computer of the person's. |
 | Set by your organization (Settings → General) | 由你的组织设置 | The section a managed computer shows. |
 | Settings | 设置 | |
+| sign (a commit), signing key | 签名，签名密钥 | “已签名的提交”; never 登录, which is signing in. |
 | sign-in / sign in | 登录 | Used instead of token, OAuth or credential. |
 | Signed-in sites (Settings → Secrets) | 已登录的网站 | The sites the crew's browser stays signed in to. |
 | skills (an agent's) | 技能 | |
 | squash (the host's merge method) | 压缩合并 | GitHub's Chinese docs. |
+| Stable, Alpha (the update channels) | 稳定版、Alpha 版 | Quoted in a sentence: “稳定版”渠道. |
 | standing direction | 长期指引 | 指引 with 长期 for standing. |
 | standing reply (your words kept on a task, which pass its holds) | 有效回复 | |
 | start | 开始 | |
@@ -279,10 +295,13 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | tablet | 平板电脑 | An iPad or an Android tablet. |
 | tag (a name a project gives one commit, such as v1.2.0) | 标签 | Git's word in GitHub's Simplified Chinese; the sentence names a pattern or the work it holds, which keeps it apart from a task's tag. |
 | tag (a project's name for a kind of task) | 标签 | The app's own word in Settings → Projects and in Tasks, and GitHub's Simplified Chinese word for a label; counted with 个. A tab is written 标签页 to keep the two apart. |
+| tailnet (a person's Tailscale network) | 你的 Tailscale 网络 | Never “tailnet”, as the Tailscale rows already say. |
+| Take back (a listing the person shared) | 撤回 | Ends the listing only; copies people added stay, so it never reads as deleting. |
 | take over (another computer's first mate) | 接手 | The app's own button. |
 | task | 任务 | |
 | task board | 任务看板 | 看板 alone for the Board view. |
 | task key | 任务编号前缀 | The letters tasks are numbered with, such as {key}-1; 键 alone would read as a keyboard key. |
+| task status (Backlog / Queued / Starting / Working / Idle / Interrupted / Waiting on you / Done / Dropped) | 待办列表 / 排队中 / 启动中 / 工作中 / 空闲 / 已中断 / 等你处理 / 已完成 / 已放弃 | The word beside a task's status mark, on the desktop and the phone alike. |
 | tenant (a Microsoft Entra tenant) | 租户 | Microsoft's own Chinese word; in the administrator guide's section on the crew's browser. |
 | test call (when a live voice model is picked) | 测试通话 | One short call that sends fixed words, not the person's voice. |
 | Text size; Text Size, Control Center (iOS's own names) | 文字大小; 文字大小, 控制中心 | iOS's own Chinese names for the control. |
@@ -291,6 +310,7 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | the project's host | 项目的托管平台 | |
 | the record (a task's record) | 记录 / 任务记录 | |
 | the task's lane (where its guidance waits) | 任务的队列 |  |
+| Theme look: corners, lines, glow, quiet text, scroll bar | 圆角, 线条, 光晕, 次要文字, 滚动条 | What a person's own theme sets beside its colors. |
 | Theme: Device / Dark / Light | 主题：跟随设备 / 深色 / 浅色 |  |
 | this computer | 这台电脑 | Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). |
 | This phone, This iPad (the phone's Settings side) | 这台手机; 这台 iPad | The side of the phone's Settings for the device's own settings; the other side is First mate. |
@@ -308,6 +328,7 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | Use this client for an AI-powered agent (Google Cloud's checkbox) | “Use this client for an AI-powered agent” | Google's console shows its own translation, which the app cannot check, so the label stays English in quotes. |
 | user (another user account on this computer) | 用户 | "as {user}" is 以 {user} 身份, as in 以另一个用户身份运行. |
 | version | 版本 | Used instead of SHA, hash or head. |
+| video generation, video (Settings > Intelligence list) | 视频生成，视频 | A video a crewmate makes as part of its work; a card's own recording keeps the demo words. |
 | vote (on a shared card's options) | 投票、票 | A count takes 票: “{count} 票”. |
 | waiting on others (sub-line under Working) | 等待他人 | |
 | warm working copy | 预先准备好的工作副本 |  |

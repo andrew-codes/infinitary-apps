@@ -1,0 +1,24 @@
+{
+  "entries": [
+    {
+      "id": "video-generation",
+      "kind": "feature",
+      "area": "crewmates",
+      "title": "Your crew makes short videos with your Grok subscription",
+      "body": "With a Grok subscription connected, crewmates can make the short videos their work needs, such as a launch clip or a moving background, with xAI's Grok Imagine: up to 15 seconds, and 6 seconds at 720p with no sound unless the work asks for more. Each counts on your Grok allowance, and none starts below 10% left. The crewmate checks that it plays and learns what it cost. The new Video generation list in Settings → Intelligence starts on and chooses the full model or the cheaper Lite. Only the prompt and any starting picture go to xAI.",
+      "picture": {
+        "dark": "video-generation-dark.webp",
+        "light": "video-generation-light.webp",
+        "alt": "Settings, Intelligence: the new Video generation list under Image generation, with its Grok row, a switch that is on, and a menu that chooses the model with its price a second."
+      },
+      "docsSite": [
+        "subscriptions-and-quota",
+        "what-leaves-your-computer"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

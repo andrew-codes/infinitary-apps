@@ -56,7 +56,7 @@ El filtro de proyecto de la parte superior de la ventana la centra en un proyect
 Puedes elegir a qué proyectos pertenece cada panel, para que el filtro aparte los demás paneles.
 
 1. Abre **Configuración** y luego **Paneles**.
-2. Haz clic en **Proyectos** en la fila de un panel, o pulsa P en la fila.
+2. Abre el menú **⋯** al final de la fila de un panel y elige **Proyectos**, o pulsa P en la fila.
 3. Elige **Proyectos elegidos** y marca los proyectos del panel.
    Busca por el nombre o la clave de un proyecto, o usa **Elegir todos los mostrados**.
 4. Haz clic en **Guardar**.
@@ -75,7 +75,7 @@ Puedes quitar un panel que pediste, o uno que añadiste.
 - **En las barras.**
   Arrastra la cabecera del panel hasta el recuadro **Suelta aquí para quitar** que aparece sobre el cuadro de mensaje, y suéltala.
 - **En la configuración.**
-  Abre **Configuración**, luego **Paneles**, y haz clic en el botón de la papelera al final de la fila del panel.
+  Abre **Configuración**, luego **Paneles**, y elige **Quitar** en el menú **⋯** al final de la fila del panel.
 - **Con el teclado.**
   Pulsa ⌫ sobre la flecha de la cabecera del panel, o sobre su fila en **Configuración**, **Paneles**.
 
@@ -99,7 +99,7 @@ Puedes pedir un panel propio.
 Dile a tu primer oficial lo que debe mostrar, como «Hazme un panel que muestre el tiempo en Tokio».
 Un tripulante lo construye con las propias piezas de la app, así que se ve como el resto de Infinitary.
 
-Puede que alguien ya lo haya hecho: pide a tu primer oficial que busque entre los paneles que la gente comparte.
+Puede que alguien ya lo haya hecho: mira los paneles que la gente comparte en Configuración → **Comunidad**, o pide a tu primer oficial que busque por ti.
 La tarjeta de uno de ellos nombra la cuenta de GitHub de su autor y lo que lee el panel, y no se agrega nada hasta que pulsas **Agregar**.
 
 Cuando tu tripulación ha terminado tres tareas, aparece un recuadro vacío **Crea tu propio panel** en la parte superior de la barra izquierda.
@@ -116,6 +116,53 @@ En un campo de una línea, presiona Enter.
 En un cuadro de varias líneas, Enter añade una línea, y ⌘Enter (Ctrl+Enter en Linux y Windows) envía.
 Si un panel creado antes no envía así, pide a tu primer oficial que lo actualice.
 
+## Deja que tu tripulación use un panel {#let-your-crew-use-a-panel}
+
+Un panel que pediste puede ofrecer algunas de sus acciones a tu primer oficial, a tu tripulación y a tus automatizaciones, como agregar una comida al plan de la semana.
+Pídelo con tus propias palabras, como «Deja que la tripulación agregue comidas a mi panel de comidas».
+Solo pueden usar las acciones que ofrece el panel.
+El panel hace cada cambio por sí mismo, así que muestra el nuevo estado enseguida.
+
+Cada acción te pregunta en una tarjeta antes de ejecutarse, hasta que eliges **Permitir siempre** para ella.
+Para ver o cambiar lo que puede hacer cada una, abre **Configuración**, luego **Integraciones**, y abre la fila del panel.
+
+Mientras el panel está desactivado, en pausa, detenido o en plena modificación, no se ejecuta nada, y tu primer oficial recibe el motivo.
+Un panel que agregaste desde otro lugar no puede ofrecer acciones.
+
+## Agregar un panel desde tu propia carpeta {#add-a-panel-from-your-own-folder}
+
+Puedes agregar un panel cuyos archivos están en una carpeta de la computadora donde trabaja tu primer oficial, como uno que escribiste tú.
+La carpeta contiene los archivos `manifest.json` y `panel.tsx` del panel.
+
+1. Pide a tu primer oficial que agregue el panel desde esa carpeta y dale la ruta completa de la carpeta, como `D:\panels\my-clock`.
+2. Lee la tarjeta.
+   Nombra la carpeta completa y lo que el panel puede leer.
+3. Haz clic en **Agregar**.
+
+Si `manifest.json` no tiene `name`, el panel se ve como los que pediste: nada sigue a su título.
+Si indica su autor, el nombre del autor sigue al título.
+Para que un panel que agregaste así se vea como tuyo, borra la línea `name`, agrega la carpeta otra vez y acepta en la tarjeta que te pregunta.
+
+Infinitary guarda su propia copia, así que agrega la carpeta otra vez después de cambiar sus archivos.
+La versión nueva entra sin tarjeta, a menos que haya cambiado lo que pide leer o hacer, o que ya no indique su autor.
+
+## Actualizar o quitar lo que agregaste {#update-or-remove-what-you-added}
+
+Un panel que agregaste aparece en **Agregados**, en **Configuración**, **Paneles**, y un manual que agregaste tiene su propia fila en **Configuración**, **Manuales**.
+Cada fila nombra al autor, de dónde vino y su versión, con **Quitar**.
+Si un panel de tu propia carpeta no nombra autor o versión, la fila lo omite.
+
+Infinitary busca una vez al día versiones más nuevas de lo que agregaste desde la lista pública.
+Cuando hay una, Actividad lo dice una vez y la fila muestra **Actualizar**.
+Nada se actualiza hasta que lo pulsas o se lo pides a tu primer oficial.
+
+- La actualización de un manual muestra una tarjeta con cada archivo cambiado antes y después, y **Actualizar** toma la versión nueva.
+- La actualización de un panel entra de inmediato cuando lo que puede leer y hacer no cambia, y si no, pregunta antes en una tarjeta.
+
+Si algo que agregaste se retira por dañino, tu copia se detiene y una tarjeta dice por qué.
+No hace nada hasta que eliges: **Quitar** la borra con sus datos guardados, y **Volver a activar** usa tu copia de nuevo, sin cambios.
+Si su autor lo retira, o ya no está en el repositorio de su autor, la fila lo dice y tu copia sigue funcionando.
+
 ## Archivos que muestra un panel {#files-a-panel-shows}
 
 Un panel que pediste puede mostrarte un PDF, un video, una imagen o un sonido, como un informe que obtuvo para ti.
@@ -124,6 +171,7 @@ Pasa las páginas y haz zoom en un PDF con las flechas y + o -, reproduce un vid
 **Guardar** copia el archivo en tu carpeta Descargas.
 El panel guarda su propia copia de cada archivo, hasta 2 GB, y suelta primero las más antiguas.
 Sus copias se van cuando quitas el panel.
+Si el panel leyó tu contenido de Google o de X, cada copia también se va 30 días después de que el panel la guardó por última vez, o en cuanto eliminas ese contenido en Configuración → **Integraciones**.
 En tu iPhone o iPad, el archivo se abre en el visor de tu teléfono, como [los archivos de una tarjeta](/es/iphone-and-ipad/#open-a-cards-files).
 
 ## Lo que un panel puede leer {#what-a-panel-can-read}

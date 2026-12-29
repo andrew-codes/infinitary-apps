@@ -9,6 +9,7 @@ import { VIEW_OPEN_LISTS } from "../../src/shared/openLists";
 import { type TaskBoard, taskKindSchema } from "../../src/shared/tasks";
 import { scratchDir } from "../helpers/scratchDirs";
 import { type LaunchedApp, launchApp } from "./launch";
+import { joinByLink } from "./replacedPage";
 import { showCard } from "./stack";
 
 /**
@@ -66,10 +67,7 @@ async function homeOn(major: number, floor: number): Promise<LaunchedApp> {
 async function viewOf(pro: LaunchedApp): Promise<LaunchedApp> {
   const invite = await pro.page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
   const air = await launchApp({ env: { INFINITARY_DEVICE_NAME: "MacBook Air" } });
-  // Joining starts the window over, so its answer may never return to this page.
-  await air.page.evaluate((link) => {
-    void window.infinitary.devices.join(link);
-  }, invite.link);
+  await joinByLink(air.page, invite.link);
   await expect(air.page.locator("[data-remote-control]")).toHaveAttribute(
     "data-remote-control",
     "in-reach",

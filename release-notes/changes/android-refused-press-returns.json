@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "android-refused-press-returns",
+      "kind": "fix",
+      "area": "devices",
+      "title": "On Android, a refused press comes back with the reason",
+      "body": "On an Android phone or tablet, when your computer refused a card's choice or a task's Start or Continue, the card stayed away or the task kept reading starting, with no word of why. The card or task now goes back to its place and a notice says why, as on iPhone and iPad. A task whose card your computer cannot show now opens when you press it in Tasks, where the press did nothing before.",
+      "picture": {
+        "dark": "android-refused-press-returns-dark.webp",
+        "light": "android-refused-press-returns-light.webp",
+        "alt": "Tasks on an Android phone after a refused Start: a notice reads Cannot start INF-3101 now, since it waits on INF-3113 Survey the floor, and INF-3101 is back in the backlog with its Start button."
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

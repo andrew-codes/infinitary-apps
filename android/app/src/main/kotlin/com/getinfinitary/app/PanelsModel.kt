@@ -37,6 +37,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
@@ -161,6 +162,10 @@ class PanelsModel(private val session: PhoneSession, context: Context) {
             scope.launch { read() }
         }
         session.onPanelGrant = { for (page in all()) page.regrant() }
+        // What the phone holds became the computer's now again: the folded headers' pages catch up.
+        scope.launch {
+            merge(session.catchingUp, session.reach).collect { if (session.readsCurrent) for (page in pages.values) page.current() }
+        }
         scope.launch { delay(SETTLE_MS); patient = false }
         read()
         var turn = 0
@@ -198,13 +203,12 @@ class PanelsModel(private val session: PhoneSession, context: Context) {
     }
 
     /**
-     * One live push, or a replay's pushes in order, which each page hears in one call: those its reads, store or cards
-     * hear ([PhonePanelRequest.pagePushes]), never the panel list's own, which only this model reads.
+     * One live push, or a replay's pushes in order, which each page hears in one call: those its own reads and store
+     * hear ([PhonePanel.hears]), never the panel list's own, which only this model reads.
      */
     private fun heard(pushes: List<PhonePanelPush>) {
         for (push in pushes) heardList(push.channel, push.payload)
-        val paged = pushes.filter { it.channel in PhonePanelRequest.pagePushes }
-        for (page in all()) page.push(paged)
+        for (page in all()) page.hear(pushes)
     }
 
     private fun heardList(channel: String, payload: JsonElement) {

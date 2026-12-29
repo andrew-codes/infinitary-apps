@@ -54,6 +54,9 @@ const EVERY_WAIT: Record<MergeWait, true> = {
   "host-queue": true,
   "host-removed": true,
   questions: true,
+  decisions: true,
+  continuation: true,
+  allowance: true,
 };
 
 /** The waits the plan names as resting; checks only while none failed. */
@@ -61,11 +64,16 @@ const RESTING: ReadonlySet<MergeWait> = new Set(["queue", "host-queue", "review"
 
 type Variant = { label: string; facts: WakeFacts };
 
-/** The rows the plan quiets, by label, typed from its list. */
+/**
+ * The rows the plan quiets, by label, typed from its list, and a failed read of
+ * the checks at a covered version for want of anything but a sign-in (INF-17785).
+ */
 const QUIET_LABELS = new Set([
   "merge-line",
   "checks-settled:running",
   "checks-settled:observed-running",
+  "checks-settled:unreadable",
+  "checks-settled:unreadable-unnamed",
   "merge-continued:refused",
   "batch-trial-not-started",
   "base-approval-ended",
@@ -106,6 +114,10 @@ function variants(): Variant[] {
       settled("manual", { outcome: "observed", head: HEAD, checks: [check("pending", true)] });
       settled("finished", { outcome: "finished", head: HEAD, checks: [check("success")] });
       settled("unreadable", { outcome: "unreadable", head: HEAD, problem: "no answer" });
+      // The watch's own failed read names no version: the record's pushed head is the one read.
+      settled("unreadable-unnamed", { outcome: "unreadable", problem: "no answer" });
+      settled("unreadable-sign-in", { outcome: "unreadable", problem: "sign in", signIn: true });
+      settled("unreadable-other-version", { outcome: "unreadable", head: NEWER, problem: "no" });
       settled("other-version", { outcome: "timed-out", head: NEWER, checks: [check("pending")] });
       continue;
     }

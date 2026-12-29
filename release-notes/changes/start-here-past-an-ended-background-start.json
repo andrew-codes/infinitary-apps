@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "start-here-past-an-ended-background-start",
+      "kind": "fix",
+      "area": "other",
+      "title": "Start it here works when your first mate cannot run in the background",
+      "body": "When your computer keeps ending your first mate in the background, or cannot launch it, Start it here now runs it in the window and the start finishes. The notice comes sooner and stays. On a Mac it says macOS may not be letting Infinitary run in the background, and where in System Settings to turn it on.",
+      "noPicture": "The notice shows only on a computer that keeps ending the background run.",
+      "docsSite": ["troubleshooting"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

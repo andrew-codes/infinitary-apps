@@ -1,5 +1,5 @@
 /* The first-launch gate on the stage (docs/first-launch.md): a caption under
-   the character, above the disabled input. The block centres in that band,
+   the character, in the hidden input's room. The block centres in that band,
    follows the room notices need, and dissolves over --dur-slow on close. */
 
 .fm-gate {
@@ -8,7 +8,7 @@
      which an unpaired rail shifts. The width still follows the stage. */
   position: fixed;
   left: 50%; /* physical: centred on the window, which mirrors to itself */
-  /* A refused notice can lift the input. Keep setup above it, with at
+  /* A refused notice can lift the input's foot. Keep setup above it, with at
      least one scrollable band even in the smallest window. */
   top: min(
     calc(50% + 56px),
@@ -21,9 +21,9 @@
       var(--space-9)
     )
   );
-  /* The last turn hangs above the input (--last-turn-lane); the band
-     ends above it so the caption never draws under those words. */
-  bottom: calc(var(--prompt-floor) + var(--last-turn-lane) + var(--prompt-height) + var(--space-2));
+  /* The last turn hangs at the hidden input's foot (--last-turn-lane); the
+     band ends above it so the caption never draws under those words. */
+  bottom: calc(var(--prompt-floor) + var(--last-turn-lane));
   transform: translateX(-50%);
   width: min(900px, calc(100cqw - 2 * var(--space-4)));
   display: flex;
@@ -31,9 +31,8 @@
   text-align: center;
   pointer-events: auto;
   /* The band is bounded: content that does not fit scrolls inside it and
-     never reaches the input below. */
+     never reaches what stands below. */
   overflow-y: auto;
-  scrollbar-width: thin;
   transition: opacity var(--dur-slow) var(--ease-out);
 }
 
@@ -116,6 +115,7 @@
 .fm-gate-choice-line {
   font-size: var(--text-sm);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 /* The question reads as the introduction's second line, so the choices and
@@ -233,21 +233,28 @@
   }
 }
 
-/* A sign-in step (INF-838) takes the held input's room as well: the input
-   is disabled while the gate is up, so the step's frame sits over it at the
-   band's foot rather than scrolling. A short window gives the step the
-   display line's room too; the step's own first line says what to do. */
-.fm-gate[data-sign-in-step] {
-  bottom: calc(var(--prompt-floor) + var(--last-turn-lane));
+/* Nobody can type while the gate is up, so the input waits hidden with its
+   words kept, the gate takes its room, and the last turn comes down to its
+   foot (INF-17677). A card takes the stage from the gate (HomeScreen.tsx): the
+   input then shows, and its line says why nobody can type. The dock itself
+   lets presses through to the gate it stands over. */
+html:has(.fm-gate[data-open="true"]) {
+  --last-turn-foot: 0px;
 }
 
+html:has(.fm-gate[data-open="true"]) [data-prompt-dock] {
+  /* biome-ignore lint/complexity/noImportantStyles: the dock takes presses inline (HomePrompt.tsx), which only !important outranks */
+  pointer-events: none !important;
+}
+
+html:has(.fm-gate[data-open="true"]) [data-prompt-dock] > :not([data-last-turn-slot]) {
+  visibility: hidden;
+}
+
+/* A sign-in step (INF-838) sits at the band's foot. A short window gives it
+   the display line's room too; the step's own first line says what to do. */
 .fm-gate[data-sign-in-step] .fm-gate-inner {
   margin: auto auto 0;
-}
-
-/* The held input steps aside for the step and returns with the chips. */
-html:has(.fm-gate[data-sign-in-step][data-open="true"]) [data-prompt-dock] {
-  visibility: hidden;
 }
 
 @media (max-height: 719px) {

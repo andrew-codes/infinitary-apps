@@ -67,10 +67,10 @@ export async function withdrawPausePermission(
 /**
  * Keeps macOS from pausing this server whole (docs/run.md, "Never paused by
  * macOS"). An Electron app carries, before any of our code runs, a mark that
- * lets macOS suspend it when memory and swap run out, and nothing resumes it.
- * Withdrawn once Electron is `ready`, so nothing it does as it starts can put
- * the mark back. Only a server calls this: a window keeps the mark, as other
- * Mac apps do.
+ * lets macOS suspend it when memory and swap run out, and macOS itself never
+ * resumes it. Withdrawn once Electron is `ready`, so nothing it does as it
+ * starts can put the mark back. Only a server calls this: a window keeps the
+ * mark, as other Mac apps do.
  */
 export function keepServerUnpaused(ready: Promise<unknown>): void {
   if (hostPlatform() !== "darwin") return;

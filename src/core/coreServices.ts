@@ -1,3 +1,4 @@
+import type { AddedPanelView, AddedUpdateAnswer } from "@shared/addedItems";
 import type { AwakeLine } from "@shared/awake";
 import type { AccountBudget } from "@shared/budget";
 import type { ClaudeCrewMode } from "@shared/claudeCrewMode";
@@ -10,7 +11,9 @@ import type { OffPanel, PanelRemoveAnswer } from "@shared/personal/panelRemoval"
 import type { ComputerDirected } from "@shared/placement";
 import type { ProviderView } from "@shared/providers";
 import type { QuotaSnapshotView } from "@shared/quota";
+import type { RuntimeFact } from "@shared/runsIn";
 import type { SavedResetResult } from "@shared/savedResets";
+import type { UnaskedStop } from "@shared/unaskedStop";
 import type {
   UsageQuery,
   UsageReporting,
@@ -25,11 +28,13 @@ import type {
   UsageConnectionSaved,
   UsageConnectionView,
 } from "@shared/usageConnection";
-import type { UsageWrapped, UsageWrappedQuery } from "@shared/usageWrapped";
+import type { UsageWrapped, UsageWrappedQuery, UsageWrappedRefusal } from "@shared/usageWrapped";
 import type { AxiChannel } from "./axi/channel";
 import type { Batches } from "./batches/batches";
+import type { HomeBrowserDoor } from "./browsers/homeBrowserDoor";
 import type { Calls } from "./call/calls";
 import type { LiveVoiceModels } from "./call/liveVoiceModels";
+import type { VoiceSamples } from "./call/voiceSamples";
 import type { CardLinkInput } from "./cardLinks/cardLinkInput";
 import type { CardLinks } from "./cardLinks/cardLinks";
 import type { ComputerPort } from "./computers/computers";
@@ -45,6 +50,7 @@ import type { Computers } from "./devices/computers";
 import type { DeviceSignIns } from "./devices/deviceSignIns";
 import type { FarBuild } from "./devices/farBuilds";
 import type { HomeDevices } from "./devices/homeDevices";
+import type { MacQuestions } from "./devices/macQuestions";
 import type { NearbyMacs } from "./devices/nearby";
 import type { DevicePairing } from "./devices/pairing";
 import type { RemoteLogin } from "./devices/remoteLogin";
@@ -84,16 +90,16 @@ import type { ComputerResourceFeed } from "./placed/computerResourceFeed";
 import type { ComputerResources } from "./placed/computerResources";
 import type { LoadLine } from "./placed/loadLine";
 import type { HomeBrowsers } from "./placed/placedBrowsers";
+import type { PlacedSessions } from "./placed/placedSessions";
 import type { PlacedWork } from "./placed/placedWork";
 import type { ShellGroups } from "./placed/shellGroups";
 import type { WorkDevices } from "./placed/workDevices";
-import type { ListingIndex } from "./plugins/listingIndex";
+import type { CommunityLists } from "./plugins/communityLists";
 import type { MediatedFetch } from "./plugins/mediatedFetch";
 import type { SaidPolicies } from "./policy/computerPolicies";
 import type { LocalYes } from "./policy/localYes";
 import type { ManagedPolicyOwner } from "./policy/managedPolicy";
 import type { ShellPreferencesService } from "./preferences/shellPreferences";
-import type { AppDataWatch } from "./privacy/appDataWatch";
 import type { ProjectFileRules } from "./projectFiles/projectFileRules";
 import type { QuotaService } from "./quota/quotaService";
 import type { ModelSlots } from "./routing/modelSlots";
@@ -120,7 +126,8 @@ import type { TaskProtocol } from "./tasks/taskProtocol";
 import type { TaskService } from "./tasks/taskService";
 import type { TaskTimeline } from "./tasks/taskTimeline";
 import type { HomeAdminSteps } from "./terminalStep/homeAdminSteps";
-import type { UpdateChecker } from "./update/updateChecker";
+import type { HomeUpdateChecker } from "./update/homeUpdateChecker";
+import type { HomeVideos } from "./video/homeVideos";
 import type { ProjectChanges } from "./workspace/projectChanges";
 import type { ProjectContributions } from "./workspace/projectContributions";
 import type { ProjectSetups } from "./workspace/projectSetups";
@@ -133,6 +140,8 @@ export type CoreServiceOptions = {
   paused?: boolean;
   /** Called once the saved data is accepted, before anything starts; it may throw to start nothing. */
   accepted?: () => void;
+  /** The stop signal nobody asked for that ended the last run here (docs/run.md, "A stop nobody asked for"). */
+  unaskedStop?: UnaskedStop;
   progress?: (step: import("@shared/startStep").StartStep) => void;
   policy?: ManagedPolicyOwner;
 };
@@ -156,6 +165,8 @@ export type CoreServices = {
    * through the stores that own it.
    */
   recordDatabase: AppDatabase;
+  /** Resolves once everything the app saved before it is asked is on the disk (`OnDisk`). */
+  onDisk: () => Promise<void>;
   /** A card's files for the captain, read a piece at a time for a window's Save (docs/card-authoring.md). */
   cardFiles: CardFileReads;
   /** Each open card's unsent draft, which every window follows (docs/card-authoring.md, "Unsent picks follow you"). */
@@ -239,6 +250,8 @@ export type CoreServices = {
     taskCosts: (query: UsageTaskCostsQuery) => Promise<UsageTaskCosts>;
     /** Usage's Wrapped numbers for a period (docs/usage.md, "Wrapped"). */
     wrapped: (query: UsageWrappedQuery) => Promise<UsageWrapped>;
+    /** Why the last read of a period failed, until one is read. */
+    wrappedRefusal: (query: UsageWrappedQuery) => UsageWrappedRefusal;
     /** Settings → Usage's line naming where usage is reported (docs/usage-report.md). */
     reporting: () => Promise<UsageReporting>;
     /** The reporting connection the person adds in Settings → Intelligence (docs/usage-report.md). */
@@ -266,8 +279,21 @@ export type CoreServices = {
   removePanel: (id: string, confirmed?: OffPanel) => Promise<PanelRemoveAnswer>;
   /** Removes an added runbook through the installer's queue, as the first mate's remove does (`inf:settings:runbooks:remove`). */
   removeRunbook: (id: string) => Promise<string>;
+  /** The rows of what was added from elsewhere (docs/personal-panels.md, "Updates and withdrawals"). */
+  added: {
+    panels: () => Promise<AddedPanelView[]>;
+    removePanel: (id: string) => Promise<PanelRemoveAnswer>;
+    update: (id: string) => Promise<AddedUpdateAnswer>;
+    turnOn: (id: string) => Promise<void>;
+  };
   /** The public list of shared panels and runbooks (docs/personal-panels.md, "Adding a listed one"). */
-  listings: Pick<ListingIndex, "view">;
+  listings: CommunityLists;
+  /** Starts, or finds, the task that prepares one of the captain's own panels or runbooks for others (`inf:settings:share`). */
+  startShare: (
+    item: import("@shared/listingShare").ShareRequest,
+  ) => Promise<import("@shared/listingShare").ShareStart>;
+  /** The captain's own panels and runbooks with how each stands in the public list (`inf:settings:listings:mine`). */
+  madeItems: () => Promise<import("@shared/listingShare").MineItem[]>;
   /** What the window did with each panel, as it last said (`inf:plugins:personal:mounts`). */
   panelMounts: PanelMountsHolder;
   /**
@@ -342,6 +368,8 @@ export type CoreServices = {
    * (docs/devices.md, "Joining by a command"): for this Mac's own window.
    */
   inviteDevice: (request: DeviceInviteRequest) => Promise<DeviceInvite>;
+  /** The browsers the captain pairs, and what the browser door serves (docs/browser-door.md). */
+  pairedBrowsers: HomeBrowserDoor;
   /**
    * The app a command on another Mac gets from this one, or null when this
    * copy cannot send itself (docs/devices.md, "Getting Infinitary from this Mac").
@@ -385,14 +413,12 @@ export type CoreServices = {
   tailscale: TailscaleService;
   /** The door a phone signed in over SSH asks for a link at; closed at dispose. */
   stopPhoneDoor: () => void;
-  /** The crew memory watch the heavy-run line reads on Linux (docs/helper.md); stopped at dispose. */
+  /** The crew memory watch the heavy-run line reads on Linux (docs/helper.md) and the watches of macOS's privacy log; stopped at dispose. */
   stopCrewWatch: () => void;
-  /**
-   * The privacy watch on macOS (docs/macos-privacy.md): each "data from
-   * other apps" question a crewmate's search raises, on its task's
-   * timeline; null where there is no privacy log to read.
-   */
-  privacyWatch: AppDataWatch | null;
+  /** What a window shows and does about the questions macOS asks on each Mac (docs/macos-privacy.md). */
+  macQuestions: MacQuestions;
+  /** How the container apps of the home (null) or a computer that runs work are now (docs/worker-environments.md). */
+  containerApps: (deviceId: string | null) => Promise<RuntimeFact[] | null>;
   /** The freeze recorder (docs/freeze-recorder.md); null outside an alpha build. Stopped at dispose. */
   freezeRecorder: FreezeRecorder | null;
   /**
@@ -409,7 +435,7 @@ export type CoreServices = {
    * runs work (src/core/placed/placedSessions.ts): the work requests such a
    * computer asks, answered for the task its record names on it.
    */
-  placed: PlacedWork & { stopCopies(): Promise<void> };
+  placed: PlacedWork & Pick<PlacedSessions, "stopCopies" | "answersWritten">;
   /** The jobs kept running past their task's close, and each one's check and remove (docs/leftover-programs.md, "Kept running"). */
   keptRunning: KeptRunning;
   /** What closed tasks left running, stopped at each close; a reset waits for every sweep (docs/reset.md), a first mate's move for every one begun (docs/leftover-programs.md, "A first mate's move"); its kept jobs record is the one the home writes. */
@@ -438,9 +464,12 @@ export type CoreServices = {
   webSearchKeys: SearchKeys;
   /** Live voice models in Settings, and the one call with the first mate (docs/live-voice.md). */
   liveVoice: LiveVoiceModels;
+  voiceSamples: VoiceSamples;
   calls: Calls;
   /** The crew's pictures from a Codex plan and the Image generation list (docs/image-generation.md). */
   images: HomeImages;
+  /** The crew's videos from a Grok subscription and the Video generation list (docs/video-generation.md). */
+  videos: HomeVideos;
   /** This computer's administrator policy (docs/managed-policy.md). */
   policy: ManagedPolicyOwner;
   /** The yes at this computer before another device controls its first mate (docs/managed-policy.md, "A yes on this computer"). */
@@ -464,7 +493,7 @@ export type CoreServices = {
   /** The home's forge wiring, for its project lists and the read of the person's star on the project. */
   homeForges: Pick<
     import("./forge/homeForges").HomeForges,
-    "projects" | "projectsListed" | "readStar"
+    "projects" | "projectsListed" | "projectBlock" | "readStar"
   >;
   /** The code-host account a project at an origin is added with (`HomeForges.accountToAdd`). */
   forgeAccountToAdd: (origin: string) => Promise<import("./forge/homeForges").AccountToAdd>;
@@ -551,6 +580,6 @@ export type CoreServices = {
   activity: ActivityStore;
   /** Knowledge (docs/knowledge.md); present in every home, absent only in a helper or test. */
   knowledge?: KnowledgeService;
-  updateChecker: UpdateChecker;
+  updateChecker: HomeUpdateChecker;
   adminSteps: HomeAdminSteps;
 };

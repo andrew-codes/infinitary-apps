@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-journeys-memory",
+      "reason": "The Android emulator journeys end Gradle and its Kotlin compiler once the app is built, so a hosted test machine keeps enough memory for the emulator and the test home; it changes only how the Android app is checked."
+    }
+  ]
+}

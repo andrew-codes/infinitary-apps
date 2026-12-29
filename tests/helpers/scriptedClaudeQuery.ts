@@ -22,6 +22,8 @@ export type ClaudeScript = {
   /** Called with each user message the session pushes. */
   onInput: (message: SDKUserMessage, emit: (message: unknown) => void) => void;
   onInterrupt?: (emit: (message: unknown) => void) => void;
+  /** Stops one of the client's background tasks (`stopTask`); absent, the client says nothing of it. */
+  onStopTask?: (id: string, emit: (message: unknown) => void) => void;
   /** A client that keeps running after its input ends (one that stopped answering). */
   ignoresEndOfInput?: boolean;
 };
@@ -113,6 +115,9 @@ export function scriptedClaudeQuery(script: ClaudeScript): {
         interrupts += 1;
         script.onInterrupt?.(emit);
         return undefined;
+      },
+      stopTask: async (id: string) => {
+        script.onStopTask?.(id, emit);
       },
       applyFlagSettings: async (settings: unknown) => {
         flagSettings.push(settings);

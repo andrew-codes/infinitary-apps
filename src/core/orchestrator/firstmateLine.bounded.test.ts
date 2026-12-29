@@ -426,3 +426,96 @@ describe("a first mate's write with a body on a card it did not write", () => {
     expect(cases).toBe(5 * 300);
   });
 });
+
+/**
+ * The rule, from INF-18081 (filed by INF-17157's crewmate): a first mate emit_card with a body on a
+ * card it did not write, naming no expected_revision so that it lands as a thread line, either acts
+ * on each of task_id, review_task_id, its title, body and choices and answering, or is refused in
+ * words with nothing written, or its receipt names each one the line left out.
+ *
+ * Carried out or already so: task_id naming the card's own task, and answering true on a line that
+ * answers the captain's message. Refused: task_id naming another task, as on a line without a body,
+ * and review_task_id, which labels the findings only a card's own body relays. Named as left out: a
+ * title, body or choices that differ from the card's, and answering true on a line that answers
+ * nothing.
+ *
+ * A bounded check on the real host: five cards of someone else's, and each state of the seven
+ * fields below, each under a fresh captain message nobody has answered.
+ */
+describe("a first mate's write with a body that lands as a line on a card it did not write", () => {
+  it("acts on task_id, review_task_id and answering, refuses what it cannot, or names each part the line left out", async () => {
+    let cases = 0;
+    for (const kind of OTHERS)
+      for (const taskId of ["absent", "own", "other"] as const) {
+        if (taskId === "own" && !kind.filed) continue;
+        // A host for each card and task_id keeps the thread every case reads short.
+        const f = await fixture();
+        const id = kind === CLOSED_NOTE ? "card-a1000004-shipped" : await cardOf(f, kind);
+        for (const review of [false, true])
+          for (const title of ["same", "new"] as const)
+            for (const body of ["same", "new"] as const)
+              for (const choices of ["none", "new"] as const)
+                for (const answering of [undefined, true])
+                  for (const answers of [false, true]) {
+                    raise(f, kind, id);
+                    const asked = f.supervisor.cards.addMessage(id, "captain", "Which file?").id;
+                    if (kind.closed) f.supervisor.cards.takeDown(id, "no-rows-left");
+                    const card = kept(f, id);
+                    const record = card.taskId ?? f.tasks.capture.taskForCard(id)?.id;
+                    const named = { absent: undefined, own: record, other: OTHER.id }[taskId];
+                    const reasons = [
+                      ...(taskId === "other"
+                        ? [`task_id "${named}" is not the task this card is on`]
+                        : []),
+                      ...(review
+                        ? ["review_task_id belongs to the card's own task and author"]
+                        : []),
+                    ];
+                    const leftOut = [
+                      ...(title === "new" ? ["title"] : []),
+                      ...(body === "new" ? ["body"] : []),
+                      ...(choices === "new" ? ["choices"] : []),
+                    ];
+                    const where = `${kind.name}: task_id ${taskId}, review_task_id ${review}, title ${title}, body ${body}, choices ${choices}, answering ${answering}, answers_message ${answers}`;
+                    const written = lines(f, id).length;
+                    const said = await emit(f, {
+                      id,
+                      title: title === "same" ? card.title : `Changed ${cases}`,
+                      body: body === "same" ? card.body : `<p>File ${cases}.</p>`,
+                      reply: LINE,
+                      ...(named ? { task_id: named } : {}),
+                      ...(review ? { review_task_id: OTHER.id } : {}),
+                      ...(choices === "new" ? { actions: DECISION.actions, asking: true } : {}),
+                      ...(answering ? { answering } : {}),
+                      ...(answers ? { answers_message: asked } : {}),
+                    }).catch((caught: Error) => caught.message);
+
+                    const refused = reasons.length > 0;
+                    expect(/^(Card refused: |Nothing changed on card )/.test(said), where).toBe(
+                      refused,
+                    );
+                    if (refused)
+                      expect(
+                        reasons.some((reason) => said.includes(reason)),
+                        `${where}: ${said}`,
+                      ).toBe(true);
+                    expect(lines(f, id).length - written, where).toBe(refused ? 0 : 1);
+                    expect(kept(f, id), `${where}: the card stays as it is`).toEqual(card);
+                    const ends = !refused && answers;
+                    if (ends) expect(lines(f, id).at(-1)?.answersMessage, where).toBe(asked);
+                    expect(waits(f, id), where).toBe(!kind.closed && !ends);
+                    const sentence = `so the ${leftOut.join(", ")} you sent were left out`;
+                    expect(said.includes("you sent were left out"), `${where}: ${said}`).toBe(
+                      !refused && leftOut.length > 0,
+                    );
+                    if (!refused && leftOut.length) expect(said, where).toContain(sentence);
+                    expect(
+                      said.match(/Your answering true did nothing/g)?.length ?? 0,
+                      `${where}: ${said}`,
+                    ).toBe(!refused && !answers && answering ? 1 : 0);
+                    cases += 1;
+                  }
+      }
+    expect(cases).toBe((5 * 3 - 2) * 64);
+  });
+});

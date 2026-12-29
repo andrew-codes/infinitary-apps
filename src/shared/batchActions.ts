@@ -78,7 +78,7 @@ export const batchLines = {
         message: "stop names the open batch's head; the other controls name none",
       }),
     // i18n-exempt: served to the first mate, a model, never shown
-    line: "Control a batched project's batches when asked: start-now forms the next batch from the whole line without waiting for the gap; pause holds new batches past the gap until resume or start-now; resume lets the next one form once the gap passed; stop closes the open batch's pull request at head, its changes go back in line with their approvals, and new batches pause. start-now, pause and resume are saved and answered at once, before the batch forms; a start that fails wakes you. A held batch takes project-batch-answer instead.",
+    line: "Control a batched project's batches when asked: start-now forms the next batch from the changes in line that already fit without waiting for the gap; pause holds new batches past the gap until resume or start-now; resume lets the next one form once the gap passed; stop closes the open batch's pull request at head, its changes go back in line with their approvals, and new batches pause. start-now, pause and resume are saved and answered at once, before the batch forms; a start that fails wakes you. A held batch takes project-batch-answer instead.",
     toRequest: (v) => [
       v.repoId,
       v.control === "stop" ? { control: "stop", head: v.head } : { control: v.control },

@@ -3,7 +3,14 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { freshDatabase } from "../../../tests/helpers/database";
 import { DecisionStore } from "../storage/decisionStore";
 import { type MergeDirection, type RadarReading, READING_QUESTION_VERSION } from "./mergeQuestion";
-import { MergeReadings, READING_VOTES, wordsSha } from "./mergeReadings";
+import {
+  MergeReadings,
+  RADAR_READING,
+  READING_VOTES,
+  WORDS_READING,
+  wordsSha,
+} from "./mergeReadings";
+import { type MergeWords, WORDS_QUESTION_VERSION } from "./mergeWords";
 
 // The captain chose "Read each direction once, when its words are added or
 // change, and keep the reading" (INF-14691).
@@ -61,6 +68,7 @@ function readings(answers: Vote[], ledger = openLedger()) {
   const { models: m, asked, switches } = models(answers);
   const unreadable: string[] = [];
   const owner = new MergeReadings(
+    RADAR_READING,
     m,
     ledger,
     () => 1000,
@@ -161,12 +169,12 @@ describe("MergeReadings", () => {
     const { owner, asked, switches } = readings(["abstained"]);
     await owner.read([lowMerges], signal, "export-format");
 
-    await owner.readAhead(lowMerges, signal);
+    await owner.readAhead(lowMerges, () => signal);
     expect(asked).toHaveLength(READING_VOTES);
     await owner.read([lowMerges], signal, "export-format");
     expect(asked).toHaveLength(2 * READING_VOTES);
     switches.mark = 1;
-    await owner.readAhead(lowMerges, signal);
+    await owner.readAhead(lowMerges, () => signal);
     expect(asked).toHaveLength(3 * READING_VOTES);
   });
 
@@ -194,6 +202,94 @@ describe("MergeReadings", () => {
 
     expect(ahead).toEqual(offer);
     expect(asked).toHaveLength(READING_VOTES);
+  });
+});
+
+// INF-19882: what a direction's words say about merging is read alone, once,
+// and kept as its risk reading is.
+describe("what the words say about merging, beside the risk reading", () => {
+  /** One model answering both questions, over one ledger, as `MergeDirections` reads them. */
+  function both(answer: { reading: Vote; words: MergeWords | "abstained" }, ledger = openLedger()) {
+    const asked: string[] = [];
+    const unreadable: string[] = [];
+    const models = {
+      allowsUse: () => true,
+      switchMark: () => 0,
+      decide: async (
+        _caller: unknown,
+        _state: DecisionState,
+        questions: Record<string, { version: string }>,
+      ): Promise<Record<string, DecisionAnswer>> =>
+        Object.fromEntries(
+          Object.entries(questions).map(([id, { version }]) => {
+            asked.push(id);
+            const value = answer[id as keyof typeof answer];
+            return [
+              id,
+              value === "abstained" || value === "failed"
+                ? { value: "unsure", outcome: value, version }
+                : { value, outcome: "answered" as const, version },
+            ];
+          }),
+        ),
+    };
+    const kept = [
+      models,
+      ledger,
+      () => 1000,
+      (d: MergeDirection) => unreadable.push(d.id),
+    ] as const;
+    return {
+      radar: new MergeReadings(RADAR_READING, ...kept),
+      words: new MergeReadings(WORDS_READING, ...kept),
+      asked,
+      ledger,
+      unreadable,
+    };
+  }
+  const ask = (id: string) => Array<string>(READING_VOTES).fill(id);
+
+  it("asks each question on its own and keeps the two answers apart", async () => {
+    const { radar, words, asked, ledger } = both({ reading: "merge-all-low", words: "permits" });
+
+    expect(await words.read([lowMerges], signal)).toEqual({ "d-meter-low": "permits" });
+    expect(radar.kept([lowMerges])).toEqual({});
+    expect(await radar.read([lowMerges], signal)).toEqual({ "d-meter-low": "merge-all-low" });
+    expect(asked).toEqual([...ask("words"), ...ask("reading")]);
+
+    const restarted = both({ reading: "none", words: "nothing" }, ledger);
+    expect(await restarted.words.read([lowMerges], signal)).toEqual({ "d-meter-low": "permits" });
+    expect(await restarted.radar.read([lowMerges], signal)).toEqual({
+      "d-meter-low": "merge-all-low",
+    });
+    expect(restarted.asked).toEqual([]);
+  });
+
+  it("reads the words again where the kept answer is no option of this build's question", async () => {
+    const { words, asked, ledger } = both({ reading: "none", words: "permits" });
+    ledger.recordMergeReading(
+      900,
+      {
+        directionId: lowMerges.id,
+        wordsSha: wordsSha(lowMerges),
+        version: WORDS_QUESTION_VERSION,
+        reading: "allows",
+      },
+      WORDS_QUESTION_VERSION,
+    );
+
+    expect(words.kept([lowMerges])).toEqual({});
+    expect(await words.read([lowMerges], signal)).toEqual({ "d-meter-low": "permits" });
+    expect(asked).toEqual(ask("words"));
+  });
+
+  // INF-15890: the person hears once that a direction could not be read, not once per question.
+  it("tells the person once when neither question could be answered", async () => {
+    const { radar, words, unreadable } = both({ reading: "abstained", words: "abstained" });
+    await words.read([lowMerges], signal);
+    await radar.read([lowMerges], signal);
+
+    expect(unreadable).toEqual(["d-meter-low"]);
   });
 });
 

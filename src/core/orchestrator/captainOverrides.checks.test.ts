@@ -48,6 +48,7 @@ import {
 } from "../../../tests/helpers/crewHarnessGit";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { asTheVoice } from "../askedFromTheCommand";
+import { inSeatCommands } from "../axi/appToolWords";
 import { standingBaselineChecks } from "../tasks/dependencyWaits";
 import { seedTask } from "../tasks/seedTask";
 import { CHECK_FAILS_ON_MAIN_WORDS } from "./checkVerdicts";
@@ -98,7 +99,7 @@ describe("CrewSupervisor", () => {
         const h = await failedChecks();
         expect(
           (await h.supervisor.settling.settle.settleTaskDetailed(h.taskId, "merge-pr")).text,
-        ).toContain(softHoldWords("checks", "firstmate"));
+        ).toContain(inSeatCommands(softHoldWords("checks", "firstmate")));
         expect(
           h.supervisor.overrides.declareOverride(h.taskId, {
             words,
@@ -119,7 +120,7 @@ describe("CrewSupervisor", () => {
         h.forge.headSha = "fixed0004";
         expect(
           (await h.supervisor.settling.settle.settleTaskDetailed(h.taskId, "merge-pr")).text,
-        ).toContain(softHoldWords("checks", "firstmate"));
+        ).toContain(inSeatCommands(softHoldWords("checks", "firstmate")));
         expect(h.forge.merges).toEqual([]);
         h.forge.headSha = APPROVED;
         await h.supervisor.settling.settle.settleTaskDetailed(h.taskId, "merge-pr");
@@ -144,7 +145,10 @@ describe("CrewSupervisor", () => {
           until: "task",
         });
         expect(notices()).toEqual([
-          standingOverrideWords({ words, holds: ["checks"], until: "task" }, "github_write"),
+          standingOverrideWords(
+            { words, holds: ["checks"], until: "task" },
+            "infinitary-forge-axi write",
+          ),
         ]);
         expect(h.supervisor.facts.crewStatus(h.taskId)[0]?.override).toEqual({
           passes: "the checks for the rest of this task",
@@ -166,7 +170,7 @@ describe("CrewSupervisor", () => {
         expect(h.tasks.get(h.taskId)?.delivery?.override).toBeUndefined();
         expect(
           (await h.supervisor.settling.settle.settleTaskDetailed(h.taskId, "merge-pr")).text,
-        ).toContain(softHoldWords("checks", "firstmate"));
+        ).toContain(inSeatCommands(softHoldWords("checks", "firstmate")));
         h.supervisor.overrides.declareOverride(h.taskId, {
           words,
           holds: ["checks"],
@@ -724,7 +728,7 @@ describe("CrewSupervisor", () => {
         h.supervisor.addFirstmateCard({ ...question, title: "Merge it now?", taskId: h.taskId });
         expect(
           (await h.supervisor.settling.settle.settleTaskDetailed(h.taskId, "merge-pr")).text,
-        ).toContain(softHoldWords("decisions", "firstmate"));
+        ).toContain(inSeatCommands(softHoldWords("decisions", "firstmate")));
         h.supervisor.closeCard(
           `card-${h.taskId}-unit`,
           { kind: "crewmate", taskId: h.taskId },

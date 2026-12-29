@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "earlier-work-by-its-words",
+      "kind": "improvement",
+      "area": "tasks",
+      "title": "Find earlier work by any words in its record",
+      "body": "Search tasks, the task board's Find a task and the phone's Tasks search now find finished work by words in its reports, cards, your answers, your messages and thread replies, not only its key, title and goal. Each row says where the words were and shows them, such as \"In a report\". Tasks whose key, title or goal holds the words still come first.",
+      "picture": {
+        "dark": "earlier-work-by-its-words-dark.webp",
+        "light": "earlier-work-by-its-words-light.webp",
+        "alt": "The task board's Earlier matches for the word parquet: seven finished tasks, most with a line under the title saying where the word was, such as in a report or in your answer, and the same tasks in the Tasks panel beside it"
+      },
+      "docsSite": ["tasks-and-crewmates"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

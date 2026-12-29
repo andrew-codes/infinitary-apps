@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "custom-connection-any-tool-call-id",
+      "kind": "fix",
+      "title": "Custom connections accept long tool call ids",
+      "body": "A custom connection no longer refuses a model whose server names its tool calls with a long id, or with one holding characters such as a dot or colon. The check passes, your crew's turns run the tool, and the server gets its own id back unchanged.",
+      "area": "subscriptions",
+      "noPicture": "The connection screen is unchanged. Only whether a working server's check and turns pass changes.",
+      "noDocsSite": "The docs site describes no limit on a server's tool call ids.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

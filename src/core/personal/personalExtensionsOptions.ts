@@ -6,6 +6,7 @@ import type { PanelAskLine, PanelCaller, PanelIntegrationsReach } from "../integ
 import type { PanelRuntimes } from "../panels/panelRuntimes";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { InstalledRoot } from "./framedPanels";
+import type { OfferedPanelsHost } from "./offeredPanels";
 import type { PanelKeptFiles } from "./panelKeptFiles";
 import type { PanelMountsHolder } from "./panelMounts";
 import type { PanelPresses } from "./panelPresses";
@@ -93,6 +94,12 @@ export type PersonalExtensionsOptions = {
     askAgain: (panel: string, integration: string, action: string) => boolean;
     subscribe: (listener: () => void) => () => void;
   };
+  /**
+   * What the integrations hear of the actions panels offer
+   * (docs/integrations.md, "A panel's own actions"), and why the panels are
+   * off; absent, a panel's offers reach no one.
+   */
+  offers?: Pick<OfferedPanelsHost, "changed" | "own" | "offReason">;
   /**
    * The files the captain's own panels keep for their pages to show
    * (docs/personal-panels.md, "Files a panel shows"); absent, a keep is refused.

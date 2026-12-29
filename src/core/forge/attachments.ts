@@ -40,6 +40,11 @@ export class AttachmentUploadError extends ForgeWriteError {
 export interface ForgeAttachments {
   destination(): Promise<AttachmentDestination>;
   upload(expected: AttachmentDestination, attachment: UploadAttachment): Promise<{ url: string }>;
+  /**
+   * The bytes behind one of this host's own upload addresses, read with the
+   * app's sign-in; any other address is refused before a request.
+   */
+  download(url: string, maxBytes: number): Promise<Uint8Array>;
 }
 
 export function sameAttachmentDestination(

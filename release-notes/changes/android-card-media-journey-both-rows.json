@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-card-media-journey-both-rows",
+      "reason": "A repair of one Android emulator journey: its scroll step now reads which bottom row the small phone shows, and where reading steps the message box aside it expects that and checks that a short drag back returns the box to the same place and width, as the iPhone's part does. The app itself does not change."
+    }
+  ]
+}

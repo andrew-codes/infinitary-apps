@@ -50,6 +50,44 @@ export type MergeSkips = {
 };
 
 /**
+ * Who opened a pull request, as its host names the account: the host's
+ * permanent id for it, in the same form a sign-in keeps its account's number
+ * (`HeldAccount.user`: GitHub's and GitLab's user id, Bitbucket Cloud's
+ * uuid, Bitbucket Data Center's user name), and the handle it shows. Only the
+ * id decides whose it is (`pullIsTheirs`); the handle is for display.
+ */
+export type PullAuthor = { id: string; handle: string };
+
+/** A host's author fields as a `PullAuthor`, or none unless both are named. */
+export function pullAuthor(id: unknown, handle: unknown): PullAuthor | undefined {
+  const named =
+    typeof id === "number" && Number.isSafeInteger(id)
+      ? String(id)
+      : typeof id === "string"
+        ? id
+        : "";
+  return named && typeof handle === "string" && handle ? { id: named, handle } : undefined;
+}
+
+/** A pull reading's `author` field, present only when the host named one. */
+export function withAuthor(author: PullAuthor | undefined): { author?: PullAuthor } {
+  return author ? { author } : {};
+}
+
+/**
+ * An Infinitary Careful record read from a pull request's description on
+ * github.com (`readPipelineAttestation`): the version its author's review
+ * and live proof covered, and the live validation counts it states. The
+ * author's own words, which the app cannot confirm: it only shows on the
+ * card (docs/delivery-rigor.md, "Someone else's pull request") and never
+ * counts as a review, a care, a hold's pass or a merge decision's input.
+ */
+export type AuthorCarefulRecord = {
+  head: string;
+  liveValidation?: { verdict: string; live: number; total: number };
+};
+
+/**
  * Any open pull request in the task's project, whoever opened it: naming it
  * makes it one of the task's changes (INF-2490, `primitives/changes.md`).
  * A review saved before then also names whose it was; nothing reads that.
@@ -74,6 +112,20 @@ export type MergeReview = {
   headRepoId?: number;
   base: string;
   branch: string;
+  /** Who opened it, where its host said; absent on reviews read before authors were kept. */
+  author?: PullAuthor;
+  /**
+   * The Infinitary Careful record its description carried when it was read
+   * at `headSha`, on github.com only; absent when it carried none.
+   */
+  authorRecord?: AuthorCarefulRecord;
+  /**
+   * The author's own Infinitary story its description held when it was read,
+   * on someone else's pull request only (docs/forge.md, "Someone else's own
+   * story"): the kept file that holds it (`TheirStories`) and the version it
+   * is about. For the card alone; no model is told its words.
+   */
+  authorStory?: { file: string; head: string };
   method: MergeReviewMethod;
   title: string;
   absentChecks?: AbsentChecksDeclaration;

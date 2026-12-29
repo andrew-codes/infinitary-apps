@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "paths-after-color-codes-hidden",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Keys and file paths in pasted program output are hidden",
+      "body": "A key or an IPv6 address right after a terminal's color code, such as [32m, or a line break written as \\n is now hidden on your screen and in a card you share. A shared card hides your computer's name and file paths there too, and file paths whose slashes JSON writes as \\/. Before, these stayed readable. Web addresses still read as they are.",
+      "picture": {
+        "dark": "paths-after-color-codes-hidden-dark.webp",
+        "light": "paths-after-color-codes-hidden-light.webp",
+        "alt": "The Share panel for a card that quotes a program's output, where dots stand for a computer's name, a key and four file paths, and the web address reads whole"
+      },
+      "noDocsSite": "The Share a card and Settings pages already say keys, addresses, computer names and file paths are hidden; that now holds in program output too.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

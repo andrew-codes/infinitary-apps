@@ -119,7 +119,7 @@
   },
   "cards-revised-scroll": {
     "iphone": {
-      "reads": 700,
+      "reads": 1134,
       "launches": 1
     }
   },
@@ -255,11 +255,11 @@
   },
   "settings-pages": {
     "iphone": {
-      "reads": 578,
+      "reads": 955,
       "launches": 1
     },
     "ipad": {
-      "reads": 573,
+      "reads": 892,
       "launches": 1
     }
   },
@@ -333,21 +333,21 @@
   },
   "cards-share": {
     "iphone": {
-      "reads": 305,
+      "reads": 419,
       "launches": 1
     },
     "ipad": {
-      "reads": 309,
+      "reads": 437,
       "launches": 1
     }
   },
   "tasks-rest": {
     "ipad": {
-      "reads": 120,
+      "reads": 212,
       "launches": 1
     },
     "iphone": {
-      "reads": 120,
+      "reads": 152,
       "launches": 1
     }
   },
@@ -457,12 +457,32 @@
   },
   "call": {
     "iphone": {
-      "reads": 253,
-      "launches": 2
+      "reads": 659,
+      "launches": 4
     },
     "ipad": {
-      "reads": 268,
-      "launches": 2
+      "reads": 573,
+      "launches": 4
+    }
+  },
+  "big-home": {
+    "iphone": {
+      "reads": 159,
+      "launches": 1
+    },
+    "ipad": {
+      "reads": 161,
+      "launches": 1
+    }
+  },
+  "panels-folded": {
+    "iphone": {
+      "reads": 452,
+      "launches": 4
+    },
+    "ipad": {
+      "reads": 499,
+      "launches": 4
     }
   }
 }

@@ -40,7 +40,15 @@ export type PermissionField = keyof typeof PERMISSION_COLUMNS;
 export const HISTORY_FIELDS = ["closedPolicies", "result"] as const;
 
 /** The fields the turn's declarations hold; the execution record keeps them, not these records. */
-const TURN_FIELDS = new Set(["captainWait", "finishedAt", "needsFirstmate", "checkBack"]);
+const TURN_FIELDS = new Set([
+  "captainWait",
+  "finishedAt",
+  "needsFirstmate",
+  "checkBack",
+  "jobLeftAt",
+  "reportCalls",
+  "endedHold",
+]);
 
 /** The format of an evidence row; a later format names its own number. */
 export const EVIDENCE_FORMAT = 1;

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { runAlone } from "../../../tests/helpers/runAlone";
+import { builtToRunAlone } from "../../../tests/helpers/runAlone";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 
 // INF-15295: the phone check's parts that ran a crewmate passed their tests
@@ -9,6 +9,11 @@ import { scratchDir } from "../../../tests/helpers/scratchDirs";
 // database thread and the transcript copy thread each kept their plain Node
 // process alive. A process that used either thread ends on its own once its
 // last ask is answered, and not before: its answer is printed first.
+
+const runAlone = await builtToRunAlone(
+  "src/core/storage/sqliteThread.ts",
+  "src/core/storage/sessionCopyThread.ts",
+);
 
 /** The completion journal's outbox, as `src/core/storage/sqliteThread.test.ts` opens it. */
 const OUTBOX =

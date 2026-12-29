@@ -50,7 +50,7 @@ import {
   REVIEW_BRIEF_MARKER,
   reviewedTier,
 } from "./scenarios/reviewedTier";
-import { expectNoCard, factsStrip, pager, showCard, shownCard } from "./stack";
+import { expectNoCard, factsStrip, mergeClosesOnRest, pager, showCard, shownCard } from "./stack";
 import { setThemeViaSettings } from "./theme";
 
 /**
@@ -411,9 +411,7 @@ test("a reviewed task's review passes before its completion card, which merges w
   await expectNoCard(page, MOCK_REVIEW_ASK_CARD_TITLE);
   // Nothing else on the task is open now, so the merge closes it.
   await showCard(page, MOCK_REVIEWED_CARD_TITLE);
-  await expect(factsStrip(cardBody(page, MOCK_REVIEWED_CARD_TITLE)).mergeLine).toHaveText(
-    MERGE_CLOSES_WORDS.closes,
-  );
+  await expect(mergeClosesOnRest(cardBody(page, MOCK_REVIEWED_CARD_TITLE))).toBeVisible();
 
   // 11. The merge: the click asks GitHub for exactly that PR at its head.
   await page.getByRole("button", { name: MERGE_WORDS["merge-pr"], exact: true }).click();

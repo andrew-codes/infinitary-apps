@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-quoted-error-links",
+      "reason": "GitHub's outside intake keeps an issue whose quoted error holds a link or runs too long, with the link taken out and the error cut; it changes how this repository reads outside issues, nothing in the app changes."
+    }
+  ]
+}

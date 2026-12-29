@@ -45,7 +45,7 @@ struct PhoneTaskFilesView: View {
         }
         // A clip plays only while its tab shows, as on the Mac.
         .onDisappear { CardSound.shared.stop(card: soundKey) }
-        // A picture opens full screen, where it can be read at its own size; a recording keeps its sheet (`PhoneCards`).
+        // A picture opens full screen, where it can be read at its own size; a recording keeps its sheet (`PhoneCardPane`).
         .fullScreenCover(isPresented: Binding(get: { presentation.map { $0["type"].text != "demo" } ?? false },
                                               set: { if !$0 { presentation = nil } })) {
             if let presentation { CardMediaView(presentation: presentation, session: session, title: task.title) }

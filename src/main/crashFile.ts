@@ -1,9 +1,9 @@
 import { once } from "node:events";
-import { watch } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { getHeapStatistics } from "node:v8";
 import { keepAnswerNotes } from "@core/connection/answerNote";
+import { watchFolder } from "@core/folderWatch";
 import { hostPlatform } from "@core/platform";
 import { app, crashReporter } from "electron";
 import { sweepCrashFiles } from "./crashFiles";
@@ -60,7 +60,8 @@ async function keepNewest(folder: string, stop: AbortSignal): Promise<void> {
   const sweep = () => {
     sweeping = sweeping.then(() => sweepCrashFiles(folder)).catch(() => {});
   };
-  const watcher = watch(finished, { persistent: false }, sweep).on("error", () => {});
+  const watcher = watchFolder(finished, { persistent: false }, sweep);
+  watcher.on("error", () => {});
   sweep();
   await stopped;
   watcher.close();

@@ -1,14 +1,19 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import vm from "node:vm";
+import { computeNextFire } from "@core/orchestrator/scheduleTimes";
 import type { AutomationList } from "@shared/automation";
+import type { ListedAddAnswer, ListingsView } from "@shared/listings";
 import type { RunbookView } from "@shared/runbooks";
 import { expect, test, vi } from "vitest";
 import { startPhoneHome } from "./helpers/phoneHome";
 import {
+  morningSpec,
+  PHONE_ADDED_RUNBOOK,
   PHONE_PROJECT_RUNBOOKS,
   PHONE_SETTINGS_ACCOUNTS,
   PHONE_SETTINGS_PROJECTS,
+  PHONE_SHARED,
 } from "./helpers/phoneSettings";
 import { scratchDir } from "./helpers/scratchDirs";
 
@@ -19,7 +24,7 @@ import { scratchDir } from "./helpers/scratchDirs";
 // as they travel, become the pages the plan describes.
 // Fixture: the phone check's own stand-in computer (tests/helpers/phoneSettings.ts), every answer read
 // as a paired phone reads it, over the published contract, so an answer a phone may not ask refuses
-// here. The script is the committed file the phone ships, run with nothing but the language itself,
+// here. The script is the written file the phone ships, run with nothing but the language itself,
 // as the phone runs it.
 // Budget: one local TLS home with two small git folders and a paired client, and the first mate's turn
 // on the reminder, which starts only after the inbox's fixed 3 s gathering window; the Mac's fastest
@@ -58,6 +63,7 @@ type PhoneRule = {
   history: { runs: { prompt: string }[] };
 };
 type PhoneUsage = {
+  summary: string;
   empty?: unknown;
   readouts: { value: string }[];
   daily: { bars: unknown[] };
@@ -83,6 +89,19 @@ type PhoneRunbooks = {
       apply?: { commit: string; label: string };
     }[];
   }[];
+};
+type PhoneCommunity = {
+  summary: string;
+  shared?: {
+    none?: string;
+    sections: {
+      id: string;
+      label: string;
+      items: { id: string; name: string; by: string; add?: unknown; error?: string }[];
+    }[];
+  };
+  notice?: { text: string; retry?: string };
+  links: { rows: { id: string; line: string; url: string }[] };
 };
 
 test("the phone's Settings pages say what the computer holds, in the computer's words", async () => {
@@ -132,9 +151,34 @@ test("the phone's Settings pages say what the computer holds, in the computer's 
           now,
         });
       }
+      // Community, as the phone asks it: the list once the page is opened, and Add on two of its items.
+      const shared = await read<ListingsView>("inf:settings:listings:get", [true]);
+      const { starred } = await read<{ starred: boolean }>("inf:star:get");
+      const lost = await read<ListedAddAnswer>("inf:settings:listings:add", [PHONE_SHARED.lost]);
+      const recap = await read<ListedAddAnswer>("inf:settings:listings:add", [PHONE_SHARED.recap]);
+      const cards = await read<{ id: string; title: string }[]>("inf:cards:list");
+      const community = (change: Record<string, unknown>) =>
+        page<PhoneCommunity>("community", {
+          view: shared,
+          reach: "ready",
+          asking: false,
+          failed: false,
+          starred,
+          words: "",
+          shown: {},
+          refused: {},
+          home: HOME,
+          now,
+          ...change,
+        });
       return {
         books,
         rules,
+        usage,
+        community,
+        lost,
+        recap,
+        cards,
         intelligence: page<PhoneIntelligence>("intelligence", {
           accounts: await read("inf:accounts:list"),
           snapshot: await read("inf:quota:snapshot"),
@@ -259,6 +303,12 @@ test("the phone's Settings pages say what the computer holds, in the computer's 
       asks: { asksFirst: true, fixed: false },
       // Every project starts at Ask me (the approved plan for issue #287).
       decisionCards: { value: "ask" },
+      // On until a person turns it off, its tooltip saying both (the approved plan for issue #1391).
+      mergeNotes: {
+        title: "Show a note when work merges on its own",
+        info: "On, work that merges on its own leaves you a note about what changed. Off, it leaves none: the merge shows in Activity and on its task. Anything that fails or needs you comes as a card either way.",
+        on: true,
+      },
       rigor: { value: "standard" },
       cost: { value: "follow" },
     });
@@ -303,8 +353,90 @@ test("the phone's Settings pages say what the computer holds, in the computer's 
     });
     expect(review).toMatchObject({ id: PHONE_PROJECT_RUNBOOKS.review, enabled: false });
     expect(review).not.toHaveProperty("apply");
+
+    // INF-17153's approved plan, "Community on the phone apps": what people share, each row with its
+    // name, author, version and description, then the project's pages.
+    const { community, lost, recap, cards } = pages;
+    const open = community({});
+    expect(open.summary).toBe("Runbooks and panels people share");
+    expect(open.notice).toBeUndefined();
+    expect(open.shared?.sections).toMatchObject([
+      {
+        label: "Runbooks",
+        items: [
+          {
+            id: PHONE_SHARED.recap,
+            name: "Evening recap",
+            by: "by ana-r · v1.0.0",
+            description: "Gathers what each task did today into one evening note.",
+            add: { label: "Add", name: "Add Evening recap" },
+          },
+          { id: PHONE_ADDED_RUNBOOK, name: "Standup notes", state: "Added" },
+        ],
+      },
+      { label: "Panels", items: [{ name: "Tokyo clock" }, { name: "World clocks" }] },
+    ]);
+    expect(open.links.rows.map((row) => [row.id, new URL(row.url).host])).toEqual([
+      ["github", "github.com"],
+      ["discord", "discord.gg"],
+      ["x", "x.com"],
+    ]);
+    const names = (from: PhoneCommunity) =>
+      from.shared?.sections.flatMap((one) => one.items.map((item) => item.name));
+    expect(names(community({ words: "tokyo CLOCK" }))).toEqual(["Tokyo clock"]);
+    expect(community({ words: "abacus" }).shared).toMatchObject({
+      none: "Nothing shared matches “abacus”.",
+      sections: [],
+    });
+    // Add puts up the consent card the first mate's computer raises, and adds nothing itself.
+    const card = recap.state === "asking" ? recap.cardId : undefined;
+    expect(cards.find((one) => one.id === card)?.title).toBe("Add Evening recap?");
+    expect(lost).toEqual({ state: "refused", why: "unfetched" });
+    const refused = community({ refused: { [PHONE_SHARED.lost]: "unfetched" } });
+    expect(refused.shared?.sections[1]?.items[1]).toMatchObject({
+      id: PHONE_SHARED.lost,
+      error: "Its files could not be fetched. Try again later.",
+    });
+    // The links need no computer: they stand with nothing read, whatever is between the phone and the list.
+    for (const [reach, says] of [
+      ["away", `${HOME} is out of reach. What people share shows once it is back.`],
+      ["older", `Update Infinitary on ${HOME} to see what people share.`],
+      ["sample", undefined],
+    ] as const) {
+      const bare = community({ view: null, reach });
+      expect(bare.links, reach).toEqual(open.links);
+      expect(bare.notice?.text, reach).toBe(says);
+      expect(names(bare) ?? [], reach).toEqual([]);
+    }
+    // Out of reach, what was read stays and the page says why nothing can be added.
+    const away = community({ reach: "away" });
+    expect(names(away)).toEqual(names(open));
+    expect(away.notice).toEqual({
+      text: `${HOME} is out of reach, so nothing can be added now.`,
+    });
+    // INF-17593's goal: in Arabic the app's own lines read right to left even when they open with a
+    // Latin word. iOS gives a line the direction of its first letter, here the M of 19.00M, so the
+    // script leads the line with a right-to-left mark; a figure with no Arabic in it takes none.
+    vm.runInContext('PhoneSettingsWords.language("ar")', context);
+    const arabic = page<PhoneUsage>("usage", { summary: pages.usage, unit: "tokens", home: HOME });
+    expect(arabic.summary).toBe("\u200F19.00M رمز · آخر 30 يومًا");
+    expect(arabic.readouts[0]?.value).toBe("19.00M");
   } finally {
     await home.close();
     vi.unstubAllEnvs();
   }
 }, 20_000);
+
+test("the Morning summary's next run is at least three hours off, whenever the home starts", () => {
+  const HOUR = 3_600_000;
+  // A winter and a summer day, so Los Angeles' daylight saving time is covered, every five minutes.
+  for (const day of [Date.UTC(2026, 11, 26), Date.UTC(2027, 6, 1)]) {
+    for (let now = day; now < day + 24 * HOUR; now += 5 * 60_000) {
+      const spec = morningSpec(now);
+      expect(spec).toMatchObject({ hour: 8, minute: 0 });
+      expect(computeNextFire(spec, now) - now, new Date(now).toISOString()).toBeGreaterThanOrEqual(
+        3 * HOUR,
+      );
+    }
+  }
+});

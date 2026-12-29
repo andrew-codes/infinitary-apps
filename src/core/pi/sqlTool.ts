@@ -17,10 +17,8 @@ import { PUBLISHED_VIEWS } from "../storage/views";
 /**
  * `sql`: one read-only SELECT over the record's views, for the first mate and
  * crewmates (docs/ui-plugins.md, "Agents' queries"). It is served only as a
- * command, `infinitary-task-axi sql`, never as a typed tool: a crewmate on
- * tools holds it in its shell alone (`COMMAND_ONLY_TOOLS`), and the first mate holds it
- * only where its seat serves commands, as it does its project reads. When to
- * call it, rather than the tasks query, is said once, in its description.
+ * command, `infinitary-task-axi sql`, as every bridged tool is. When to call
+ * it, rather than the tasks query, is said once, in its description.
  */
 
 export const SQL_TOOL_NAME = "sql";
@@ -39,7 +37,7 @@ const DESCRIPTION = () =>
   [
     "Run one read-only SELECT over the record's views and read its rows as a table.",
     "Call it to count, group, sum or join across many tasks, their events, usage, links or tags, such as merged tasks per project last week, in one call.",
-    `For one task's facts use \`${appTool("tasks", "commands")} --key\`, and to find tasks by their words \`${appTool("tasks", "commands")} --text\`.`,
+    `For one task's facts use \`${appTool("tasks")} --key\`, and to find tasks by their words \`${appTool("tasks")} --text\`.`,
     `An answer shows at most ${servedNumber(SERVED_CHARACTERS)} characters, cut at a whole row, and each cell at most ${CELL_CHARACTERS}: let SQL do the counting.`,
   ].join(" ");
 

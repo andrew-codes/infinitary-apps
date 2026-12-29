@@ -101,6 +101,28 @@ describe("reports and results as entries (INF-1296 piece 1)", () => {
     expect(tasks.latestResult("missing")).toBeUndefined();
   });
 
+  it("keeps a report's words with their secrets hidden, from the call on, as a card reply's are", () => {
+    const { db, tasks } = setup();
+    const secret = "made-up-marker-0001";
+    const report = {
+      text: `Started it with --api-key ${secret}.\n\nThe server answers on port 80.`,
+      summary: `API_KEY=${secret} works.`,
+    };
+    const text =
+      "Started it with --api-key [redacted credential].\n\nThe server answers on port 80.";
+    tasks.turns.holdReport("finder", report);
+    expect(tasks.turns.keptReport("finder")?.text).toBe(text);
+    tasks.turns.recordReport("finder", report);
+    expect(tasks.reportEntries("finder")).toMatchObject([
+      { text, summary: "[redacted credential] works." },
+    ]);
+    expect(tasks.get("finder")).toMatchObject({
+      outcome: text,
+      outcomeSummary: "[redacted credential] works.",
+    });
+    expect(db.serialize().includes(secret)).toBe(false);
+  });
+
   it("reads a report whose facts an older writer stored in another shape without guessing them", () => {
     const { tasks } = setup();
     tasks.turns.recordReport("finder", { text: "Done." });

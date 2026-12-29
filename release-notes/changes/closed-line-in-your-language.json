@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "closed-line-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A closed task says how it closed in your language",
+      "body": "On a task's Info tab, the line that says how the task closed, such as Merged as pull request #57, now reads in the app's language, and so do the words on its parent's list of parts. The Close as done button, its question and what it says when it cannot close a task do too. Reasons you or the crew wrote stay in their own words.",
+      "noPicture": "Only the language of the line and the button changes; they keep their place and look.",
+      "noDocsSite": "The pages that name Close as done already use the words each language's button now shows.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

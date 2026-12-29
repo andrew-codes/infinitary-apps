@@ -5,7 +5,7 @@ import Testing
 /// that ends out of sight is no failure of its panel's; one that stops in view draws afresh once, then offers Retry
 /// (docs/ios.md, "Panels"). Android's `PhonePanelStopsTest` runs the same cases.
 struct PhonePanelStopsTests {
-    private enum Event: String, CaseIterable { case hide, decide, show, end, stop, answer, steady, retry }
+    private enum Event: String, CaseIterable { case hide, decide, fold, show, end, stop, answer, steady, retry }
 
     /// One event, the panel's sight after it, what the panel did about a stop, and whether it drew a new page.
     private struct Step { let event: Event; let sight: PhonePanelStops.Sight; let next: PhonePanelStops.Next?; let drew: Bool }
@@ -24,8 +24,11 @@ struct PhonePanelStopsTests {
     private func owed(_ event: Event, in sight: PhonePanelStops.Sight, after past: ArraySlice<Step>) -> PhonePanelStops.Next {
         switch sight {
         case .hidden: return .wait
-        case .deciding:
-            return sinceHidden(past).contains { $0.sight == .deciding && $0.next == .redraw } ? .wait : .redraw
+        case .deciding, .header:
+            // Once each time the app or the tab comes back, and once each time the captain folds the panel.
+            let since = sinceHidden(past)
+            let folded = since.indices.last { since[$0].event == .fold && $0 > since.startIndex && since[$0 - 1].sight == .inView }
+            return since[(folded ?? since.startIndex)...].contains { $0.sight != .inView && $0.next == .redraw } ? .wait : .redraw
         case .inView:
             if event == .end, late(past) { return .redraw }
             let fresh = past.lastIndex { $0.event == .steady || $0.event == .retry } ?? 0
@@ -45,8 +48,8 @@ struct PhonePanelStopsTests {
                 var stops = held, page = page, offered = offered, drew = false
                 var next: PhonePanelStops.Next?
                 switch event {
-                case .hide, .decide, .show:
-                    let sight: PhonePanelStops.Sight = event == .hide ? .hidden : event == .decide ? .deciding : .inView
+                case .hide, .decide, .fold, .show:
+                    let sight: PhonePanelStops.Sight = switch event { case .hide: .hidden; case .decide: .deciding; case .fold: .header; default: .inView }
                     guard sight != stops.sight else { continue }
                     drew = stops.see(sight)
                     if drew != (sight != .hidden && !page && !offered) { wrong.append("\(past.map(\.event.rawValue)), \(event): drew \(drew)") }

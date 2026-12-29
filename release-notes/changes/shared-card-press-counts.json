@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "shared-card-press-counts",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A vote on a shared card counts even as someone else writes or votes",
+      "body": "On the page a shared card's link opens, pressing an option, one of the card's buttons or Take it back could do nothing when another person's note or vote arrived during the press. The page changed under the pointer and the press was lost. Each press now counts once.",
+      "noPicture": "The page looks the same; only what a press does while the page changes is different.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

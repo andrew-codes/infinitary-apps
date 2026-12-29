@@ -24,8 +24,9 @@ import {
 } from "@core/secrets/custody";
 import { keyringCopy, readKeyringCopy } from "@core/secrets/recoveryHome";
 import { canReplaceSeal } from "@shared/secretSeal";
-import { type Credentials, probeCredentials, type TpmProbe } from "./linuxCredentials";
+import { type Credentials, probeCredentials, TPM_DEVICE, type TpmProbe } from "./linuxCredentials";
 import type { LinuxSecretCustody } from "./linuxSecretCustody";
+import { linuxTpmSetup } from "./linuxTpmSetup";
 
 const SLOTS = [
   "root",
@@ -439,6 +440,14 @@ export function linuxSealedCustody(options: Choices): SecretCustody {
   return {
     seal: {
       state: () => state,
+      setup: (verify) =>
+        serial(async () => {
+          if (standby || chosen || (state !== "access" && state !== "libraries")) return;
+          // Polling a locked window must not launch systemd every five seconds. An SSH
+          // offer or grant, unlike the status line, needs fresh evidence of the block.
+          if (verify && (await (options.probe ?? probeCredentials)()) !== state) return;
+          return linuxTpmSetup(state, TPM_DEVICE);
+        }).catch(() => undefined),
       copyLocked: () =>
         serial(async () => {
           if (copyBlocked) copyBlocked = (await copyState()) === "locked";

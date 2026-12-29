@@ -19,6 +19,8 @@ export function createOpenWorkTool(read: (input: OpenWorkInput) => Promise<OpenW
     parameters: Type.Object({
       ask: Type.Optional(Type.String()),
       card: Type.Optional(Type.String()),
+      // A card read whose words leave markup out names it, so it needs no description.
+      markup: Type.Optional(Type.Boolean()),
       index: Type.Optional(Type.Boolean()),
       search: Type.Optional(
         Type.String({
@@ -37,6 +39,7 @@ export function createOpenWorkTool(read: (input: OpenWorkInput) => Promise<OpenW
       const answer = await read({
         ...(ask ? { ask } : {}),
         ...(card ? { card } : {}),
+        ...(params.markup === true ? { markup: true } : {}),
         ...(params.index === true ? { index: true } : {}),
         ...(search ? { search } : {}),
         ...(next ? { next } : {}),

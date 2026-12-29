@@ -97,16 +97,22 @@ class PhoneTypingWebView: WKWebView {
     /// INF-3468: the page's focused text box, in the view's points, as its frame last reported it; nil while none has
     /// the focus.
     var focusedBox: CGRect? {
-        didSet { if focusedBox != oldValue && typing { queueReveal() } }
+        didSet { if focusedBox != oldValue { queueReveal() } }
     }
-    /// Scrolls the card to the caret of the page's field that holds the keyboard; a keyboard raised by anything else,
-    /// or a body beside the shown card, leaves it alone.
+    /// Scrolls the card to the caret of the page's field that types; a keyboard raised by anything else, words selected
+    /// in the page, or a body beside the shown card, leaves it alone.
     private func revealTyping() {
-        guard let window, let typing = phoneFirstResponder() as? UITextInput,
-              let range = typing.selectedTextRange, let scroller = enclosingScroller() else { return }
-        let caret = typing.caretRect(for: range.end)
+        guard let window, let field = phoneFirstResponder() as? UITextInput,
+              let range = field.selectedTextRange, let scroller = enclosingScroller() else { return }
+        let caret = field.caretRect(for: range.end)
         guard !caret.isNull, !caret.isInfinite, caret.height > 0 else { return }
-        let line = (typing.textInputView ?? self).convert(caret, to: window)
+        let line = (field.textInputView ?? self).convert(caret, to: window)
+        let box = focusedBox.map { convert($0, to: window) }
+        let boxHoldsLine = box.map { $0.minY - 1 <= line.midY && line.midY <= $0.maxY + 1 } ?? false
+        // Selected words give the page first responder and a caret as a field does, and UIKit posts a keyboard frame for
+        // them though no keyboard shows. A finger held on a choice selects its words, and the card moving then took the
+        // choice out from under it (INF-17636). A hardware keyboard can type in a box with no keyboard notice.
+        guard typing || boxHoldsLine else { return }
         // The room the scroller shows, in the window: inside its insets, such as the bar's, and above the keyboard.
         let frame = scroller.convert(scroller.bounds, to: window)
         let inset = scroller.adjustedContentInset
@@ -120,8 +126,7 @@ class PhoneTypingWebView: WKWebView {
         var move: CGFloat = 0
         // INF-3468, the captain: "have a little margin between the focused textbox and the bottom edge of the card". The
         // whole box comes into view with the margin under it, when the box holds the caret and fits with its margin.
-        let box = focusedBox.map { convert($0, to: window) }
-        if let box, box.minY - 1 <= line.midY, line.midY <= box.maxY + 1, box.height + PhoneTyping.margin <= foot - top {
+        if let box, boxHoldsLine, box.height + PhoneTyping.margin <= foot - top {
             if box.maxY + PhoneTyping.margin > foot { move = box.maxY + PhoneTyping.margin - foot }
             if box.minY - move < top { move = box.minY - top }
         } else {

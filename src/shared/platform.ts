@@ -93,6 +93,9 @@ export function desktopConventions(platform: string): DesktopConventions {
 export const PLATFORM_ARG = "--fm-platform=";
 export const PLATFORM_ATTRIBUTE = "data-platform";
 
+/** Marked on the document of a page a paired browser shows, whose tab the browser frames (docs/browser-door.md). */
+export const IN_BROWSER_ATTRIBUTE = "data-in-browser";
+
 export function platformArgument(platform: string): string {
   return `${PLATFORM_ARG}${platform}`;
 }

@@ -68,7 +68,7 @@ describe("RequestLimit", () => {
     ]);
     await vi.advanceTimersByTimeAsync(1);
     expect(out.error).toBe(
-      "The computer where your first mate lives had no progress for 5 minutes while checking this change (its last step: reading the default branch's run of each failed check), so its results may already be recorded. Check your task with tasks before checking the change again.",
+      "The computer where your first mate lives had no progress for 5 minutes while checking this change (its last step: reading the default branch's run of each failed check), so its results may already be recorded. Check your task with infinitary-task-axi tasks before checking the change again.",
     );
     expect(limited).toEqual([
       {

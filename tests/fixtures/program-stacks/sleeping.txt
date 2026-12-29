@@ -1,0 +1,33 @@
+Analysis of sampling sleep (pid 87771) every 10 milliseconds
+Process:         sleep [87771]
+Path:            /usr/bin/sleep
+Load Address:    0x102280000
+Identifier:      sleep
+Version:         336.40.1
+Code Type:       ARM64E
+Platform:        macOS
+Parent Process:  zsh [87000]
+Target Type:     live task
+
+Date/Time:       2026-12-26 06:05:58.202 -0800
+Launch Time:     2026-12-26 06:05:54.507 -0800
+OS Version:      macOS 27.2 (26B123)
+Report Version:  7
+Analysis Tool:   /usr/bin/sample
+
+Physical footprint:         1120K
+Physical footprint (peak):  1120K
+Idle exit:                  untracked
+----
+
+Call graph:
+    87 Thread_949174089   DispatchQueue_1: com.apple.main-thread  (serial)
+      87 start  (in dyld) + 6652  [0x1945c4d7c]
+        87 ???  (in sleep)  load address 0x102280000 + 0x740  [0x102280740]
+          87 nanosleep  (in libsystem_c.dylib) + 220  [0x1946bf054]
+            87 __semwait_signal  (in libsystem_kernel.dylib) + 8  [0x194657308]
+
+Total number in stack (recursive counted multiple, when >=5):
+
+Sort by top of stack, same collapsed (when >= 5):
+        __semwait_signal  (in libsystem_kernel.dylib)        87

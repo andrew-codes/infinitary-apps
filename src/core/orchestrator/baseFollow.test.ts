@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type BatchRecord, EMPTY_BATCH_RECORD } from "@shared/batches";
 import { describe, expect, it, vi } from "vitest";
+import { OwnPullHost } from "../../../tests/helpers/batchHost";
 import { BRANCH, home, REPO, TASK } from "../../../tests/helpers/ownBatchChangeHome";
 import { insertTask } from "../../../tests/helpers/prCiHarness";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -188,6 +189,40 @@ describe("following the part under it", () => {
     ).toBe(LEFT_OUT_WORDS.behindBase(facts.newer));
   });
 
+  // INF-18674: a review of another contributor's pull request, started in a working copy built
+  // on an earlier review's approved version, offers that pull request at its own version: the
+  // contributor's branch never held the earlier version, so nothing waits on it. One whose
+  // branch does hold an earlier version of that part is still behind it.
+  it("offers a contributor's pull request that holds no version of the part it started on", async () => {
+    const facts = chain();
+    const { tasks, later } = setup(facts);
+    run(facts.repo, "checkout", "-b", "contributor", "main");
+    const outside = commit(facts.repo, "pager.ts", "export const next = 1;\n", "feat: open next");
+    seedDelivery(tasks, later.id, {
+      checkTarget: {
+        id: "review-1",
+        kind: "github",
+        host: "github.com",
+        owner: "example",
+        name: "meter",
+        number: 1419,
+        headSha: outside,
+        headRepo: "contributor/meter",
+        base: "main",
+        branch: "new-badge",
+        method: "squash",
+        at: 1,
+        title: "feat: open the next new card",
+      },
+    });
+    expect(await followBase(tasks, later.id, outside)).toBeUndefined();
+    expect(tasks.get(later.id)?.shape?.built_on?.head).toBe(facts.first);
+    // Its branch holding the part's version it started on, but not the newer one, is behind.
+    expect(await followBase(tasks, later.id, facts.second)).toBe(
+      LEFT_OUT_WORDS.behindBase(facts.newer),
+    );
+  });
+
   it("moves the recorded base once the part's version holds the newer approved version", async () => {
     const facts = chain();
     const { tasks, later } = setup(facts);
@@ -262,7 +297,8 @@ describe("following the part under it", () => {
 // name files other changes touched." INF-17102 was approved on another task's version it had
 // moved onto by itself, which sat on a practice version, then rebuilt on the default branch.
 describe("a repair of a change approved on another task's version no record names", () => {
-  function moved() {
+  /** `stacked` is the number of the change's own request, when it has one, on the other task's branch. */
+  function moved(stacked?: number) {
     const repo = scratchDir("infinitary-moved-onto-");
     run(repo, "init", "--initial-branch=main");
     run(repo, "config", "user.name", "Ada Crew");
@@ -280,34 +316,55 @@ describe("a repair of a change approved on another task's version no record name
     run(repo, "cherry-pick", approved);
     const repaired = run(repo, "rev-parse", "HEAD");
     const more = commit(repo, "legend.ts", "export const legend = 1;\n", "feat: add a legend");
-    const at = home({ dir: repo, head: approved });
+    // The other task's version brought up to date, and the change replayed on it.
+    run(repo, "checkout", "-b", "newer", base);
+    run(repo, "cherry-pick", theirs);
+    const newer = run(repo, "rev-parse", "HEAD");
+    run(repo, "cherry-pick", approved);
+    const onNewer = run(repo, "rev-parse", "HEAD");
+    const host = new OwnPullHost(approved, BRANCH, stacked ?? 0);
+    if (stacked)
+      host.own = { title: "", body: "", base: "inf/csv-export", state: "open", merged: false };
+    host.mainHead = base;
+    host.branchTips.set("inf/csv-export", newer);
+    const at = home({ dir: repo, head: approved, forge: host });
     insertTask(at.tasks, { id: "export01", repoId: REPO, branch: "inf/csv-export" });
     const { target } = standingApproval();
-    const kept = (branch: string, head: string) =>
-      standingApproval({ target: { ...target, repoId: REPO, branch }, approvedHead: head });
+    const kept = (branch: string, head: string, prNumber?: number) =>
+      standingApproval({
+        target: { ...target, repoId: REPO, branch, prNumber },
+        approvedHead: head,
+      });
     seedDelivery(at.tasks, "export01", {
       headSha: theirs,
       mergeAuthorization: kept("inf/csv-export", theirs),
     });
     seedDelivery(at.tasks, TASK, {
       headSha: approved,
-      mergeAuthorization: kept(BRANCH, approved),
+      ...(stacked
+        ? {
+            prNumber: stacked,
+            prUrl: `https://github.com/acme/meter/pull/${stacked}`,
+            prBase: "inf/csv-export",
+          }
+        : {}),
+      mergeAuthorization: kept(BRANCH, approved, stacked),
     });
-    const declare = (toHead: string) => {
+    const declare = (toHead: string, newBase = base) => {
       at.forge.pushed = toHead;
       return at.service.checkTool.checkForCrew(TASK, {
         conflictRepair: {
           fromHead: approved,
           toHead,
-          newBase: base,
+          newBase,
           impact: "none",
           changedPaths: [],
-          evidence: "The same change on the newer default branch.",
+          evidence: "The same change on the newer base.",
           validation: "The unit tests.",
         },
       });
     };
-    return { at, repaired, more, declare };
+    return { at, repaired, more, newer, onNewer, declare };
   }
 
   it("is accepted with no path named, though the approved version held the other changes' files", async () => {
@@ -317,6 +374,18 @@ describe("a repair of a change approved on another task's version no record name
     );
     expect(at.tasks.get(TASK)?.delivery?.mergeAuthorization?.lineage).toMatchObject([
       { toHead: repaired, impact: "none", changedPaths: [] },
+    ]);
+  });
+
+  // Intent: the independent review's finding on INF-18663: a request stacked on the other task's
+  // branch goes where that branch's work goes, so that task's version still is the change's base.
+  it("is accepted onto that task's newer version for a request stacked on its branch", async () => {
+    const { at, newer, onNewer, declare } = moved(21);
+    expect(await declare(onNewer, newer)).toContain(
+      `Repair accepted: the captain's kept merge approval now covers ${onNewer}`,
+    );
+    expect(at.tasks.get(TASK)?.delivery?.mergeAuthorization?.lineage).toMatchObject([
+      { toHead: onNewer, newBase: newer, impact: "none", changedPaths: [] },
     ]);
   });
 

@@ -8,6 +8,7 @@ import { APP_KEPT_PARTS, leftoverNames, removedSaid, removeTaskLeftovers } from 
 export { APP_KEPT_PARTS } from "./taskLeftovers";
 
 import { type AppPaths, crewmateSessionsDir } from "../paths";
+import type { RetentionHold } from "../storage/retentionHolds";
 import type { TaskRetentionFields } from "../storage/taskRecords";
 import { TaskService } from "./taskService";
 
@@ -41,6 +42,13 @@ export type ClosedTaskFilesOptions = {
   /** Deletes a folder already moved into the trash, below the UI (`WorkspaceService`). */
   deleteInBackground: (dir: string) => void;
   now: () => number;
+  /**
+   * Reads `tasks.retentionHolds` off the main thread, in the record
+   * process: the walk from every live task took 32 to 51 ms on a person's
+   * record of 25,000 tasks at each close (INF-18707). Without it, or when
+   * it fails, the pass reads them on its own thread.
+   */
+  holds?: (candidates: readonly string[]) => Promise<RetentionHold[]>;
   /**
    * A task on another computer: whether that computer is in reach now, and
    * the removal there. Only an acknowledged removal clears the task; one
@@ -94,6 +102,8 @@ export class ClosedTaskFiles {
   private readonly roots = new Set<string>();
   private readonly edges = new Map<string, Set<string>>();
   private holdsDirty = false;
+  /** Counts the writes that broke a witness, so a read they overtook keeps none of its own. */
+  private broken = 0;
   /** Tasks a pass found due but could not clear yet, tried again at the next. */
   private retry = new Set<string>();
   /**
@@ -122,8 +132,8 @@ export class ClosedTaskFiles {
       if (reset || removed.length) this.forgetHolds();
       else if (!republish) {
         for (const id of taskIds) {
-          if (this.roots.delete(id)) this.holdsDirty = true;
-          if (this.edges.delete(id)) this.holdsDirty = true;
+          if (this.roots.delete(id)) this.brokeWitness();
+          if (this.edges.delete(id)) this.brokeWitness();
         }
       }
       const closedSince = taskIds.some((id) => {
@@ -150,7 +160,23 @@ export class ClosedTaskFiles {
   private forgetHolds(): void {
     this.roots.clear();
     this.edges.clear();
+    this.brokeWitness();
+  }
+
+  private brokeWitness(): void {
     this.holdsDirty = true;
+    this.broken += 1;
+  }
+
+  private async readHolds(candidates: readonly string[]): Promise<RetentionHold[]> {
+    if (this.options.holds) {
+      try {
+        return await this.options.holds(candidates);
+      } catch (caught) {
+        console.warn("[tasks] the record process could not read what holds closed tasks:", caught);
+      }
+    }
+    return this.options.tasks.retentionHolds(candidates);
   }
 
   /** Discard unreachable cycles as well as direct holds a close broke. */
@@ -228,7 +254,8 @@ export class ClosedTaskFiles {
     const checking = new Set([...candidates, ...agedIds]);
     // A lost witness is never permission to delete. A second holder may
     // have appeared since the previous pass without changing the first.
-    const paths = checking.size ? tasks.retentionHolds([...checking]) : [];
+    const broken = this.broken;
+    const paths = checking.size ? await this.readHolds([...checking]) : [];
     const protectedIds = new Set(paths.map(({ id }) => id));
     const left = tasks.retentionFields(
       [...candidates].filter((id) => !protectedIds.has(id) && !agedIds.has(id)),
@@ -251,7 +278,9 @@ export class ClosedTaskFiles {
       if (protectedIds.has(id)) this.held.add(id);
       else this.held.delete(id);
     }
-    this.holdsDirty = false;
+    // A write during the read may have broken a witness it just gave back.
+    if (this.broken === broken) this.holdsDirty = false;
+    else this.forgetHolds();
     this.retry = new Set();
     for (const [deviceId] of back) this.waiting.delete(deviceId);
     const read = new Set<string>();

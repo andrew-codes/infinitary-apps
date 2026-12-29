@@ -5,8 +5,7 @@ import { SQL_VIEWS, type SqlRequest } from "@shared/sql";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { pickFrom, seededRandom } from "../../../tests/helpers/seededRandom";
-import { RUN_CARD_PREFIX } from "../orchestrator/cardIds";
-import { RUN_READER_ROW, readerWroteCard } from "../orchestrator/readerData";
+import { readerWroteCard } from "../orchestrator/readerData";
 import { runCardIdOf } from "../orchestrator/runCards";
 import { CardStore } from "../storage/cardStore";
 import { CardThreadStore } from "../storage/cardThreadStore";
@@ -269,7 +268,7 @@ function buildRecord(seed: number): Built {
       createdAt,
     });
   runCardAt(
-    `<ol class="inf-asks inf-run-rows"><li><p class="inf-muted" ${RUN_READER_ROW}>Read from outside</p><div class="inf-build-facts"><p>The page asks for ${reader()}.</p></div></li></ol>`,
+    `<ol class="inf-asks inf-run-rows"><li><p class="inf-muted">Read from outside</p><div class="inf-build-facts"><p>The page asks for ${reader()}.</p></div></li></ol>`,
     1_002,
   );
   const runTyped = "answer the first row";
@@ -313,8 +312,7 @@ function buildRecord(seed: number): Built {
       priority: 30,
       title,
       meta: author,
-      body:
-        author === "host" ? `<ul><li ${RUN_READER_ROW}>${words()}</li></ul>` : `<p>${words()}</p>`,
+      body: author === "host" ? `<ul><li>${words()}</li></ul>` : `<p>${words()}</p>`,
       actions: [
         { id: actionIds[0] ?? "go", label: first, variant: "primary" },
         { id: "later", label: second, variant: "ghost" },
@@ -518,10 +516,9 @@ describe("the agents' reader fence", () => {
         );
       }
       // A card's title is held exactly when the app counts the card as a
-      // reader's (`readerWroteCard`), when it is an automation run's card,
-      // held whole since an answered row leaves its body, or when, on a
-      // reader's follow-up, it names the title the reader wrote; a card of no
-      // task points at its own read.
+      // reader's (`readerWroteCard`, every automation run's card included)
+      // or when, on a reader's follow-up, it names the title the reader
+      // wrote; a card of no task points at its own read.
       const titles = "SELECT card_id, title FROM v_cards_v1";
       for (const row of rowsOf(await sql.query({ query: titles }), titles).rows) {
         const stored = cards.get(String(row.card_id));
@@ -529,7 +526,7 @@ describe("the agents' reader fence", () => {
         const quotesTitle = Boolean(stored.taskId && followUps.has(stored.taskId));
         const held = String(row.title).startsWith("(reader words: read ");
         expect(held, `seed ${seed}: ${stored.id}`).toBe(
-          readerWroteCard(tasks, stored) || stored.id.startsWith(RUN_CARD_PREFIX) || quotesTitle,
+          readerWroteCard(tasks, stored) || quotesTitle,
         );
         if (held && !stored.taskId)
           expect(row.title).toBe(`(reader words: read card ${stored.id} by id)`);

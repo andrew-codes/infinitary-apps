@@ -17,6 +17,7 @@ import {
   type LiveVoiceSet,
   type LiveVoiceSettings,
   type LiveVoiceSource,
+  type LiveVoiceStyleView,
   type LiveVoiceView,
   liveVoiceApproved,
   liveVoiceMoves,
@@ -24,15 +25,33 @@ import {
   OPENAI_VOICE_MODELS,
   OPENROUTER_GROK_VOICE_MODEL,
 } from "@shared/liveVoice";
+import {
+  LIVE_VOICE_SPEEDS,
+  type LiveVoiceSessionStyle,
+  type LiveVoiceStyleSet,
+  type LiveVoiceStyleSettings,
+  liveVoiceKey,
+  liveVoiceSessionStyle,
+  liveVoiceStyleAbilities,
+  nonStandard,
+  STANDARD_SESSION_STYLE,
+  sameSessionStyle,
+} from "@shared/liveVoiceStyle";
 import { BEDROCK_PROVIDER_ID } from "@shared/providers";
 import type { BedrockVoiceMiss, BedrockVoicePlace, ConnectNova } from "../pi/bedrockVoice";
 import type { OpenAiVoice } from "../pi/openAiVoiceSocket";
 import type { ModelRuntime } from "../pi/types";
-import { CALL_SETUP, TEST_CALL_RESULT, TEST_CALL_WORDS } from "../prompts/liveVoiceCall";
+import {
+  CALL_SETUP,
+  pacedSetup,
+  TEST_CALL_RESULT,
+  TEST_CALL_WORDS,
+} from "../prompts/liveVoiceCall";
 import { requestHeaders } from "../quota/http";
 import type { SettingsStore } from "../storage/settingsStore";
 import { openGptLiveVoice } from "./gptLiveVoice";
 import {
+  GEMINI_CALL_VOICES,
   type GeminiLiveModel,
   geminiVoiceRemoved,
   type LiveVoiceKeys,
@@ -50,6 +69,7 @@ import {
   openRealtimeVoice,
   openSocket,
   REFUSED_SETUP,
+  type SessionFields,
   type Socket,
   type VoiceClosed,
   type VoiceEvents,
@@ -122,7 +142,12 @@ export type VoiceAccount = { id: string; enabled: boolean; kind: string; connect
 export type LiveVoiceModelsOptions = {
   settings: Pick<
     SettingsStore,
-    "getLiveVoice" | "setLiveVoice" | "getLiveVoiceRefusals" | "setLiveVoiceRefusals"
+    | "getLiveVoice"
+    | "setLiveVoice"
+    | "getLiveVoiceRefusals"
+    | "setLiveVoiceRefusals"
+    | "getLiveVoiceStyle"
+    | "setLiveVoiceStyle"
   >;
   keys: LiveVoiceKeys;
   /** This computer's Grok accounts, read at each call. */
@@ -188,7 +213,12 @@ export type OpenedVoice = {
    * click to the click (docs/live-voice.md, "Buttons held for the click").
    */
   namesTurns?: true;
+  /** It calls no tool, so it presses nothing (`talks`, `liveVoiceMoves`). */
+  talks?: true;
 };
+
+/** A session and how it sounds: Standard where the provider refused the style asked for. */
+export type StyledVoice = OpenedVoice & { style: LiveVoiceSessionStyle };
 
 /** Why no session opened; `cause` keeps the provider's own answer for the call's trace (`failureOf`). */
 export class NoVoice extends Error {
@@ -244,8 +274,25 @@ const NAMED_VOICES: Record<
   openrouter: [{ model: OPENROUTER_GROK_VOICE_MODEL, name: GROK_VOICE_NAME }],
 };
 
+/** Why Google's row offers nothing, for each way its list could not be read. */
+const LIST_MISS: Record<
+  Exclude<Awaited<ReturnType<LiveVoiceKeys["models"]>>, { ok: true }>["why"],
+  LiveVoiceLock
+> = {
+  "no-key": "no-key",
+  unavailable: "no-storage",
+  rejected: "key-rejected",
+  region: "list-region",
+  limited: "list-limited",
+  unreachable: "list-unreachable",
+  failed: "list-failed",
+};
+
 export class LiveVoiceModels {
-  private geminiModels: GeminiLiveModel[] = [];
+  /** Google's live models as its list was last read, the ones left out among them; none while no list is held. */
+  private geminiModels: GeminiLiveModel[] | undefined;
+  /** Why the newest read of that list failed. */
+  private geminiMiss: LiveVoiceLock = "no-key";
   private geminiKey: LiveVoiceKeyState = "none";
   /** The Bedrock account Nova Sonic talks on, as its saved settings last read. */
   private bedrock: { accountId: string; place: BedrockVoicePlace } | undefined;
@@ -254,6 +301,8 @@ export class LiveVoiceModels {
   /** The newest pick's test call and the model it tried, kept together until the next write. */
   private lastCheck: { check: LiveVoiceCheck; tried: LiveVoicePick } | undefined;
   private writes = 0;
+  /** The calls open now that move to a new session for a change in how they sound. */
+  private readonly restylable = new Set<VoiceSession>();
 
   constructor(private readonly options: LiveVoiceModelsOptions) {}
 
@@ -292,12 +341,12 @@ export class LiveVoiceModels {
   private async refreshGemini(): Promise<void> {
     if (!this.options.keys.available()) {
       this.geminiKey = "unavailable";
-      this.geminiModels = [];
+      this.geminiModels = undefined;
       return;
     }
     if (!this.options.keys.has()) {
       this.geminiKey = "none";
-      this.geminiModels = [];
+      this.geminiModels = undefined;
       return;
     }
     const listed = await this.options.keys.models();
@@ -307,7 +356,8 @@ export class LiveVoiceModels {
     } else {
       // Only Google's refusal of the key itself says rejected; anything else keeps the last list.
       this.geminiKey = listed.why === "rejected" ? "rejected" : "kept";
-      if (listed.why === "rejected") this.geminiModels = [];
+      if (listed.why === "rejected") this.geminiModels = undefined;
+      this.geminiMiss = LIST_MISS[listed.why];
     }
   }
 
@@ -319,9 +369,9 @@ export class LiveVoiceModels {
       ...(this.grokAccounts().length > 0
         ? [mark({ source: "xai", model: GROK_VOICE_MODEL, name: GROK_VOICE_NAME })]
         : []),
-      ...this.geminiModels.map((row) =>
-        mark({ source: "gemini", model: row.model, name: row.name }),
-      ),
+      ...(this.geminiModels ?? [])
+        .filter((row) => !row.leftOut)
+        .map((row) => mark({ source: "gemini", model: row.model, name: row.name })),
       ...(this.options.openAi.accounts().length > 0
         ? OPENAI_VOICE_MODELS.map((row) => mark({ source: "openai", ...row }))
         : []),
@@ -354,7 +404,7 @@ export class LiveVoiceModels {
           ...(refused ? { refused } : {}),
         }));
       const reason =
-        voices.length || (source === "gemini" && this.geminiKey === "kept")
+        voices.length || (source === "gemini" && this.geminiKey === "kept" && this.geminiModels)
           ? undefined
           : this.lock(source);
       if (!reason) return { source, state: "ready", voices };
@@ -380,6 +430,7 @@ export class LiveVoiceModels {
         return all.length ? "key-only" : "no-account";
       }
       case "gemini":
+        if (this.geminiKey === "kept") return this.geminiMiss;
         return this.geminiKey === "unavailable"
           ? "no-storage"
           : this.geminiKey === "rejected"
@@ -419,8 +470,89 @@ export class LiveVoiceModels {
       approvals: settings.approvals,
       approvalVersion: LIVE_VOICE_APPROVAL_VERSION,
       sources: this.catalog(),
+      ...this.geminiLeftOut(),
+      style: this.styleView(pick),
       ...(this.lastCheck ? { check: this.lastCheck.check, tried: this.lastCheck.tried } : {}),
     };
+  }
+
+  /** What Google's list held when every live voice in it is one left out. */
+  private geminiLeftOut(): Pick<LiveVoiceView, "geminiLeftOut"> {
+    const { geminiModels } = this;
+    if (!geminiModels?.length || geminiModels.some((row) => !row.leftOut)) return {};
+    return {
+      geminiLeftOut: {
+        names: geminiModels.map((row) => row.name),
+        supported: [...GEMINI_CALL_VOICES],
+      },
+    };
+  }
+
+  /** How it sounds for the view: the shared pace and wait, and what the pick takes. */
+  private styleView(pick: LiveVoicePick | null): LiveVoiceStyleView {
+    const saved = this.options.settings.getLiveVoiceStyle();
+    if (!pick) return { pace: saved.pace, wait: saved.wait };
+    const abilities = liveVoiceStyleAbilities(pick);
+    const style = liveVoiceSessionStyle(saved, pick, abilities);
+    const refused = saved.refused?.[liveVoiceKey(pick)];
+    const turnedDown = refused && sameSessionStyle(refused, style) ? nonStandard(refused) : [];
+    return {
+      pace: saved.pace,
+      wait: saved.wait,
+      pick: {
+        ...pick,
+        speakers: [...abilities.speakers],
+        standard: abilities.standard,
+        speaker: style.speaker ?? null,
+        pace: abilities.pace,
+        wait: abilities.wait,
+        sample: true,
+        ...(turnedDown.length ? { refused: turnedDown } : {}),
+      },
+    };
+  }
+
+  /**
+   * A change to how calls sound, from Settings or the first mate. It writes
+   * only the style row, so the pick, its approvals and the provider a call
+   * reaches stay as they were; a call open now moves to it at its next pause.
+   * Choosing any setting clears the refusals it touches, so the next session
+   * tries it again.
+   */
+  setStyle(sent: LiveVoiceStyleSet): LiveVoiceView {
+    const saved = this.options.settings.getLiveVoiceStyle();
+    const next: LiveVoiceStyleSettings = { ...saved, speakers: { ...saved.speakers } };
+    if (sent.pace) next.pace = sent.pace;
+    if (sent.wait) next.wait = sent.wait;
+    const refused = { ...saved.refused };
+    if (sent.speaker) {
+      const { speaker, ...pick } = sent.speaker;
+      const key = liveVoiceKey(pick);
+      const abilities = liveVoiceStyleAbilities(pick);
+      if (speaker !== null && !abilities.speakers.some((row) => row.id === speaker))
+        // i18n-exempt: a refusal the first mate reads; Settings offers only listed speakers
+        throw new Error(`${speaker} is not one of ${pick.model}'s voices`);
+      if (speaker === null || speaker === abilities.standard) delete next.speakers[key];
+      else next.speakers[key] = speaker;
+      delete refused[key];
+    }
+    // Pace and wait are every model's, so choosing either clears every model's refusal.
+    const paced = sent.pace !== undefined || sent.wait !== undefined;
+    const { refused: _was, ...rest } = next;
+    const written: LiveVoiceStyleSettings =
+      !paced && Object.keys(refused).length ? { ...rest, refused } : rest;
+    this.options.settings.setLiveVoiceStyle(written);
+    for (const session of this.restylable) session.restyle?.();
+    return this.view();
+  }
+
+  /** Keeps the style a provider refused for its model, which that model's calls open without. */
+  private markStyleRefused(pick: LiveVoicePick, style: LiveVoiceSessionStyle): void {
+    const saved = this.options.settings.getLiveVoiceStyle();
+    this.options.settings.setLiveVoiceStyle({
+      ...saved,
+      refused: { ...saved.refused, [liveVoiceKey(pick)]: style },
+    });
   }
 
   /**
@@ -472,8 +604,16 @@ export class LiveVoiceModels {
   /** The Gemini key from Settings' form; the list is read again with it. */
   async setKey(key: string): Promise<LiveVoiceView> {
     await this.options.keys.set(key);
+    // With no voice to offer, the replaced key's list would stand as this key's if this key's
+    // first read fails, and hide why it did.
+    if (!this.geminiModels?.some((row) => !row.leftOut)) this.geminiModels = undefined;
     await this.refreshGemini();
     return this.view();
+  }
+
+  /** The key changed in Secrets, not through Settings' form: the list is read again with it. */
+  keyGiven(): Promise<void> {
+    return this.refreshGemini();
   }
 
   async removeKey(): Promise<LiveVoiceView> {
@@ -506,26 +646,120 @@ export class LiveVoiceModels {
       ...(this.options.quietTimes ? { times: this.options.quietTimes } : {}),
     });
     if (!first) throw new NoVoice({ outcome: "unreachable", reason: "network" });
-    return { ...first, session };
+    return { ...first, session: this.restyled(session) };
   }
 
-  private openOn(
+  /**
+   * How a sample of the pick would sound if it opened now, or why none may
+   * open: its source's approval screen comes first, and a voice no sign-in
+   * reaches is not asked.
+   */
+  sampleStyle(pick: LiveVoicePick): LiveVoiceSessionStyle | "approve" | "unavailable" {
+    if (!liveVoiceApproved(this.options.settings.getLiveVoice(), pick.source)) return "approve";
+    return this.reachable(pick) ? this.askedStyle(pick) : "unavailable";
+  }
+
+  /**
+   * Opens one session that reads a sample (`VoiceSamples`), in the style its
+   * press asked for: the settings may have changed since.
+   */
+  async openSample(
+    pick: LiveVoicePick,
+    style: LiveVoiceSessionStyle,
+    setup: VoiceSetup,
+    events: VoiceEvents,
+  ): Promise<StyledVoice> {
+    if (typeof this.sampleStyle(pick) === "string") throw new NoVoice("unavailable");
+    return this.openOn(pick, setup, events, undefined, style);
+  }
+
+  /** The style saved for the pick, or Standard while its provider's refusal of that style stands. */
+  private askedStyle(pick: LiveVoicePick): LiveVoiceSessionStyle {
+    const saved = this.options.settings.getLiveVoiceStyle();
+    const style = liveVoiceSessionStyle(saved, pick, liveVoiceStyleAbilities(pick));
+    const refused = saved.refused?.[liveVoiceKey(pick)];
+    return refused && sameSessionStyle(refused, style) ? STANDARD_SESSION_STYLE : style;
+  }
+
+  /** The call's session, told of a change in how it sounds until it closes. */
+  private restyled(session: VoiceSession): VoiceSession {
+    this.restylable.add(session);
+    return {
+      ...session,
+      close: () => {
+        this.restylable.delete(session);
+        session.close();
+      },
+    };
+  }
+
+  /**
+   * Opens one session on the pick, in the style saved for it now unless one
+   * is named, so each session of a quiet call takes the newest. A provider that refuses a setup
+   * with a setting away from Standard gets one more at Standard, and the
+   * style it refused is kept, so its calls open at Standard until the person
+   * changes it. A test call opens at Standard, since it checks the model.
+   */
+  private async openOn(
     pick: LiveVoicePick,
     setup: VoiceSetup,
     events: VoiceEvents,
     carry?: Carry,
+    asked = this.askedStyle(pick),
+  ): Promise<StyledVoice> {
+    try {
+      return await this.openStyled(pick, setup, events, carry, asked);
+    } catch (error) {
+      const turnedDown =
+        error instanceof NoVoice &&
+        typeof error.why !== "string" &&
+        error.why.outcome === "refused" &&
+        nonStandard(asked).length > 0;
+      if (!turnedDown) throw error;
+      const opened = await this.openStyled(pick, setup, events, carry, STANDARD_SESSION_STYLE);
+      this.markStyleRefused(pick, asked);
+      return opened;
+    }
+  }
+
+  /** One session in one style: each setting in the field its provider takes, else in words. */
+  private async openStyled(
+    pick: LiveVoicePick,
+    plain: VoiceSetup,
+    events: VoiceEvents,
+    carry: Carry | undefined,
+    style: LiveVoiceSessionStyle,
+  ): Promise<StyledVoice> {
+    const abilities = liveVoiceStyleAbilities(pick);
+    const setup = abilities.pace === "words" ? pacedSetup(plain, style.pace) : plain;
+    const fields: SessionFields = {
+      ...(style.speaker ? { speaker: style.speaker } : {}),
+      ...(abilities.pace === "field" && style.pace !== "standard"
+        ? { speed: LIVE_VOICE_SPEEDS[style.pace] }
+        : {}),
+      ...(style.wait === "longer" ? { longerWait: true } : {}),
+    };
+    return { ...(await this.openAt(pick, setup, events, carry, fields)), style };
+  }
+
+  private openAt(
+    pick: LiveVoicePick,
+    setup: VoiceSetup,
+    events: VoiceEvents,
+    carry: Carry | undefined,
+    fields: SessionFields,
   ): Promise<OpenedVoice> {
     switch (pick.source) {
       case "xai":
-        return this.openGrok(pick.model, setup, events, carry);
+        return this.openGrok(pick.model, setup, events, carry, fields);
       case "gemini":
-        return this.openGemini(pick.model, setup, events, carry);
+        return this.openGemini(pick.model, setup, events, carry, fields);
       case "bedrock":
-        return this.openNova(pick.model, setup, events, carry);
+        return this.openNova(pick.model, setup, events, carry, fields);
       case "openai":
-        return this.openOpenAi(pick.model, setup, events, carry);
+        return this.openOpenAi(pick.model, setup, events, carry, fields);
       case "openrouter":
-        return this.openOpenRouter(pick.model, setup, events, carry);
+        return this.openOpenRouter(pick.model, setup, events, carry, fields);
     }
   }
 
@@ -533,7 +767,8 @@ export class LiveVoiceModels {
     model: string,
     setup: VoiceSetup,
     events: VoiceEvents,
-    carry?: Carry,
+    carry: Carry | undefined,
+    fields: SessionFields,
   ): Promise<OpenedVoice> {
     await this.refreshBedrock();
     const held = this.bedrock;
@@ -544,6 +779,7 @@ export class LiveVoiceModels {
         setup,
         events,
         ...(carry ? { carry } : {}),
+        fields,
       }),
     );
     return {
@@ -557,7 +793,8 @@ export class LiveVoiceModels {
     model: string,
     setup: VoiceSetup,
     events: VoiceEvents,
-    carry?: Carry,
+    carry: Carry | undefined,
+    fields: SessionFields,
   ): Promise<OpenedVoice> {
     const accountId = this.options.openAi.accounts()[0];
     if (!accountId) throw new NoVoice({ outcome: "unreachable", reason: "no-account" });
@@ -570,6 +807,7 @@ export class LiveVoiceModels {
             setup,
             events,
             ...(carry ? { carry } : {}),
+            fields,
           })
         : openRealtimeVoice({
             socket: await open({ protocol: "realtime", model }),
@@ -577,6 +815,7 @@ export class LiveVoiceModels {
             setup,
             events,
             ...(carry ? { carry } : {}),
+            fields,
           }),
     );
     return {
@@ -584,6 +823,7 @@ export class LiveVoiceModels {
       model: { provider: "openai", id: model },
       accountId,
       ...namesTurns({ source: "openai", model }),
+      ...(liveVoiceMoves({ source: "openai", model }) === "talks" ? { talks: true } : {}),
     };
   }
 
@@ -591,7 +831,8 @@ export class LiveVoiceModels {
     model: string,
     setup: VoiceSetup,
     events: VoiceEvents,
-    carry?: Carry,
+    carry: Carry | undefined,
+    fields: SessionFields,
   ): Promise<OpenedVoice> {
     const account = this.openRouterAccount();
     if (!account) throw new NoVoice({ outcome: "unreachable", reason: "no-account" });
@@ -608,6 +849,7 @@ export class LiveVoiceModels {
         setup,
         events,
         ...(carry ? { carry } : {}),
+        fields,
       }),
     );
     return {
@@ -622,7 +864,8 @@ export class LiveVoiceModels {
     model: string,
     setup: VoiceSetup,
     events: VoiceEvents,
-    carry?: Carry,
+    carry: Carry | undefined,
+    fields: SessionFields,
   ): Promise<OpenedVoice> {
     const account = this.grokAccounts()[0];
     if (!account) throw new NoVoice({ outcome: "unreachable", reason: "no-account" });
@@ -650,6 +893,7 @@ export class LiveVoiceModels {
         setup,
         events,
         ...(carry ? { carry } : {}),
+        fields,
       }),
     );
     return {
@@ -664,7 +908,8 @@ export class LiveVoiceModels {
     model: string,
     setup: VoiceSetup,
     events: VoiceEvents,
-    carry?: Carry,
+    carry: Carry | undefined,
+    fields: SessionFields,
   ): Promise<OpenedVoice> {
     const token = await this.options.keys.token();
     if (!token.ok) {
@@ -691,6 +936,7 @@ export class LiveVoiceModels {
         setup,
         events,
         ...(carry ? { carry } : {}),
+        fields,
         ...(this.options.openSocket ? { open: this.options.openSocket } : {}),
       }),
     );
@@ -788,7 +1034,13 @@ export class LiveVoiceModels {
       },
     };
     try {
-      opened = await this.openOn(pick, { ...CALL_SETUP, typed: TEST_CALL_WORDS }, events);
+      opened = await this.openOn(
+        pick,
+        { ...CALL_SETUP, typed: TEST_CALL_WORDS },
+        events,
+        undefined,
+        STANDARD_SESSION_STYLE,
+      );
     } catch (error) {
       return error instanceof NoVoice && typeof error.why !== "string"
         ? error.why

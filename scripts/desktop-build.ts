@@ -35,6 +35,8 @@ export const DESKTOP_BUILD: readonly string[] = [
   "scripts/moduleRunner.ts",
   "scripts/build-load-supervisor.ts",
   "scripts/fseventsd-restart.c",
+  "scripts/folder-watch.c",
+  "scripts/task-keeper.c",
   "scripts/bundled-packages.ts",
   "scripts/ascii-source.ts",
   "scripts/minify-main.ts",
@@ -43,6 +45,7 @@ export const DESKTOP_BUILD: readonly string[] = [
   "scripts/clone-or-copy.ts",
   "scripts/ensure-electron-installed.mjs",
   "scripts/ensure-bundled-git.ts",
+  "scripts/repair-koffi-calls.ts",
   "scripts/build-tailscale.ts",
   "scripts/build-git-launcher.ts",
   "scripts/git-launcher.c",
@@ -55,6 +58,7 @@ export const DESKTOP_BUILD: readonly string[] = [
   "scripts/linux-recipes.ts",
   "scripts/generate-messages.ts",
   "scripts/github-errors.ts",
+  "scripts/web-bridge.ts",
 ];
 
 /**
@@ -72,6 +76,7 @@ export const BUILD_SCRIPTS_THAT_SHIP_NOTHING: Readonly<Record<string, string>> =
   "scripts/page-bundle-fence.ts": "it only refuses a page build that imports the message contract",
   "scripts/phone-android.ts":
     "the message compiler imports it only to write the Android app's files, which the desktop build never packages",
+  "scripts/phone-files.ts": "it only writes the phone builds' files, which the desktop build never packages",
   "scripts/release-notes.ts":
     "the build's catalog is a development one; a release packages the notes job's catalog",
 };

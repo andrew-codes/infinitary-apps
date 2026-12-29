@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "hours-only-in-computer-settings",
+      "kind": "improvement",
+      "area": "devices",
+      "title": "A computer's hours now come only from its own setting",
+      "body": "The model that picks a computer for new work no longer reads the clock, so each computer's hours hold whichever model you use. A standing direction that names hours, such as \"use the MacBook only from 2 to 8 AM\", no longer keeps or moves work: set those hours under Can take work in Settings → Devices, or ask your first mate to. A direction such as \"not while I am using it\" still holds back new tasks while one of your own models makes the choice, but no longer moves or pauses work already running. If you cancel a move the hours asked for, that task now stays where it is until it finishes.",
+      "noPicture": "The Settings row for a computer's hours is unchanged; what changed is which words the app follows when it places work.",
+      "docsSite": [
+        "your-other-computers"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

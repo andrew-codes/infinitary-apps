@@ -183,5 +183,8 @@ La tarjeta desaparece de todas las ventanas en cuanto se abre Secretos.
   Comprueba que ambas computadoras estén en la misma red privada y que el puerto 47623 tenga paso, como en el paso 3.
 - **Infinitary se detuvo y no sabes por qué.**
   `infinitary status` dice por qué se detuvo la última vez, y el log que nombró `infinitary start-at-boot` dice el resto.
+- **Una tarea espera a macOS en una Mac que nadie usa en persona.**
+  macOS pregunta en la pantalla de esa Mac, y la tarea nombra la pregunta.
+  Consulta [macOS pregunta por archivos o carpetas](/es/troubleshooting/#macos-asks-about-files-or-folders).
 
 Consulta también [Tus otras computadoras](/es/your-other-computers/) y [Solución de problemas](/es/troubleshooting/).

@@ -78,12 +78,11 @@ test("Always allow on a computer that runs work lets a later task of the project
   await resizeWindow(app, page, { width: 1280, height: 860 });
   // Trusted fixture entry only; the crewmates' command, the card and the runs stay real.
   const put = await app.evaluate(
-    async (_electron, input) => {
-      const saved = await (
-        globalThis as SecretsJourneyGlobal
-      ).secretsJourney.core.services.secrets.put(input);
-      return { saved: saved.saved?.ref, message: saved.message };
-    },
+    (_electron, input) =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+        const saved = await core.services.secrets.put(input);
+        return { saved: saved.saved?.ref, message: saved.message };
+      }),
     { ...ENTRY, value: TOKEN, expectedVersion: 0, expectedRevision: null },
   );
   expect(put).toMatchObject({ saved: ENTRY.ref });

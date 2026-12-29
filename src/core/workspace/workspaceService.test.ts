@@ -6,18 +6,25 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { BATCH_BRANCH_PREFIX } from "@shared/batches";
-import { describe, expect, it, vi } from "vitest";
+import { said } from "@shared/i18n/said";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { giveToAnother, takeBack } from "../../../tests/helpers/anothersFolders";
+import { heldProgram } from "../../../tests/helpers/heldProgram";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { emptyService, service } from "../../../tests/helpers/workspaceServices";
 import { captureLoginPath, resetLoginPathForTests } from "../hostEnv";
 import { writeLoginShellStub } from "../loginShellStub";
 import { appPathsFor } from "../paths";
+import { processRoots } from "../placed/processRoots";
+import { removeAll } from "../removeWhole";
 import * as gitCommands from "./git";
 import { git } from "./git";
+import { installSaid } from "./installText";
 import { checkLocalMergeTree, LocalMergeConflict } from "./localLand";
 import { branchNameRefusal, nameTaskBranch, taskBranchStem } from "./taskBranches";
 import { keptRefFor, WorkspaceService } from "./workspaceService";
@@ -86,6 +93,19 @@ describe("dependency install at commission (interaction P0, WI-7)", () => {
     writeFileSync(join(cwd, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
     return { workspace, cwd };
   }
+
+  // INF-18541's approved plan never ends a program the app runs for itself, which this mark names.
+  it("marks a running install as the app's own work until it ends", async () => {
+    const pnpm = join(scratchDir("infinitary-pnpm-"), "pnpm-held.sh");
+    const held = heldProgram(pnpm);
+    const { workspace, cwd } = directoryWithLockfile(pnpm);
+    const installing = workspace.installDependencies(cwd);
+    const pid = await held.started();
+    expect([...processRoots.readOwnWork()]).toEqual([pid]);
+    await held.release();
+    expect((await installing).outcome).toBe("offline");
+    expect([...processRoots.readOwnWork()]).toEqual([]);
+  });
 
   it("falls back to an online frozen install when the store misses a package", async () => {
     const stub = stubPnpm(scratchDir("infinitary-pnpm-"), 1, 0);
@@ -184,6 +204,23 @@ describe("dependency install at commission (interaction P0, WI-7)", () => {
     expect(await workspace.installDependencies(cwd)).toEqual({ outcome: "skipped" });
     expect(stub.calls()).toEqual([]);
   });
+
+  // The ask: no install the app runs in a working copy writes to or deletes
+  // from another folder. A copy a task brings along can hold its own link.
+  it.each(["node_modules", "packages/web/node_modules", "node_modules/.pnpm"])(
+    "runs nothing through a %s that links outside the working copy, and says why",
+    async (place) => {
+      const stub = stubPnpm(scratchDir("infinitary-pnpm-"), 0, 0);
+      const { workspace, cwd } = directoryWithLockfile(stub.bin);
+      mkdirSync(dirname(join(cwd, place)), { recursive: true });
+      symlinkSync(scratchDir("infinitary-others-modules-"), join(cwd, place));
+      const install = await workspace.installDependencies(cwd);
+      expect(stub.calls()).toEqual([]);
+      if (install.outcome === "skipped") throw new Error("the refusal left no line to read");
+      // Not the failed install's line, which tells the crewmate to run it itself.
+      expect(installSaid(install)).toEqual(said("recordNoteCrewDependenciesLeadOut"));
+    },
+  );
 
   it("lists every fm/task-* branch with the task id it names, and nothing else", async () => {
     const { paths, workspace } = await service();
@@ -869,6 +906,58 @@ describe("worktree deletion off the settle path (character-jank scout)", () => {
     expect(readdirSync(paths.worktreeTrashDir)).toEqual([]);
     // No trash dir at all is nothing to do.
     new WorkspaceService(appPathsFor(scratchDir("infinitary-ws-"))).sweepTrash();
+  });
+
+  // INF-18986, and #1368 from outside: a working copy holding a folder left read-only, as Go
+  // leaves its module cache, stayed in the trash for good, at every later start too.
+  it.each([
+    { left: "a read-only folder in it", readOnly: ["go", "rivet@v1.2.0"] },
+    { left: "its own folder read-only", readOnly: [] },
+  ])("deletes a retired copy whole with $left", async ({ readOnly }) => {
+    const paths = appPathsFor(scratchDir("infinitary-ws-"));
+    onTestFinished(() => void removeAll(paths.userData));
+    const workspace = new WorkspaceService(paths, { pool: false });
+    const ws = await workspace.createTaskWorktree("baba9999");
+    mkdirSync(join(ws.cwd, "go", "rivet@v1.2.0"), { recursive: true });
+    writeFileSync(join(ws.cwd, "go", "rivet@v1.2.0", "rivet.go"), "package rivet\n");
+    chmodSync(join(ws.cwd, ...readOnly), 0o555);
+
+    await workspace.removeTaskWorktree(ws);
+    await workspace.deletionsSettled();
+
+    expect(existsSync(ws.cwd)).toBe(false);
+    expect(readdirSync(paths.worktreeTrashDir)).toEqual([]);
+  });
+
+  // INF-18986: a purge reads this answer to say what stayed where the person asked for the delete.
+  it("empties the trash of what an earlier version left there, and answers what another account owns", async () => {
+    const paths = appPathsFor(scratchDir("infinitary-ws-"));
+    onTestFinished(() => void removeAll(paths.userData));
+    onTestFinished(() => takeBack(paths.userData));
+    const left = (copy: string) => {
+      const cache = join(paths.worktreeTrashDir, copy, "go", "rivet@v1.2.0");
+      mkdirSync(cache, { recursive: true });
+      writeFileSync(join(cache, "rivet.go"), "package rivet\n");
+      return cache;
+    };
+    chmodSync(left("copy-1-0a1b2c3d"), 0o555);
+    giveToAnother(left("copy-2-4e5f6a7b"));
+    const workspace = new WorkspaceService(paths, { pool: false });
+
+    const refusals = await workspace.emptyTrash();
+
+    expect(readdirSync(paths.worktreeTrashDir)).toEqual(["copy-2-4e5f6a7b"]);
+    expect(refusals.map((refusal) => (refusal as Error).message)).toEqual([
+      expect.stringContaining(
+        join(paths.worktreeTrashDir, "copy-2-4e5f6a7b", "go", "rivet@v1.2.0", "rivet.go"),
+      ),
+    ]);
+
+    takeBack(paths.userData);
+    chmodSync(join(paths.worktreeTrashDir, "copy-2-4e5f6a7b", "go", "rivet@v1.2.0"), 0o555);
+    workspace.sweepTrash();
+    await workspace.deletionsSettled();
+    expect(readdirSync(paths.worktreeTrashDir)).toEqual([]);
   });
 
   it("never moves aside a tree outside the app's worktrees area", async () => {

@@ -46,6 +46,8 @@ export const taskStopSchema = z.object({
   cwd: z.string().max(4096).optional(),
   /** When it was registered, in ms since the epoch. */
   at: z.number().int().nonnegative(),
+  /** Registered by a task whose commands run in a container: it runs in one, and never on the computer. */
+  inside: z.literal(true).optional(),
 });
 export type TaskStop = z.infer<typeof taskStopSchema>;
 

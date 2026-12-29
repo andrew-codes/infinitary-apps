@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "chrome-reach-test-either-event-order",
+      "reason": "A test only: the Chrome check of Allow once accepts the page's own call by its site or its whole address, whichever Chrome's order of events gives. Nothing a person sees changes."
+    }
+  ]
+}

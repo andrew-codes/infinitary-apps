@@ -262,7 +262,7 @@ describe("reading the catalog from the client", () => {
 
   it("asks the client for its models, sends no prompt, and closes the session", async () => {
     const { factory, seen } = fakeQuery(LIVE_ROWS);
-    const rows = await readClaudeModelCatalog({ factory });
+    const rows = await readClaudeModelCatalog({ factory, network: async () => ({}) });
     expect(canonicalClaudeModelIds(rows)).toContain("claude-fable-5-1");
     expect(seen.prompted).toEqual([]);
     expect(seen.closed).toBe(1);
@@ -270,7 +270,7 @@ describe("reading the catalog from the client", () => {
 
   it("opens the session under the production credential boundary", async () => {
     const { factory, seen } = fakeQuery(LIVE_ROWS);
-    await readClaudeModelCatalog({ factory });
+    await readClaudeModelCatalog({ factory, network: async () => ({}) });
     const env = seen.options?.env ?? {};
     // CD-1=B: with no folder given, the machine's default login, and nothing
     // ambient. A set config dir would read another folder's Keychain item.
@@ -289,7 +289,7 @@ describe("reading the catalog from the client", () => {
   it("opens the session on an account's own folder when one is given", async () => {
     const { factory, seen } = fakeQuery(LIVE_ROWS);
     const ownFolder = "/Users/sam/.claude-infinitary-a1b2c3d4";
-    await readClaudeModelCatalog({ factory, configDir: ownFolder });
+    await readClaudeModelCatalog({ factory, network: async () => ({}), configDir: ownFolder });
     expect(seen.options?.env?.CLAUDE_CONFIG_DIR).toBe(ownFolder);
   });
 
@@ -304,9 +304,9 @@ describe("reading the catalog from the client", () => {
         }),
       };
     })();
-    await expect(readClaudeModelCatalog({ factory, timeoutMs: 10 })).rejects.toThrow(
-      /did not list its models/,
-    );
+    await expect(
+      readClaudeModelCatalog({ factory, network: async () => ({}), timeoutMs: 10 }),
+    ).rejects.toThrow(/did not list its models/);
     // An unreadable catalog must never look like an empty one: it throws,
     // and the client it spawned does not outlive the attempt.
     expect(seen.closed).toBe(1);
@@ -337,7 +337,7 @@ describe("reading the catalog from the client", () => {
       };
     };
     const stop = new AbortController();
-    const read = readClaudeModelCatalog({ factory, stop: stop.signal });
+    const read = readClaudeModelCatalog({ factory, network: async () => ({}), stop: stop.signal });
     await vi.waitFor(() => expect(child).toBeDefined());
     // Stopped only once the client is up, so it exits on its own terms.
     await new Promise((resolve) => child?.stdout?.once("data", resolve));
@@ -356,9 +356,9 @@ describe("reading the catalog from the client", () => {
     };
     const stop = new AbortController();
     stop.abort();
-    await expect(readClaudeModelCatalog({ factory, stop: stop.signal })).rejects.toBeInstanceOf(
-      IdleClaudeQueryStopped,
-    );
+    await expect(
+      readClaudeModelCatalog({ factory, network: async () => ({}), stop: stop.signal }),
+    ).rejects.toBeInstanceOf(IdleClaudeQueryStopped);
     expect(started).toBe(0);
   });
 });

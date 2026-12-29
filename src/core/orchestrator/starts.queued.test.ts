@@ -778,7 +778,7 @@ describe("the task graph (R1)", () => {
     expect(wakes().map((row) => [row.ref, renderWake(row)])).toEqual([
       [
         "tell-item",
-        `[fm-op] queued side-effect task tell-item ${tasks.get("tell-item")?.key} "Tell the issue how the fix ended" stays unstarted: every task it waits on closed with nothing merged (${tasks.get("plan")?.key} "Plan the negative reading fix" (answered)), so nothing has shipped for its outside action to tell. Read its goal and the person's standing directions first: they may already record the captain's word on what the outside item hears. When another task now carries the work it tells of, link it with link_tasks blocks from that task to ${tasks.get("tell-item")?.key}, so it waits on that work. When its goal says the outside item hears anyway, start it with update_task start_now. When nothing is left to tell, drop it with update_task drop and a reason, with replaced_by naming the task that covers it when one does. Ask the captain on a card naming it in task_id only when neither its goal nor the directions say.`,
+        `[fm-op] queued side-effect task tell-item ${tasks.get("tell-item")?.key} "Tell the issue how the fix ended" stays unstarted: every task it waits on closed with nothing merged (${tasks.get("plan")?.key} "Plan the negative reading fix" (answered)), so nothing has shipped for its outside action to tell. Read its goal and the person's standing directions first: they may already record the captain's word on what the outside item hears. When another task now carries the work it tells of, link it with infinitary-task-axi link blocks from that task to ${tasks.get("tell-item")?.key}, so it waits on that work. When its goal says the outside item hears anyway, start it with infinitary-task-axi update start_now. When nothing is left to tell, drop it with infinitary-task-axi update drop and a reason, with replaced_by naming the task that covers it when one does. Ask the captain on a card naming it in task_id only when neither its goal nor the directions say.`,
       ],
     ]);
 
@@ -1057,7 +1057,7 @@ describe("the task graph (R1)", () => {
     expect(live).toContain(`${a.key} "A"`);
     expect(live).toContain(`${c.key} "C"`);
     expect(live).toContain(
-      "It starts when that work closes, or on batched pull requests when the work it builds on is approved to merge, unless its needs_merge names that work. When only part of that work gives what it needs, split that part into its own task or fold this task into it; remove a wait with link_tasks remove only when it names the wrong task.",
+      "It starts when that work closes, or on batched pull requests when the work it builds on is approved to merge, unless its needs_merge names that work. When only part of that work gives what it needs, split that part into its own task or fold this task into it; remove a wait with infinitary-task-axi link remove only when it names the wrong task.",
     );
     expect(live).not.toContain("to start it sooner");
     expect(live).toContain("Dropping a blocker never clears its wait.");
@@ -1068,7 +1068,7 @@ describe("the task graph (R1)", () => {
     const dead = await supervisor.starts.startQueuedNow(b.key);
     expect(dead).toContain(`${a.key} "A" (dropped)`);
     expect(dead).toContain(
-      `remove the dead edge blocks ${a.key} -> ${b.key} with link_tasks remove; it can start once the rest is done.`,
+      `remove the dead edge blocks ${a.key} -> ${b.key} with infinitary-task-axi link remove; it can start once the rest is done.`,
     );
     expect(dead).not.toContain(`blocks ${c.key}`);
     expect(dead).not.toMatch(/drop the blocker/i);
@@ -1085,7 +1085,7 @@ describe("the task graph (R1)", () => {
     expect(deadOnly).toContain("Dropped work never clears a wait: remove the dead edges");
     expect(deadOnly).toContain(`blocks ${a.key} -> ${b.key}`);
     expect(deadOnly).toContain(`blocks ${c.key} -> ${b.key}`);
-    expect(deadOnly).toMatch(/with link_tasks remove\.$/);
+    expect(deadOnly).toMatch(/with infinitary-task-axi link remove\.$/);
 
     expect(supervisor.intake.unlinkTasks(a.key, b.key, "blocks")).toMatch(/^Removed/);
     expect(supervisor.intake.unlinkTasks(c.key, b.key, "blocks")).toMatch(/^Removed/);
@@ -1487,6 +1487,27 @@ describe("the task graph (R1)", () => {
     await tick();
     expect(tasks.get(result.task.id)?.parentId).toBeNull();
     expect(crewmate.promptCalls[0]).toContain("The draft is written; tests remain.");
+  });
+
+  // INF-20218's review: Start again waits on the clean-up its predecessor's own close began.
+  it("start again starts though the discard it waits on cannot remove the old working copy", async () => {
+    const { supervisor, tasks, workspace } = setup(fakeCrewmate());
+    const old = seedTask(tasks, {
+      id: "stuck-copy",
+      title: "Chart the harbour",
+      status: "idle",
+      worktreeDir: "/stuck-copy",
+      branch: "fm/task-stuck-copy",
+    });
+    const removal = deferred<never>();
+    vi.mocked(workspace.retireTaskWorktree).mockReturnValueOnce(removal.promise);
+    const discarded = supervisor.settling.settle.settleTask(old.id, "discard", true);
+    await vi.waitFor(() => expect(workspace.retireTaskWorktree).toHaveBeenCalledOnce());
+    const result = supervisor.starts.startAgain(old.id);
+    if (!result.ok) throw new Error(result.text);
+    removal.reject(new Error("the folder is in use"));
+    await Promise.allSettled([discarded, result.started]);
+    await vi.waitFor(() => expect(tasks.get(result.task.id)?.status).toBe("active"));
   });
 
   // Intent: INF-6426 piece A. An offer row's reproduce step started again is

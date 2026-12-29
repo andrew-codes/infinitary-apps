@@ -1,4 +1,3 @@
-import { type FSWatcher, watch } from "node:fs";
 import {
   type ManagedPolicy,
   POLICY_KEY_RULES,
@@ -8,6 +7,7 @@ import {
 } from "@shared/managedPolicy";
 import { ReadDrain } from "@shared/readOrder";
 import { REMOTE_KINDS, type RemoteKind, someRemoteAllowed } from "@shared/remoteAccess";
+import { type FolderWatcher, watchFolder } from "../folderWatch";
 import { hostPlatform } from "../platform";
 import type { StandIns } from "../standIns";
 import {
@@ -142,7 +142,7 @@ export class ManagedPolicyOwner {
   /** One per set of kinds asked for, aborted while the policy leaves none of them open. */
   private readonly remote = new Map<string, { kinds: readonly RemoteKind[]; c: AbortController }>();
   private readonly listeners = new Set<Listener>();
-  private readonly watchers = new Map<string, FSWatcher>();
+  private readonly watchers = new Map<string, FolderWatcher>();
   private poll: NodeJS.Timeout | undefined;
   private settle: NodeJS.Timeout | undefined;
   private readonly reads = new ReadDrain();
@@ -469,7 +469,7 @@ export class ManagedPolicyOwner {
       const held = this.watchers.get(folder);
       if (there && !held) {
         try {
-          const watcher = watch(folder, { persistent: false }, () => this.changed());
+          const watcher = watchFolder(folder, { persistent: false }, () => this.changed());
           watcher.on("error", () => {
             watcher.close();
             this.watchers.delete(folder);

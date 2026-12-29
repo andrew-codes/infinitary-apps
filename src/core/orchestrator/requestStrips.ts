@@ -30,12 +30,13 @@ const RELEASE_FILE_CALLS: Record<
   bitbucket: undefined,
 };
 
-/** What the captain's yes on the marked action is kept as, drawn by the host after the lint. */
-export function allowsStrip(label: string, covers: string): string {
+/** What the captain's yes on the marked action is kept as, drawn by the host after the lint; `onlyIf` is the markup naming the answers it waits on. */
+export function allowsStrip(label: string, covers: string, onlyIf = ""): string {
   return [
     '<section class="inf-call" data-inf-call="allows">',
     `<div class="inf-call-k">${escapeCardText(label)} is kept as your yes to</div>`,
     `<div class="inf-call-line" data-inf-call-line>${escapeCardText(covers.trim())}</div>`,
+    onlyIf,
     '<p class="inf-muted">It holds for the rest of this task, its review, a retry on a stronger model and any task that takes over its work. Tell the first mate to take it back.</p>',
     "</section>",
   ].join("");
@@ -47,7 +48,11 @@ export function allowsStrip(label: string, covers: string): string {
  * as the gate stopped it, from the task's own record, never the crewmate's
  * words for it.
  */
-export function gateStrip(label: string, call: { tool: string; input: string }): string {
+export function gateStrip(
+  label: string,
+  call: { tool: string; input: string },
+  onlyIf = "",
+): string {
   let input = call.input;
   try {
     input = JSON.stringify(JSON.parse(input), null, 2);
@@ -59,6 +64,7 @@ export function gateStrip(label: string, call: { tool: string; input: string }):
     `<div class="inf-call-k">${escapeCardText(m.cardGateStripHeading({ label }))}</div>`,
     `<div class="inf-call-line" data-inf-call-line>${escapeCardText(call.tool)}</div>`,
     `<pre data-inf-call-body>${escapeCardText(input)}</pre>`,
+    onlyIf,
     `<p class="inf-muted">${escapeCardText(m.cardGateStripNote())}</p>`,
     "</section>",
   ].join("");

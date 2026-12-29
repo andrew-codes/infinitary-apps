@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { inSeatCommands } from "../../src/core/axi/appToolWords";
 import { openDatabase } from "../../src/core/storage/db";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
@@ -98,7 +99,7 @@ test("the first mate's own close holds for an open pull request, and the captain
 
     await promptInput(page).fill(`${CLOSE_ALONE_MARKER}${TITLE}`);
     await pressKey(promptInput(page), "Enter");
-    const proofHold = softHoldWords("proof", "firstmate");
+    const proofHold = inSeatCommands(softHoldWords("proof", "firstmate"));
     await expect.poll(() => toolResults().some((text) => text.includes(proofHold))).toBe(true);
     expect(toolResults().find((text) => text.includes(proofHold))).toContain(`#${PULL}`);
     await expect.poll(detail).toMatchObject({ status: "active" });

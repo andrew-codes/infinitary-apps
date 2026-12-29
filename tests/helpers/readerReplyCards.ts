@@ -13,7 +13,7 @@ import type { Card, CardAnswer } from "@shared/cards";
 import * as m from "@shared/i18n/messages.generated";
 import { fencedSpans } from "@shared/outsideData";
 import { parseDocument } from "htmlparser2";
-import { READER_DATA_LABEL, RUN_READER_ROW } from "../../src/core/orchestrator/readerData";
+import { READER_DATA_LABEL } from "../../src/core/orchestrator/readerData";
 import { runCardIdOf } from "../../src/core/orchestrator/runCards";
 import { rowAlias, rowForm } from "../../src/core/orchestrator/runRowForm";
 
@@ -163,7 +163,7 @@ export function readerRow(card: Card): string {
     `<li class="inf-build" data-inf-run-row="${card.id}" data-inf-run-offer="">`,
     '<div class="inf-ask-head"><span class="inf-ask-n">1</span>',
     `<span class="inf-ask-name">${card.title}</span><span class="inf-mono inf-muted">INF-12</span></div>`,
-    `<p class="inf-muted" ${RUN_READER_ROW}>${m.cardRunRowUnsafe()}</p>`,
+    `<p class="inf-muted">${m.cardRunRowUnsafe()}</p>`,
     `<div class="inf-build-facts">${rowForm(card).body}</div>`,
     `<fieldset class="inf-build-choice" data-inf-options-only><legend>${m.cardRunRowChoice({ task: "INF-12" })}</legend>`,
     `<label><input type="radio" name="${rowAlias(card)}" value="build"> Build it</label>`,

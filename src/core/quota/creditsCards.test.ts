@@ -98,6 +98,7 @@ function home(
   signIns: { now: ComputerSignIns },
   canUseSavedReset = true,
   offersAutoResets = false,
+  takesLearnedCredits = true,
 ) {
   const raised: Omit<Card, "author" | "priority" | "status" | "createdAt">[] = [];
   const withdrawn: string[] = [];
@@ -127,6 +128,7 @@ function home(
       lastSaid: (deviceId) => (deviceId === "mini" ? signIns.now : null),
       placeOf: (deviceId) =>
         deviceId === "mini" ? signInPlace({ name: "Mac mini", onThisMac: false }) : undefined,
+      takesLearnedCredits: () => takesLearnedCredits,
       canUseSavedReset: () => canUseSavedReset,
     },
     offersAutoResets: () => offersAutoResets,
@@ -227,6 +229,46 @@ describe("a computer's own account that used up its allowance", () => {
     const notOffered = home({ now: said(100, false, both) }, true, false);
     notOffered.cards.spentAt(["openai-codex"], "mini");
     expect(ids(notOffered)).toEqual(["keep-going-on-credits", "use-saved-reset", "keep-waiting"]);
+  });
+
+  // The approved plan for OpenCode Go's credits: an older computer refuses the switch for it.
+  it("offers an OpenCode Go account the switch only on a computer that takes it", () => {
+    const spent = said(100, false);
+    const go: ComputerSignIns = {
+      ...spent,
+      quota: {
+        generatedAt: new Date(NOW).toISOString(),
+        fetchedAt: NOW,
+        providers: [
+          {
+            provider: "opencode-go",
+            label: "OpenCode Go",
+            accountId: "acct-go",
+            accountLabel: "Work",
+            status: "ok",
+            stale: false,
+            windows: [
+              {
+                id: "monthly",
+                label: "monthly",
+                percentRemaining: 0,
+                resetsAtMs: NOW + 20 * 24 * 3_600_000,
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const current = home({ now: go });
+    current.cards.spentAt(["opencode-go"], "mini");
+    expect(current.raised).toHaveLength(1);
+    expect(wordSaidMarks(current.raised[0]?.body ?? "")).toContain(
+      "If it is, crew work on Mac mini can go on with your OpenCode balance",
+    );
+
+    const older = home({ now: go }, true, false, false);
+    older.cards.spentAt(["opencode-go"], "mini");
+    expect(older.raised).toEqual([]);
   });
 
   it("is not offered once its switch is on there", () => {

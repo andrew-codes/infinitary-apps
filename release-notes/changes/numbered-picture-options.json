@@ -1,0 +1,28 @@
+{
+  "entries": [
+    {
+      "id": "numbered-picture-options",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "Pictures you choose between carry their number above them",
+      "body": "When a card asks you to pick one of several pictures, each picture now sits in its own box with its number and words at the top, and the full-screen view names it the same way. Every other caption on a card now stands close to its own picture, with clear space before the next one. Before, a number under one picture could be as near to the next, so it was easy to answer with the wrong one.",
+      "picture": {
+        "dark": "numbered-picture-options-dark.webp",
+        "light": "numbered-picture-options-light.webp",
+        "alt": "A card offering four covers, each in its own outlined box with its number and a few words in a heading row above the picture"
+      },
+      "noDocsSite": "Cards and decisions says how to answer a question and names no layout for pictures, so nothing on it became untrue; the number above each picture explains itself.",
+      "provenance": { "origin": "change" }
+    },
+    {
+      "id": "shared-card-stray-tap",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A tap on a shared card never votes for a second thing",
+      "body": "On the page a shared card's link opens, another person's first note could arrive while your finger was down on an option, and move one of the card's buttons under it. Lifting the finger then voted for both. The tap now counts only for the option you pressed.",
+      "noPicture": "The page looks the same; only what a tap does while the page changes is different.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

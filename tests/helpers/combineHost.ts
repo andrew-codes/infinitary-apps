@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { BatchChange } from "../../src/shared/batches";
 import { scratchDir } from "./scratchDirs";
@@ -41,6 +41,47 @@ export function host(): Host {
   run(work, "push", "origin", "HEAD:refs/heads/main");
   execFileSync("git", ["clone", bare, home], { stdio: "pipe" });
   return { bare, home, work };
+}
+
+/**
+ * The place the project lives runs `instead` before it answers a call whose turn passes the
+ * shell test `when`, which reads the call's turn, counted from 0, as `$n`. Set again, the count
+ * starts over.
+ */
+export function answersInTurn(at: Host, when: string, instead: string): void {
+  const root = dirname(at.bare);
+  const calls = join(root, "calls");
+  const script = join(root, "host.sh");
+  rmSync(calls, { recursive: true, force: true });
+  mkdirSync(calls);
+  writeFileSync(
+    script,
+    [
+      "#!/bin/sh",
+      `n=$(ls "${calls}" | wc -l)`,
+      `: > "${calls}/$$"`,
+      `if ${when}; then ${instead}; fi`,
+      `exec git "$1" "${at.bare}"`,
+      "",
+    ].join("\n"),
+  );
+  run(at.home, "config", "protocol.ext.allow", "always");
+  run(at.home, "remote", "set-url", "origin", `ext::sh ${script.replaceAll(" ", "% ")} %s`);
+}
+
+/** Every set of the first `count` calls' turns, counted from 0, for `dropCalls`. */
+export const everyDrop = (count: number): number[][] =>
+  Array.from({ length: 2 ** count }, (_, bits) =>
+    Array.from({ length: count }, (_call, turn) => turn).filter((turn) => bits & (1 << turn)),
+  );
+
+/** The connection to the place the project lives drops on each call whose turn is in `turns` (`answersInTurn`). */
+export function dropCalls(at: Host, turns: readonly number[]): void {
+  answersInTurn(
+    at,
+    `case " ${turns.join(" ")} " in *" "$((n))" "*) true;; *) false;; esac`,
+    "exit 1",
+  );
 }
 
 export function write(dir: string, path: string, text: string): void {

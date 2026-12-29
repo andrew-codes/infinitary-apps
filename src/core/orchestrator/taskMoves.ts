@@ -4,13 +4,14 @@ import { namesOffering, offeringKey, parseOfferingKey, type Slot } from "@shared
 import type { ModelSwitch, ModelSwitchView, SpentHold, SwitchOptions } from "@shared/modelSwitch";
 import { resetWhen } from "@shared/modelWhy";
 import { PROVIDER_CATALOG } from "@shared/providers";
+import { servedModelKey, servedProviderOf } from "@shared/quota";
 import { moveOutOfReach } from "@shared/recordBar";
 import { levelDefaultReasoning, type WorkShape } from "@shared/routingPolicy";
 import type { StayActor } from "@shared/stayDoors";
 import type { MoveOptions, TaskView } from "@shared/tasks";
 import { computerBehind } from "../connection/contractChanges";
 import { formatServedLocalTime } from "../prompts/timeZone";
-import type { RoutePreview } from "../routing/router";
+import type { PreparedRouteOptions, RoutePreview } from "../routing/router";
 import { isDowngrade } from "../routing/routingEngine";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -26,6 +27,7 @@ import { ModelReroutes, type ModelWaitCause } from "./modelReroutes";
 import { moveAccount } from "./moveAccount";
 import { ModelWaitError, NotAcceptedError, notAccepted, OpenedNothingError } from "./moveErrors";
 import { repairShape } from "./repairLane";
+import { reviewAvoids } from "./reviewAvoids";
 import { describeStatus } from "./settleService";
 import {
   askOf,
@@ -117,13 +119,18 @@ export type TaskMovesHost = {
   spentHold(taskId: string): SpentHold | undefined;
   /** The account the started task is bound to on its computer, by `accountKeyOn`. */
   boundAccount(taskId: string): string | undefined;
+  /** The task's account refused this model, and it has not answered there since (`RefusedModels`). */
+  modelRefused(taskId: string, model: { provider: string; id: string }): boolean;
   clearSignInCard(taskId: string): void;
   /** The app is quitting: no move starts now. */
   disposed(): boolean;
   broadcastCrewCounts(): void;
   /** The record's Switch now: the Crewmate tab's Stop, keeping a kept merge approval. */
   stopForSwitch(taskId: string): Promise<{ ok: boolean; text?: string }>;
-  /** Hand a reopened crewmate what waits on its lane, or else a turn that carries on its work. */
+  /**
+   * Hand a reopened crewmate what waits on its lane, or else a turn that carries on its work.
+   * A held lane (a cost limit, an update, a computer out of reach) takes no new turn.
+   */
   carryOn(task: TaskRuntime): void;
   /** Wakes the first mate with a typed fact about the task (`FirstmateHooks.notifyOp`). */
   tellFirstmate(taskId: string, wake: TypedWake): void;
@@ -284,7 +291,7 @@ export class TaskMoves {
    * reads them (docs/routing.md, "Pictures"). A refusal is text: a task not
    * started or closed, one whose computer is out of reach, none that serves.
    */
-  async planMove(taskId: string, model?: string, level?: Slot, mode?: "carry-on") {
+  async planMove(taskId: string, model?: string, level?: Slot, mode?: "carry-on" | "off-refused") {
     const source = this.modelMoveSource(taskId);
     if ("refused" in source) {
       const refusal: MoveRefusal = source;
@@ -293,7 +300,12 @@ export class TaskMoves {
     const prepared = await this.prepareMoveRoute(taskId, source.record);
     return this.preparedMove(
       taskId,
-      { model, level, ...(mode ? { carryOn: true as const } : {}) },
+      {
+        model,
+        level,
+        ...(mode === "carry-on" ? { carryOn: true as const } : {}),
+        ...(mode === "off-refused" ? { offRefused: true as const } : {}),
+      },
       prepared && { ...prepared, taskId },
     );
   }
@@ -311,11 +323,9 @@ export class TaskMoves {
     const pool = await this.poolWhere(taskId);
     const images = briefCarriesPictures(this.options.tasks, taskId, record.shape ?? undefined);
     const shape = this.host.queuedShape(record);
-    const builder = shape.kind === "review" ? shape.basis : undefined;
-    const avoidProvider = builder ? router.servedProvider(builder) : undefined;
     return router.prepare({
       ...(pool ? { pool } : {}),
-      ...(avoidProvider ? { avoidProvider } : {}),
+      ...reviewAvoids(router, { shape, parentId: record.parentId }),
       images,
     });
   }
@@ -479,7 +489,8 @@ export class TaskMoves {
   }
 
   private planAsked(taskId: string, ask: MoveAsk) {
-    return this.planMove(taskId, ask.model, ask.level, ask.carryOn ? "carry-on" : undefined);
+    const mode = ask.carryOn ? "carry-on" : ask.offRefused ? "off-refused" : undefined;
+    return this.planMove(taskId, ask.model, ask.level, mode);
   }
 
   /**
@@ -536,8 +547,7 @@ export class TaskMoves {
           const now = this.options.tasks.get(taskId)?.shape?.model_switch;
           if (now?.at === waitingAt) this.options.tasks.placement.setModelSwitch(taskId, null);
           const resumed = this.host.runtime(taskId);
-          if (carries && resumed && !this.host.laneHeld(taskId)) this.host.carryOn(resumed);
-          else if (carries && resumed && deliver) this.host.deliverPendingToTask(resumed);
+          if (carries && resumed) this.host.carryOn(resumed);
           return;
         }
       }
@@ -568,8 +578,13 @@ export class TaskMoves {
 
   private preparedMove(
     taskId: string,
-    asked: { model?: string | undefined; level?: Slot | undefined; carryOn?: true },
-    prepared: import("../routing/router").PreparedRouteOptions | undefined,
+    asked: {
+      model?: string | undefined;
+      level?: Slot | undefined;
+      carryOn?: true;
+      offRefused?: true;
+    },
+    prepared: PreparedRouteOptions | undefined,
   ):
     | MoveRefusal
     | {
@@ -610,14 +625,23 @@ export class TaskMoves {
     if (!routes && !from)
       return { refused: `${handle} has no provider on its record to move off.` };
     const { override_model_id: _named, ...shape } = this.host.queuedShape(record);
-    const preview =
+    const previewed = (among: Partial<PreparedRouteOptions>) =>
       router && prepared
-        ? router.preview(record.prompt, switchedShape(shape, asked), {
-            ...prepared,
-            ...(routes || !from ? {} : { withoutProvider: from }),
-            ...(carryOn ? { only: free } : {}),
-          })
+        ? router.preview(record.prompt, switchedShape(shape, asked), { ...prepared, ...among })
         : undefined;
+    let preview = previewed({
+      ...(routes || !from ? {} : { withoutProvider: from }),
+      ...(carryOn ? { only: free } : {}),
+    });
+    // Another model of the provider it is on comes last: an account that
+    // refused one model of its plan may refuse the next for the same reason.
+    if (asked.offRefused && preview && !preview.result.choice)
+      preview = previewed({
+        only: (model) =>
+          servedProviderOf(model.provider) === from &&
+          servedModelKey(model) !== record.model &&
+          !this.host.modelRefused(taskId, model),
+      });
     if (!preview) return { refused: AUTO_OFF };
     const choice = preview.result.choice;
     if (carryOn && kept) {
@@ -744,6 +768,7 @@ export class TaskMoves {
       ...(ask.offered ? { offered: ask.offered } : {}),
       ...(ask.keepCrashHold ? { keepCrashHold: true as const } : {}),
       ...(ask.carryOn ? { carryOn: true as const } : {}),
+      ...(ask.offRefused ? { offRefused: true as const } : {}),
       ...(ask.ranOut ? { ranOut: ask.ranOut } : {}),
     };
     this.options.tasks.placement.setModelSwitch(taskId, next, {
@@ -959,7 +984,7 @@ export class TaskMoves {
               ? `moved by ${who} to ${ask.level} work`
               : ask.carryOn
                 ? `moved by ${who} to carry on at its level`
-                : `moved by ${who} off ${from ?? "its provider"}`,
+                : `moved by ${who} off ${from === choice.provider ? record.model : (from ?? "its provider")}`,
         );
         const { pick, accountId } = await this.accountWhere(taskId, choice);
         if (busy()) return;
@@ -1022,8 +1047,7 @@ export class TaskMoves {
       this.host.clearSignInCard(taskId);
       this.options.inbox.movedProvider(taskId, { keepCrashHold: ask.keepCrashHold === true });
       const resumed = await this.host.resumeTask(taskId, "switch-reopen", prepared);
-      // A held lane (a cost limit, an update, a computer out of reach) takes no new turn.
-      if (this.carrying.has(taskId) && !this.host.laneHeld(taskId)) this.host.carryOn(resumed);
+      if (this.carrying.has(taskId)) this.host.carryOn(resumed);
       else if (deliver) this.host.deliverPendingToTask(resumed);
     } catch (caught) {
       // Its computer must be updated before it reopens: the task waits for

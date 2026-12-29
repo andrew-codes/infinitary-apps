@@ -17,6 +17,7 @@ import { cutText } from "@shared/textCut";
 import type React from "react";
 import { useCallback, useId, useRef, useState } from "react";
 import { useAnimationLoop } from "../../character/motion";
+import { phoneLayoutNow } from "../../phone/phoneLayout";
 import { readLiveVoiceLevel } from "../../voice/liveVoiceLevel";
 import { TextReader } from "../cards/TextReader";
 import { WaitingPictures } from "../cards/WaitingPictures";
@@ -646,6 +647,8 @@ export function VoiceInput({
         : replacing
           ? "replace"
           : "keys";
+  // A phone's screen has no keys to teach.
+  const hintShown = hint === "too-long" || !phoneLayoutNow();
 
   // Stable, so React never detaches them between commits: the field
   // measures the shell in its own layout effect, which runs before a
@@ -696,7 +699,7 @@ export function VoiceInput({
     // Clear over the window material (docs/translucent-window.md): the
     // hairline is the shell, the tint behind it the surface.
     background: "transparent",
-    border: `1px solid ${drop.over ? "var(--accent)" : recording || onCall || focus ? "var(--line-2)" : "var(--line-1)"}`,
+    border: `1px solid ${drop.over ? "var(--accent)" : recording || onCall || focus ? "var(--field-line, var(--line-2))" : "var(--field-line, var(--line-1))"}`,
     boxShadow:
       recording || onCall || drop.over
         ? "var(--glow-accent)"
@@ -791,8 +794,9 @@ export function VoiceInput({
           name="task-prompt"
           aria-label={m.uiVoiceTaskPrompt()}
           aria-describedby={
-            [foot && !recording && hintId, showMark && markId].filter(Boolean).join(" ") ||
-            undefined
+            [foot && !recording && hintShown && hintId, showMark && markId]
+              .filter(Boolean)
+              .join(" ") || undefined
           }
           messageField="main-message"
           disabled={disabled}
@@ -888,7 +892,7 @@ export function VoiceInput({
             </>
           ) : (
             <>
-              <HintLine id={hintId} hint={hint} />
+              {hintShown ? <HintLine id={hintId} hint={hint} /> : <span style={{ flex: 1 }} />}
               <ComposerCount length={length} max={CONVERSE_TEXT_MAX_CHARS} />
               {!disabled && sendable ? send : null}
             </>

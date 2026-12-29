@@ -1,4 +1,5 @@
 import * as m from "@shared/i18n/messages.generated";
+import { SECRET_GIVE_WORDS } from "@shared/secretGive";
 import {
   SECRET_APPROVAL_CARD_WORDS,
   SECRETS_WORDS,
@@ -29,7 +30,8 @@ type Turn = <T>(work: () => Promise<T>) => Promise<T>;
  * (`inPressTurn`), re-checks then that the use still waits, and offers the
  * card again when no confirmation was accepted. While it waits for its turn
  * and for the person's answer, the card offers only Not now and says a prompt
- * is open. Only the allows `offers.where` can carry out are offered.
+ * is open. Only the allows `offers.where` can carry out are offered. A give
+ * takes one Allow, for good, whose confirmation says so.
  */
 export function answersForUse(context: {
   owner: { protected: ProtectedSecrets; requests: SecretRequests };
@@ -51,6 +53,8 @@ export function answersForUse(context: {
     short: boolean;
     forTask: boolean;
     always: boolean;
+    /** The use hands its secret to a connection (`BrokerFacts.give`). */
+    give: boolean;
   };
 }): { label: string; run: () => Promise<void>; kind: SecretUseAnswer }[] {
   const { owner, request, refs, ask } = context;
@@ -101,7 +105,7 @@ export function answersForUse(context: {
       await reoffer(message);
     }
   };
-  const confirm = async (kind: "once" | "short" | "task", turn: Turn) => {
+  const confirm = async (kind: "once" | "short" | "task" | "give", turn: Turn) => {
     const approved = await turn(async () => {
       if (!(await waiting())) return undefined;
       const secrets = owner.protected;
@@ -110,7 +114,12 @@ export function answersForUse(context: {
           ? await secrets.confirmShortRead(request, digest, expires(), asking(words.confirmRead))
           : kind === "task"
             ? await secrets.confirmTaskUse(request, digest, expires(), asking(words.confirmTask))
-            : await secrets.confirmUse(request, digest, expires(), asking(words.confirmOnce));
+            : await secrets.confirmUse(
+                request,
+                digest,
+                expires(),
+                asking(kind === "give" ? SECRET_GIVE_WORDS.confirm : words.confirmOnce),
+              );
       if (!proof) {
         await stillWaiting();
         return undefined;
@@ -206,6 +215,13 @@ export function answersForUse(context: {
   };
   const allow = (label: string, run: (turn: Turn) => Promise<void>, kind: SecretUseAnswer) =>
     [{ label, run: pressed(run), kind }] as const;
+  if (context.offers.give)
+    return [
+      ...(where === "nowhere"
+        ? []
+        : allow(SECRET_GIVE_WORDS.allow, (turn) => confirm("give", turn), "allow-give")),
+      { label: SECRETS_WORDS.deny, run: deny, kind: "deny" },
+    ];
   const lasting = offersLasting(where);
   // The footer draws the default last, so this reads Not now, the lasting
   // allow, Allow for this task, then Only this time (INF-7339's plan).

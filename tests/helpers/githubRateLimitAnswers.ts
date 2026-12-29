@@ -62,15 +62,19 @@ export function githubLimitAnswer(kind: GithubLimitKind, now: number): Response 
   const headers: Record<string, string> = {
     ...SECONDARY_HEADERS,
     date: new Date(now).toUTCString(),
+    // The hourly count the app's own reads are on, with calls left, whose
+    // reset is no time to call again.
+    "x-ratelimit-limit": "5000",
+    "x-ratelimit-remaining": "4990",
+    "x-ratelimit-used": "10",
+    "x-ratelimit-resource": "core",
     "x-ratelimit-reset": String(seconds + 3600),
   };
   if (kind === "retry-30") headers["retry-after"] = "30";
   if (kind === "retry-150") headers["retry-after"] = "150";
   if (kind === "spent") {
-    headers["x-ratelimit-limit"] = "5000";
     headers["x-ratelimit-remaining"] = "0";
     headers["x-ratelimit-used"] = "5000";
-    headers["x-ratelimit-resource"] = "core";
     headers["x-ratelimit-reset"] = String(seconds + 420);
   }
   return new Response(kind === "spent" ? SPENT_BODY : SECONDARY_BODY, {

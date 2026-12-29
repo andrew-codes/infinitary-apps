@@ -49,6 +49,7 @@ import { pathRulesOf } from "../folderMove/pathRules";
 import { rewriteDatabases } from "../folderMove/rewrite";
 import { hostEnv } from "../hostEnv";
 import { findProgram } from "../integrations/providers/mcp/program";
+import { pathExists } from "../plainFs";
 import type { SecretCustody } from "../secrets/custody";
 import { keepHalf, keepStandbyLock, readStandbyLock } from "../standby/lock";
 import { git, placeMovedPushes } from "../workspace/git";
@@ -80,12 +81,14 @@ import {
 } from "./packs";
 import {
   ARRIVING_FILES,
+  firstMateLivesIn,
   HOME_ARRIVING_DIR,
   hashFile,
   landingOf,
   removePlaced,
   restoreAside,
   setAsideRecord,
+  signInStays,
 } from "./record";
 import { keepSignInsToAsk } from "./signInAgain";
 import { type FreeBytes, freeAt, oneDisk } from "./space";
@@ -106,6 +109,19 @@ export function arriveUnderWay(workDir: string): boolean {
     return false;
   }
   return moves.some((move) => existsSync(join(dir, move, ARRIVING_FILE)));
+}
+
+/**
+ * Whether `move`'s arrive in the work folder `workDir` may still be undone,
+ * which puts back what it set aside: it began and has not arrived. A stop
+ * between the arrival and the end of its note leaves both, and an arrival is
+ * never undone.
+ */
+export async function arriveNeeds(workDir: string, move: string): Promise<boolean> {
+  const dir = join(workDir, HOME_ARRIVING_DIR, move);
+  return (
+    (await pathExists(join(dir, ARRIVING_FILE))) && !(await pathExists(join(dir, ARRIVED_FILE)))
+  );
 }
 
 /**
@@ -1081,7 +1097,7 @@ export class IncomingHomeMove {
       freeBytes: freeAt(homeData, free),
       ...(oneDisk(arrivingDir, homeData) ? {} : { holdingFreeBytes: freeAt(arrivingDir, free) }),
       addresses: this.options.addresses().slice(0, 9),
-      ownRecord: existsSync(join(homeData, "firstmate.db")),
+      ownRecord: firstMateLivesIn(homeData),
       firstMateRunning: await this.firstMateRunning(),
       background: this.options.background,
       ...(selfUpdate === undefined ? {} : { selfUpdate }),
@@ -1192,7 +1208,8 @@ export class IncomingHomeMove {
     const step: HomeArriveStep = { phase: "check", done: 0, total };
     this.steps.set(order.move, step);
     for (const file of reader.files()) {
-      if (!(await this.whole(order.move, files, file)))
+      // No sign-in is placed below, and a start may have cleared one from here (`clearArrivingSignIns`).
+      if (!signInStays(file.path) && !(await this.whole(order.move, files, file)))
         throw new Error(`${file.path} did not arrive whole.`);
       step.done = (step.done ?? 0) + 1;
       await turn();
@@ -1233,6 +1250,7 @@ export class IncomingHomeMove {
       this.steps.set(order.move, placing);
       for (const file of reader.files()) {
         placing.done = (placing.done ?? 0) + 1;
+        if (signInStays(file.path)) continue;
         const landing = landingOf(file.path, homeData, claudeDir ?? join(homeDir, ".claude"));
         if (!landing || (file.path.startsWith("claude/") && !claudeDir)) continue;
         place(join(files, ...file.path.split("/")), landing);

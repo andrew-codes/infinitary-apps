@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "environment-spec.schema.json",
+  "title": "Environment spec",
+  "description": "What an orchestrator asks a driver to create. A name this schema does not know is refused, since a driver cannot honor it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["base", "labels"],
+  "properties": {
+    "base": {
+      "description": "What the environment starts from; exactly one.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "image": {
+          "description": "An OCI image reference.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@-]*$"
+        },
+        "devcontainer": {
+          "description": "The path of a devcontainer.json in the source.",
+          "type": "string",
+          "minLength": 1
+        },
+        "vmImage": {
+          "description": "A virtual machine image the provider knows.",
+          "type": "string",
+          "minLength": 1
+        },
+        "template": {
+          "description": "A provider's own template.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "os": {
+          "enum": ["linux", "macos", "windows"]
+        },
+        "arch": {
+          "enum": ["amd64", "arm64"]
+        }
+      }
+    },
+    "resources": {
+      "description": "The size asked for. The driver gives at least this, enforces what it gave as a limit, and reports it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpus": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "memoryMiB": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "diskMiB": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "isolation": {
+      "description": "A floor: a stronger boundary meets it, a weaker one is refused.",
+      "enum": ["none", "container", "vm"]
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "egress": {
+          "description": "Absent means none.",
+          "oneOf": [
+            {
+              "enum": ["none", "open"]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["allow"],
+              "properties": {
+                "allow": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "enum": ["shared", "inside"]
+        },
+        "path": {
+          "description": "The workspace's folder inside. Absent means /workspace.",
+          "type": "string",
+          "pattern": "^/"
+        },
+        "source": {
+          "description": "The host folder a shared workspace shows. Required for shared, refused for inside.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "folders": {
+      "description": "Host folders that appear inside beside the workspace, each at its own path.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "source"],
+        "properties": {
+          "path": {
+            "description": "The folder's path inside.",
+            "type": "string",
+            "pattern": "^/"
+          },
+          "source": {
+            "description": "The host folder it shows.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "setup": {
+      "description": "Shell commands the driver runs once, in the workspace, before the environment is ready.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "lease": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seconds"],
+      "properties": {
+        "seconds": {
+          "description": "The environment stops itself this long after create or its newest renewal.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "labels": {
+      "type": "object",
+      "required": ["owner"],
+      "properties": {
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 1024
+      }
+    }
+  }
+}

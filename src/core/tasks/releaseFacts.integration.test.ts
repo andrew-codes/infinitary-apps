@@ -104,6 +104,24 @@ describe("a merged task's release fact", () => {
     expect(changed).toBe(1);
   });
 
+  it("reads a merge saved by its short id against the home's build and a computer's", async () => {
+    const folder = freshFolder();
+    const start = commitAt(folder, "start", "2026-12-01T10:00:00Z");
+    const merge = commitAt(folder, "the fix", "2026-12-02T10:00:00Z");
+    const home = commitAt(folder, "release", "2026-12-03T10:00:00Z");
+    gitIn(folder, ["tag", "v0.8.21-alpha.3"]);
+
+    const { facts } = await read(
+      [{ taskId: "fix", folder, commit: merge.slice(0, 11), since: true }],
+      builds(home, start),
+    );
+
+    expect(facts.get("fix")).toEqual({
+      fact: { kind: "build", holds: true, version: "0.8.21-alpha.3", lacking: ["Laptop"] },
+      effectSince: Date.parse("2026-12-03T10:00:00Z"),
+    });
+  });
+
   it("names no computer whose build holds the merge", async () => {
     const folder = freshFolder();
     const merge = commitAt(folder, "the fix", "2026-12-01T10:00:00Z");

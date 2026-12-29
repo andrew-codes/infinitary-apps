@@ -12,6 +12,7 @@ import {
   dropAskOf,
   moveContextOf,
   STARTED_BACKLOG_TEXT,
+  stopSentenceOf,
 } from "./boardMoves";
 import { type BoardLane, boardLaneOf } from "./boardTiles";
 
@@ -214,6 +215,18 @@ describe("the task board's moves", () => {
       sentence: `${dropConfirmLead("FI3-12")} Its part FI3-13 stays planned.`,
       review: { parts: ["FI3-13"], waiting: [], underway: [] },
     });
+  });
+
+  it("names the cards still asking before a drop, on work started or not", () => {
+    const questions = [{ id: "card-1", title: "Make the charts public?" }];
+    const named =
+      ' Its card "Make the charts public?" still waits for your answer and goes away with it.';
+    expect(dropAskOf("FI3-12", { parts: [], waiting: [], underway: [] }, questions)).toMatchObject({
+      sentence: `Drop FI3-12? It won't start, and there is no unfinished work to keep. Its record stays.${named}`,
+    });
+    expect(stopSentenceOf("FI3-12", questions)).toBe(
+      `Drop FI3-12? It ends the task and keeps a copy of its unfinished work.${named}`,
+    );
   });
 
   it("never picks up Done or Dropped tiles", () => {

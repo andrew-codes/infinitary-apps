@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "workflow-readers-row",
+      "reason": "Only which unit tests a branch check chooses for a change to the CI or release workflow, and the daily read record those choices start from, change; the app is unchanged."
+    }
+  ]
+}

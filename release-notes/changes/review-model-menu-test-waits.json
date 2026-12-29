@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "review-model-menu-test-waits",
+      "reason": "Changes one of the project's own tests: the Critique model menu's test now waits until each critique it starts has copied its plan card, so a slow disk can no longer leave a temporary folder behind and fail a whole test job. Nothing in the app changes."
+    }
+  ]
+}

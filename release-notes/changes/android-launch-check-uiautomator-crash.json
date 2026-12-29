@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-launch-check-uiautomator-crash",
+      "reason": "The project's own Android release launch check no longer fails when uiautomator, the tool it reads the screen with, crashes as it shuts down; it still fails for every crash of the app, and the app stays the same."
+    }
+  ]
+}

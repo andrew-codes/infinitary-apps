@@ -224,8 +224,9 @@ it("answers a claim while the disk holds the journal's first write, then writes 
   const released = new Promise<void>((resolve) => {
     release = resolve;
   });
-  disk.step = async () => {
-    await released;
+  // Only the journal's own first step: the line's saves write beside it (`LoadSaves`).
+  disk.step = async (name) => {
+    if (name === "stat") await released;
     return undefined;
   };
   const line = new LoadLine({

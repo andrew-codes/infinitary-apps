@@ -5,8 +5,9 @@ import { DAY, taskProtocolFixture } from "../../../tests/helpers/taskProtocol";
 import type { TaskEventActor } from "../storage/taskEventStore";
 import type { TaskLinkType } from "../storage/taskLinkStore";
 import { TaskGraphRefusal } from "../tasks/taskGraph";
+import { atOnce } from "../turnParts";
 import { boardText } from "./boardText";
-import { resultText } from "./heldAnswers";
+import { answerPieces, resultParts } from "./heldAnswers";
 
 /**
  * INF-17207 asks a read of the board to cost less while a burst of crewmates
@@ -138,12 +139,8 @@ describe("formal verification: a read of the board carries the board the home ho
         const read = light ? { closed: false } : undefined;
         const board = f.protocol.board(read);
         const where = `case ${SEED + n}, write ${step} (${name}), ${light ? "light" : "whole"}`;
-        const { text, wholeBytes } = resultText(
-          reads,
-          { ok: true, value: board },
-          undefined,
-          boardText,
-        );
+        const pieces = atOnce(answerPieces("inf:tasks:board", board));
+        const { text, wholeBytes } = atOnce(resultParts(reads, pieces, undefined));
         const whole = wholeFrame(reads, board);
         // Read first, so a difference names its row and field; then byte for byte.
         expect(JSON.parse(text), where).toEqual(JSON.parse(whole));

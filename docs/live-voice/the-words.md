@@ -65,3 +65,24 @@ that a recorded request moves no row,
 that each recorded message draws in one round,
 and that each unsent word and each standing request shows once.
 It also checks the voice's words over every split of a reply's sound into up to three pieces: whole words, none before a sound, that only grow.
+
+## On the phones
+
+The iPhone,
+iPad and Android apps draw the same turns by the same rules,
+above their message box and in their Conversation (`PhoneCallTurns.swift` and `PhoneCallTurnViews.swift`,
+`PhoneCallTurns.kt` and `PhoneCallTurnViews.kt`).
+
+- The voice's words follow the phone's own playback, so they stop where the phone's sound was cut (`PhoneCallPlayback` in each app).
+  Android reports what its audio track has played, not what a Bluetooth speaker has sounded, so words there can lead the sound by the speaker's own delay.
+- While the first mate writes, a phone's line stays at Working until the answer is recorded, since the phones hear no words of an answer so far.
+- A first mate's computer that sends no turns keeps the phone's captions: one exchange from its `words` pushes, which goes with the call.
+
+`scripts/generate-phone-call-turns.ts` runs the first mate's computer's turn rule and the window's drawing over every order of up to three steps of a call,
+and of up to two after each harder start,
+and keeps what the window draws as one fixture.
+Each kit's tests draw the same turns and must give the same rounds,
+words,
+line and rows (`PhoneCallTurnsTests`,
+`PhoneCallTurnsTest`),
+and each checks the voice's words over every split of a reply's sound into up to three pieces.

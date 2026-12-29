@@ -4,6 +4,8 @@ import { RESOURCE_READ_TIMEOUT_MS } from "@shared/resourceReadTimeout";
 import type { ProcessResources } from "@shared/resources";
 import { hostEnv } from "../hostEnv";
 import { hostPlatform } from "../platform";
+import { programOutput } from "../programThread";
+import { execFailure } from "./execFailure";
 import { addProgram, type MemorySize } from "./heldMemory";
 import { readProcTable } from "./linuxProcesses";
 import { addMacFootprints } from "./macFootprints";
@@ -37,6 +39,11 @@ export type ProcessReading = {
   residentBytes: number;
   /** On a Mac, the kernel's physical footprint (`addMacFootprints`); absent elsewhere or when refused. */
   footprintBytes?: number;
+  /**
+   * On a Mac with an Apple chip, the time the graphics chip has spent on it
+   * (`ResourceSampler`); absent where the chip does not answer, and from every other reader.
+   */
+  graphicsMs?: number;
   /** A zombie retains its identity but cannot witness a living payload launch. */
   exited?: boolean;
   stopped?: boolean;
@@ -129,16 +136,16 @@ export function processesFromPs(text: string): ProcessReading[] | null {
 export async function readReceiptProcess(pid: number): Promise<ProcessReading | undefined> {
   if (hostPlatform() !== "darwin") return undefined;
   try {
-    const { stdout } = await exec(
-      "/bin/ps",
-      ["-p", String(pid), "-o", "pid=,ppid=,pgid=,time=,rss=,lstart=,stat="],
+    const listed = await programOutput(
       {
+        file: "/bin/ps",
+        args: ["-p", String(pid), "-o", "pid=,ppid=,pgid=,time=,rss=,lstart=,stat="],
         env: hostEnv({ LC_ALL: "C", TZ: "UTC" }),
-        encoding: "utf8",
-        timeout: RESOURCE_READ_TIMEOUT_MS,
+        maxBuffer: 1024 * 1024,
       },
+      RESOURCE_READ_TIMEOUT_MS,
     );
-    return processesFromPs(stdout)?.find((row) => row.pid === pid);
+    return processesFromPs(listed)?.find((row) => row.pid === pid);
   } catch {
     return undefined;
   }
@@ -277,6 +284,8 @@ export type ProcessPass = {
   folders?: Map<number, string>;
   /** Linux only: each program's name as `stat` lists it, cut at 15 characters. */
   names?: Map<number, string>;
+  /** Why `rows` is null, such as `ps timed out at its 5000 ms limit`. */
+  failed?: string;
 };
 
 /** The program's name from its /proc/PID/stat: the text between the first `(` and the last `)`. */
@@ -293,7 +302,15 @@ async function linuxPass(): Promise<ProcessPass> {
   const askedWall = Date.now();
   const table = pageSize === undefined ? undefined : await readProcTable(RESOURCE_READ_TIMEOUT_MS);
   if (!table || pageSize === undefined)
-    return { rows: null, began: asked, ended: performance.now(), beganWall: askedWall };
+    return {
+      rows: null,
+      began: asked,
+      ended: performance.now(),
+      beganWall: askedWall,
+      failed:
+        // i18n-exempt: a reading's cause, printed only by this repository's test runs
+        pageSize === undefined ? "getconf PAGESIZE gave no page size" : "/proc could not be read",
+    };
   // Linux birth ticks count from boot; /proc/uptime, read as the pass began, places boot on the wall clock.
   const uptime = Number(table.uptime?.split(/\s+/)[0]);
   const bootMs =
@@ -313,6 +330,8 @@ async function linuxPass(): Promise<ProcessPass> {
   }
   return {
     rows: rows.length ? rows : null,
+    // i18n-exempt: a reading's cause, printed only by this repository's test runs
+    ...(rows.length ? {} : { failed: "/proc listed no program it could read" }),
     began: table.began,
     ended: table.ended,
     beganWall: table.beganWall,
@@ -321,24 +340,30 @@ async function linuxPass(): Promise<ProcessPass> {
   };
 }
 
-async function psPass(): Promise<ProcessReading[] | null> {
+async function psPass(): Promise<{ rows: ProcessReading[] | null; failed?: string }> {
+  const began = performance.now();
   try {
-    const { stdout } = await exec(
-      "/bin/ps",
-      ["-axo", "pid=,ppid=,pgid=,time=,rss=,lstart=,stat="],
+    const listed = await programOutput(
       {
+        file: "/bin/ps",
+        args: ["-axo", "pid=,ppid=,pgid=,time=,rss=,lstart=,stat="],
         env: hostEnv({ LC_ALL: "C" }),
-        encoding: "utf8",
-        timeout: RESOURCE_READ_TIMEOUT_MS,
         // Metadata for large process tables; an oversized table stays unknown.
         maxBuffer: 16 * 1024 * 1024,
       },
+      RESOURCE_READ_TIMEOUT_MS,
     );
-    const rows = processesFromPs(stdout);
-    if (rows) addMacFootprints(rows);
-    return rows;
-  } catch {
-    return null;
+    const rows = processesFromPs(listed);
+    // i18n-exempt: a reading's cause, printed only by this repository's test runs
+    if (!rows) return { rows, failed: "ps listed a table it could not read" };
+    addMacFootprints(rows);
+    return { rows };
+  } catch (caught) {
+    return {
+      rows: null,
+      // i18n-exempt: a reading's cause, printed only by this repository's test runs
+      failed: `ps ${execFailure(caught, RESOURCE_READ_TIMEOUT_MS, performance.now() - began)}`,
+    };
   }
 }
 
@@ -347,10 +372,20 @@ async function onePass(): Promise<ProcessPass> {
   if (platform === "linux") return linuxPass();
   const began = performance.now();
   const beganWall = Date.now();
+  if (platform === "darwin") {
+    const read = await psPass();
+    return { ...read, began, ended: performance.now(), beganWall };
+  }
   // Windows lists its programs itself; each one's group is the job the app put it in.
-  const rows =
-    platform === "win32" ? readWindowsProcesses() : platform === "darwin" ? await psPass() : null;
-  return { rows, began, ended: performance.now(), beganWall };
+  const rows = platform === "win32" ? readWindowsProcesses() : null;
+  return {
+    rows,
+    began,
+    ended: performance.now(),
+    beganWall,
+    // i18n-exempt: a reading's cause, printed only by this repository's test runs
+    ...(rows ? {} : { failed: "the system's process list could not be read" }),
+  };
 }
 
 const passes = new SharedPass<ProcessPass>(onePass, (pass) => ({
@@ -461,6 +496,7 @@ function bornInWindow(row: ProcessReading, firstAt: number | undefined): boolean
  * A process born at or after the first reading (`firstAt`, wall-clock ms) did all its
  * work inside the window, so its whole processor time counts. One missing from the first
  * reading that was born earlier, or with no readable birth, leaves its task's use unknown.
+ * Graphics use is counted the same way, as a share of the chip.
  */
 export function processResources(
   first: ProcessReading[],
@@ -470,32 +506,46 @@ export function processResources(
   firstAt?: number,
 ): ProcessResources {
   const before = new Map(first.map((row) => [row.pid, row]));
-  const groups = new Map<string, MemorySize & { processCount: number; cpuCores?: number }>();
+  type Group = MemorySize & {
+    processCount: number;
+    cpuCores?: number;
+    graphicsFraction?: number;
+  };
+  const groups = new Map<string, Group>();
   const unknown = new Set<string>();
+  const graphicsUnknown = new Set<string>();
+  /** What a program spent in the window; undefined when it cannot be known. */
+  const spent = (row: ProcessReading, key: "cpuMs" | "graphicsMs"): number | undefined => {
+    const now = row[key];
+    const previous = before.get(row.pid);
+    if (now === undefined || elapsedMs <= 0) return undefined;
+    if (previous?.started !== row.started) return bornInWindow(row, firstAt) ? now : undefined;
+    const then = previous[key];
+    return then === undefined ? undefined : now - then;
+  };
   for (const row of last) {
     const owner = owners.get(row.pid) ?? "";
     const group = groups.get(owner) ?? { processCount: 0, residentBytes: 0, cpuCores: 0 };
     group.processCount++;
     addProgram(group, row);
-    const previous = before.get(row.pid);
-    const delta =
-      row.cpuMs === undefined
-        ? -1
-        : previous?.started === row.started
-          ? previous.cpuMs === undefined
-            ? -1
-            : row.cpuMs - previous.cpuMs
-          : bornInWindow(row, firstAt)
-            ? row.cpuMs
-            : -1;
-    if (delta < 0 || elapsedMs <= 0) unknown.add(owner);
-    else group.cpuCores = (group.cpuCores ?? 0) + delta / elapsedMs;
+    const cpu = spent(row, "cpuMs");
+    if (cpu === undefined || cpu < 0) unknown.add(owner);
+    else group.cpuCores = (group.cpuCores ?? 0) + cpu / elapsedMs;
+    const graphics = spent(row, "graphicsMs");
+    if (graphics === undefined) graphicsUnknown.add(owner);
+    // The driver forgets a connection's time once its program closes it, so a total can fall.
+    else group.graphicsFraction = (group.graphicsFraction ?? 0) + Math.max(0, graphics) / elapsedMs;
     groups.set(owner, group);
   }
   for (const owner of unknown) {
     const group = groups.get(owner);
     if (group) delete group.cpuCores;
   }
+  for (const owner of graphicsUnknown) delete groups.get(owner)?.graphicsFraction;
+  // Work the chip overlaps, or finishes just inside the window, can add up past the whole of it.
+  for (const group of groups.values())
+    if (group.graphicsFraction !== undefined)
+      group.graphicsFraction = Math.min(1, group.graphicsFraction);
   return {
     status: "sampled",
     processCount: last.length,

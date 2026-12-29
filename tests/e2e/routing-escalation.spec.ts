@@ -1,9 +1,16 @@
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { renderWake } from "../../src/core/orchestrator/wakes";
 import { NOTHING_SPAWNED } from "../../src/core/pi/crewTools";
+import { openDatabase } from "../../src/core/storage/db";
+import { SettingsStore } from "../../src/core/storage/settingsStore";
 import { levelWord } from "../../src/shared/levelWords";
+import { scratchDir } from "../helpers/scratchDirs";
 import { type LaunchedApp, launchApp } from "./launch";
+import { MOCK_MODEL_ID, MOCK_MODEL_LABEL, MOCK_PROVIDER_ID } from "./mockModels";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { promptInput } from "./prompt";
+import { seedQuotaFixture } from "./quotaFixtures";
 import { feedLine, reportLine, startedLine, taskKey, taskLine } from "./rails";
 import { readSavedData } from "./savedData";
 import {
@@ -36,13 +43,14 @@ type TaskRow = {
   prompt: string;
 };
 
+/** Routed work rows: the allowance refresh at launch files an unrouted row of its own. */
 function readTasks(userDataDir: string): TaskRow[] {
   return readSavedData(
     userDataDir,
     (db) =>
       db
         .prepare(
-          "SELECT id, key, title, status, closed_reason, difficulty, shape_json, prompt FROM task_records ORDER BY created_at, seq",
+          "SELECT id, key, title, status, closed_reason, difficulty, shape_json, prompt FROM task_records WHERE difficulty IS NOT NULL ORDER BY created_at, seq",
         )
         .all() as TaskRow[],
   );
@@ -79,7 +87,41 @@ function readEvents(userDataDir: string, taskId: string) {
 }
 
 test.beforeAll(async () => {
-  launched = await launchApp({ withMockProvider: true, scenarios: [routingEscalation] });
+  const userDataDir = scratchDir("infinitary-escalation-");
+  // The mock model with an allowance reading and a place at every level, as
+  // a person's own model has them: a retry one tier up is never served on
+  // the runtime default, so without both it waits for a model instead of
+  // starting.
+  const generatedAt = new Date().toISOString();
+  const quota = seedQuotaFixture(
+    join(userDataDir, "quota"),
+    { generatedAt, providers: [] },
+    {
+      generatedAt,
+      models: [
+        {
+          provider: MOCK_PROVIDER_ID,
+          id: MOCK_MODEL_ID,
+          label: MOCK_MODEL_LABEL,
+          effectivePercentRemaining: 80,
+        },
+      ],
+    },
+  );
+  const db = openDatabase(userDataDir);
+  new SettingsStore(db).setModelSlots({
+    version: 1,
+    assignments: { [`${MOCK_PROVIDER_ID}/${MOCK_MODEL_ID}`]: ["low", "medium", "high", "premium"] },
+    seen: [`${MOCK_PROVIDER_ID}/${MOCK_MODEL_ID}`],
+  });
+  db.close();
+  launched = await launchApp({
+    userDataDir,
+    withMockProvider: true,
+    scenarios: [routingEscalation],
+    env: { INFINITARY_QUOTA_FIXTURE_DIR: quota },
+  });
+  await launched.page.evaluate(() => window.infinitary.quota.refresh());
 });
 
 test.afterAll(async () => {
@@ -173,6 +215,25 @@ test("the captain's rejection escalates a task one tier up as a fresh crewmate",
   const escalated = taskLine(page, rejected.key, "escalated");
   await expect(escalated).toContainText(fresh.key, { timeout: 20_000 });
   await expect(escalated).toContainText(levelWord("premium"));
+
+  // A bug fix: the spawn is the retry's go (docs/task-graph.md, "A queued
+  // task's go"), so its crewmate starts without the ready sweep that closing
+  // the rejected attempt runs asking the Firstmate for that go again. The
+  // wake's first sentence is the part no seat's tool wording changes, and a
+  // request body holds it JSON-escaped.
+  await expect(startedLine(page, fresh.key)).toBeVisible({ timeout: 30_000 });
+  const readyStart = renderWake({
+    facts: {
+      kind: "ready-start",
+      task: { id: fresh.id, key: fresh.key, title: fresh.title },
+      at: 0,
+    },
+  });
+  const askedAgain = JSON.stringify(readyStart.slice(0, readyStart.indexOf(". ") + 1)).slice(1, -1);
+  expect(
+    (launched.mockProvider?.requestBodies() ?? []).filter((body) => body.includes(askedAgain))
+      .length,
+  ).toBe(0);
 });
 
 test("an escalate_from on an [fm-op] wake is refused and creates nothing", async () => {
@@ -199,10 +260,7 @@ test("an escalate_from on an [fm-op] wake is refused and creates nothing", async
   const created = tasks.filter((task) => !before.has(task.id));
   const blocked = created.find((task) => task.title.includes(BLOCKED_REPORT_PROMPT_MARKER));
   expect(blocked).toBeDefined();
-  // A decision row settling the preceding captain turn may land here after
-  // this test starts. It is not an escalation; only another routed work row
-  // would violate this boundary.
-  expect(created.filter((task) => task.difficulty !== null)).toEqual([blocked]);
+  expect(created).toEqual([blocked]);
   if (!blocked) throw new Error("blocked crewmate row did not land");
   expect(blocked.title).toContain(BLOCKED_REPORT_PROMPT_MARKER);
   expect(blocked.status).toBe("active");

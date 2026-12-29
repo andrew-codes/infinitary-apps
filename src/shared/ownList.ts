@@ -55,6 +55,16 @@ function sameContent(a: object, b: object): boolean {
   return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 }
 
+/**
+ * A joining theme with no look may be the kept one as a build from before
+ * looks heard it, so it is the same theme when all else is.
+ */
+function sameTheme(holder: SavedOwnTheme, item: SavedOwnTheme): boolean {
+  if (item.look !== undefined) return sameContent(holder, item);
+  const { look: _look, ...plain } = holder;
+  return sameContent(plain, item);
+}
+
 /** The longest name both halves' schemas take, so a new name always saves. */
 const LONGEST_NAME = Math.min(
   ownStylesSchema.element.shape.name.maxLength ?? Number.POSITIVE_INFINITY,
@@ -108,6 +118,7 @@ function keptRenamed<T extends Saved>(items: readonly T[], item: T): T | undefin
 function joinHalf<T extends Saved>(
   kept: readonly T[],
   joining: readonly T[],
+  same: (holder: T, item: T) => boolean = sameContent,
 ): { items: T[]; renamed: Record<string, string> } {
   const items = [...kept];
   const renamed: Record<string, string> = {};
@@ -117,7 +128,7 @@ function joinHalf<T extends Saved>(
       items.push(item);
       continue;
     }
-    if (sameContent(holder, item)) continue;
+    if (same(holder, item)) continue;
     const already = keptRenamed(items, item);
     if (already) {
       renamed[item.id] = already.id;
@@ -139,7 +150,7 @@ function joinHalf<T extends Saved>(
  */
 export function joinOwnList(kept: OwnList, joining: OwnList): OwnListJoined {
   const styles = joinHalf<SavedOwnStyle>(kept.styles, joining.styles);
-  const themes = joinHalf<SavedOwnTheme>(kept.themes, joining.themes);
+  const themes = joinHalf<SavedOwnTheme>(kept.themes, joining.themes, sameTheme);
   return {
     list: { styles: styles.items, themes: themes.items },
     renamed: { styles: styles.renamed, themes: themes.renamed },

@@ -23,6 +23,11 @@
       "about": "Serves the frames that cards, panels and the file viewer draw in"
     },
     {
+      "name": "linkPreview",
+      "path": "src/main/linkPreview",
+      "about": "Draws a shared link's preview picture in a hidden window with no network"
+    },
+    {
       "name": "view",
       "path": "src/main/view",
       "about": "The window as a view of this Mac or another, over the connection"
@@ -61,7 +66,7 @@
     },
     {
       "name": "the system",
-      "about": "Native password stores, systemd credentials, notifications, the login item, the clipboard and the microphone"
+      "about": "Native password stores, systemd credentials, notifications, the login item, the clipboard, the microphone and the camera"
     },
     {
       "name": "Hugging Face",
@@ -142,6 +147,21 @@
       "from": "voice",
       "to": "the system",
       "why": "listens through the microphone"
+    },
+    {
+      "from": "host",
+      "to": "linkPreview",
+      "why": "hands the core the drawer of a link's preview"
+    },
+    {
+      "from": "linkPreview",
+      "to": "frames",
+      "why": "draws with the typeface files cards use"
+    },
+    {
+      "from": "linkPreview",
+      "to": "core",
+      "why": "takes the words to draw, in the core's own shape"
     },
     {
       "from": "frames",

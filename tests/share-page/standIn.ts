@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { type WebSocket, WebSocketServer } from "ws";
+import { CARD_LINK_ALLOWANCE } from "../../src/shared/cardLinks";
 
 /**
  * A stand-in for the share service (the infinitary-infra repository's `docs/share-service.md` is the contract it
@@ -56,6 +57,8 @@ type Link = {
   votes: Map<string, Vote>;
   notes: Map<string, Note>;
   sockets: Set<WebSocket>;
+  /** The link's own preview as it came, sealed under the code in the link's address. */
+  preview?: Buffer;
 };
 
 type Who = { owner?: true; viewer?: string };
@@ -70,6 +73,10 @@ export class ShareStandIn {
    * service from before it does.
    */
   openLinks: number | null | undefined;
+  /** Whether links may take a preview of their own; false reads as a service that ships them closed. */
+  previews = false;
+  /** Answers every preview put or taken away with this status instead, as a failing service would. */
+  previewFails: number | undefined;
   /** Every report the page sent, for the tests to read. */
   readonly reports: { id: string; key: string; reason: string }[] = [];
 
@@ -103,6 +110,11 @@ export class ShareStandIn {
     return true;
   }
 
+  /** The sealed preview a link holds now, for the tests to open with the code in its address. */
+  previewOf(linkId: string): Buffer | undefined {
+    return this.links.get(linkId)?.preview;
+  }
+
   /** Pauses a link as three reports from three networks would. */
   pause(linkId: string): void {
     const link = this.links.get(linkId);
@@ -117,13 +129,16 @@ export class ShareStandIn {
     parts: string[],
   ): Promise<void> {
     const method = request.method ?? "GET";
-    if (parts[0] === "status") return send(response, 200, { open: true, stable: true });
+    if (parts[0] === "status")
+      return send(response, 200, { open: true, stable: true, previews: this.previews });
     if (parts[0] !== "links") return send(response, 404, { error: "not-found" });
     if (parts.length === 1 && method === "POST") {
       const card = await body(request);
       const linkId = id(16);
       const owner = id(32);
-      const expires = Date.now() + 30 * 86_400_000;
+      // As the service does: the days asked for, at most its plan's, which are also a link's days when none are asked.
+      const asked = Number(request.headers["share-days"] ?? CARD_LINK_ALLOWANCE.days);
+      const expires = Date.now() + Math.min(asked, CARD_LINK_ALLOWANCE.days) * 86_400_000;
       this.links.set(linkId, {
         owner,
         card,
@@ -171,6 +186,17 @@ export class ShareStandIn {
       link.version += 1;
       this.broadcast(link, () => ({ t: "version", version: link.version }));
       return send(response, 200, { version: link.version });
+    }
+    if (rest[0] === "preview" && (method === "PUT" || method === "DELETE")) {
+      const sealed = method === "PUT" ? await body(request) : undefined;
+      if (this.previewFails) return send(response, this.previewFails, { error: "unavailable" });
+      if (!sealed) delete link.preview;
+      else if (!this.previews) return send(response, 503, { error: "previews-closed" });
+      else if (sealed.length > 315_422) return send(response, 413, { error: "preview-too-large" });
+      else if (sealed[0] === 0xff && sealed[1] === 0xd8)
+        return send(response, 400, { error: "not-sealed" });
+      else link.preview = sealed;
+      return send(response, 204);
     }
     if (method === "POST" && rest[0] === "decide") {
       const sent = (await body(request)).toString("utf8");

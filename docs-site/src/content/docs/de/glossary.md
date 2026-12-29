@@ -211,7 +211,7 @@ Siehe [Worum du bitten kannst](/de/what-you-can-ask-for/#a-plan-before-building)
 
 ### Private Websites {#private-sites}
 
-Websites in deinem Büro-, Heim- oder VPN-Netzwerk, die du eingetragen hast, damit der Browser einer Aufgabe sie öffnen darf.
+Websites in deinem Büro-, Heim- oder VPN-Netzwerk, die du eingetragen hast, damit der Browser einer Aufgabe und Links auf Karten sie öffnen dürfen.
 Dein erster Offizier trägt nie selbst eine ein: Er fragt dich auf einer Karte.
 Siehe [Der Browser der Crew](/de/the-crews-browser/#private-sites).
 

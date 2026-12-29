@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "database-views-once",
+      "reason": "Opening a new or upgraded database builds its published views once instead of after every upgrade step; the saved time is a fraction of a second at one start, too small to notice, and mostly shortens the project's own checks."
+    }
+  ]
+}

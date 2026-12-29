@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "leftover-run-folder",
+      "reason": "Internal: a run of the project's own tests starts even when an earlier run left a temporary folder it cannot clear. The app is unchanged."
+    }
+  ]
+}

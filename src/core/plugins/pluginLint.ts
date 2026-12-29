@@ -8,6 +8,9 @@ import {
   nearestTextSizeToken,
 } from "@shared/designTokens";
 import { undeclaredIntegrationMessage } from "@shared/personal/manifest";
+import { offerProblem, panelOffersSchema } from "@shared/plugins/panelOffers";
+import { loadTypeScript } from "../personal/typescriptModule";
+
 /**
  * The personal-panel adherence lint (the talk-to-personalize plan, section 6
  * layer 5; docs/personal-panels.md).
@@ -50,6 +53,7 @@ export type PanelSourceFile = { path: string; text: string };
 
 /** The server entry, named here so a message can point at it. */
 const SERVER_ENTRY_FILE = "server.ts";
+const MANIFEST_FILE = "manifest.json";
 
 /**
  * Server code runs in the core with the core's privilege: it is where an
@@ -318,14 +322,9 @@ const INTEGRATION_CALL =
 function declaredIntegrations(
   files: PanelSourceFile[],
 ): Map<string, { actions: Set<string>; events: Set<string> }> | null {
-  const manifest = files.find((file) => file.path === "manifest.json");
-  if (!manifest) return new Map();
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(manifest.text);
-  } catch {
-    return null;
-  }
+  if (!files.some((file) => file.path === MANIFEST_FILE)) return new Map();
+  const parsed = parsedManifest(files);
+  if (parsed === undefined) return null;
   const uses = (parsed as { integrations?: unknown } | null)?.integrations;
   const declared = new Map<string, { actions: Set<string>; events: Set<string> }>();
   if (!Array.isArray(uses)) return declared;
@@ -381,6 +380,95 @@ function lintIntegrations(files: PanelSourceFile[]): PanelLintFinding[] {
   return findings;
 }
 
+/** The manifest as written; undefined for one that is missing or is not JSON, which the compile names. */
+function parsedManifest(files: PanelSourceFile[]): unknown {
+  const manifest = files.find((file) => file.path === MANIFEST_FILE);
+  if (!manifest) return undefined;
+  try {
+    return JSON.parse(manifest.text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The names `server.ts` exports in `actions`, or null where they cannot be
+ * read off the source - a spread, a computed key, an object built elsewhere -
+ * and only the loaded module can say (`PersonalExtensions.servedOffers`).
+ */
+function exportedActions(text: string): string[] | null {
+  const ts = loadTypeScript();
+  const file = ts.createSourceFile(SERVER_ENTRY_FILE, text, ts.ScriptTarget.Latest, true);
+  const declared = file.statements
+    .filter(ts.isVariableStatement)
+    .filter((one) => one.modifiers?.some((word) => word.kind === ts.SyntaxKind.ExportKeyword))
+    .flatMap((one) => [...one.declarationList.declarations])
+    .find((one) => ts.isIdentifier(one.name) && one.name.text === "actions");
+  let value = declared?.initializer;
+  while (value && (ts.isAsExpression(value) || ts.isSatisfiesExpression(value)))
+    value = value.expression;
+  if (!value || !ts.isObjectLiteralExpression(value)) return null;
+  const names: string[] = [];
+  for (const property of value.properties) {
+    const { name } = property;
+    if (!name || !(ts.isIdentifier(name) || ts.isStringLiteral(name))) return null;
+    names.push(name.text);
+  }
+  return names;
+}
+
+/**
+ * An offer the app would leave out or refuse whole (docs/personal-panels.md,
+ * "What a panel offers"), in the words the app gives it: one with no input
+ * schema or one the app cannot check, or one naming an action `server.ts`
+ * does not have.
+ */
+function lintOffers(files: PanelSourceFile[]): PanelLintFinding[] {
+  const offers = (parsedManifest(files) as { offers?: unknown } | null | undefined)?.offers;
+  if (offers === undefined) return [];
+  const manifest = files.find((file) => file.path === MANIFEST_FILE)?.text ?? "";
+  const refuse = (message: string, near: string): PanelLintFinding => ({
+    rule: "offer",
+    severity: "refuse",
+    file: MANIFEST_FILE,
+    line: lineOf(manifest, Math.max(manifest.indexOf(near, manifest.indexOf('"offers"')), 0)),
+    message,
+  });
+  const idOf = (offer: unknown): string | null => {
+    const id = (offer as { id?: unknown } | null)?.id;
+    return typeof id === "string" ? id : null;
+  };
+  const parsed = panelOffersSchema.safeParse(offers);
+  if (!parsed.success)
+    return parsed.error.issues.map((issue) => {
+      const [index, ...rest] = issue.path;
+      const offer = Array.isArray(offers) ? offers[Number(index)] : undefined;
+      const id = idOf(offer);
+      // i18n-exempt: a refusal the panel's author reads, which stays English
+      const which = id
+        ? `the offer "${id}"`
+        : index === undefined
+          ? "offers"
+          : `offer ${String(index)}`;
+      const missing =
+        rest[0] === "input" && (offer as { input?: unknown } | undefined)?.input === undefined;
+      // i18n-exempt: a refusal the panel's author reads, which stays English
+      return refuse(
+        missing
+          ? `${which} has no "input", the JSON Schema its calls are checked against: ${issue.message}`
+          : `${which}${rest.length > 0 ? `'s ${rest.join(".")}` : ""}: ${issue.message}`,
+        id ? `"${id}"` : '"offers"',
+      );
+    });
+  const server = files.find((file) => file.path === SERVER_ENTRY_FILE);
+  const actions = server ? exportedActions(server.text) : null;
+  if (server && !actions) return [];
+  return parsed.data.flatMap(({ id }) => {
+    const problem = offerProblem(id, actions);
+    return problem ? [refuse(problem, `"${id}"`)] : [];
+  });
+}
+
 /** Every finding for one extension, refusals first, then by file and line. */
 export function lintPanelSources(files: PanelSourceFile[]): PanelLintFinding[] {
   const order: Record<PanelLintSeverity, number> = { refuse: 0, warn: 1, note: 2 };
@@ -390,6 +478,7 @@ export function lintPanelSources(files: PanelSourceFile[]): PanelLintFinding[] {
     ...lintEmptyStates(files),
     ...lintSendFields(files),
     ...lintIntegrations(files),
+    ...lintOffers(files),
   ];
   return findings.sort(
     (left, right) =>

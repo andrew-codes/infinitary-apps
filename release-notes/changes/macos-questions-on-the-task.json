@@ -1,0 +1,24 @@
+{
+  "entries": [
+    {
+      "id": "macos-questions-on-the-task",
+      "kind": "improvement",
+      "area": "devices",
+      "title": "See when macOS asks about a crewmate's program, on any Mac",
+      "body": "When a crewmate's program makes macOS ask for access, to Desktop, Documents, Downloads, another app's data or a drive, the task now names the Mac, the program and what macOS asks for. This works on every Mac that runs your work, so a question on a Mac nobody sits at no longer waits unseen. From the task you can stop that program, or open Screen Sharing to answer. Settings → Devices keeps naming the Mac until the question is answered.",
+      "picture": {
+        "dark": "macos-questions-on-the-task-dark.webp",
+        "light": "macos-questions-on-the-task-light.webp",
+        "alt": "A task's Info tab saying macOS asks on Mac mini whether Infinitary may read Documents, for ls, with Stop the command and Open Screen Sharing"
+      },
+      "docsSite": [
+        "troubleshooting",
+        "a-computer-with-no-screen"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -97,8 +97,12 @@ let englishPhone = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
 /// INF-1735's single-press regression passes repeatDiscarded: false: even a proven discarded tap fails, never repeats.
 /// A tap at a point waits on the element the point is read against, or on `steady` when that element holds moving
 /// drawings the tap does not touch, such as a window behind a sheet.
-@MainActor func tapOnPhone(_ element: XCUIElement, orbiting: Bool = false, repeatDiscarded: Bool = true) {
-    tapOnPhone("\(element)", steady: orbiting ? nil : element, repeatDiscarded: repeatDiscarded) { element.tap() }
+/// The outcome can take 30 seconds to arrive on a starved simulator, so what must follow the touch sooner goes in `sent`.
+@MainActor func tapOnPhone(_ element: XCUIElement, orbiting: Bool = false, repeatDiscarded: Bool = true, sent: () -> Void = {}) {
+    tapOnPhone("\(element)", steady: orbiting ? nil : element, repeatDiscarded: repeatDiscarded) {
+        element.tap()
+        sent()
+    }
 }
 
 @MainActor func tapOnPhone(_ point: XCUICoordinate, orbiting: Bool = false, steady: XCUIElement? = nil) {
@@ -117,12 +121,15 @@ let englishPhone = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     }
 }
 
-/// A switch takes a press held past SpringBoard's decision on the touch. In phone run 50639366578 the app's main thread
-/// was busy as Tailscale in this app's switch was tapped: its touch-down and lift reached the app 26 ms apart, both
-/// before SpringBoard decided the touch was no system gesture, and the switch sent no action. The touch stays down for
-/// 0.4 s, past SpringBoard's decision, which phone run 45121433597 read 0.18 s after the touch went down (`pullDownOnPhone`).
-@MainActor func toggleOnPhone(_ toggle: XCUIElement) {
-    tapOnPhone("\(toggle)", steady: toggle) { toggle.press(forDuration: 0.4) }
+/// A switch acts only on a touch the app sees go down some time before it lifts. While the app's main thread is busy, a
+/// tap's touch-down and lift wait together and are handled one right after the other, so the switch sends no action: 26 ms
+/// apart for Tailscale in this app's switch (phone run 50639366578) and 29 ms apart for a runbook's switch (52016021028).
+/// With the main thread kept busy for 0.1 to 0.25 s from the touch-down, a tap left a runbook's switch unturned 39 times
+/// in 42, whether or not SpringBoard's decision on the touch came late, and this press turned it all 14 times (52067116410
+/// on the iPhone, 52067118981 on the iPad). An app busy past the press's own lift still loses it. A button XCTest lists as
+/// a switch, such as a card's tick row, acts on a tap even then.
+@MainActor func toggleOnPhone(_ toggle: XCUIElement, repeatDiscarded: Bool = true) {
+    tapOnPhone("\(toggle)", steady: toggle, repeatDiscarded: repeatDiscarded) { toggle.press(forDuration: 0.4) }
 }
 
 /// The touch outside a popover that closes it, sent as a 20-point drag, down unless `drag` says another way, that rests

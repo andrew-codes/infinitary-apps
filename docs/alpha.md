@@ -90,6 +90,40 @@ The host enables native replacement only for an installed release Mac, not a dev
   A computer controlling another whose first mate lists `home-update-check` checks and changes the channel of the first mate's computer, which its own copy then follows, and never offers or installs a version newer than that computer says it runs (`docs/view.md`, "Following the home's version"); against an older first mate it changes and checks its own installed app.
   The release indicator and Settings share one renderer status store.
 
+## An update that crawls
+
+Some networks reach `downloads.getinfinitary.com` badly while GitHub answers them well,
+so an update's file has two places:
+the download host first,
+then the same release's file on GitHub,
+at `https://github.com/infinitary-labs/infinitary-apps/releases/download/v<version>/<same name>`.
+`src/core/update/updateSource.ts` owns the address,
+the speed watch and the choice,
+for a direct Mac copy (`src/main/host/macUpdates.ts`) and for the .deb,
+.rpm,
+AppImage and Windows downloads (`downloadUpdate` in `src/core/update/updateDownload.ts`).
+
+- **What is trusted.**
+  The download host stays the only source of feeds and checksums.
+  A file from either place installs only when it matches the checksum our feed published, and on a Mac Apple's signature too.
+- **A crawl.**
+  A download under 250 KB a second for 30 seconds is tested against the other place: at most 2 MB of the same file in at most 15 seconds, while the first download keeps going.
+  It moves only when the other place is at least three times as fast and would finish the whole file before the rest of this one arrives, since a move starts the file again.
+  Otherwise it stays, and the test repeats every ten minutes while the download is still that slow.
+  A computer that slept starts its 30 seconds again.
+- **A host that fails.**
+  A host that cannot be reached, answers with an error or breaks off sends the download to GitHub at once.
+- **No back and forth.**
+  GitHub is held to the same rule, with one way back to the download host, where the file then stays.
+  When the download host failed and GitHub fails too, the update says the download host's own failure, unless GitHub's file did not match the published checksum, which it says instead.
+- **A place left behind.**
+  On a Mac, a request the place never answered is stopped before the next download starts, since a late answer would empty the file that download is writing.
+- **What never moves.**
+  A file from the download host that does not match its checksum, a disk this computer cannot write and an update the person let go each end the download where it is.
+
+Nothing on the screen names the place, and there is no setting for it; a move starts the progress from the beginning.
+The password-free Linux updater (`packaging/linux/updater`), the downloads of paired computers and a Homebrew copy keep their own sources.
+
 ## Builds by system and chip
 
 The selected Cloudflare snapshot serves `feeds/latest-mac.yml` for Stable and `feeds/alpha-mac.yml` for Alpha, using standard updater metadata with the finalized ZIP's URL, size and SHA-512.
@@ -162,9 +196,13 @@ A Windows installation updates through the same update reader, from the builds f
   The installer replaces the copy for this person alone, with no administrator, and keeps the data folder and the Task Scheduler tasks, which name the same program.
   The new copy opens on the data folder the old one was opened on: the person's own through the Start menu entry, as the installer's `--force-run` opens it, whose window starts the scheduled command again, and a folder named with `--user-data-dir` by the hand-over, with that folder again, whose window runs its own first mate as it did before, since a switched data folder starts no command (`docs/run.md`).
 - **Who the installer trusts.**
-  Until the Windows package is signed, an update trusts the download site and the published checksum alone, as a Linux package does; requiring the expected publisher's signature is a later piece of the Windows plan.
+  Until the Windows package is signed,
+  an update trusts only the checksum the download site published,
+  as a Linux package does,
+  whichever place sent the file ("An update that crawls" above);
+  requiring the expected publisher's signature is a later piece of the Windows plan.
 - **When installing cannot finish.**
-  A download that stops, a refused checksum, or an installer that cannot start each say so on the Version row, nothing changes, and the crew's work carries on.
+  A download that stops at both of its places, a refused checksum, or an installer that cannot start each say so on the Version row, nothing changes, and the crew's work carries on.
   An app still running five minutes after the hand-over began has not finished saving, so the hand-over installs nothing; once the app ends it opens it again.
   An installer that exits with an error leaves the copy in place, and the hand-over opens it again.
   Either way the hand-over first puts back the channel marker the kept copy followed, then ends that data folder's windows still open, as the installer would, and only windows: a command or a work run has none, and another data folder's are left alone.
@@ -202,10 +240,18 @@ The Mac updater asks once the download is done and before native installation; t
 - **What it records.**
   Each turn it stops gets one `turn-resumed` lane row, `stopped: "update"` with no computer, written before the stop (`docs/inbox.md`, "A turn a quit or crash cut").
   A turn a crewmate carries on by itself after its earlier turn stopped stops too, the same row carries both on, and the save waits for it.
+  A request a Claude client sends its model by itself within the stopped turn,
+  such as one telling it a subagent finished,
+  is cut as it starts,
+  so the save does not wait on its answer (`docs/claude-client.md`).
   The feed says once that the task paused while Infinitary is updated and carries on after the update, naming no computer (`updatePauseLine`).
   Nothing else is copied: the conversation, the task, its files, its approvals and its pause stay with their owners, and an idle or separately paused task gets no row.
 - **Closing.**
-  Once every turn has stopped, the shutdown waits, with no bound, until every conversation's client is gone (`disposeAll`), so each transcript is written before the new copy reads it.
+  Once every turn has stopped, the shutdown waits, with no bound of its own, until every conversation's client is gone (`disposeAll`), so each transcript is written before the new copy reads it.
+  A Claude client is stopped outright once it has taken 5 seconds to go (`DISPOSE_LIMIT_MS`,
+  `docs/claude-client.md`),
+  so background work it was running never holds the quit;
+  the other backends' sessions have no such limit.
 - **After the restart.**
   The sweep carries each stopped turn on once from its row, before the words that waited; Settings' Version row says Resuming work until every such row is served (`resumingAfterUpdate`).
 - **Update later.**
@@ -223,6 +269,8 @@ The Mac updater asks once the download is done and before native installation; t
   The new copy's window, which the installer opens, starts the command again.
 - **What it does not wait for.**
   A background job is app-lifetime: the shutdown stops it and its row says the quit stopped it (`src/core/jobs/jobManager.ts`), which the crewmate hears after the restart.
+  A Claude client's background commands and subagents end the same way: the stop of a running turn ends its subagents, and the close stops the rest.
+  Whichever ended it, its crewmate's next turn hears how each one really ended and where its output or transcript is, with the result of one that had finished (`docs/inbox.md`).
   A turn on another computer goes on there; the connection and Remote Login updates of a computer that runs work still pause its turns the earlier way ("Updating" in `docs/devices.md`).
   The guarantee starts with the copy that has this code: an update that replaces an older copy stops work the way that copy did.
 
@@ -337,7 +385,11 @@ The switch lists `alpha` and `stable`; releases of either channel also update th
   The Linux checks are the `linux-checks` lane and every Linux test group's complete set, or, in a run from before INF-2646 split them, the one `linux-checks` job that ran them all (`scripts/main-alpha-proof.mjs`).
   A manual alpha without reusable main proof, including a rehearsal, still runs full verification.
   A stable is refused without its alpha's proof, never verified again on its own.
-  A promoted alpha must also have a passing update check on Apple silicon, or, for an alpha released before the update check, passing five-copy signed installer and updater jobs for both architectures.
+  A promoted alpha must also have a passing update check on Apple silicon,
+  its first or its second try,
+  or,
+  for an alpha released before the update check,
+  passing five-copy signed installer and updater jobs for both architectures.
   An alpha without those results is refused: publish and verify an updater-capable alpha first.
   The resolve and signing summaries name the alpha and link its run, explicitly saying the lanes were omitted, not passed here.
   The conditional reusable-workflow call may show as skipped; its Linux and Mac lane jobs are absent, never green skips.
@@ -397,7 +449,10 @@ The switch lists `alpha` and `stable`; releases of either channel also update th
   Stapling writes into the app, so it waits until all four gates passed and Apple accepted; a failure of any of them ends the job with nothing stapled.
   Most of the disk image's time is Apple's notarization wait, so the signing job starts the disk image in the background once the zip is built and the record read.
   Meanwhile it runs the zip's Gatekeeper and launch gates and uploads the zip's artifact; then it waits for the disk image, prints its log, fails on its exit status, and uploads the manifest and the disk image.
-  The update check fetches only the zip's artifact, so it need not wait for the rest: the `zip` job reads the run every half minute until the signing job's latest attempt lists its zip artifact, then hands its id to the update check (`scripts/release-zip.mjs`).
+  The update check fetches only the zip's artifact,
+  so it need not wait for the rest:
+  the `zip` job reads the run every half minute until it lists a zip artifact made since the signing job's latest execution started,
+  then hands its id to the update check (`scripts/release-zip.mjs`).
   The upload job checks that the zip the update check tested is the one the signing job handed over; when the signing job ran again after its zip passed the update check, the upload job refuses and asks for every job to run again.
 - **Notarization survives a dropped connection to Apple.**
   The app and the disk image are each notarized through the workflow's own `scripts/notarize.ts`, so a release that builds an older commit notarizes the same way.
@@ -428,17 +483,94 @@ The switch lists `alpha` and `stable`; releases of either channel also update th
   Locally, run only affected spec files (with `--no-deps` for renderer/application specs).
 - **Failed alpha checks.**
   Nothing is recorded or published: the signing job may have finished, but its signed files stay only in the run's handoff artifact, which expires after seven days.
-  The cut stops at its first failed job, a rehearsal's too (INF-6038's approved plan): its `watch` job, `<trigger> · Watch for a stop`, reads the run every half minute (`scripts/batch-stop.mjs`, the cut's rule), and once any job before the upload failed or timed out, its `stop` jobs enter the concurrency group of every job that can still be running - the verify lanes, test groups and journey groups, the signing job, the Linux package build and install checks, the Windows build and check, the signed installer build (which also checks the fresh copies), the job finding the signed zip and the update check - with cancel-in-progress, the merge batch's stop ("The swept batch" in `docs/testing.md`).
+  A test file that fails once in an alpha cut or rehearsal gets a second look in the job that failed:
+  it runs three more rounds with no retries on the same machine and version,
+  and the job passes only when every round passes.
+  `verify.yml`'s Linux test groups,
+  Mac lanes and journey groups take it through `confirm_in_group` and `confirm_lanes_in_group`,
+  as an outside pull request's do (`docs/testing.md`,
+  "An outside contributor's pull request"),
+  and the Windows-only tests through `windows.yml`'s `confirm_tests`,
+  which goes on with the next file;
+  a file that fails a round fails its job at once.
+  A run that did not finish or names no failed file gets none,
+  and neither does the Mac lane's Claude client step (`claude-client` in `verify.yml`),
+  nor a stable release.
+  A Linux package install check,
+  the signed Mac test copies or the published-alpha update check that fails once in an alpha cut or rehearsal gets a second try instead:
+  the whole job runs once more on a new machine,
+  inside its own workflow (`linux-packages.yml`, `mac-installer.yml`, `mac-update.yml`),
+  which `release.yml` asks for with `second_try`.
+  Their first tries end with the failure tolerated,
+  so the workflow's `read-first-tries` job reads how each really ended (`scripts/cut-second-try.mjs`) and starts the second tries of the failed ones,
+  and a second try that fails fails the cut.
+  That reader fails the cut itself when it cannot say how each first try ended,
+  when one was cancelled,
+  or when another job of the cut already failed.
+  A Linux second try fills a new system image and never restores the saved one,
+  which can be what broke the first (`docs/linux-packages.md`, "The images").
+  The signing,
+  the uploads,
+  the Windows installer and Linux package builds and the installed Windows app get no second try,
+  and neither does a stable.
+  A cut publishes only when the last try of every check passed,
+  and no check runs more than twice in one attempt.
+  `tests/cut-second-try.bounded.test.ts` checks that rule through the workflows' own conditions for five of the 20 checks,
+  two Linux ones,
+  one ARM Linux one and both Mac ones,
+  in every mix of six endings;
+  how GitHub reports a job to the ones behind it is the test's own model there.
+  GitHub lists a failed first try as a failed job while the cut goes on,
+  and tells "A workflow run fails" once for a run,
+  at its first failed job (`docs/integrations.md`,
+  "GitHub's events").
+  So a rule that repairs a failed alpha listens for "A workflow run finishes" on `release` and acts only on one that did not pass:
+  on the other event it would start before the second try ended,
+  and would never hear a later stop of the same run.
+  Each pass on a second look leaves a warning and a summary,
+  `Passed on its confirm`,
+  on the run,
+  and the release record and the publication's summary name the test file and its job,
+  and each check that passed on a second try (`scripts/cut-second-look.mjs`).
+  The `second-look` job,
+  which runs after every other job of the cut,
+  then starts `cut-second-look.yml`,
+  also when another job stopped the cut:
+  that run's name and summary give the cut,
+  each test file or check tried twice,
+  its job and the first failure's log,
+  so the cause gets repaired.
+  A cut that needed no second look or second try starts no such run, and a rerun attempt names only the second looks of the jobs it ran again.
+  The cut stops at its first failed job,
+  a rehearsal's too (INF-6038's approved plan),
+  except that an alpha's waits for the second try of a check that has one (`SECOND_TRIES` in `scripts/batch-stop.mjs`,
+  the fixed list of their names) and stops when that fails:
+  its `watch` job,
+  `<trigger> · Watch for a stop`,
+  reads the run every half minute (`scripts/batch-stop.mjs`,
+  the cut's rule),
+  and once any job before the upload failed or timed out,
+  its `stop` jobs enter the concurrency group of every job that can still be running - the verify lanes,
+  test groups and journey groups,
+  the signing job,
+  the Linux package build and install checks,
+  the Windows build and check,
+  the signed installer build (which also checks the fresh copies),
+  the job finding the signed zip,
+  the update check,
+  and the second tries with the jobs that read the first - with cancel-in-progress,
+  the merge batch's stop ("The swept batch" in `docs/testing.md`).
   The cut does not request reused installer copies, so their separate check has no stop in the cut.
   Each cancelled job shows as cancelled, each stop passes, and the watch then fails itself, `Stopped the cut after <job> failed`, so the cut's red lines are the failed job and the watch, and the Mac and Windows machines are free about two minutes after the failure.
   Its line says the cut's other jobs show as cancelled only when the reading that found the failure listed a job the stops cancel still queued or running (the watch's `running` output); when the failed job was the last one running, it says no other job was left running to stop.
-  GitHub may end the stopped run cancelled rather than failed; GitHub's "A workflow run fails" event still tells a run that ended cancelled with a failed job in its latest attempt (`docs/integrations.md`, "GitHub's events"), so a stopped cut still reaches its repair.
+  An alpha can show up to three more red lines: a job that reads the first tries can start after the stop passed its group, and it fails, since a stopped cut gets no second try.
+  GitHub may end the stopped run cancelled rather than failed; "A workflow run finishes" tells a run whatever its conclusion, with its failed jobs, so a stopped cut still reaches its repair.
   The signing job's always-run steps still run after a cancel, so its throwaway keychain is removed by the same path the restore step creates it at.
   A watch that cannot read the run passes and leaves the cut to run on; the upload and the publication are never stopped, since neither starts after a failure.
-  Automatic journey retries stay zero, and the cut confirms nothing before it stops.
+  Automatic journey retries stay zero, and a job whose second look is still running has not ended, so the watch stops the cut only once a file failed again.
   A hosted Mac lane GitHub never placed ran no journey, so it is no failure: the watch does not stop for it, and once the desktop checks end with nothing failed, the cut asks for that lane once more in the same attempt (`docs/testing.md`, "A job GitHub never placed").
   A passing retry lets the cut publish, though GitHub still ends its run failed.
-  When a test fails, the release crewmate gets it fixed on main; its next rolling run that passes starts the next alpha automatically.
+  When a test fails its second look, the release crewmate gets it fixed on main; its next rolling run that passes starts the next alpha automatically.
   Until the swept batch runs, an untagged journey first fails here, in the run named "Alpha from main run N", since main runs only the tagged ones (INF-2480).
   Only when the failing journey passes alone on the same commit may the failed checks be manually re-run once, keeping the alpha's version; if they still fail, diagnose rather than retry again.
   GitHub's Re-run failed jobs re-runs the failed watch and the jobs its stops cancelled beside the failed job, so the re-run is watched again.
@@ -456,13 +588,41 @@ The switch lists `alpha` and `stable`; releases of either channel also update th
   with nothing failed (`tests/release-workflows-alpha-cut.test.ts` reads the whole workflow this way,
   and the job order stand-ins ask GitHub itself,
   `docs/testing/job-order.md`).
-  The last job, `<trigger> · Fail a release that skipped its publication`, starts when the gate did not skip the run, nobody cancelled it, no job failed and the publication did not pass, and fails naming the publication's result, so such a run shows as a failed release rather than a green one with no release.
-  It needs every other job of the run, the watch included, and reads their results itself rather than through `failure()`: in the alpha cut of main run 249 a Linux package check failed and the watch stopped the cut, yet `failure()` read false and the last job ran, saying no job failed.
-  A cut the watch stopped therefore never starts it, since the watch fails once it stops the cut, and the watch never stops the cut for the last job.
+  The `published` job,
+  `<trigger> · Fail a release that skipped its publication`,
+  starts when the gate did not skip the run,
+  nobody cancelled it,
+  no job failed and the publication did not pass,
+  and fails naming the publication's result,
+  so such a run shows as a failed release rather than a green one with no release.
+  It needs every other job of the run but `second-look`,
+  the watch included,
+  and reads their results itself rather than through `failure()`:
+  in the alpha cut of main run 249 a Linux package check failed and the watch stopped the cut,
+  yet `failure()` read false and the `published` job ran,
+  saying no job failed.
+  A cut the watch stopped therefore never starts it, since the watch fails once it stops the cut, and the watch never stops the cut for that job.
   Otherwise the watch ends once a reading lists the upload by its name, or once two readings in a row find every other listed job ended, as when the upload skipped and GitHub lists it under its unrendered name, so waiting for the watch adds at most two of its half-minute readings.
 - **Published bytes never change** (`scripts/publish-release-asset.sh`).
   The source release is the record: its tag must name the source commit.
-  When GitHub answers a release's create with a server error, the script reads the release again and creates it once more only while it is still missing; a second error, or any other refusal, fails the upload.
+  It goes on that tag when the tag is already there, and otherwise makes it ("When main's workflow files changed" below).
+  The upload job runs the workflow's own copy of the script, so a stable built from an older alpha records by the same rules.
+  When GitHub answers a release's create with a server error,
+  the script reads the release again and creates it once more only while it is still missing;
+  a second error,
+  or any refusal but a spent rate limit,
+  fails the upload.
+  A spent limit (HTTP 429, or a 403 that names a rate limit), hourly or for a short burst,
+  is waited out until the time GitHub names,
+  or for a minute and then longer each time when it names none,
+  and the same request goes again (`scripts/gh-patience.sh`);
+  both tap keys share one account's hourly limit with everything else that account does.
+  The upload job has 120 minutes: its waits end within 70 minutes of its checkout, since an hourly limit resets within 60, and its work keeps the other 50.
+  A limit that resets later than that fails at once, as does any other 403.
+  A place counts as holding no release only when GitHub answers that the release is missing (HTTP 404):
+  the signing job's read of the record, which waits for up to 30 minutes,
+  and the upload job's reads of every place fail on an answer that says neither.
+  They ask the API itself, because `gh release` commands print "release not found" for a refused read too.
   A retry adopts an already-published ZIP: its signing job reads the record before the disk image, builds the image from that ZIP's finalized, stapled app rather than the retry's rebuilt app, and hands that ZIP over.
   The upload job's record must then name the same bytes; a record another run of the version changed since that read fails before anything uploads, and a fresh dispatch signs from it.
   A disk image or Linux package any place already holds is adopted too, and the adopted disk image's app must match the ZIP exactly; two places holding different bytes fail before any upload.
@@ -492,6 +652,27 @@ The switch lists `alpha` and `stable`; releases of either channel also update th
   The rehearsal proves the release's metadata construction, not compatibility with a live channel's current target; live publication validates that state before switching.
   No tag, release, cask or feed is published, and no repository visibility changes.
   Its summary names each gate's outcome; a skipped live publication or fetch-back did not pass in that run.
+
+### When main's workflow files changed
+
+GitHub refuses a run's own token any new ref, and any release naming a commit, once a file under `.github/workflows/` at that commit differs from main's.
+It answers HTTP 403, "Resource not accessible by integration", and no `permissions:` line in a workflow grants that right.
+The token may still make a release on a tag that is already there, and upload to it.
+A GitHub sign-in that may change workflow files makes the tag, as the app's does.
+
+- **At the start.**
+  The resolve job compares the source's workflow files with main's newest (`scripts/workflow-files-moved.sh`).
+  An automatic alpha skips ("An alpha with nothing new to build").
+  A requested alpha or a stable is refused, naming the files, the tag and its commit, unless that tag is already there; a tag on any other commit is refused too.
+  Make the tag, then re-run the same run, which keeps an alpha's number.
+  A rehearsal records nothing, so it never stops here.
+- **At the end.**
+  When main changes a workflow file while a release is being cut, the upload job is refused at "Record the zip first", before anything is public.
+  Its error names the tag to make; then re-run the run's failed jobs, which upload the files already signed.
+- **The tag comes last.**
+  Every reader of `v*` tags takes the tag as the release, so make it only when the run follows at once, and delete it if that version is given up before its release exists.
+
+The announcement's refs sit on main's newest commit, so this never stops them ("Announcing a stable"); a refused phone or Android tag is made by hand the same way (`docs/ios.md`, "The phone's tag").
 
 ## Moving the release home
 
@@ -556,7 +737,7 @@ The condition makes that safe: a later try either creates the object or is refus
 The release verifies every asset and sidecar through unsigned HTTPS before the signed ZIP and disk-image gates and before advancing any direct channel.
 A read the network drops part way continues at once from the byte it reached with a range request (`publicDigest` in `scripts/release-storage.mjs`, which the snapshot check below shares).
 A connection lost before it brought another byte, or a server error, timeout or request to slow down (HTTP 5xx, 408 or 429), says nothing about the file, so it is tried again 30 seconds later, each wait named in the log, for up to 30 minutes since the last try that brought bytes, the same patience as the fetch-back's keyless downloads; then the read ends.
-The upload job's own 30-minute limit can end a wait first; since the assets go at once, a wait has most of that limit left rather than what one asset after another would leave.
+The upload job's own 120-minute limit can end a wait first; since the assets go at once, a wait has most of what is left of that limit rather than what one asset after another would leave.
 An answer about the file, such as a refusal or a range the site did not continue, fails at once, and the digest still has to agree.
 Every historical version remains downloadable.
 Release objects and snapshot objects carry `Cache-Control: public, max-age=31536000, immutable`; the download service caches Linux file types as well as ZIPs and disk images.
@@ -587,7 +768,7 @@ A check started by hand dispatches nothing.
 The dispatched release uses the checked source, not main's newer head, waits for that main run to end, since it starts during the run's last job, and runs only the journeys part of the full check, which main leaves to the release (INF-2480, the captain: "old set at the release check only, from the first piece on").
 A source the swept batch checked with every journey runs no part: the batch already ran them on its files (the captain on INF-2508: "Keep every journey in the batch, and let an alpha reuse them").
 A source a batch only partly covered, because it changed its own check and did not pass every lane on its first try, runs only the journey lanes that batch did not pass on its first try (`docs/testing.md`, "The swept batch").
-Main runs no phone check ("An alpha does not wait on the phone check", below).
+A main run holds no phone check ("An alpha does not wait on the phone check", below).
 A failed, cancelled or incomplete main run cuts nothing; main's waiting-version coalescing and fix-forward process stay unchanged.
 A push that merged an outside contributor's pull request cuts no alpha of its own: its main run leaves it to the next batch and ends cancelled, and the next batch's alpha ships it (`docs/testing.md`, "Main's desktop release check").
 
@@ -615,13 +796,13 @@ A push that merged an outside contributor's pull request cuts no alpha of its ow
 
 A rolling alpha cuts only when it has something new to ship (INF-2465, the captain: "make it so that the rolling alpha release pipeline on main only runs when there are desktop app code changes").
 The resolve job's first step decides it, before main's proof is read, and when it skips, the run ends green with a summary saying why and no later job runs.
-It skips in three cases:
+It skips in four cases:
 
 1. **An earlier alpha is still being cut.**
    While an earlier rolling alpha run is still going, no new one cuts, whatever either holds (the captain: "as long as there's one main alpha release still happening, don't start any new alpha cuts. doesn't matter what changes are in each").
    An earlier run counts once its notes job exists, so a run still deciding whether to skip never stops another.
 2. **A stable is being promoted or rehearsed.**
-   A promotion tags its version only when it publishes, so an alpha numbered meanwhile takes the newest stable tag before it and can share the promoted stable's numeric core.
+   A promotion usually tags its version only when it publishes, so an alpha numbered meanwhile takes the newest stable tag before it and can share the promoted stable's numeric core.
    A stable outranks every alpha of its own core, so once the stable reaches the alpha feed, subscribers are never offered that alpha, and its update check fails (INF-3648: `0.7.0-alpha.510`, cut while `0.7.0` was promoted).
    While a requested stable run is still going, no rolling alpha cuts; a run counts once its first job exists.
    A stable rehearsal counts too: it publishes nothing, but the promotion it rehearses follows it, and an alpha cut beside the rehearsal is still cutting when that stable publishes (INF-5587: `0.8.5-alpha.12`, cut while `0.8.5` was rehearsed).
@@ -629,6 +810,9 @@ It skips in three cases:
 3. **Nothing the desktop app is built from changed.**
    `node scripts/release-notes.ts desktop-changes --source <commit>` finds the previous release by the notes check's own rule and lists the paths that changed since it on the desktop build list, `scripts/desktop-build.ts`.
    An empty list skips; a source with no previous release cuts.
+4. **Main's workflow files changed since its source.**
+   GitHub would refuse the alpha's tag at the end ("When main's workflow files changed"), so it skips before anything builds.
+   The check that main's newer version starts cuts the next alpha.
 
 The list names what the release installs, builds and packages the app and its Linux packages from: `src/` without its test files, `resources/`, `packaging/`, `vendor/`, `store/`, `patches/`, the package and builder configuration, the design skill and the scripts the build runs.
 Tests, the phone, docs, `.github/`, `release-notes/` and every other script never cut an alpha on their own.
@@ -668,7 +852,14 @@ The next merge's check runs at main's head, so it covers every merge made during
 
 ### An alpha does not wait on the phone check
 
-An alpha ships the signed desktop app only (INF-2353, the captain's pick "Drop phone from alpha gate", asked as "alpha is the desktop app, right?"), and main runs no phone check at all (INF-2492, the captain: "remove phone check from main altogether. we run all phone check parts at release").
+An alpha ships the signed desktop app only (INF-2353,
+the captain's pick "Drop phone from alpha gate",
+asked as "alpha is the desktop app,
+right?"),
+and a push to main starts no phone check (INF-2492,
+the captain:
+"remove phone check from main altogether. we run all phone check parts at release").
+The daily phone run on main is a run of its own, which no alpha reads (`docs/testing/daily-phone-run.md`).
 `scripts/main-alpha-proof.mjs` therefore reads every job of the main run, and `release.yml`'s resolve job starts only on a successful one.
 The phone's own gates run where the phone ships: `ios-release.yml` runs every part on the iPhone and the parts about the iPad and the iPhone Duo on each before a TestFlight upload, once for each commit, dealt into jobs of about 20 minutes that run side by side (`docs/ios.md`, "TestFlight releases"), and the release's phone job still waits for a TestFlight build ("The phone goes first", below).
 
@@ -723,7 +914,12 @@ A release crewmate sends `"return_run_details": true` with its GitHub dispatch; 
 It confirms the run's version through `github_read` and ends its turn when the answer says the watch stands.
 If the accepted answer supplies no run number, it finds the run through `github_read`, confirms its version, and calls `read_workflow` with `runId` alone.
 That short read saves the app's minute watch while the run goes on: end the turn, never sleep or loop on run reads.
-The app wakes the crewmate on the first failed job and when the run ends, up to three hours not counting time held in its CI's queue, and never past 24 hours (`docs/forge.md`, "The run watch").
+The app wakes the crewmate on the first failed job,
+which in an alpha can be a first try whose second is still to run ("Failed alpha checks" above),
+and when the run ends,
+up to three hours not counting time held in its CI's queue,
+and never past 24 hours (`docs/forge.md`,
+"The run watch").
 Read the named job's log on a failure wake; a release run outcome is not a pull request green reading or permission to merge.
 
 1. **Pick the highlights.**
@@ -741,9 +937,13 @@ Read the named job's log on a failure wake; a release run outcome is not a pull 
    `gh workflow run release.yml --ref main -f channel=stable -f promote=<alpha version> -f highlights=<lead>,<second>,<third>` (for example `0.1.31-alpha.40`, and the picked changes' entry ids).
    The resolver refuses unless the alpha has a source tag `v<alpha>`, its numeric core is newer than the latest stable, and it carries a feat, fix or breaking change since that stable.
    It also refuses a live stable without highlights, and highlights that are not one to three different entry ids.
+   When `scripts/workflow-files-moved.sh <alpha's commit>` lists any file,
+   it refuses the stable until the tag `vX.Y.Z` is on the alpha's commit ("When main's workflow files changed"),
+   so the highlights card names that tag as part of the start,
+   and the crewmate makes it just before the dispatch.
    The resolve job then refuses unless the alpha's release run has every lane's latest execution passed, its journeys part passed beside validated exact-source main proof, it ran only some journey lanes, each passed, and main's proof names no journey lane it did not pass, or it ran no lane beside proof that carried every journey ("Full alpha checks, inherited stable checks").
 3. **Release.**
-   The run builds the alpha tag's own commit as the alpha's numeric core, `X.Y.Z`, signs and publishes it, and tags `vX.Y.Z` on that same commit.
+   The run builds the alpha tag's own commit as the alpha's numeric core, `X.Y.Z`, signs and publishes it, and tags `vX.Y.Z` on that same commit unless the tag is already there.
    Its notes job writes the picks into the stable's catalog as its only highlights, in order, and clears every other rank (`docs/release-notes.md` "The release check").
    That step runs the tooling of the workflow's own commit, because the alpha's commit may predate it; the alpha's own `verify-package` then checks the result.
    It refuses a lead with no hero picture, a pick from outside the changes since the last stable, and a count of picks other than its slots: three, or one per change when there are fewer.
@@ -783,7 +983,7 @@ The Discord job follows these checks and steps; the first failed check stops tha
    The message must fit Discord's limits, the card's description included.
 5. A missing Discord webhook stops the Discord job red as `no_webhook` before anything is claimed.
 6. It waits up to 30 minutes for the docs site to serve the version's own page (`https://docs.getinfinitary.com/whats-new/0-8-7/` for 0.8.7), reading past any cache, and otherwise stops red as `whats_new_not_listed`.
-7. It claims the version by creating `refs/announcements/discord/v<version>` at the tag's commit.
+7. It claims the version by creating `refs/announcements/discord/v<version>` at main's newest commit; the ref's name holds the version, and nothing reads its commit.
    GitHub creates a ref only once, so only the run that created it may post.
    If the claim already exists and `refs/announcements/discord-posted/v<version>` does too, the run ends green as `already_announced`; with no posted marker it stops red as `ambiguous`.
    Any other answer, such as a rule refusing the name, stops red as `github_error` with nothing posted.
@@ -832,7 +1032,12 @@ The alt text is the card's line, then `Thanks to N contributors:` and every draw
 For stable S with previous stable P, the card credits:
 
 - each merged pull request whose merge commit S holds and P does not, by its author;
-- each issue whose first thank-you from the crew, a comment carrying the `released` triage mark (`docs/outside-intake.md`) by an account with write or admin permission, names a release S holds and came no later than S's publication, unless P holds that release and the thank-you came before P's publication, by the issue's own author, never words from a comment.
+- each issue whose first thank-you from the crew,
+  a comment carrying the `released` triage mark (`docs/outside-intake.md`) by an account with write or admin permission or by the workflow that thanks on GitHub,
+  names a release S holds and came no later than S's publication,
+  unless P holds that release and the thank-you came before P's publication,
+  by the issue's own author,
+  never words from a comment.
   A thank-you posted after its stable came out goes on the next stable's card; a thank-you on a pull request credits nothing, since its merge does.
 
 Only outside accounts count: not a bot or dependency updater and without write or admin permission from GitHub's collaborator permission answer.
@@ -880,13 +1085,17 @@ Keep the Homebrew casks publishing alongside direct installers; neither a shared
 ## The update check
 
 Every alpha, a dry run included, proves on Apple silicon that the version alpha subscribers have now updates to it (INF-1900, the captain's direction D).
-`.github/workflows/mac-update.yml` runs `scripts/check-update-from-alpha.mjs` in a placement-service virtual Mac, on the `release_light` kind's queue in a publishing release, otherwise the `light` kind's or `mini-mac-virtual` (`docs/testing.md`, "Each Mac job's kind and size").
+`.github/workflows/mac-update.yml` runs `scripts/check-update-from-alpha.mjs` in a placement-service virtual Mac,
+on the `release_publish` kind's queue in a publishing release,
+then `release_light`,
+otherwise the `light` kind's or `mini-mac-virtual` (`docs/testing/release-publish-queue.md`).
 Intel is a best-effort side effect of the universal build: no release runs a hosted Mac for it (the captain, INF-1900).
 It reads the published alpha feed, `feeds/alpha-mac.yml`, for the version alpha subscribers have now, which is a promoted stable right after a promotion.
 It downloads that version's public disk image, checks it against its published checksum and copies the app into `/Applications` the way a person installs it, with its direct-installation receipt.
 It then serves a local copy of the alpha feed that offers the release, under the same private local root, hosts entry and isolation guard as the five-copy check below; no production override enters either app.
 
 The `update` job runs after every check, from the signing job's zip as soon as that job lists it, while the signing job finishes the disk image; publication waits for it.
+In an alpha, one that fails runs once more in a new virtual Mac (`update-again`; "Failed alpha checks" above).
 It is the release's only update check: the rehearsal that ran before signing repeated only its first checks, so INF-2498's plan removed it.
 
 - The handoff's zip must be the one the signing job handed over, and the upload job publishes only the zip the update check tested.
@@ -937,6 +1146,13 @@ The installed check runs on Apple silicon only: no Intel Mac runs it.
 A fresh build checks its own copies in the build job, on the Mac that built them, after it removes the signing material and returns to the runner's own home without the signing home's variables.
 Handing the copies to a separate check job meant uploading about 3.7 GB over the Mac mini's uplink and downloading them back, about 23 minutes of each check, while the build's place kept a release's signing job waiting.
 The build job keeps the signed copies as an artifact only when that check fails, for one day, so a repair can reuse them (below); the separate installed job runs only for a reuse.
+In an alpha,
+a build job that fails,
+its check included,
+runs once more in a new virtual Mac (`build-again`;
+"Failed alpha checks" above),
+whose artifacts end in `-second-try`;
+a reuse reads only the first try's copies.
 The workflow uses existing Apple credentials only in disposable Actions Macs, under a scratch signing home, and publishes nothing.
 Before installation, signing or trust changes, `scripts/installer-environment.ts` refuses local execution and requires the kernel's virtual-machine reading on a self-hosted runner; the physical Mac cannot substitute for a guest.
 `scripts/installer-signing.mjs` repeats that guard and keeps passwords off command lines.

@@ -12,6 +12,7 @@ import { handoverCard, offeredCard } from "./handoverCards";
 import { askFirstmate } from "./lastTurn";
 import { builtAppDir, type LaunchedApp, launchApp } from "./launch";
 import { APP_CATALOG_PROMPT_MARKER } from "./mockProvider";
+import { joinByLink } from "./replacedPage";
 import { pressKey } from "./windowKeys";
 
 /**
@@ -72,10 +73,7 @@ for (const older of [true, false]) {
         );
         air = await launchApp({ env: { INFINITARY_DEVICE_NAME: "MacBook Air" } });
         const { page } = air;
-        // Joining starts the window over as the other Mac's, so the call is not awaited in it.
-        await page.evaluate((link) => {
-          void window.infinitary.devices.join(link);
-        }, invite.link);
+        await joinByLink(page, invite.link);
         await expect(page.locator("[data-remote-control]")).toHaveAttribute(
           "data-remote-control",
           "in-reach",

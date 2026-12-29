@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "say-they-unless-stated",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate and crew no longer guess anyone's pronouns",
+      "body": "In cards, replies and reports, your first mate and crewmates now say they for anyone whose pronouns are not stated, you included, instead of guessing from a name. Say which pronouns you or someone else uses, and they use those.",
+      "noPicture": "Only the words the first mate and crew choose change; every view looks the same.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -668,7 +668,7 @@ describe("the served text of every remaining wake (the typed envelope, P3)", () 
     await tick();
     await reportTurn(crewmate, taskId, "Meter fixed; two follow-ups filed.");
     expect(ops).toEqual([
-      `[fm-op] crewmate 1 reported on task ${taskId} "Fix the meter": Meter fixed; two follow-ups filed. Filed this turn: SCR-2 "Flaky meter test" (not blocking), SCR-3 "Unblock" (blocks this task). Each waits on request, discovered from this task. It waits on SCR-3 "Unblock" (not started); nothing starts that work by itself. Its cards on the captain's screen: card-${taskId}-1 (note) "PR 58 is merged", card-${taskId}-2 (note) "Also merged".`,
+      `[fm-op] crewmate 1 reported on task ${taskId} "Fix the meter": Meter fixed; two follow-ups filed. Filed this turn: SCR-2 "Flaky meter test" (normal priority, not blocking), SCR-3 "Unblock" (high priority, blocks this task). Each waits on request, discovered from this task. It waits on SCR-3 "Unblock" (not started); nothing starts that work by itself. Its cards on the captain's screen: card-${taskId}-1 (note) "PR 58 is merged", card-${taskId}-2 (note) "Also merged".`,
     ]);
 
     const plain = fakeCrewmate();

@@ -6,7 +6,7 @@ export default [
   {
     rule: "every revision while answering carries its own answer as reply",
     home: "replies",
-    says: "emit_card with SAME id and answer as reply on every revision while answering",
+    says: "infinitary-card-axi emit with SAME id and answer as reply on every revision while answering",
   },
   {
     rule: "a revision's answer says what changed where",

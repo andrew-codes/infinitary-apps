@@ -131,9 +131,23 @@ export class TaskArchive {
       this.writer.conversations.deleteAll();
       this.writer.references.deleteAll();
       this.writer.pending.reset = true;
-      return this.writer.store.deleteAll();
+      const removed = this.writer.store.deleteAll();
+      // The word index starts over in the same write; its words go right after.
+      this.tasks.searchIndex?.startOver();
+      return removed;
     });
-    return run();
+    const removed = run();
+    this.tasks.searchIndex?.clear();
+    return removed;
+  }
+
+  /**
+   * The purge's end: messages sent since `purge`, while the first mate's
+   * conversation was still going. One the app answered itself, a /feedback,
+   * is closed and stays with the task it started.
+   */
+  purgeOpenAsks(): void {
+    this.writer.write(() => this.writer.asks.deleteOpen())();
   }
 
   /**

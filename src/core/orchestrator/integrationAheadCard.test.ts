@@ -11,7 +11,11 @@ import {
   type IntegrationApprovalChoice,
   NOT_ALLOWED_WHY,
 } from "@shared/integrations";
-import type { IntegrationAllowance, IntegrationAsk } from "@shared/writeAsk";
+import {
+  APPROVAL_ROW_LIMIT,
+  type IntegrationAllowance,
+  type IntegrationAsk,
+} from "@shared/writeAsk";
 import { describe, expect, it, vi } from "vitest";
 import { askingAhead } from "../../../tests/helpers/askAheadService";
 import {
@@ -164,9 +168,10 @@ describe("rows asked ahead on the task's cards (INF-7339 piece 3)", () => {
     expect(tagged).toEqual(later.map((ask) => ask.id));
   });
 
-  // INF-7712's plan, part 5: a card holds eight rows, and the rest wait in a
-  // fold that counts them and come up on the next card after the answer.
-  it("folds the rows of a later request that cross eight, keeps calls apart, and brings the rest up after one click", async () => {
+  // INF-7712's plan, part 5: rows past a card's limit wait in a fold that
+  // counts them and come up on the next card after the answer. INF-18817's
+  // plan sets that limit at 250 for every asker.
+  it("folds the rows of a later request that cross the limit, keeps calls apart, and brings the rest up after one click", async () => {
     const send = keepsYes();
     const h = setup(fakeCrewmate(), { sendTakenIntegrationAsk: send });
     const { taskId } = await h.supervisor.intake.commission({
@@ -183,6 +188,15 @@ describe("rows asked ahead on the task's cards (INF-7339 piece 3)", () => {
     const second = [...f.kept.values()].filter((ask) => !first.includes(ask));
     const inArrival = (asks: IntegrationAsk[]) => [...asks].sort((x, y) => x.at - y.at);
     const rows = inArrival([...first, ...second]);
+    const cardId = `integration-ask-${rows[0]?.id}`;
+    // Earlier rows of the card, kept naming it already: all but eight of its places.
+    const earlier = Array.from({ length: APPROVAL_ROW_LIMIT - 8 }, (_, n) => `ia-earlier-${n}`);
+    for (const id of earlier)
+      h.tasks.delivery.keepWriteAsk(taskId, {
+        ...(rows[0] as IntegrationAsk),
+        id,
+        card: cardId,
+      });
     for (const ask of rows) {
       h.tasks.delivery.keepWriteAsk(taskId, ask);
       h.supervisor.integrationAsks.askIntegration(taskId, ask);
@@ -199,11 +213,10 @@ describe("rows asked ahead on the task's cards (INF-7339 piece 3)", () => {
     h.tasks.delivery.keepWriteAsk(taskId, call);
     expect(h.supervisor.integrationAsks.askIntegration(taskId, call)).toBe(false);
 
-    const cardId = `integration-ask-${rows[0]?.id}`;
     const card = h.supervisor.cards.get(cardId);
     const onCard = rows.slice(0, 8);
     const waiting = rows.slice(8);
-    expect(rowsOn(card?.body ?? "")).toHaveLength(8);
+    expect(rowsOn(card?.body ?? "")).toHaveLength(250);
     for (const ask of onCard) expect(card?.body).toContain(`data-inf-ask-row="${ask.id}"`);
     for (const ask of waiting) expect(card?.body).not.toContain(`data-inf-ask-row="${ask.id}"`);
     expect(card?.body).toContain('data-inf-asks-more="2"');
@@ -230,7 +243,7 @@ describe("rows asked ahead on the task's cards (INF-7339 piece 3)", () => {
 
     expect(
       send.mock.calls.map(([, taken, choice]) => `${"ask" in taken && taken.ask.id} ${choice}`),
-    ).toEqual(onCard.slice(0, 7).map((ask) => `${ask.id} task`));
+    ).toEqual([...earlier, ...onCard.slice(0, 7).map((ask) => ask.id)].map((id) => `${id} task`));
     const saved = h.tasks.get(taskId)?.delivery?.writeAsks ?? [];
     expect(saved.find((ask) => ask.id === onCard[7]?.id)?.outcome).toEqual({
       kind: "refused",

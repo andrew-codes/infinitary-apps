@@ -4,6 +4,7 @@ import type { IntegrationKeys } from "../integrations/secrets";
 import type { SecretBroker } from "../secrets/brokers";
 import type { CustodyRead, SecretCustody } from "../secrets/custody";
 import { canonical, sha256 } from "../secrets/custody";
+import { type SignInPlaceReach, signInPlace } from "./signInPlace";
 import type { ForgeSignIns } from "./signIns";
 
 /**
@@ -198,13 +199,14 @@ export function leavingValues(
  * app again unpaused, and that start's move takes the seals back.
  */
 export function startHomeSignIns(
-  signIns: Pick<ForgeSignIns, "keepValuesIn" | "move">,
-  keys: Parameters<typeof secretsSignInValues>[0],
+  signIns: Pick<ForgeSignIns, "keepValuesIn" | "move"> & SignInPlaceReach,
+  keys: Parameters<typeof secretsSignInValues>[0] & Pick<IntegrationKeys, "registerPlace">,
   lock: SecretCustody | undefined,
   paused: boolean,
 ): void {
   const sealed = lock ? sealedSignInValues(lock) : undefined;
   const home = secretsSignInValues(keys, sealed);
+  keys.registerPlace?.(signInPlace(signIns));
   if (paused && sealed) {
     signIns.keepValuesIn(leavingValues(home, sealed));
     return;

@@ -2,9 +2,11 @@ name: registry-upkeep
 
 # The registry's upkeep (docs/public-ci.md, "The registry"), with no model and
 # no secret: a report form's issue starts its review, waiting listings and
-# reports start again, listings whose repository or commit is gone are marked
-# each night, and an author's appeal reaches a maintainer. It starts on no
-# pull request event and runs main's scripts on GitHub's hosted Ubuntu.
+# reports start again, each night listings whose repository or commit is gone
+# are marked and the adds are kept, and an author's appeal, a listing that
+# waits long for its review, flagged days of the add counter and an index near
+# the app's limit reach a maintainer. It starts on no pull request event and
+# runs main's scripts on GitHub's hosted Ubuntu.
 
 on:
   issues:
@@ -75,7 +77,7 @@ jobs:
       actions: write
       contents: read
       issues: read
-      pull-requests: read
+      pull-requests: write
       statuses: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -93,11 +95,12 @@ jobs:
 
   gone:
     if: ${{ github.event.schedule == '17 10 * * *' || github.event_name == 'workflow_dispatch' }}
-    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Daily' }} · Mark gone listings
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Daily' }} · Mark gone listings, keep the adds
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
+      issues: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -106,7 +109,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
-      - name: Mark listings whose repository or commit is gone
+      - name: Mark listings whose repository or commit is gone, and keep the adds
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/registry/upkeep.mjs gone

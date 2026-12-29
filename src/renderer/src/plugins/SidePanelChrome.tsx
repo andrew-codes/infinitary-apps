@@ -251,7 +251,13 @@ export function SidePanelChrome({
               ? { display: "flex", flexDirection: "column-reverse" }
               : {}),
             ...(collapsed ? { display: "none" } : {}),
-            padding: "0 var(--space-4) var(--space-4)",
+            // On its rail's own edge the body holds the bar's strip
+            // (design/styles.css): a content body's gutter keeps that room,
+            // and a fill body pads it instead.
+            padding:
+              size === "content"
+                ? "0 var(--space-4) var(--space-4)"
+                : "0 calc(var(--space-4) + var(--rail-bar-right, 0px)) var(--space-4) calc(var(--space-4) + var(--rail-bar-left, 0px))",
             fontSize: "var(--text-sm)",
             lineHeight: "var(--leading-body)",
             color: "var(--fg-2)",

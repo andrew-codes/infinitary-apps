@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "hand-started-run-not-replaced-on-default-branch",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate that cancels its own run on the default branch no longer hears about another's",
+      "body": "When a crewmate cancelled a check run it had started by hand on your project's default branch, the app could take another crewmate's newer run there for its replacement and wake the first crewmate to look into a failure that was not its own. Such a cancel now ends the watch and tells the crewmate its run was cancelled. A newer run that replaces one on a crewmate's own branch is still followed. This works on GitHub, GitLab and Bitbucket.",
+      "noPicture": "No screen changes: crewmates are no longer woken about runs that are not theirs.",
+      "noDocsSite": "The docs site does not describe when a crewmate is told about the check runs it waits on, so no page goes stale.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

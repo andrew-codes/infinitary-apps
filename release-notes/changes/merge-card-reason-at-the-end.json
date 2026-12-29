@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "merge-card-reason-at-the-end",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "A merge card opens with the change, not with why it asks",
+      "body": "When a merge waits for your click, the line that says why, such as \"No standing direction covers this merge.\", now stands at the end of the card in quiet text. The card opens with what the change is. A line that needs something from you, such as a newer version that takes the button away, stays at the top. Your iPhone, iPad and Android phone show the same.",
+      "picture": {
+        "dark": "merge-card-reason-at-the-end-dark.webp",
+        "light": "merge-card-reason-at-the-end-light.webp",
+        "alt": "A merge card that opens with why the change was made and what changed; under its last section, one quiet line says the decision model could not tell whether a direction forbids this merge, above the buttons to discard or merge."
+      },
+      "noDocsSite": "No page says where a merge card gives its reason for asking.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

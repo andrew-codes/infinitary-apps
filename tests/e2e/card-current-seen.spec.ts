@@ -7,6 +7,7 @@ import { scratchDir } from "../helpers/scratchDirs";
 import { type LaunchedApp, launchApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { windowShot } from "./pictures";
+import { joinByLink } from "./replacedPage";
 import { showCard, shownCard } from "./stack";
 import { pressKey } from "./windowKeys";
 
@@ -60,9 +61,7 @@ test("two desktop views share drawn-update sightings while retaining their own s
       window.infinitary.devices.invite({ kind: "mac" }),
     );
     view = await launchApp();
-    await view.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(view.page, invite.link);
     await expect(view.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

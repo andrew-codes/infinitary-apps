@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "community-find-thousands",
+      "kind": "improvement",
+      "area": "settings",
+      "title": "Find what you need in Community, however much is shared",
+      "body": "Find, in Settings, Community, now opens on the newest runbooks and panels, and Show all opens either list 20 at a time. Searching puts the items named after your words first, and All, Runbooks and Panels show one kind on its own.",
+      "docsSite": [
+        "settings"
+      ],
+      "picture": {
+        "dark": "community-find-thousands-dark.webp",
+        "light": "community-find-thousands-light.webp",
+        "alt": "Community's Find with Runbooks chosen among All, Runbooks and Panels, and the newest runbooks listed first"
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

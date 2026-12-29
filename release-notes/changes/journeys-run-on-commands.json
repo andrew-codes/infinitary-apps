@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "journeys-run-on-commands",
+      "reason": "Internal: end-to-end tests and the phone test home run the app as a release build serves it, with the stand-in model calling the app's tools as commands; nothing a person sees changes."
+    }
+  ]
+}

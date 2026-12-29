@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "dictation-needs-16-bit-graphics",
+      "kind": "fix",
+      "area": "message-box",
+      "title": "Dictation is no longer offered on a graphics card that cannot run it",
+      "body": "Some older graphics cards lack a feature the speech model needs. Dictation was still offered there, and every recording failed with \"Could not transcribe that.\" Infinitary now checks the card before it offers dictation or downloads the speech model. On a Linux computer whose other graphics can run it, dictation uses those; otherwise dictation is off and the message box no longer mentions it.",
+      "noPicture": "The message box shows a hint it already had, the one for a computer without dictation; what changes is when it appears.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

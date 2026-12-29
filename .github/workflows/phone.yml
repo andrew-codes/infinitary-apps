@@ -12,9 +12,9 @@ name: phone
 # iPad waits for the release check"): the iPhone's job runs all three passes of a request, a branch
 # runs its reached parts on the iPhone alone, and the phone
 # release calls this once per device, so each device takes its own phone Mac.
-# INF-4241 piece 9 amends the branch rule (the captain's "The middle rule: today's rule, plus the short Duo
-# and iPad passes when the change edits the phone app's screens"): a change to a hand-written Swift file in
-# the phone app's folder also runs every part the iPad's and the Duo's rows name, each on its own device.
+# DOP-535 amends the branch rule (the captain's "Nearby parts, plus every part once a day on main"): a change to a
+# hand-written Swift file in the phone app's folder also runs the parts near it on the iPad and the Duo their rows
+# name, and a file nearly every part owns runs a core set on the iPhone (docs/testing/nearby-phone-parts.md).
 # INF-2970's fix 1: a request runs its iPad and iPhone parts as two jobs, one per device, so
 # each takes its own phone Mac at once instead of one after the other on one; the edited-part
 # passes stay in the iPhone's job, on its build and simulator, as INF-2582 chose.
@@ -140,6 +140,15 @@ on:
 
 permissions:
   contents: read
+
+# A git fetch that stops receiving data never fails on its own, so the
+# checkout's tries never start and the job ends at its time limit. git gives
+# up when its downloads average under 1000 bytes a second for 60 seconds; a
+# healthy fetch from GitHub starts its pack within a second and moves
+# megabytes a second.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 # INF-3380 (the captain's direction A, "the workflow files cancel the older run themselves"):
 # a first-attempt request on a task branch replaces the branch's older request of the same
@@ -278,8 +287,14 @@ jobs:
           fi
           unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
           git checkout -q --force -B "$GITHUB_REF_NAME" "$GITHUB_SHA"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: inputs.evidence_run == '' && (github.event_name != 'workflow_dispatch' || inputs.source_commit != '' || inputs.waits || inputs.tools)
+        with:
+          ref: ${{ inputs.source_commit || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        if: github.event_name == 'workflow_dispatch' && !inputs.source_commit && !inputs.waits && !inputs.tools && inputs.evidence_run == ''
+        if: inputs.evidence_run == ''
         with:
           node-version: 24
       # Before a phone Mac is taken, a request of no named parts is refused on any branch but main when the branch's
@@ -335,19 +350,31 @@ jobs:
           path: ${{ runner.temp }}/failed-passes
           run-id: ${{ steps.last-pass.outputs.failed_run }}
           github-token: ${{ github.token }}
+      # The phone's generated files are not committed (scripts/phone-files.ts). This installs what their generators run
+      # on; a chooser below that compares them writes the checked-out version's, and the step that packs them for the
+      # phone Macs writes them when none did, so no Mac time goes to writing them.
+      - uses: ./.github/actions/phone-files
+        if: inputs.evidence_run == ''
+        with:
+          write: "false"
       - id: request-select
         name: Choose affected parts for a crewmate request
         if: github.event_name == 'workflow_dispatch' && !inputs.source_commit && !inputs.waits && !inputs.tools && inputs.evidence_run == ''
         run: |
           coverage=(); if [ "$AFFECTED" != true ] || [ -n "$REQUESTED_PARTS" ]; then coverage=(--coverage "$REQUESTED_PARTS"); fi
-          since=(); if [ -n "$LAST_PASS" ]; then since=(--since "$LAST_PASS"); fi
-          failed=(); if [ -n "$FAILED" ]; then failed=(--failed "$FAILED" --failed-passes "$RUNNER_TEMP/failed-passes"); fi
+          since=(); if [ -n "$LAST_PASS" ]; then since=(--since "$LAST_PASS" --since-run "$LAST_PASS_RUN"); fi
+          failed=(); if [ -n "$FAILED" ]; then failed=(--failed "$FAILED" --failed-run "$FAILED_RUN" --failed-passes "$RUNNER_TEMP/failed-passes"); fi
           node scripts/affected-phone.ts --request --base "$BASE_REF" --head HEAD --device "$DEVICE" "${coverage[@]}" "${since[@]}" "${failed[@]}" --kept "$RUNNER_TEMP/phone-kept/passes.json" --placement "$RUNNER_TEMP/phone-placement.json" >> "$GITHUB_OUTPUT"
         env:
           BASE_REF: ${{ inputs.base || 'origin/main' }}
           LAST_PASS: ${{ steps.last-pass.outputs.commit }}
+          LAST_PASS_RUN: ${{ steps.last-pass.outputs.run }}
           FAILED: ${{ steps.last-pass.outputs.failed }}
+          FAILED_RUN: ${{ steps.last-pass.outputs.failed_run }}
           BATCH_RUNS_TOKEN: ${{ github.token }}
+          # INF-19357: the deleted practice version reader counts only another task branch's push, as in the branch check.
+          OWN_BRANCH: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           DEVICE: ${{ inputs.device }}
           AFFECTED: ${{ inputs.affected }}
           REQUESTED_PARTS: ${{ inputs.parts }}
@@ -373,16 +400,6 @@ jobs:
           retention-days: 14
       # INF-7079's fix 5: the phone release's call deals every part on every device at its resolved source into jobs, as a
       # default request does, from no comparison. It hands on the jobs alone, so no stop_early: a failed job stops no other.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        if: inputs.source_commit && !inputs.device
-        with:
-          ref: ${{ inputs.source_commit }}
-          fetch-depth: 1
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        if: inputs.source_commit && !inputs.device
-        with:
-          node-version: 24
       # A commit whose phone checks an earlier release run passed deals no job: the upload job takes no rerun, so a
       # release that failed after its checks is requested again (docs/ios.md, "TestFlight releases").
       - id: release-select
@@ -396,6 +413,52 @@ jobs:
           if [ -n "$passed" ]; then echo 'jobs=[]' >> "$GITHUB_OUTPUT"; exit 0; fi
           node scripts/affected-phone.ts --request --base HEAD --coverage "" > "$RUNNER_TEMP/phone-release-jobs.txt"
           grep '^jobs=' "$RUNNER_TEMP/phone-release-jobs.txt" >> "$GITHUB_OUTPUT"
+      - name: Pack the phone's generated files for the phone Macs
+        if: inputs.evidence_run == ''
+        run: |
+          node scripts/phone-files.ts --if-none
+          node scripts/phone-files.ts --list | tar --null -czf "$RUNNER_TEMP/phone-files.tar.gz" -T -
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.evidence_run == ''
+        with:
+          name: phone-files
+          path: ${{ runner.temp }}/phone-files.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+  # DOP-543's free fix (the captain's pick "Free fix and a fourth Mac"): the job above keeps a request whose base or
+  # last_pass differs, which on a branch rebuilt on a newer batch version is every older one. This one replaces it once
+  # the newer request's choice shows it runs every part the older one would (scripts/phone-older-version.ts). It waits
+  # for both artifacts it reads, this run's mark and its choice, so whichever run looks last sees both runs' own.
+  replace-older-version:
+    name: Manual request · Replace a covered request for an older version
+    needs: [request, replace-older-request]
+    if: github.workflow == 'phone' && github.ref != 'refs/heads/main' && github.run_attempt == '1' && needs.request.outputs.jobs != '' && needs.request.outputs.jobs != '[]'
+    runs-on: ${{ fromJSON(vars.LINUX_QUEUES || '{}').light_gate || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    # Replacing is housekeeping: it never decides whether the requested parts passed.
+    continue-on-error: true
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/replace-older-request
+            scripts/phone-older-version.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Cancel the older requests this one covers
+        env:
+          BRANCH: ${{ github.ref_name }}
+          # The replace-older-request job's leave-out.
+          LEAVE_OUT: task reason priority
+          RUNS_TOKEN: ${{ github.token }}
+        run: node scripts/phone-older-version.ts
   # Each job's name leads with the caller's trigger (scripts/ci-job-names.mjs).
   native-phone:
     needs: request
@@ -485,7 +548,17 @@ jobs:
           mkdir -p "$install_home"
           HOME="$install_home" CFFIXED_USER_HOME="$install_home" \
             INFINITARY_LOCAL_CODESIGN_DIR="$install_home/local-codesign" \
+            INFINITARY_PHONE_FILES=skip \
             pnpm install --frozen-lockfile --store-dir "$store"
+      - name: Fetch the phone's generated files the Linux job wrote
+        if: ${{ steps.scope.outputs.gate == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: phone-files
+          path: ${{ runner.temp }}/phone-files
+      - name: Unpack them into the checkout
+        if: ${{ steps.scope.outputs.gate == 'true' }}
+        run: tar -xzf "$RUNNER_TEMP/phone-files/phone-files.tar.gz"
       # INF-2125 piece 3: the Swift packages' repositories, which the package tests and the app build
       # fetch. Only main saves them, since a run on a branch reads main's saves and never another
       # branch's (INF-724); a changed lockfile restores main's newest and fetches the rest.
@@ -525,7 +598,7 @@ jobs:
             LIBRARY_SEARCH_PATHS="\$(inherited) \"$ts_out\"" \
             OTHER_LDFLAGS='$(inherited) -ltailscale_ios_sim -lresolv'
       # test-phone owns a fresh HOME, real fixture and simulators, and disables signing.
-      # It checks Swift trust, native recovery and the published client; pnpm check checks generated files.
+      # It checks Swift trust, native recovery and the published client, on the generated files the Linux job wrote.
       # INF-662: one gate checks and builds once, its device on one simulator it starts
       # once (INF-1438) and each part on its own test home; any failing part fails it.
       # INF-2970's fix 1: each phone Mac runs its job's one device, or every device in the one job
@@ -536,9 +609,9 @@ jobs:
       # at once"): the gate runs as many simulated devices as the Mac's processors and
       # memory hold, two on a 10-core, 9 GB compute VM, and shares a device's parts among its simulators by their
       # recorded times (scripts/phone-part-times.json); INF-2101's one at a time came from 4-core VMs.
-      # INF-2582 direction A, as INF-4241 piece 9 amends it: on an affected request a part the change only
+      # INF-2582 direction A, as DOP-535 amends it: on an affected request a part the change only
       # reaches runs on the iPhone, a part whose test code changed runs on every device its row names, and
-      # a change to the phone app's screens adds the iPad's and the Duo's short passes; an edited part then
+      # a change to the phone app's screens adds its nearby parts' iPad and Duo passes; an edited part then
       # runs twice more on the iPhone (INF-2732), each further pass dealt like any other (scripts/affected-phone.ts).
       # INF-1343: a complete branch selection stops at its first failed part, so a failing check
       # frees its Mac at once, and so does any request with edited-part passes, whose failed pass
@@ -632,6 +705,9 @@ jobs:
           INFINITARY_STARVE_CHECK: ${{ inputs.starve && '1' || '0' }}
           INFINITARY_PERF_BUDGETS: ${{ inputs.perf && '1' || '0' }}
           PHONE_RECORDING: ${{ inputs.recording && '1' || '' }}
+          # A branch's own request fails a part that passed too near its time limit; a call and main's runs only name it,
+          # and so does a starved request, slow on purpose (INF-19681, docs/testing/near-limit-tests.md).
+          INFINITARY_PHONE_NEAR_LIMIT: ${{ github.workflow == 'phone' && github.ref != 'refs/heads/main' && !inputs.starve && '1' || '0' }}
           INFINITARY_PHONE_GUEST_OBSERVER: ${{ inputs.guest_observer && '1' || '0' }}
           INFINITARY_PHONE_SITE_VISIT: ${{ inputs.site_visit && '1' || '0' }}
           INFINITARY_PHONE_STOP_EARLY: ${{ needs.request.outputs.stop_early == 'true' && '1' || '0' }}

@@ -1,0 +1,22 @@
+import type { LabEntry } from "./settle.mjs";
+export const BUGS_PER_DAY: number;
+export const BUGS_PER_RUN: number;
+export const TRIES: number;
+export const KEEP_DAYS: number;
+export const RUNNERS: { linux: string; mac: string; windows: string };
+export type LedgerEntry = { number: number; actAt: string; tag: string; runner: string; run: number; startedAt: string };
+export type Task = { version: string | null; steps: string[]; seen: string; expected: string; errors: string[] };
+export type LabDigest = Task & { actAt: string; platform?: string | null };
+export type Picked = { number: number; actAt: string; id: string; tag: string; runner: string; build: boolean; task: Task };
+export function tagOf(version: string | null | undefined, tags: string[]): string | null;
+export function runnerOf(platform: string | null | undefined): string | null;
+export function taskOf(digest: Task): Task;
+export function pick(input: {
+  items: { number: number; labels: string[] }[];
+  digests: Map<number, LabDigest>;
+  tags: string[];
+  ledger?: LedgerEntry[];
+  results?: Pick<LabEntry, "number" | "actAt" | "status" | "endedAt">[];
+  now: number;
+  run: number;
+}): { picked: Picked[]; ledger: LedgerEntry[]; skipped: Record<"settled" | "noDigest" | "noVersion" | "noMachine" | "later", number>; limited: boolean };

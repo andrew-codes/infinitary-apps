@@ -7,7 +7,7 @@
   "keyboard.description": "Toutes les commandes que vous pouvez exécuter au clavier dans Infinitary, et leurs touches dans chaque préréglage sur un Mac et sous Linux ou Windows.",
   "keyboard.intro": "Tout dans Infinitary fonctionne au clavier.\nTab passe d’une commande à l’autre, et les flèches se déplacent dans une liste.\nDans une question d’une carte, <kbd>⌘Enter</kbd> (<kbd>Ctrl+Enter</kbd> sous Linux et Windows) envoie vos réponses et les mots du champ de réponse en réponse, sans choisir.",
   "keyboard.search.heading": "Recherche de commandes",
-  "keyboard.search": "Appuyez sur <kbd>⌘K</kbd> sur un Mac, ou sur <kbd>Ctrl+K</kbd> sous Linux et Windows, pour ouvrir la recherche de commandes.\nTapez quelques mots, choisissez une commande avec les flèches et appuyez sur Enter.\nToutes les commandes de cette page s’y trouvent, avec leur touche à côté, y compris celles qui n’en ont pas.\nLa saisie permet aussi de trouver les cartes ouvertes par des mots de leur titre, du titre de leur tâche, du projet, de la clé de tâche ou de l’auteur, même sous une autre forme du mot.\nChoisissez **Aller à une carte** pour afficher les cartes ouvertes sans filtre.\nLa saisie permet aussi de trouver un réglage par son nom ou par des mots comme boîte de réception ou thème, et Entrée ouvre les Réglages sur ce réglage.\nChoisissez **Trouver un réglage** pour n'afficher que les réglages.",
+  "keyboard.search": "Appuyez sur <kbd>⌘K</kbd> sur un Mac, ou sur <kbd>Ctrl+K</kbd> sous Linux et Windows, pour ouvrir la recherche de commandes.\nTapez quelques mots, choisissez une commande avec les flèches et appuyez sur Enter.\nToutes les commandes de cette page s’y trouvent, avec leur touche à côté, y compris celles qui n’en ont pas.\nElle s’ouvre sur les commandes que vous pouvez exécuter maintenant ; les autres apparaissent quand vos mots les trouvent, avec la raison.\nLa saisie permet aussi de trouver les cartes ouvertes par des mots de leur titre, du titre de leur tâche, du projet, de la clé de tâche ou de l’auteur, même sous une autre forme du mot.\nChoisissez **Aller à une carte** pour afficher les cartes ouvertes sans filtre.\nChoisissez **Aller à une section de cette carte** pour afficher les titres, les sections repliées, les questions et les figures de la carte à l’écran ; Enter va à celle que vous choisissez.\nLa saisie permet aussi de trouver un réglage par son nom ou par des mots comme boîte de réception ou thème, et Entrée ouvre les Réglages sur ce réglage.\nChoisissez **Trouver un réglage** pour n'afficher que les réglages.",
   "keyboard.presets.heading": "Préréglages",
   "keyboard.presets": "Infinitary propose des ensembles de touches appelés préréglages : {presets}.\nUne nouvelle installation commence avec {preset}.\nQuel que soit le préréglage, Infinitary s’ouvre avec le curseur dans le champ de message : les premières touches que vous tapez écrivent votre message.\nLegacy n’est proposé que si vous utilisiez Infinitary avant l’arrivée des préréglages.\nChoisissez un préréglage dans **Réglages**, sous **Clavier**.",
   "keyboard.change.heading": "Changer une touche",
@@ -25,5 +25,10 @@
   "keyboard.scope.window": "Partout dans la fenêtre",
   "keyboard.scope.message-field": "Dans le message principal et la réponse d’une carte",
   "keyboard.scope.main-message": "Dans le message principal",
-  "share.imageAlt": "« Votre propre studio d’IA » à côté du second d’Infinitary, un cube lumineux aux deux yeux"
+  "share.imageAlt": "« Votre propre studio d’IA » à côté du second d’Infinitary, un cube lumineux aux deux yeux",
+  "notInStable.line": "Pas encore dans une version stable : {change}. Voir {link}.",
+  "notInStable.several": "Pas encore dans une version stable (voir {link}) :",
+  "notInStable.alpha": "{change} (en alpha à partir de {version})",
+  "notInStable.unreleased": "{change} (dans aucune version à la publication de cette page)",
+  "notInStable.link": "Stable ou alpha"
 }

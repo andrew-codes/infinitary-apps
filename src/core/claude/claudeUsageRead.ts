@@ -5,6 +5,7 @@ import {
   IdleClaudeQueryTimeout,
   withIdleClaudeQuery,
 } from "./claudeIdleQuery";
+import type { ClaudeNetwork } from "./claudeNetwork";
 import type { RenewalStepEnd } from "./claudeRenewalRecord";
 
 /**
@@ -41,6 +42,8 @@ export async function askClaudeUsage(options: {
   timeoutMs?: number;
   factory?: IdleClaudeQueryFactory<ClaudeUsageQuery>;
   utilityQos?: boolean;
+  /** Absent, the person's own settings file is read (`claudeIdleQuery.ts`). */
+  network?: () => Promise<ClaudeNetwork>;
   env?: NodeJS.ProcessEnv;
   output?: (text: string) => void;
 }): Promise<{

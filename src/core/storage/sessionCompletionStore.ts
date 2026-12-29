@@ -31,6 +31,8 @@ const SCHEMA = `
 type Cursor = { stream: string; path: string; inode: number; offset: number; sequence: number };
 type Pair = { tool: string; operation: string };
 type Pending = { sequence: number; fact: string };
+/** Why a conversation's last scan failed, and the byte its kept checkpoint stands at. */
+export type StuckConversation = { path: string; offset: number; error: unknown };
 
 /** The most of a source one read hands back, so a long suffix is read in parts. */
 const READ_BYTES = 1024 * 1024;
@@ -53,6 +55,8 @@ const READ_BYTES = 1024 * 1024;
  *   write or its close; a crash before then hands it on again, which its
  *   receiver ignores (docs/tool-repetition.md).
  * - Its calls run one at a time, in the order made.
+ * - A conversation whose scan fails is stuck until a scan of it succeeds,
+ *   and holds up none of the others.
  */
 export class SessionCompletionStore {
   /** By stream, in the order each was first activated. */
@@ -69,6 +73,10 @@ export class SessionCompletionStore {
    * would checkpoint those lines unread.
    */
   private readonly checkpoints = new Map<string, number>();
+  /** Streams whose last scan by this store failed. */
+  private readonly stuckAt = new Map<string, StuckConversation>();
+  /** Streams whose last scan by this store succeeded, which `recover` leaves alone. */
+  private readonly caughtUp = new Set<string>();
   private tail: { path: string; state: SessionDeltaTail } | undefined;
   private handle: number | undefined;
   /** What is in memory may be ahead of the database: read it again first. */
@@ -105,11 +113,35 @@ export class SessionCompletionStore {
     });
   }
 
-  /** Recover streams in their durable activation order, one checkpoint at a time. */
+  /** The conversations whose last scan failed, by stream. */
+  get stuck(): ReadonlyMap<string, StuckConversation> {
+    return this.stuckAt;
+  }
+
+  /**
+   * Scans every stream not yet read to its end by this store, in their
+   * durable activation order: at first each one the journal holds, later
+   * only those still stuck. A stuck stream holds up none after it; the first
+   * failure is thrown once all were tried. Only a journal that cannot be
+   * read ends the pass early, since no stream has a checkpoint without it.
+   */
   recover(deliver: (fact: ToolObservation) => void, directory?: string): Promise<void> {
     return this.serial(async () => {
-      for (const cursor of [...this.cursors.values()])
-        await this.scanned(directory ? join(directory, cursor.stream) : cursor.path, deliver);
+      const paths = new Map([...this.cursors.values()].map(({ stream, path }) => [stream, path]));
+      // A stream stuck since its first scan has no kept cursor to list it.
+      for (const [stream, { path }] of this.stuckAt)
+        if (!paths.has(stream)) paths.set(stream, path);
+      let failed: { error: unknown } | undefined;
+      for (const [stream, path] of paths) {
+        if (this.caughtUp.has(stream)) continue;
+        if (this.stale) await this.load();
+        try {
+          await this.attempted(directory ? join(directory, stream) : path, deliver);
+        } catch (error) {
+          failed ??= { error };
+        }
+      }
+      if (failed) throw failed.error;
     });
   }
 
@@ -119,7 +151,7 @@ export class SessionCompletionStore {
   }
 
   scan(path: string, deliver: (fact: ToolObservation) => void): Promise<void> {
-    return this.serial(() => this.scanned(path, deliver));
+    return this.serial(() => this.attempted(path, deliver));
   }
 
   /** Deletes what was handed on since the last write, then closes the database; a second close does nothing. */
@@ -253,6 +285,25 @@ export class SessionCompletionStore {
       deliver(JSON.parse(next.fact) as ToolObservation);
       pending.shift();
       this.handedOn.push({ stream, sequence: next.sequence });
+    }
+  }
+
+  /** Scans a stream and keeps whether it is stuck, and where. */
+  private async attempted(path: string, deliver: (fact: ToolObservation) => void): Promise<void> {
+    const stream = basename(path);
+    const before = this.cursors.get(stream)?.offset;
+    try {
+      await this.scanned(path, deliver);
+      this.stuckAt.delete(stream);
+      this.caughtUp.add(stream);
+    } catch (error) {
+      // A failure that left memory ahead of the database kept nothing, so
+      // the checkpoint is where it stood before; a refused hand-on comes
+      // after the write that moved it.
+      const kept = this.stale ? before : this.cursors.get(stream)?.offset;
+      this.stuckAt.set(stream, { path, offset: kept ?? this.checkpoints.get(stream) ?? 0, error });
+      this.caughtUp.delete(stream);
+      throw error;
     }
   }
 

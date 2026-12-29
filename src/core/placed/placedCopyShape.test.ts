@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   adoptHere,
   api,
@@ -14,6 +14,7 @@ import {
 } from "../../../tests/helpers/placedWorld";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { PlacedTasks } from "../helper/placedTasks";
+import { WorkingCopies } from "../helper/workingCopies";
 import { git } from "../workspace/git";
 import { KEPT_REF_PREFIX, keptRefFor, sourceRefFor } from "../workspace/workspaceService";
 
@@ -190,6 +191,76 @@ describe("a working copy kept on a computer that runs work", () => {
     expect(dropped.ok).toBe(true);
     expect(at.holds().workingCopies).toEqual([]);
     expect(home.tasks.get("t-kept")?.workspaceState).toBe("removed");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** What the feed says of a copy that stays: at its task's close, and in a later contact's list. */
+  const saidOf = (home: Awaited<ReturnType<typeof startedWithCommit>>["home"], taskId: string) => [
+    ...home.tasks
+      .timeline(taskId)
+      .filter((event) => event.feed && event.text.startsWith("working copy kept"))
+      .map((event) => event.text),
+    ...feed(home).filter((line) => line.includes("could not be saved")),
+  ];
+
+  // Intent: a closed task's copy is "kept with the same feed line on either
+  // computer", "said once at its close" and "listed once in the feed" at a
+  // later contact (docs/helper.md, "A closed task's copy").
+  it("is named and listed the same when that computer refuses to remove it", async () => {
+    const { at, home } = await startedWithCommit("t-refused");
+    let asked = 0;
+    vi.spyOn(WorkingCopies.prototype, "retire").mockImplementation(async () => {
+      asked += 1;
+      throw new Error("git cannot read closed.txt, so its container stays.");
+    });
+    const closeLine = "working copy kept - its work could not be saved first; discard to remove it";
+
+    home.tasks.close("t-refused", { status: "dropped", reason: "cancelled", actor: "captain" });
+    await expect.poll(() => saidOf(home, "t-refused")).toEqual([closeLine]);
+
+    for (const contact of [2, 3]) {
+      await home.drop();
+      await expect.poll(() => home.devices.inReach(at.deviceId)).toBe(false);
+      await home.listen();
+      await expect.poll(() => asked).toBeGreaterThanOrEqual(contact);
+      await expect
+        .poll(() => saidOf(home, "t-refused"))
+        .toEqual([
+          closeLine,
+          'Mac mini: 1 closed task keeps its working copy because its work could not be saved first: "website".',
+        ]);
+    }
+    expect(home.tasks.get("t-refused")?.workspaceState).toBe("present");
+    expect(at.holds().workingCopies).toEqual(["t-refused"]);
+  });
+
+  // Intent: "a save or a removal the link cut off is no refusal: nothing is
+  // said, and the next contact tries again" (docs/helper.md).
+  it("is not named for a removal the link cut off, and goes at the next contact", async () => {
+    const { at, home } = await startedWithCommit("t-cut");
+    let asked = false;
+    let end = () => {};
+    vi.spyOn(WorkingCopies.prototype, "retire").mockImplementation(() => {
+      asked = true;
+      return new Promise((_, reject) => {
+        end = () => reject(new Error("The connection went."));
+      });
+    });
+    home.tasks.close("t-cut", { status: "dropped", reason: "cancelled", actor: "captain" });
+    await expect.poll(() => asked).toBe(true);
+    await home.drop();
+    await expect.poll(() => home.devices.inReach(at.deviceId)).toBe(false);
+    vi.restoreAllMocks();
+    end();
+
+    await home.listen();
+
+    await expect.poll(() => home.tasks.get("t-cut")?.workspaceState).toBe("removed");
+    expect(saidOf(home, "t-cut")).toEqual([]);
+    expect(at.holds().workingCopies).toEqual([]);
   });
 
   it("refuses the discard while that computer is out of reach, and the record keeps naming the copy", async () => {

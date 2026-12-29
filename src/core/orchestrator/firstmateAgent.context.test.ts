@@ -27,6 +27,7 @@ import { pngImage } from "../../../tests/helpers/images";
 import { internalUploadAsked } from "../../../tests/helpers/liveValidation";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
+import { inSeatCommands } from "../axi/appToolWords";
 import {
   SEQUENCES_SEED,
   SEQUENCES_SKILL_RELATIVE_PATH,
@@ -35,8 +36,9 @@ import {
 import { RESTART_RESUMED_WORDS } from "../tasks/recordActivity";
 import type { TaskSeed } from "../tasks/seedTask";
 import { DELIVERY_CHANGES, DELIVERY_COMPACT, DELIVERY_COMPLETE } from "./contextDelivery";
+import { FOLD_RECOVERY } from "./contextRecovery";
 import type { FirstmateAgent } from "./firstmateAgent";
-import { FOLD_RECOVERY, OPEN_ASKS_LISTED } from "./firstmateContext";
+import { OPEN_ASKS_LISTED } from "./firstmateContext";
 import { IN_TURN } from "./openWork";
 
 // This file chains real git and is not about the utility-QoS clamp, so what
@@ -61,7 +63,7 @@ describe("the captain's sequences, served at each idle boundary (docs/sequences.
       session.resolveNextPrompt();
       await tick();
     };
-    const seed = SEQUENCES_SEED.trim();
+    const seed = inSeatCommands(SEQUENCES_SEED.trim());
 
     // No file yet: the built-in text, at session create and on the prompt.
     await turn("first");
@@ -213,7 +215,7 @@ describe("a crew row's heavy-run line wait", () => {
   it("changes when the wait starts and ends, never when only its place in line moves", async () => {
     // INF-14700, fix A (the captain's Start now): the place-in-line count moved
     // with every run admitted ahead and resent the whole row each time, so the
-    // row names the wait without it; crew_status and the line-wait wake keep it.
+    // row names the wait without it; infinitary-crew-axi status and the line-wait wake keep it.
     let run: LoadRun | undefined;
     const fixture = setup({
       seedTasks: [{ id: "phone", title: "Run the phone tests", status: "running" }],
@@ -622,7 +624,7 @@ describe("INF-1712: a context carries what changed, and a fold's context brings 
     });
 
     const first = await turn(fixture, "what is going on?");
-    expect(first.delivery).toBe(DELIVERY_COMPLETE);
+    expect(first.delivery).toBe(inSeatCommands(DELIVERY_COMPLETE));
     for (const name of ["project_scopes", "repos", "crew", "backlog", "directions", "quota"]) {
       expect(first).toHaveProperty(name);
     }
@@ -666,7 +668,7 @@ describe("INF-1712: a context carries what changed, and a fold's context brings 
     }
     const asksOf = (context: Record<string, unknown>) => context.open_asks as unknown;
     const first = await turn(fixture, "what is open?");
-    expect(first.delivery).toBe(DELIVERY_COMPLETE);
+    expect(first.delivery).toBe(inSeatCommands(DELIVERY_COMPLETE));
     expect(asksOf(first)).toEqual(
       expect.arrayContaining(
         ["ask-0", "ask-1", "ask-2"].map((id) =>
@@ -674,7 +676,7 @@ describe("INF-1712: a context carries what changed, and a fold's context brings 
         ),
       ),
     );
-    expect(String(first.open_asks_note)).toContain("open_work reads every one");
+    expect(String(first.open_asks_note)).toContain("infinitary-task-axi open-work reads every one");
 
     const second = await turn(fixture, "and now?");
     expect(second.delivery).toBe(DELIVERY_CHANGES);
@@ -728,7 +730,7 @@ describe("INF-1712: a context carries what changed, and a fold's context brings 
 
     fixture.session.emit({ type: "context_compacted" });
     const folded = await turn(fixture, "after the fold");
-    expect(folded.delivery).toBe(DELIVERY_COMPACT);
+    expect(folded.delivery).toBe(inSeatCommands(DELIVERY_COMPACT));
     expect(folded.recovery).toBe(FOLD_RECOVERY);
     expect(folded.crew.map((row) => row.task_id)).toEqual(["t1"]);
     expect(folded).toMatchObject({
@@ -769,8 +771,6 @@ describe("INF-1712: a context carries what changed, and a fold's context brings 
       ] satisfies TaskSeed[],
       seedCards: [crewCard("card-t3-1", "t3", "Which oil?", "<p>Two oils would do.</p>")],
       knowledge: true,
-      automaticReadsHours: () => false,
-      appToolCommands: () => true,
       now: () => Date.parse("2026-12-22T08:43:41.544Z"),
     };
     const direct = ({ knowledge }: ReturnType<typeof setup>) =>
@@ -1185,7 +1185,7 @@ describe("INF-1712: a context carries what changed, and a fold's context brings 
       seedTasks: [{ id: "t1", title: "Steady the meter", status: "running" }],
     });
     await fixture.repos.setup({ kind: "adopt", path: process.cwd() });
-    expect((await turn(fixture, "hello")).delivery).toBe(DELIVERY_COMPLETE);
+    expect((await turn(fixture, "hello")).delivery).toBe(inSeatCommands(DELIVERY_COMPLETE));
 
     await fixture.agent.rebind("second-account");
     const reopened = await turn(fixture, "after the reopen");
@@ -1195,12 +1195,12 @@ describe("INF-1712: a context carries what changed, and a fold's context brings 
     fixture.session.sessionId = "fm-session-renewed";
     await fixture.agent.rebind("third-account");
     const renewed = await turn(fixture, "in the new conversation");
-    expect(renewed.delivery).toBe(DELIVERY_COMPLETE);
+    expect(renewed.delivery).toBe(inSeatCommands(DELIVERY_COMPLETE));
     expect(renewed).toHaveProperty("repos");
 
     expect(await fixture.agent.releaseConversation()).toBe(true);
     const rewritten = await turn(fixture, "after the sweep");
-    expect(rewritten.delivery).toBe(DELIVERY_COMPLETE);
+    expect(rewritten.delivery).toBe(inSeatCommands(DELIVERY_COMPLETE));
     expect(rewritten).toHaveProperty("repos");
   });
 
@@ -1215,7 +1215,7 @@ describe("INF-1712: a context carries what changed, and a fold's context brings 
     await tick();
     expect(session.steers).toHaveLength(1);
     const steered = decodeContext(session.steers[0] as string);
-    expect(steered.delivery).toBe(DELIVERY_COMPACT);
+    expect(steered.delivery).toBe(inSeatCommands(DELIVERY_COMPACT));
     expect(steered.recovery).toBe(FOLD_RECOVERY);
     expect(steered.crew.map((row) => row.task_id)).toEqual(["t1"]);
     session.emitTurnEnd("Read it back.");
@@ -1245,7 +1245,7 @@ describe("INF-1712: a context carries what changed, and a fold's context brings 
     await agent.converse("after");
     const after = decodeContext(session.prompts.at(-1) as string);
     expect(after.recovery).toBe(FOLD_RECOVERY);
-    expect(after.delivery).toBe(DELIVERY_COMPACT);
+    expect(after.delivery).toBe(inSeatCommands(DELIVERY_COMPACT));
     session.emitTurnEnd("ok");
     session.resolveNextPrompt();
     await tick();
@@ -1317,7 +1317,7 @@ describe("INF-1712: a context carries what changed, and a fold's context brings 
     await tick();
     const next = await turn(fixture, "and the rest?");
     expect(next.recovery).toBe(FOLD_RECOVERY);
-    expect(next.delivery).toBe(DELIVERY_COMPACT);
+    expect(next.delivery).toBe(inSeatCommands(DELIVERY_COMPACT));
   });
 
   it("reads back every open message and card, past the context's limit and without a task", async () => {
@@ -1428,7 +1428,7 @@ describe("INF-1712: a context carries what changed, and a fold's context brings 
       words: `Message 3: ${"keep the meter steady ".repeat(40)}`,
     });
     const card = jsonOf(textOf(await read?.execute("o3", { card: "card-t1-1" })));
-    expect(card).toMatchObject({ state: "open", body: "<p>Two ways to retry.</p>" });
+    expect(card).toMatchObject({ state: "open", body: "Two ways to retry." });
     expect(card.messages).toEqual([expect.objectContaining({ who: "captain", text: replied })]);
     // INF-1879: put-away keeps the question open; an author withdrawal supplies closed history to this reader.
     supervisor.close("card-t1-1");

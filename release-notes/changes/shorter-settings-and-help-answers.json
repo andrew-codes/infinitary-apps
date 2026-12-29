@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "shorter-settings-and-help-answers",
+      "reason": "Internal text only the first mate reads: its settings lists, its computers reading and its help for one option answer in fewer words, and name where the rest is. No screen, setting or visible behavior changes."
+    }
+  ]
+}

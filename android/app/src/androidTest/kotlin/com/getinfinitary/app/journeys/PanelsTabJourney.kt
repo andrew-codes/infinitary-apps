@@ -13,6 +13,7 @@ import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
+import com.getinfinitary.app.CardBody
 import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,8 +30,8 @@ import kotlin.math.abs
  * panel once a rule is saved and the Batches panel on a batched project.
  * Completion: the tab is absent with no panel; a library file the build did not make leaves the panel's place saying so
  * and none of its code runs; the panel draws, reads the board and the computer's music, follows a write, runs one press
- * exactly once, comes back to a computer that started again with a re-read, stays folded across a relaunch, shows the
- * computer's stop as a dot on the title's line whose details hold Retry, and leaves with the tab once removed; as on the
+ * exactly once, comes back to a computer that started again with a re-read, draws again after a new link joins the
+ * same computer, stays folded across a relaunch, shows the computer's stop as a dot on the title's line whose details hold Retry, and leaves with the tab once removed; as on the
  * desktop, it starts no sound before its first tap, which the computer keeps as its press, so its page after the
  * relaunch may start sound with no tap while its note on Home still may not (docs/live-prototype-security.md, "Sound"); its title
  * row's buttons ask it and put its note on Home, which follows a write while it shows, counts a second put-up and leaves
@@ -100,6 +101,19 @@ class PanelsTabJourney : TalkJourney() {
         requireWordsOnPage("Tally 41", "The write made while Panels was away shows", 20_000)
         pressPage("Add one")
         requireWordsOnPage("Tally 42", "The press adds one after the return", 20_000)
+        // A new link for the computer already joined connects afresh, and the panel draws on the new connection.
+        tap(By.res("settings-button"))
+        tapSettingsRow("settings-computer")
+        tap(By.res("add-computer"))
+        join(linkFrom("link"))
+        tab("panels")
+        requireVisible(header("phone-tally"), "the tally's title after joining again", 20_000)
+        requireWordsOnPage("Tally 42", "Joined again, the panel draws under its title", 30_000)
+        // A page still on the connection the join stopped would show its last tally and never hear the computer again.
+        home("panel-write")
+        requireWordsOnPage("Tally 41", "Joined again, the panel hears the computer", 20_000)
+        pressPage("Add one")
+        requireWordsOnPage("Tally 42", "Joined again, the panel's press reaches the computer", 20_000)
 
         tap(header("phone-tally"))
         requireSoon("Folded, the panel's body leaves the column") { pageAt("Tally 42") == null }
@@ -223,7 +237,7 @@ class PanelsTabJourney : TalkJourney() {
         requireWordsOnPage("Tally 42", "Retry draws the panel", 60_000)
     }
 
-    /** The panel's page as its window draws it. */
+    /** The panel's page as its window draws it, never the card's body a tablet's Home draws beside the panels. */
     private fun panelPage(): WebView {
         var found: WebView? = null
         requireSoon("The window draws no panel page") {
@@ -237,15 +251,26 @@ class PanelsTabJourney : TalkJourney() {
     }
 
     private fun pageIn(view: View): WebView? {
-        if (view is WebView) return view.takeIf { it.isShown }
+        if (view is WebView) return view.takeIf { it.isShown && it !is CardBody }
         return (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::pageIn)
     }
 
+    /**
+     * Ends the page's process and waits until Android no longer lists it. `terminate` only asks, so a page could still
+     * answer the app as it comes back and then end in view, which the panel rightly counts. It asks once: the app's pages
+     * share one process, so a second ask would end the one Home's card had just started for its fresh page.
+     */
     private fun endProcess(page: WebView) {
-        var ended = false
-        instrumentation.runOnMainSync { ended = page.webViewRenderProcess?.terminate() == true }
-        requireThat(ended, "The page's process could not be ended")
+        val before = pageProcesses()
+        var ending = false
+        instrumentation.runOnMainSync { ending = page.webViewRenderProcess?.terminate() == true }
+        requireThat(ending, "The page's process could not be ended")
+        requireSoon("The page's process never ended: $before") { !pageProcesses().containsAll(before) }
     }
+
+    /** The number and name of each process that draws web pages, any other app's among them. */
+    private fun pageProcesses(): Set<String> =
+        device.executeShellCommand("ps -A -o PID,NAME").lines().map { it.trim() }.filter { "sandboxed_process" in it }.toSet()
 
     /** The panel's drawing is back on a new page, with no Retry in its place. */
     private fun requireDrawnAgain(old: WebView, why: String) {

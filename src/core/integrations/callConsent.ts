@@ -109,6 +109,25 @@ export class CallConsent {
   }
 
   /**
+   * The words a kept ask's yes is named by (`IntegrationBinding.scopeWords`),
+   * or why the call is answered with no card. A reader's card offers no yes to name.
+   */
+  async scopeWords(
+    caller: IntegrationCaller,
+    { binding, connection }: Row,
+    spec: IntegrationActionSpec,
+    input: unknown,
+  ): Promise<{ words?: string } | { refused: IntegrationAnswer }> {
+    if (this.isReader(caller)) return {};
+    try {
+      return (await binding.scopeWords?.(connection.id, spec.name, input)) ?? {};
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      return { refused: { text, refused: "refused" } };
+    }
+  }
+
+  /**
    * The action gate's reviewer on a crewmate's call, named as the command
    * that asks it with its exact input; only a task's call is ever reviewed.
    */

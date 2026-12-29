@@ -13,8 +13,8 @@ class PhoneCardPageTest {
     private enum class Kind { Data, Runtime, Minted, Other }
 
     // Formal verification, the containment rule (INF-13181): every request a card body's page makes is answered by the
-    // app. The main frame's data address is the trusted page, which WebView loads; the runtime's exact address, asked for
-    // with GET before the page finished loading, is the runtime; a minted name in the card's namespace, asked for with GET,
+    // app. The main frame's data address is the trusted page, which WebView loads; the catalog file's and the runtime's
+    // exact addresses, asked for with GET before the page finished loading, are the runtime (INF-16784's part 2); a minted name in the card's namespace, asked for with GET,
     // is the card's file; every other request, a web address the body's frame is sent to among them, gets an answer with
     // no content, so none reaches the network. Bounded check: every combination of the addresses below, both frame kinds,
     // three methods and both load states.
@@ -42,8 +42,11 @@ class PhoneCardPageTest {
             // loads the main frame, since the body's frame may not navigate it and the app refuses every navigation there.
             "data:text/html;charset=utf-8;base64,PCFkb2N0eXBlIGh0bWw+PGh0bWw+" to Kind.Data,
             "data:text/html,<p>Left the card</p>" to Kind.Data,
+            "https://appassets.androidplatform.net/assets/cards/CardCatalog.generated.js" to Kind.Runtime,
             "https://appassets.androidplatform.net/assets/cards/CardHost.generated.js" to Kind.Runtime,
-            // The app's origin at any other address, or the runtime's address changed in one part.
+            // The app's origin at any other address, or the catalog file's or runtime's address changed in one part.
+            "https://appassets.androidplatform.net/assets/cards/CardCatalog.generated.js?leave=1" to Kind.Other,
+            "https://appassets.androidplatform.net.example.com/assets/cards/CardCatalog.generated.js" to Kind.Other,
             "https://appassets.androidplatform.net/assets/cards/PanelHost.generated.js" to Kind.Other,
             "https://appassets.androidplatform.net/assets/cards/spacegrotesk-latin.woff2" to Kind.Other,
             "https://appassets.androidplatform.net/card/" to Kind.Other,

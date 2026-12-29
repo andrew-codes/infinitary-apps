@@ -8,7 +8,7 @@ import { type LaunchedApp, launchApp } from "./launch";
 /**
  * Intent: issue #616 & idea #513 (INF-9630) - when the system browser opener
  * fails during Codex browser sign-in, the step stays alive, shows a clear alert
- * that no browser opened pointing to Device code login (headless), displays the
+ * that no browser opened pointing to the device code, displays the
  * full authorize address with a working Copy address button, and keeps the
  * paste box usable. On Linux, the real electronHost -> openExternalOnLinux ->
  * hostEnv() -> xdg-open path runs without stubbing shell.openExternal.
@@ -41,7 +41,7 @@ test("Codex browser sign-in keeps copyable address and shows alert when opener f
     await gate.locator('[data-connect-provider="openai-codex"]').click();
 
     const step = gate.locator('[data-sign-in-step="openai-codex"]');
-    await step.getByRole("button", { name: /^Browser login/ }).click();
+    await step.getByRole("button", { name: m.accountsConnectBrowser(), exact: true }).click();
 
     await expect.poll(async () => (await opened(launched)).length).toBe(1);
     const address = (await opened(launched))[0] ?? "";
@@ -86,7 +86,7 @@ test("Linux app detects failing xdg-open through real host.openExternal wiring",
     await gate.locator('[data-connect-provider="openai-codex"]').click();
 
     const step = gate.locator('[data-sign-in-step="openai-codex"]');
-    await step.getByRole("button", { name: /^Browser login/ }).click();
+    await step.getByRole("button", { name: m.accountsConnectBrowser(), exact: true }).click();
 
     const alert = step.locator("[data-sign-in-open-failed]");
     await expect(alert).toBeVisible({ timeout: 15_000 });

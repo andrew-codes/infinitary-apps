@@ -2,13 +2,8 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../../tests/helpers/scratchDirs";
-import {
-  chromeArguments,
-  chromeCacheFolder,
-  chromeMajor,
-  chromeTooOld,
-  removeCachesOutside,
-} from "./chromeEngine";
+import { chromeArguments } from "./chromeArguments";
+import { chromeCacheFolder, chromeMajor, chromeTooOld, removeCachesOutside } from "./chromeEngine";
 
 describe("installed browser compatibility", () => {
   it("reads the version from either Chromium product response", () => {

@@ -4,19 +4,25 @@
 public struct PhonePanelHold: Sendable, Equatable {
     public enum Due: Sendable, Equatable {
         case nothing
-        /// Every push it missed, in order.
+        /// Every push it missed that no later one replaces, in order.
         case pushes([PhonePanelPush])
         /// What it missed was not kept: every read it made runs again.
         case reread
     }
 
-    /// The seconds between the turns in which pages that act out of sight (`PhonePanel.actsOutOfSight`) are handed what
-    /// they missed.
+    /// The seconds between the turns in which pages out of view are handed what they missed: those that act there
+    /// (`PhonePanel.actsOutOfSight`) and those whose folded header shows their words.
     public static let turnSeconds = 15.0
 
     /// Whether such a page is handed what it missed in this turn: each hand-over compiles its script again, so a page
-    /// takes one a minute, and every turn only while its own code keeps it off the column, where a person waits for it.
-    public static func handsOver(turn: Int, keepsItselfOff: Bool) -> Bool { keepsItselfOff || turn % 4 == 0 }
+    /// takes one a minute, and every turn only where a person waits for it: its own code keeps it off the column, or it
+    /// is folded there.
+    public static func handsOver(turn: Int, keepsItselfOff: Bool, in sight: PhonePanelStops.Sight) -> Bool {
+        keepsItselfOff || sight == .header || turn % 4 == 0
+    }
+
+    /// Whether a page that does not hear each push is still handed them in turns.
+    public static func takesTurns(_ sight: PhonePanelStops.Sight, actsOutOfSight: Bool) -> Bool { actsOutOfSight || sight == .header }
 
     private var held: [PhonePanelPush] = []
     private var missed = false
@@ -30,16 +36,25 @@ public struct PhonePanelHold: Sendable, Equatable {
 
     /// Its page did not hear these. Only a page handed them soon keeps them, so a page out of sight all day holds none.
     public mutating func miss(_ pushes: [PhonePanelPush], keep: Bool) {
-        if keep, !missed { held += pushes } else { missed = true; held = [] }
+        guard keep, !missed else { missReload(); return }
+        for push in pushes {
+            if push.channel == PhonePanelPush.store {
+                // A store's change names its key and never the value, so the same change twice is one.
+                held.removeAll { $0 == push }
+            } else if let replaced = PhonePanelRequest.replacing[push.channel] {
+                held.removeAll { replaced.contains($0.channel) }
+            }
+            held.append(push)
+        }
     }
 
     /// The phone reloaded what it held, which no push it kept brings.
     public mutating func missReload() { missed = true; held = [] }
 
-    /// What its page is handed now, once: all it missed when it `hears` or `acts` out of sight, nothing otherwise. A reread
-    /// waits for the computer to be in reach: the page lists its store once and an ask out of reach is refused.
-    public mutating func take(hears: Bool, acts: Bool, inReach: Bool) -> Due {
-        guard hears || acts else { return .nothing }
+    /// What its page is handed now, once: all it missed when it `hears` or `takesTurns`, nothing otherwise. A reread waits
+    /// for the computer to be in reach: the page lists its store once and an ask out of reach is refused.
+    public mutating func take(hears: Bool, takesTurns: Bool, inReach: Bool) -> Due {
+        guard hears || takesTurns else { return .nothing }
         if missed {
             guard inReach else { return .nothing }
             missed = false

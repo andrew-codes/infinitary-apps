@@ -2,7 +2,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { AttachmentRef } from "@shared/attachments";
 import { shortTaskTitle } from "@shared/taskTitle";
-import type { MessageFile } from "../overflow";
+import { type MessageFile, withoutFirstmateHint } from "../overflow";
+import type { NamedMessages } from "../pi/handOver";
 import {
   type AskAttachedVia,
   type AskImage,
@@ -232,6 +233,26 @@ export class AskCapture {
   }
 
   /**
+   * The words of the messages the running action named with `ask_id`, in the
+   * order they were sent, or undefined when it named none. One among `held`, the
+   * messages the running turn holds, brings the earlier ones named with it, such
+   * as the ask it corrects; with none held, the call gets no words.
+   * A pasted file's preview and its pointer to the kept copy stay with the
+   * words; the app's own line to the first mate about that file does not.
+   */
+  namedWords(held: readonly string[]): NamedMessages | undefined {
+    const named = this.namedAsks();
+    if (named.length === 0) return undefined;
+    if (!named.some((id) => held.includes(id))) return { earlier: true };
+    // A correction reads after the ask it changes, whichever the call named first.
+    const texts = named
+      .flatMap((id) => this.tasks.capture.getAsk(id) ?? [])
+      .sort((one, other) => one.at - other.at)
+      .flatMap(({ text }) => (text.trim() ? [withoutFirstmateHint(text)] : []));
+    return { ...(texts.length > 0 ? { words: texts.join("\n\n") } : {}), earlier: false };
+  }
+
+  /**
    * The messages the running action's delivery is saved for: those it named;
    * none when it gives `ask_id` "" (INF-8248) or names an origin and no
    * message (INF-8162), since that work answers none of the captain's
@@ -445,7 +466,7 @@ export class AskCapture {
 
   /**
    * The kept files and file references of every message the action acts on
-   * (or of the card-choice / answer-closed wake origin when no ask is active),
+   * (or of the card-choice / answer-closed / answer-chosen wake origin when no ask is active),
    * in order, each file once by its digest.
    */
   actionFiles(): MessageFile[] {

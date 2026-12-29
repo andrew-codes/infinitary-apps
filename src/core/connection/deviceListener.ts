@@ -5,6 +5,7 @@ import { Server as NetServer, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { socketPeerAddress } from "../tailscale/callerTag";
 import type { PairedDevices } from "./connectionTypes";
+import { listenPastStarts } from "./listenPastStarts";
 import { checkWhileWaiting, REQUEST_CHECKS_IDLE_MS } from "./requestChecks";
 
 // TLS 1.3 only, with the key it is given - the home's own for devices,
@@ -112,13 +113,16 @@ export async function bindConnectionListener({
     });
     server.once("close", () => remoteServers.delete(server));
   }
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen({ host, port: at }, () => {
-      server.off("error", reject);
-      resolve();
-    });
-  });
+  await listenPastStarts(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen({ host, port: at }, () => {
+          server.off("error", reject);
+          resolve();
+        });
+      }),
+  );
   remoteServers?.add(server);
   const where = server.address();
   return { server, port: where && typeof where === "object" ? where.port : at };

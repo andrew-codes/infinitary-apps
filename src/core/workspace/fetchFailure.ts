@@ -55,9 +55,9 @@ export function hostSaid(caught: unknown): string {
 
 /**
  * Git's own first error line from a failure `runGitProcess` rejected with,
- * cut to `SAID_CHARS` once any sign-in is taken out. With `ownWords`, the
- * failure's own message stands in when git wrote nothing, as when git could
- * not start.
+ * or the reason SSH gave just before git's closing line for it, cut to
+ * `SAID_CHARS` once any sign-in is taken out. With `ownWords`, the failure's
+ * own message stands in when git wrote nothing, as when git could not start.
  */
 function gitSaid(caught: unknown, ownWords: boolean): string {
   const failure = caught as { stderr?: unknown; message?: unknown } | undefined;
@@ -70,10 +70,14 @@ function gitSaid(caught: unknown, ownWords: boolean): string {
   // A git that ran and said nothing fails with "Command failed: <its command>", which says nothing more.
   // i18n-exempt: Node's own words for a failed command, matched and never shown
   const own = lines(failure?.message).find((line) => !line.startsWith("Command failed:"));
+  const first = stderr.findIndex((each) => /^(fatal|error):/.test(each));
+  // Over SSH git always closes with this line, and SSH's own reason, such as a refused key or an
+  // unknown host key, is the last line SSH or the host wrote before it.
+  // i18n-exempt: git's own closing line for a failed remote program, matched and never shown
+  const closing =
+    first > 0 && /^fatal: Could not read from remote repository\./.test(stderr[first] ?? "");
   const line =
-    stderr.find((each) => /^(fatal|error):/.test(each)) ??
-    stderr[0] ??
-    (ownWords ? own : undefined);
+    (closing ? stderr[first - 1] : stderr[first]) ?? stderr[0] ?? (ownWords ? own : undefined);
   return line ? keptText(withoutSignIn(line), SAID_CHARS) : "";
 }
 

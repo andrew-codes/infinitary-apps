@@ -40,7 +40,7 @@ it("a Use cell's read reaches the feed as one, and a catalog read as a full-rate
       on: () => {},
       off: () => {},
     },
-    { pathForFile: () => "" },
+    { pathForFile: () => "", pressForSound: () => {} },
   );
 
   const view = await api.devices.resourcesForUse();

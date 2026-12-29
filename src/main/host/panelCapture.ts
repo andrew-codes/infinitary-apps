@@ -3,6 +3,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { hostPlatformProfile } from "@core/platform";
 import { COLOR_THEME_ATTRIBUTE, COLOR_THEME_SHEET } from "@shared/colorThemes";
+import { BARS_TAKE_ROOM_ATTRIBUTE } from "@shared/scrollBars";
 import { app, BrowserWindow, screen, type WebContents } from "electron";
 import { frontWindows } from "../windows";
 import { pngSize } from "./pageProtocol";
@@ -10,6 +11,7 @@ import {
   buildCaptureHtml,
   CAPTURE_WINDOW_BACKGROUND,
   type CaptureFrame,
+  type CapturePlace,
   type CaptureTheme,
 } from "./panelCaptureDocument";
 import { CAPTURE_WAIT_MS, CaptureDeadline } from "./panelCaptureWait";
@@ -84,6 +86,7 @@ type Snapshot = {
   colorTheme: string | null;
   /** The window's color theme rule and the base it was laid on, or null for plain Dark or Light. */
   colorSheet: { rule: string; base: string | null } | null;
+  place: CapturePlace;
 };
 
 function appWindow(): BrowserWindow | null {
@@ -201,7 +204,13 @@ ${CSS_COLLECTOR}
     const colorTheme = document.body.getAttribute(${JSON.stringify(COLOR_THEME_ATTRIBUTE)});
     const sheet = document.getElementById(${JSON.stringify(COLOR_THEME_SHEET.id)});
     const colorSheet = sheet ? { rule: sheet.textContent || "", base: sheet.getAttribute(${JSON.stringify(COLOR_THEME_SHEET.base)}) } : null;
-    return collectCss().then((css) => ({ html, css, width: box.width, height: box.height, frames, colorTheme, colorSheet }));
+    const root = document.documentElement;
+    const place = {
+      rail: el.closest("[data-panel-draft]") ? "right" : (el.closest("[data-rail]")?.getAttribute("data-rail") ?? null),
+      barsTakeRoom: root.hasAttribute(${JSON.stringify(BARS_TAKE_ROOM_ATTRIBUTE)}),
+      dir: root.getAttribute("dir"),
+    };
+    return collectCss().then((css) => ({ html, css, width: box.width, height: box.height, frames, colorTheme, colorSheet, place }));
   })()`;
 }
 
@@ -377,6 +386,7 @@ async function renderSnapshot(
         theme,
         colorTheme: snapshot.colorTheme,
         colorSheet: snapshot.colorSheet,
+        place: snapshot.place,
         width,
         height,
       }),

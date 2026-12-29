@@ -987,17 +987,35 @@ function stableHighlights(repo: Repo, flags: Map<string, string | true>): string
   return `stable ${version}'s highlights are ${picks.map((id, index) => `${index + 1}. ${id}`).join(", ")}, with ${pictures} pictures, in ${path}`;
 }
 
-function manifest(repo: Repo, flags: Map<string, string | true>): string {
-  repo.assertFullHistory();
-  const version = need(flags, "version");
+/** A published release's manifest, derived from its tag. */
+function taggedManifest(repo: Repo, loaded: Loaded, version: string): ReleaseManifest {
   const tag = repo.tags().find((item) => item.version === version);
   if (!tag) throw new Refusal([`v${version} is not a tag in this checkout`]);
-  const loaded = load(repo);
-  const derived = derive(repo, loaded, {
+  return derive(repo, loaded, {
     version,
     sourceCommit: tag.commit,
     promotedFrom: promotedFromTag(repo, version, tag.commit),
   });
+}
+
+/**
+ * `manifest` for a caller that reads many releases. Resolving every tag and
+ * telling which archived releases share this history takes a git call for each
+ * of them, hundreds in all, so one reader does that once for every release it
+ * is asked for.
+ */
+export function manifestReader(root: string): (version: string) => ReleaseManifest {
+  const repo = new Repo(resolve(root));
+  repo.assertFullHistory();
+  const loaded = load(repo);
+  return (version) => taggedManifest(repo, loaded, version);
+}
+
+function manifest(repo: Repo, flags: Map<string, string | true>): string {
+  repo.assertFullHistory();
+  const version = need(flags, "version");
+  const loaded = load(repo);
+  const derived = taggedManifest(repo, loaded, version);
   const picks = idList(flags, "highlights");
   const { entryIds, ...facts } = derived;
   const pinned: ReleaseManifest = { ...facts, ...(picks ? { highlights: picks } : {}), entryIds };

@@ -1,6 +1,11 @@
 import type { AddressInfo } from "node:net";
 import { type WebSocket, WebSocketServer } from "ws";
-import { earlierResultNote, FINISHES_LAST } from "../prompts/liveVoiceCall";
+import {
+  earlierResultNote,
+  FINISHES_LAST,
+  SAMPLE_LINE,
+  SAMPLE_WORDS,
+} from "../prompts/liveVoiceCall";
 
 /**
  * A stand-in for the providers' realtime addresses (docs/live-voice.md,
@@ -15,6 +20,20 @@ import { earlierResultNote, FINISHES_LAST } from "../prompts/liveVoiceCall";
 const SPEECH = Buffer.alloc(4_800, 1).toString("base64");
 /** The same tone for `seconds`, for a reply long enough to watch or to talk over. */
 const speechOf = (seconds: number) => Buffer.alloc(seconds * 48_000, 1).toString("base64");
+
+/**
+ * A sample as a voice reads it (docs/live-voice/hear-it.md): this long of a
+ * tone, in 350 ms pieces of base64, so one of them crosses the six seconds a
+ * sample may last, as a provider's pieces do.
+ */
+export function sampleSpeech(ms: number): string[] {
+  const speech = Buffer.alloc(ms * 48, 1);
+  const pieces: string[] = [];
+  for (let at = 0; at < speech.length; at += 16_800)
+    pieces.push(speech.subarray(at, at + 16_800).toString("base64"));
+  return pieces;
+}
+
 /** How a note of an earlier request's result opens, whatever the request. */
 const EARLIER_RESULT = earlierResultNote("\u0000", "").split("\u0000")[0] ?? "";
 const SILENCE = Buffer.alloc(4_800).toString("base64");
@@ -23,6 +42,9 @@ export type StandInMessage = Record<string, unknown> & { type: string };
 
 export class VoiceStandIn {
   readonly received: StandInMessage[] = [];
+  /** The setup each session opened with, in order: a session's later `session.update` is only in `received`. */
+  readonly setups: Record<string, unknown>[] = [];
+  private readonly setUp = new WeakSet<WebSocket>();
   readonly headers: Record<string, string | string[] | undefined>[] = [];
   readonly urls: string[] = [];
   private server: WebSocketServer | undefined;
@@ -33,6 +55,8 @@ export class VoiceStandIn {
   private live = false;
   /** A Live session opened with typed words it has not answered yet. */
   private typed = false;
+  /** The newest Live session opened with a sample's words. */
+  private liveSample = false;
   /** What a Live session says with the next audio it is sent. */
   private readonly unsaid: string[] = [];
   private at = 0;
@@ -42,10 +66,27 @@ export class VoiceStandIn {
   refuseWith: number | undefined;
   /** Closes each session at its setup with this code instead of accepting it, as xAI does at a quota limit. */
   closeAtSetup: number | undefined;
+  /**
+   * Answers a setup whose session this picks with an error event, as OpenAI
+   * answers a field it does not take, and accepts any other.
+   */
+  refusesSetup: ((session: Record<string, unknown>) => boolean) | undefined;
   /** Answers typed words by speaking alone, never calling work, as a voice model without tool calls does. */
   speaksWithoutWork = false;
   /** How many more Live sessions let their opening words pass in silence, as GPT-Live sometimes does. */
   silentOpenings = 0;
+  /** How long it takes to read a sample, which real voices do in about four seconds. */
+  sampleMs = 4_000;
+  /** How many more samples it passes over in silence. */
+  silentSamples = 0;
+  /** Hangs up once it has read a sample, before it says its reply ended. */
+  hangsUpOnSamples = false;
+  /** How it says its reply to a sample ended, as `response.status` names it. */
+  samplesEndAs = "completed";
+  /** How long it waits before it accepts a session, as a slow connection does. */
+  acceptWaitMs = 0;
+  /** How long it waits before it reads a sample, so a test can press again meanwhile. */
+  sampleWaitMs = 0;
   /** Reports each reply's tokens; Grok reports every one as zero. */
   countsTokens = true;
   /** Names each session's conversation as it opens, as xAI does for session resumption. */
@@ -57,6 +98,7 @@ export class VoiceStandIn {
       host: "127.0.0.1",
       verifyClient: (_info, done) => {
         if (this.refuseWith) done(false, this.refuseWith);
+        else if (this.acceptWaitMs) setTimeout(() => done(true), this.acceptWaitMs);
         else done(true);
       },
     });
@@ -119,7 +161,10 @@ export class VoiceStandIn {
     return callId;
   }
 
-  /** The captain asked aloud for a move on the card stack: the voice presses it, as a realtime voice does. */
+  /**
+   * The captain asked aloud for a move on the card stack: the voice presses it, as a realtime voice does.
+   * A go-to names its own card as the only one that fits and asks for it by its whole title, unless `more` says otherwise.
+   */
   press(move: string, card?: string, more: Readonly<Record<string, string>> = {}): string {
     const callId = `call-${++this.calls}`;
     this.speak([
@@ -128,11 +173,27 @@ export class VoiceStandIn {
         type: "response.function_call_arguments.done",
         call_id: callId,
         name: "press",
-        arguments: JSON.stringify({ move, ...(card ? { card } : {}), ...more }),
+        arguments: JSON.stringify({
+          move,
+          ...(card ? { card } : {}),
+          ...(card && move === "cards.go-to"
+            ? { fits: card, asked: this.listedTitle(card) ?? card }
+            : {}),
+          ...more,
+        }),
       },
       this.done(120, 8),
     ]);
     return callId;
+  }
+
+  /** The title the cards list in the newest session's instructions gives a handle. */
+  private listedTitle(handle: string): string | undefined {
+    const opening = `${handle.trim().toLowerCase()} "`;
+    const line = this.instructions()
+      ?.split("\n")
+      .find((one) => one.startsWith(opening));
+    return line?.slice(opening.length, line.lastIndexOf('" ('));
   }
 
   /** The tools the newest session offers, by name. */
@@ -240,7 +301,8 @@ export class VoiceStandIn {
   /** A Live session moves only with the audio it is sent: it answers with as much, silent unless it speaks. */
   private tick(): void {
     this.speak([{ type: "session.output_audio.delta", delta: SILENCE }]);
-    const { typed } = this;
+    const typed = this.typed && !this.liveSample;
+    if (this.typed && this.liveSample) this.readSample();
     this.typed = false;
     // i18n-exempt: a stand-in's fixed words
     if (typed) this.say("On it.");
@@ -252,11 +314,36 @@ export class VoiceStandIn {
     if (typed && !this.speaksWithoutWork) this.speak([this.mark(`call-${++this.calls}`)]);
   }
 
-  private done(input: number, output: number): StandInMessage {
+  /** Reads the app's sample line, in the shape the session's protocol speaks in. */
+  private readSample(): void {
+    if (this.silentSamples > 0) {
+      this.silentSamples -= 1;
+      return;
+    }
+    const pieces = sampleSpeech(this.sampleMs);
+    const messages = this.live
+      ? [
+          ...pieces.map((delta) => ({ type: "session.output_audio.delta", delta })),
+          this.transcript("output", SAMPLE_LINE),
+        ]
+      : [
+          { type: "response.created" },
+          ...pieces.map((delta) => ({ type: "response.output_audio.delta", delta })),
+          { type: "response.output_audio_transcript.delta", delta: SAMPLE_LINE },
+          ...(this.hangsUpOnSamples ? [] : [this.done(40, 12, this.samplesEndAs)]),
+        ];
+    const { socket } = this;
+    setTimeout(() => {
+      for (const message of messages) socket?.send(JSON.stringify(message));
+      if (this.hangsUpOnSamples) socket?.close(1000, "done");
+    }, this.sampleWaitMs);
+  }
+
+  private done(input: number, output: number, status = "completed"): StandInMessage {
     const usage = this.countsTokens
       ? { input_tokens: input, output_tokens: output }
       : { input_tokens: 0, output_tokens: 0 };
-    return { type: "response.done", response: { usage } };
+    return { type: "response.done", response: { status, usage } };
   }
 
   private speak(messages: StandInMessage[]): void {
@@ -268,12 +355,21 @@ export class VoiceStandIn {
     this.received.push(message);
     this.live = message.type.startsWith("session.") && message.type !== "session.update";
     if (message.type === "session.update" || message.type === "session.start") {
+      if (!this.setUp.has(socket)) {
+        this.setUp.add(socket);
+        this.setups.push(message.session as Record<string, unknown>);
+      }
       if (this.closeAtSetup) {
         socket.close(this.closeAtSetup);
         return;
       }
+      if (this.refusesSetup?.(message.session as Record<string, unknown>)) {
+        socket.send(JSON.stringify({ type: "error", error: { type: "invalid_request_error" } }));
+        return;
+      }
       const { input } = message.session as { input?: unknown[] };
       this.unsaid.length = 0;
+      this.liveSample = JSON.stringify(input ?? []).includes(JSON.stringify(SAMPLE_WORDS));
       this.typed = this.live && Boolean(input?.length) && this.silentOpenings === 0;
       if (this.live && !this.typed && this.silentOpenings > 0) this.silentOpenings -= 1;
       socket.send(JSON.stringify({ type: this.live ? "session.started" : "session.updated" }));
@@ -290,6 +386,10 @@ export class VoiceStandIn {
       | undefined;
     if (last?.type === "message") {
       const text = last.content?.[0]?.text ?? "";
+      if (text === SAMPLE_WORDS) {
+        this.readSample();
+        return;
+      }
       // An earlier request's result, told to a quiet call's next session, is the voice's to say.
       if (!this.speaksWithoutWork && !text.startsWith(EARLIER_RESULT)) this.askForWork(text);
       this.speak([

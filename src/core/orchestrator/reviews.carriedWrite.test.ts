@@ -49,7 +49,10 @@ const CLEAR = {
  * A Careful builder that planned the intake checks and asked for the environment write at the
  * repository's first commit, and its reviewer, which cleared the code and the write there.
  */
-async function writeClearedAtFirstCommit(repo: ReturnType<typeof gitRepo>) {
+async function writeClearedAtFirstCommit(
+  repo: ReturnType<typeof gitRepo>,
+  ask: (head: string) => ReturnType<typeof createEnvironment> = createEnvironment,
+) {
   const builder = fakeCrewmate();
   const reviewer = fakeCrewmate();
   const { supervisor, tasks, repos, workspace, specs } = setup(builder, {
@@ -81,7 +84,7 @@ async function writeClearedAtFirstCommit(repo: ReturnType<typeof gitRepo>) {
       scenarios: [environmentScopeScenario, replayAgentsScenario],
     },
   });
-  const request = createEnvironment(asked);
+  const request = ask(asked);
   await report("The environment write needs review and your approval.", undefined, {
     validation: { kind: "request", request },
   });
@@ -275,6 +278,64 @@ describe("INF-16179: an approved validation write carries across changes that le
       // The report goes to the reader when the builder's turn ends.
       await reportTurn(builder, taskId, "Neither check can run before the write.");
       expect(assignment()).toMatchObject({ head: later, revision: 1 });
+    } finally {
+      repo.dispose();
+    }
+  });
+
+  // INF-18704: proof-run on INF-17241 was asked as repos/..., cleared twice, then refused at
+  // sending, because the gateway sends /repos/... and the gate compared the two spellings.
+  it("sends a write asked without its leading slash once cleared and approved", async () => {
+    const repo = gitRepo();
+    try {
+      const { supervisor, tasks, specs, builder, reviewer, taskId, reviewId, request } =
+        await writeClearedAtFirstCommit(repo, (head) => {
+          const asked = createEnvironment(head);
+          return {
+            ...asked,
+            forgeWrite: {
+              ...asked.forgeWrite,
+              path: "repos/octo/meter/environments/intake-agents",
+            },
+          };
+        });
+      const permission = () =>
+        tasks
+          .get(taskId)
+          ?.delivery?.liveValidation?.permissions.find((item) => item.request.id === request.id);
+      const kept = permission()?.request;
+      expect(kept?.kind === "effect" && kept.forgeWrite?.path).toBe(
+        "/repos/octo/meter/environments/intake-agents",
+      );
+      const cardId = String(
+        await specs[0]!.onCard!({
+          title: "Create the intake-agents environment?",
+          body: "<p>The write creates one environment that repository administrators can see.</p>",
+          validationDecision: { request: request.id, action: "approve" },
+          actions: [
+            { id: "approve", label: "Create it", default: true },
+            { id: "hold", label: "Keep it held" },
+          ],
+        }),
+      );
+      await reportTurn(builder, taskId, "The environment write waits for your answer.");
+      await reportTurn(reviewer, reviewId, "Nothing changed since my verdict.");
+      supervisor.cardActions.act(cardId, "approve");
+      expect(permission()?.state).toBe("approved");
+
+      // Another place is still another write.
+      const sent = { ...request.forgeWrite, path: "/repos/octo/meter/environments/intake-agents" };
+      await expect(
+        supervisor.reportIntake.consumeValidationEffect(taskId, request.id, {
+          ...sent,
+          path: "/repos/octo/meter/environments/other",
+        }),
+      ).rejects.toThrow("This exact write was not included in the validation request.");
+      expect(permission()?.state).toBe("approved");
+
+      // The path the gateway sends, with its leading slash.
+      await supervisor.reportIntake.consumeValidationEffect(taskId, request.id, sent);
+      expect(permission()?.state).toBe("unknown");
     } finally {
       repo.dispose();
     }

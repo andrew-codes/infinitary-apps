@@ -61,6 +61,7 @@ describe("private details in a card's words", () => {
     ["path", "/Users/sam/runners/*/logs/{first,second}.log"],
     ["path", "/private/tmp/shop-build/node_modules/print@1.62.1_patch_hash=2252/print"],
     ["path", "~/Projects/shop (old)/"],
+    ["path", "C:/Program\\ Files/Git/notes.md"],
     ["path", "/Volumes/Backups of Sam’s Mac/notes.md"],
   ])("finds a %s whole: %s", (kind, detail) => {
     expect(found(`It is at ${detail}, as before.`)).toEqual([[kind, detail]]);
@@ -82,10 +83,54 @@ describe("private details in a card's words", () => {
     ["Set C:\\shop\\a;C:\\shop\\b.", ["C:\\shop\\a", "C:\\shop\\b"]],
     ["(Open file:///Users/sam/plan.md)", ["file:///Users/sam/plan.md"]],
     ["Call f(x)/g(x)/h(x) or match /[a-z]+/g at 20°/s and 14°/s.", []],
+    ["Copy C:\\shop and docs/plan.md.", ["C:\\shop"]],
+    [String.raw`Copy C:\\n\\notes.md.`, [String.raw`C:\\n\\notes.md`]],
+    ["Copy C:/, C:/shop and d:/shop.", ["C:/", "C:/shop", "d:/shop"]],
+    ["Move C:/a.md,C:/b.md", ["C:/a.md", "C:/b.md"]],
+    ["Run icacls C:\\shop /grant sam:F.", ["C:\\shop"]],
+    ["docker run -v ~/data:/data/in:ro -v $PWD:/pkg", ["~/data", "/data/in"]],
+    ["Open https://example.com/open:/Users/sam/plan.md", ["/Users/sam/plan.md"]],
+    ["// see docs/plan.md, then <!DOCTYPE plist PUBLIC -//Apple//DTD PLIST 1.0//EN>", []],
+    // Code: a script's patterns, the signs JSON escapes and a file's checksum, which hold a path's or a share's signs.
+    ["const look = { dark:/night/.test(name), day:/noon/i.exec(name), t:/^a/, u:/[b-d]/g };", []],
+    [String.raw`{"find":"\\bshop\\b","say":"It reads on time\\.\\n\\n## What changed\\n"}`, []],
+    ["integrity: sha384-//q1fpsb/VvfP67 or data +//hT49/oqkL", []],
+    [
+      String.raw`part.match(/\/org\/desktop\/secrets\/[^']+/g); /^\/api\/orders\/(\d+)$/.test(path)`,
+      [],
+    ],
   ])("ends a path before the words after it: %s", (text, paths) => {
     expect(found(text)).toEqual(paths.map((path) => ["path", path]));
   });
+
+  // The ask: "a file path right after a terminal's color code, and one whose slashes JSON writes as \/, are hidden
+  // whole". Lines from real cards: a test run's heading, the same log's stack trace and a program's arguments in JSON;
+  // and a search's match, colored inside a path.
+  it.each([
+    [
+      "\x1b[36mv4.1.10 \x1b[39m\x1b[90m/Users/sam/Application Support/shop\x1b[39m\n\n \x1b[32m✓\x1b[39m src/a.test.ts",
+      ["/Users/sam/Application Support/shop"],
+    ],
+    [
+      "at run (\x1b[90mfile:///Users/sam/shop/\x1b[39mnode_modules/\x1b[4m@vitest/runner\x1b[24m/dist/run.js:19:20\x1b[90m)\x1b[39m",
+      [
+        "file:///Users/sam/shop/\x1b[39mnode_modules/\x1b[4m@vitest/runner\x1b[24m/dist/run.js:19:20",
+      ],
+    ],
+    ["2:cd /\x1b[1;31mUsers\x1b[0m/sam/shop", ["/\x1b[1;31mUsers\x1b[0m/sam/shop"]],
+    [
+      String.raw`["\/Users\/sam\/shop\/Electron.app\/Contents","--open","https:\/\/example.com\/photos\/new"]`,
+      [String.raw`\/Users\/sam\/shop\/Electron.app\/Contents`],
+    ],
+  ])("finds a path in program output whole: %j", (text, paths) => {
+    expect(found(text)).toEqual(paths.map((path) => ["path", path]));
+  });
 });
+
+/** What a card's page finds in `text`, by the bridge's own script. */
+const inPage = new Function(`${FRAME_PRIVATE_FINDER} return privateDetails;`)() as (
+  text: string,
+) => ReturnType<typeof onScreenDetails>;
 
 /**
  * The screen hides emails, numbered network addresses and keys, and only those (docs/private-details.md): the
@@ -116,6 +161,7 @@ describe("details hidden on screen", () => {
     "The draft sits in ~/Projects/studio-site and /Users/sam/notes.md.",
     "Version 1.4.2 shipped at 09:05 and 10:30:12.",
     "Read it with std::fs.",
+    String.raw`Run [ask-every-crew-member] in C:\\notes\\risk-assessment-tools, then "\nstd::fs".`,
   ])("leaves names, computers, paths, versions and times drawn: %s", (text) => {
     expect(onScreen(text)).toEqual([]);
   });
@@ -155,6 +201,45 @@ describe("details hidden on screen", () => {
   it.each(Object.entries(KEY_SAMPLES))("hides a %s key", (_name, key) => {
     expect(ON_SCREEN_HINT.test(key)).toBe(true);
     expect(onScreen(`It printed ${key} in the log.`)).toEqual([["key", key]]);
+  });
+
+  /**
+   * The ask: "A key, a network address or a computer's name right after a terminal's color code, and any private detail
+   * right after a line break written as \n, is hidden in a shared card, and keys and addresses there are hidden on
+   * screen too."
+   *
+   * Formal verification, bounded check. The rule: a key in any format the app knows and a network address written as a
+   * number, right after a color code or a written line break, are each hidden whole on screen, in the window and in a
+   * card's page alike, and in a shared card, where a computer's name is too; nothing beside them is. Every one runs
+   * after every form of a code, before its end.
+   */
+  it("hides a key, an address and a computer's name right after every form of a code", () => {
+    const codes = ["\x1b", "\\u001b", "\\u001B", "\\x1b", "\\033", "\\e", "^[", "␛", ""].flatMap(
+      (opening) =>
+        ["[32m", "[1;4m", "[38;5;12m", `[0m${opening}[90m`].map((code) => [
+          opening + code,
+          `${opening}[39m`,
+        ]),
+    );
+    for (const [before, after] of [
+      ...codes,
+      ["\\n", "\\n"],
+      ["\\r\\n", "\\r\\n"],
+      ["\\t", "\\t"],
+      ["\\\\n", "\\\\n"],
+    ])
+      for (const [kind, detail] of [
+        ...Object.values(KEY_SAMPLES).map((key) => ["key", key]),
+        ["address", "192.168.1.20"],
+        ["address", "fd7a:115c:a1e0::1"],
+        ["address", "2001:db8:85a3:0:0:8a2e:370:7334"],
+        ["computer", "Studio Mac"],
+      ]) {
+        const text = `Signed in${before}${detail}${after}Done.`;
+        expect(found(text), text).toEqual([[kind, detail]]);
+        expect(onScreen(text), text).toEqual(kind === "computer" ? [] : [[kind, detail]]);
+        expect(inPage(text), text).toEqual(onScreenDetails(text));
+      }
   });
 
   /**
@@ -286,10 +371,6 @@ describe("every counted detail lies in a hidden range", () => {
     "-----BEGIN CERTIFICATE-----\nMIIBtjCCAVugAwIBAgITBmyf1XSXNmY\n-----END CERTIFICATE-----",
   ];
   const SEPARATORS = [" ", ", ", ". ", " (", ") ", "\n", " <", "> ", ": "];
-
-  const inPage = new Function(`${FRAME_PRIVATE_FINDER} return privateDetails;`)() as (
-    text: string,
-  ) => ReturnType<typeof onScreenDetails>;
 
   it(`holds for ${CASES} texts, seed ${SEED}`, () => {
     for (let round = 0; round < CASES; round++) {

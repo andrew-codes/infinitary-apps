@@ -1,0 +1,870 @@
+[
+  {
+    "name": "Automatic alpha · Select source and version",
+    "created_at": "2026-12-26T10:56:32Z",
+    "started_at": "2026-12-26T10:57:25Z",
+    "completed_at": "2026-12-26T10:59:24Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Watch for a stop",
+    "created_at": "2026-12-26T10:59:24Z",
+    "started_at": "2026-12-26T10:59:33Z",
+    "completed_at": "2026-12-26T11:37:43Z",
+    "conclusion": "failure"
+  },
+  {
+    "name": "Automatic alpha · Check release notes",
+    "created_at": "2026-12-26T10:59:24Z",
+    "started_at": "2026-12-26T10:59:35Z",
+    "completed_at": "2026-12-26T11:01:21Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Check release notes · catalog",
+    "created_at": "2026-12-26T10:59:24Z",
+    "started_at": "2026-12-26T10:59:45Z",
+    "completed_at": "2026-12-26T11:02:08Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Shared card page",
+    "created_at": "2026-12-26T10:59:24Z",
+    "started_at": "2026-12-26T10:59:48Z",
+    "completed_at": "2026-12-26T11:00:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Check compatible phone release",
+    "created_at": "2026-12-26T10:59:24Z",
+    "started_at": "2026-12-26T10:59:49Z",
+    "completed_at": "2026-12-26T11:02:38Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "${{ needs.resolve.outputs.trigger }} · Read the Android builds on Play's production track",
+    "created_at": "2026-12-26T10:59:24Z",
+    "started_at": "2026-12-26T10:59:24Z",
+    "completed_at": "2026-12-26T10:59:24Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "Automatic alpha · Live pi.dev catalog / Automatic alpha · Check verification request",
+    "created_at": "2026-12-26T11:02:39Z",
+    "started_at": "2026-12-26T11:02:47Z",
+    "completed_at": "2026-12-26T11:02:53Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Build Linux packages",
+    "created_at": "2026-12-26T11:02:39Z",
+    "started_at": "2026-12-26T11:02:53Z",
+    "completed_at": "2026-12-26T11:15:33Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Build Linux packages (ARM64)",
+    "created_at": "2026-12-26T11:02:39Z",
+    "started_at": "2026-12-26T11:03:14Z",
+    "completed_at": "2026-12-26T11:16:12Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Windows installer / Automatic alpha · Run the Windows-only tests",
+    "created_at": "2026-12-26T11:02:39Z",
+    "started_at": "2026-12-26T11:03:14Z",
+    "completed_at": "2026-12-26T11:22:22Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Windows installer / Automatic alpha · Build the Windows installer",
+    "created_at": "2026-12-26T11:02:39Z",
+    "started_at": "2026-12-26T11:03:05Z",
+    "completed_at": "2026-12-26T11:15:38Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Build, sign and notarize (Mac)",
+    "created_at": "2026-12-26T11:02:39Z",
+    "started_at": "2026-12-26T11:02:52Z",
+    "completed_at": "2026-12-26T11:36:16Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Desktop checks",
+    "created_at": "2026-12-26T11:02:39Z",
+    "started_at": "2026-12-26T11:02:39Z",
+    "completed_at": "2026-12-26T11:02:38Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "Automatic alpha · Signed installer publication gate",
+    "created_at": "2026-12-26T11:02:39Z",
+    "started_at": "2026-12-26T11:02:39Z",
+    "completed_at": "2026-12-26T11:02:38Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "${{ needs.resolve.outputs.trigger }} · Read hosted Mac allocation cancellations",
+    "created_at": "2026-12-26T11:02:39Z",
+    "started_at": "2026-12-26T11:02:39Z",
+    "completed_at": "2026-12-26T11:02:39Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "Automatic alpha · Hosted Mac allocation retry",
+    "created_at": "2026-12-26T11:02:39Z",
+    "started_at": "2026-12-26T11:02:39Z",
+    "completed_at": "2026-12-26T11:02:39Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "Automatic alpha · Live pi.dev catalog / Automatic alpha · Unit tests (Mac)",
+    "created_at": "2026-12-26T11:02:53Z",
+    "started_at": "2026-12-26T11:03:06Z",
+    "completed_at": "2026-12-26T11:04:59Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Live pi.dev catalog / Automatic alpha · Signed installer checks",
+    "created_at": "2026-12-26T11:02:53Z",
+    "started_at": "2026-12-26T11:02:53Z",
+    "completed_at": "2026-12-26T11:02:53Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "Automatic alpha · Live pi.dev catalog / ${{ (inputs.trigger || 'Manual request') }} · Confirm failed ${{ matrix.group }}",
+    "created_at": "2026-12-26T11:02:53Z",
+    "started_at": "2026-12-26T11:02:53Z",
+    "completed_at": "2026-12-26T11:02:53Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "Automatic alpha · Live pi.dev catalog / format(matrix.shards > 1 && '{0} · {1} (Linux; group {2}/{3})' || '{0} · {1} (Linux)', inputs.trigger || 'Manual request', matrix.tests, matrix.shard, matrix.shards)",
+    "created_at": "2026-12-26T11:02:54Z",
+    "started_at": "2026-12-26T11:02:54Z",
+    "completed_at": "2026-12-26T11:02:53Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "Automatic alpha · Live pi.dev catalog / Automatic alpha · Linux startup",
+    "created_at": "2026-12-26T11:02:54Z",
+    "started_at": "2026-12-26T11:02:54Z",
+    "completed_at": "2026-12-26T11:02:53Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "Automatic alpha · Live pi.dev catalog / Automatic alpha · Linux journeys",
+    "created_at": "2026-12-26T11:02:54Z",
+    "started_at": "2026-12-26T11:02:54Z",
+    "completed_at": "2026-12-26T11:02:53Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (Ubuntu 26.04 container)",
+    "created_at": "2026-12-26T11:15:34Z",
+    "started_at": "2026-12-26T11:15:37Z",
+    "completed_at": "2026-12-26T11:21:43Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (Ubuntu 24.04 container)",
+    "created_at": "2026-12-26T11:15:34Z",
+    "started_at": "2026-12-26T11:15:37Z",
+    "completed_at": "2026-12-26T11:21:45Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (Ubuntu 26.04 host)",
+    "created_at": "2026-12-26T11:15:34Z",
+    "started_at": "2026-12-26T11:15:52Z",
+    "completed_at": "2026-12-26T11:19:28Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (Fedora; latest image)",
+    "created_at": "2026-12-26T11:15:34Z",
+    "started_at": "2026-12-26T11:15:37Z",
+    "completed_at": "2026-12-26T11:21:10Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (Ubuntu 24.04 host)",
+    "created_at": "2026-12-26T11:15:34Z",
+    "started_at": "2026-12-26T11:15:37Z",
+    "completed_at": "2026-12-26T11:18:08Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (openSUSE Leap 16.0 container)",
+    "created_at": "2026-12-26T11:15:34Z",
+    "started_at": "2026-12-26T11:15:37Z",
+    "completed_at": "2026-12-26T11:19:00Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run AppImage (Fedora; latest image)",
+    "created_at": "2026-12-26T11:15:34Z",
+    "started_at": "2026-12-26T11:15:37Z",
+    "completed_at": "2026-12-26T11:19:29Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (Arch; latest image)",
+    "created_at": "2026-12-26T11:15:34Z",
+    "started_at": "2026-12-26T11:15:37Z",
+    "completed_at": "2026-12-26T11:19:11Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (openSUSE Tumbleweed; latest image)",
+    "created_at": "2026-12-26T11:15:34Z",
+    "started_at": "2026-12-26T11:15:37Z",
+    "completed_at": "2026-12-26T11:18:56Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (Nix on Ubuntu 24.04)",
+    "created_at": "2026-12-26T11:15:34Z",
+    "started_at": "2026-12-26T11:15:37Z",
+    "completed_at": "2026-12-26T11:18:57Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Windows installer / Automatic alpha · Install and run the Windows app (fresh Windows 11)",
+    "created_at": "2026-12-26T11:15:39Z",
+    "started_at": "2026-12-26T11:16:39Z",
+    "completed_at": "2026-12-26T11:38:07Z",
+    "conclusion": "cancelled"
+  },
+  {
+    "name": "Automatic alpha · Windows installer / Automatic alpha · Show the card overlay over a game (fresh Windows 11)",
+    "created_at": "2026-12-26T11:15:39Z",
+    "started_at": "2026-12-26T11:18:22Z",
+    "completed_at": "2026-12-26T11:33:35Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Windows installer / ${{ ((inputs.trigger || 'Manual request')) }} · Update the Windows app on ${{ matrix.channel }} (fresh Windows 11${{ ((((strategy.job-total > 2) && format('; round {0}', matrix.round)) || '')) }})",
+    "created_at": "2026-12-26T11:15:39Z",
+    "started_at": "2026-12-26T11:15:39Z",
+    "completed_at": "2026-12-26T11:15:39Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run AppImage (ARM64; Fedora; latest image)",
+    "created_at": "2026-12-26T11:16:12Z",
+    "started_at": "2026-12-26T11:16:17Z",
+    "completed_at": "2026-12-26T11:18:55Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (ARM64; openSUSE Tumbleweed; latest image)",
+    "created_at": "2026-12-26T11:16:12Z",
+    "started_at": "2026-12-26T11:16:17Z",
+    "completed_at": "2026-12-26T11:18:56Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (ARM64; Arch; latest image)",
+    "created_at": "2026-12-26T11:16:12Z",
+    "started_at": "2026-12-26T11:16:17Z",
+    "completed_at": "2026-12-26T11:20:43Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (ARM64; Nix on Ubuntu 24.04)",
+    "created_at": "2026-12-26T11:16:12Z",
+    "started_at": "2026-12-26T11:16:17Z",
+    "completed_at": "2026-12-26T11:19:33Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (ARM64; Fedora; latest image)",
+    "created_at": "2026-12-26T11:16:12Z",
+    "started_at": "2026-12-26T11:16:17Z",
+    "completed_at": "2026-12-26T11:20:58Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (ARM64; Ubuntu 26.04 container)",
+    "created_at": "2026-12-26T11:16:12Z",
+    "started_at": "2026-12-26T11:16:17Z",
+    "completed_at": "2026-12-26T11:23:20Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (ARM64; Ubuntu 24.04 container)",
+    "created_at": "2026-12-26T11:16:12Z",
+    "started_at": "2026-12-26T11:16:17Z",
+    "completed_at": "2026-12-26T11:22:26Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / Automatic alpha · Install and run package (ARM64; Ubuntu 24.04 host)",
+    "created_at": "2026-12-26T11:16:12Z",
+    "started_at": "2026-12-26T11:16:17Z",
+    "completed_at": "2026-12-26T11:19:17Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Find the signed zip",
+    "created_at": "2026-12-26T11:23:20Z",
+    "started_at": "2026-12-26T11:23:22Z",
+    "completed_at": "2026-12-26T11:25:04Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Linux packages / ${{ ((inputs.trigger || 'Manual request')) }} · Mark the Linux packages passed",
+    "created_at": "2026-12-26T11:23:20Z",
+    "started_at": "2026-12-26T11:23:20Z",
+    "completed_at": "2026-12-26T11:23:20Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "Automatic alpha · Published-alpha update check / Automatic alpha · Apply published-alpha update (Mac; Apple silicon)",
+    "created_at": "2026-12-26T11:25:04Z",
+    "started_at": "2026-12-26T11:26:21Z",
+    "completed_at": "2026-12-26T11:37:23Z",
+    "conclusion": "failure"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-parallel-6)",
+    "created_at": "2026-12-26T11:37:43Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:52Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-tests-Browser tests-1)",
+    "created_at": "2026-12-26T11:37:43Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-desktop-10)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-desktop-6)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-parallel-1)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-parallel-6)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-desktop-8)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-desktop-4)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-parallel-4)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-linux-checks)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:52Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-tests-Unit tests-2)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-opensuse-opensuse/tumbleweed:latest)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-tests-Unit tests-3)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (sign)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-build)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-desktop-2)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-arm64-ubuntu-ubuntu:24.04)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-tests-Environment checks-1)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-parallel-4)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-ubuntu-host-ubuntu-24.04)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-arm64-ubuntu-host-ubuntu-24.04-arm)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-fedora-fedora:latest)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-tests-Integration tests-1)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-ubuntu-ubuntu:26.04)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-tests-Environment checks-2)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-desktop-2)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-parallel-2)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-desktop-7)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:48Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-nix-ubuntu-24.04)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-desktop-3)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:48Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-ubuntu-ubuntu:24.04)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:46Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-parallel-5)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-desktop-4)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:48Z",
+    "completed_at": "2026-12-26T11:37:52Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-opensuse-opensuse/leap:16.0)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:52Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-desktop-1)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-arm64-arch-menci/archlinuxarm:latest)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:48Z",
+    "completed_at": "2026-12-26T11:37:53Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-appimage-fedora:latest)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-tests-Integration tests-2)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-desktop-1)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-arm64-opensuse-opensuse/tumbleweed:latest)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-parallel-7)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-desktop-3)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-parallel-5)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-arch-archlinux:latest)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-desktop-5)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-desktop-6)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:52Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-arm64-ubuntu-ubuntu:26.04)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-tests-Integration tests-3)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-desktop-10)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-desktop-9)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-parallel-2)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-desktop-9)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-mac)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-desktop-7)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-desktop-8)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-tests-Unit tests-1)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:48Z",
+    "completed_at": "2026-12-26T11:37:52Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-build-arm64)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-arm64-fedora-fedora:latest)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:52Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-mac-unit)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-ubuntu-host-ubuntu-26.04)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-parallel-1)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-desktop-5)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:48Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (verify-lane-parallel-3)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (journeys-full-source-parallel-3)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (windows-tests)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (windows-build)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:48Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-arm64-nix-ubuntu-24.04-arm)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:48Z",
+    "completed_at": "2026-12-26T11:37:52Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (linux-packages-check-arm64-appimage-fedora:latest)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (zip)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:48Z",
+    "completed_at": "2026-12-26T11:37:51Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (mac-installer-build)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:49Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (share-page)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (mac-update)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (windows-check-card-overlay-windows)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:37:47Z",
+    "completed_at": "2026-12-26T11:37:50Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "Automatic alpha · Stop the cut (windows-check)",
+    "created_at": "2026-12-26T11:37:44Z",
+    "started_at": "2026-12-26T11:38:09Z",
+    "completed_at": "2026-12-26T11:38:12Z",
+    "conclusion": "success"
+  },
+  {
+    "name": "format(inputs.dry_run && '{0} · Check every copy; switch nothing' || '{0} · Check every copy and switch downloads', needs.resolve.outputs.trigger)",
+    "created_at": "2026-12-26T11:38:08Z",
+    "started_at": "2026-12-26T11:38:08Z",
+    "completed_at": "2026-12-26T11:38:07Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "format(inputs.dry_run && '{0} · Preview uploads; upload nothing' || '{0} · Upload every download', needs.resolve.outputs.trigger)",
+    "created_at": "2026-12-26T11:38:08Z",
+    "started_at": "2026-12-26T11:38:08Z",
+    "completed_at": "2026-12-26T11:38:07Z",
+    "conclusion": "skipped"
+  },
+  {
+    "name": "${{ needs.resolve.outputs.trigger }} · Fail a release that skipped its publication",
+    "created_at": "2026-12-26T11:38:12Z",
+    "started_at": "2026-12-26T11:38:12Z",
+    "completed_at": "2026-12-26T11:38:12Z",
+    "conclusion": "skipped"
+  }
+]

@@ -203,6 +203,18 @@ describe("the phone's own messages", () => {
     expect(output).not.toContain("phoneCommonCancel");
   });
 
+  // The approved plan for opening the first mate in a browser, part 4: a phone's browser shows the
+  // iPhone app's screens, in every language.
+  it("compile for the window too when its phone layout draws them, in every language", () => {
+    const { output, translations } = compileCatalogs(readCatalogs(), infoPlist);
+    expect(output).toContain("export function phoneActivityEmpty(): string");
+    const without = Object.entries(translations)
+      .filter(([, words]) => !words.includes("  phoneActivityEmpty: `"))
+      .map(([tag]) => tag);
+    expect(Object.keys(translations)).toContain("ja");
+    expect(without).toEqual([]);
+  });
+
   it("word each permission prompt in InfoPlist.strings, and refuse an Info.plist that drifted from the catalog", () => {
     const catalogs = readCatalogs();
     const { phone, problems } = compileCatalogs(catalogs, infoPlist);

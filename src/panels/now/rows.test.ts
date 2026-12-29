@@ -334,6 +334,17 @@ describe("the Tasks panel's rows", () => {
     }
   });
 
+  // The captain's pick of names shown whole (candidate 10 of the practice audit):
+  // a row shows its short name, so Find reaches the words the row shows.
+  it("finds a task by its short name or by its whole title", () => {
+    const tasks = [task({ title: "Remember the search across restarts", shortTitle: "Keep it" })];
+    const found = (query: string) =>
+      [...rowsOf(board({ tasks }), { query, projectId: null }).values()].flat().length;
+    expect(found("keep it")).toBe(1);
+    expect(found("restarts")).toBe(1);
+    expect(found("website")).toBe(0);
+  });
+
   it("finds a title with a curly apostrophe or quote from the plain one typed (FI3-930)", () => {
     const current = board({
       projects: [project()],
@@ -458,11 +469,13 @@ describe("the earlier group (FI3-579 piece 3)", () => {
     expect(earlierRowsOf([old, dropped], listed, { query: "  ", projectId: null })).toEqual([]);
   });
 
-  it("lists what was found, newest closed first, under the earlier group", () => {
+  // INF-8383's approved plan, part 2: the Tasks search uses the word index's
+  // order, best first, whenever each task closed.
+  it("lists what was found in the search's own order, under the earlier group", () => {
     const rows = earlierRowsOf([old, dropped], listed, { query: "fi3", projectId: null });
     expect(rows.map((row) => [row.task.id, row.group, row.depth])).toEqual([
-      ["dropped", "earlier", 0],
       ["old", "earlier", 0],
+      ["dropped", "earlier", 0],
     ]);
   });
 

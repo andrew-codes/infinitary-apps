@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "stuck-conversation-holds-up-no-other",
+      "reason": "Internal: a task's conversation record that cannot be read on no longer stops the watch for repeated calls in the task's other conversations, and the app's own log names each such place once instead of on every scan. No screen, setting or wording changes."
+    }
+  ]
+}

@@ -40,6 +40,8 @@ export function createBitbucketServer(options: {
     hosts: ["bitbucket.org"],
     gitUser: BITBUCKET_GIT_USER,
     keyPattern: BITBUCKET_KEY,
+    apiBaseFor: (host) =>
+      host === "bitbucket.org" ? options.apiBaseFor(host) : options.dataCenterBaseFor(host),
     signIn: (host) => ({
       host,
       name: host === "bitbucket.org" ? "Bitbucket" : serverHostName(host, BITBUCKET),

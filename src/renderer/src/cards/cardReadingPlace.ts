@@ -3,6 +3,20 @@ import { useCallback } from "react";
 /** In-session reading places, like reply drafts; never saved across a restart. */
 const places = new Map<string, number>();
 
+/** Where an element sits in the page's layout, which a card's entrance scaling it never changes. */
+function layoutTop(element: HTMLElement): number {
+  let top = 0;
+  for (let at: HTMLElement | null = element; at; at = at.offsetParent as HTMLElement | null)
+    top += at.offsetTop;
+  return top;
+}
+
+/** How much of its card stands above the body: the head, the title and the lines under it. */
+function headHeight(body: HTMLElement): number {
+  const card = body.closest<HTMLElement>("[data-response-card]");
+  return card ? layoutTop(body) - layoutTop(card) : 0;
+}
+
 /**
  * A remounted card waits for its body to draw before restoring the saved
  * reading place. Only a `shown` copy is where the captain reads: the stage
@@ -10,6 +24,11 @@ const places = new Map<string, number>();
  * scroll, so a prepared or leaving copy saves nothing and its restore stays
  * pending - a restore its final height cuts short is not the captain's place
  * (INF-2043). Showing the copy restores the place again.
+ *
+ * A revision can add a line to the card's head, such as Revised, or take one
+ * off. The body then starts lower or higher, so it scrolls by as much and the
+ * words being read stay where they are in the window, as they do on the
+ * phones. A change of the body's width sets its words anew and moves nothing.
  */
 export function useCardReadingPlace(id: string, shown = true) {
   return useCallback(
@@ -20,6 +39,8 @@ export function useCardReadingPlace(id: string, shown = true) {
       // Where the last restore left the body: its end, while the body is too
       // short to hold the place, as when a fold read last visit is closed now.
       let left: number | undefined;
+      let head = headHeight(body);
+      let width = body.clientWidth;
       // A person who scrolls before the saved place is reachable keeps the place they chose.
       const taken = () => {
         restored = true;
@@ -42,13 +63,28 @@ export function useCardReadingPlace(id: string, shown = true) {
         }
         body.scrollTop = top;
         left = body.scrollTop;
-        if (shown && left >= top - 1) restored = true;
+        if (!shown || left < top - 1) return;
+        restored = true;
+        // A task record draws its head and words together, and this runs before
+        // the resize that reports it: the place already counts that head.
+        head = headHeight(body);
+        width = body.clientWidth;
       };
       const keep = () => {
         if (!restored && moved()) taken();
         if (shown && restored) places.set(id, body.scrollTop);
       };
-      const resize = new ResizeObserver(restore);
+      const follow = () => {
+        const grown = headHeight(body) - head;
+        const rewrapped = body.clientWidth !== width;
+        head += grown;
+        width = body.clientWidth;
+        if (shown && restored && !rewrapped && body.scrollTop > 0) body.scrollTop += grown;
+      };
+      const resize = new ResizeObserver(() => {
+        follow();
+        restore();
+      });
       resize.observe(body);
       const changes = new MutationObserver(restore);
       changes.observe(body, { childList: true, subtree: true, attributes: true });

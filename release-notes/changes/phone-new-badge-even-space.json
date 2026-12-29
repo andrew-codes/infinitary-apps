@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "phone-new-badge-even-space",
+      "kind": "fix",
+      "area": "devices",
+      "title": "The new-cards badge sits evenly beside your phone's card arrows",
+      "body": "While you read a card on your phone, the small badge that counts new cards, such as 2 new, now has the same space on every side. Before, it nearly touched the end of its pill, with a wide gap between it and the next arrow. On iPhone and iPad, the blue dot that points to a new card now sits right beside its arrow instead of at the pill's edge.",
+      "picture": {
+        "dark": "phone-new-badge-even-space-dark.webp",
+        "light": "phone-new-badge-even-space-light.webp",
+        "alt": "The bottom of an iPhone's card view: a pill with two arrows around 1 of 3 and a 2 new badge with even space around it, beside the message box"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

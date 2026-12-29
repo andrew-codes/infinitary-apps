@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "away-computer-commit-identity-reach",
+      "reason": "Setting Commits as for a computer that runs work while it is out of reach is now refused as out of reach rather than as needing an update; only the first mate reads that reason, and Settings, Integrations keeps showing its general failure line, so nothing a person sees changes."
+    }
+  ]
+}

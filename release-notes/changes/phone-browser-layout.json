@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "phone-browser-layout",
+      "kind": "feature",
+      "title": "Control from a web browser on your phone",
+      "body": "Control from a web browser now shows the iPhone app's screens on a phone, or in any browser window narrower than 960 pixels: Home, Tasks, Activity and Panels in one bar, with Settings and Filter beside it. Swipe a card to see the next one. A wider window keeps the desktop layout.",
+      "area": "devices",
+      "picture": {
+        "dark": "phone-browser-layout-dark.webp",
+        "light": "phone-browser-layout-light.webp",
+        "alt": "Control from a web browser on a phone: Settings and the tab bar at the top, and the top of one card under them, filling the phone's width"
+      },
+      "docsSite": ["your-other-computers"],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -118,6 +118,7 @@ function makeCreditsWorld(
           : null,
       placeOf: (deviceId) =>
         deviceId === "mini" ? signInPlace({ name: "Mac mini", onThisMac: false }) : undefined,
+      takesLearnedCredits: () => true,
       canUseSavedReset: () => true,
     },
     offersAutoResets: () => state.autoResets === true,

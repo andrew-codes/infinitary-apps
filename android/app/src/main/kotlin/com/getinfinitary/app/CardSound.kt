@@ -59,7 +59,9 @@ import kotlin.math.min
  * sound in the whole app, started only by the captain's press on a clip's Listen button. Its bytes come through the pinned
  * connection into memory and the system player plays them from there, so nothing is written to disk. It takes the sound
  * when a press starts it and lets it go when the clip pauses, ends or stops; it stops when its card leaves the front, and
- * pauses when the captain leaves the app or another app, such as a call, takes the sound. Used on the main thread only.
+ * pauses when the captain leaves the app or another app, such as a call, takes the sound. While a call with the first mate
+ * is on, the clip plays without asking for the sound, since taking it from the call's own request ends the call. Used on
+ * the main thread only.
  */
 object CardSound {
     /** The clip a press asked for: its card, served name, caption and the length the home wrote on its figure. */
@@ -80,14 +82,17 @@ object CardSound {
     private var presses = 0
     private var audio: AudioManager? = null
     private var held: AudioFocusRequest? = null
+    /** Read at each start, since a call may start or end while the clip waits. */
+    private var onCall: () -> Boolean = { false }
 
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
     private val types = setOf("audio/mp4", "audio/mpeg", "audio/wav")
 
     /** A press on a clip's Listen button: it replaces any sound before it and plays once its bytes are in. */
-    fun play(context: Context, card: String, payload: JsonElement, assets: PhoneCardAssets) {
+    fun play(context: Context, card: String, payload: JsonElement, assets: PhoneCardAssets, onCall: () -> Boolean) {
         val src = payload["src"].text ?: return
         stop()
+        this.onCall = onCall
         presses += 1
         val clip = Clip(card, src, payload["caption"].text.orEmpty(), max(0.0, payload["durationMs"].numeric ?: 0.0), presses)
         this.clip = clip
@@ -155,7 +160,7 @@ object CardSound {
     private fun start() {
         val player = player ?: return
         // Another app, such as a call, holds the sound: the clip waits paused for the next press.
-        if (!holdSound()) { state = State.Paused; return }
+        if (!onCall() && !holdSound()) { state = State.Paused; return }
         player.start()
         state = State.Playing
         clock?.cancel()

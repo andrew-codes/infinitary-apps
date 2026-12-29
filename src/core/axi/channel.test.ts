@@ -19,13 +19,14 @@ import type { BrowsersCore } from "../browser/browserRecord";
 import type { BrowserAnswer } from "../browser/crewmateCommands";
 import type { CrewmateBrowser } from "../browser/taskBrowsers";
 import type { TaskFiles } from "../files/taskFiles";
+import type { HostChildProcess } from "../host";
 import type { IntegrationAnswer, TaskIntegrations } from "../integrations";
 import { JobManager } from "../jobs/jobManager";
 import { CREWMATE_TOOLS } from "../pi/crewmateTaskTools";
 import type { BoundTool } from "../session/tools";
 import { forkChildProcess } from "../sql/forkChildProcess";
 import { isBridgedAppTool } from "./appToolRegistry";
-import { appTool, withAppToolWords } from "./appToolWords";
+import { appTool } from "./appToolWords";
 import { BROWSER_COMMANDS } from "./browserCommands";
 import {
   AXI_BASH_ENV,
@@ -282,6 +283,52 @@ describe("the task channel and the infinitary-browser-axi launcher", () => {
     expect(browser.calls.filter((call) => call.op === "inspect")).toEqual([]);
   });
 
+  it("keeps the answer of each overlapping command that runs past the shell's limit and reads each back once", async () => {
+    // INF-18683: two commands of one tool that both ran past the limit kept
+    // one answer, so the first's was lost though it had printed running.
+    const channel = await openChannel();
+    const browser = standIn("Sign up");
+    const releases: (() => void)[] = [];
+    browser.act = vi.fn(
+      (input?: unknown) =>
+        new Promise<BrowserAnswer>((done) => {
+          const ref = JSON.stringify(input).includes("e3") ? "g1:e3" : "g1:e2";
+          releases.push(() => done(page("Sign up", `Clicked button [${ref}].`)));
+        }),
+    );
+    const granted = channel.grant("task-a", { browser });
+    // One start for both shells: each counts the same limit, so both reach
+    // the browser before either is kept.
+    const limit = { [SHELL_CAP_ENV]: "3000", [SHELL_STARTED_ENV]: String(Date.now()) };
+
+    const clicks = await Promise.all([
+      shell(granted, ["click", "@g1:e2"], limit),
+      shell(granted, ["click", "@g1:e3"], limit),
+    ]);
+    for (const click of clicks) {
+      expect(click.exitCode).toBe(0);
+      expect(decode(click.stdout)).toMatchObject({ running: "click" });
+    }
+    expect(browser.act).toHaveBeenCalledTimes(2);
+
+    for (const release of releases) release();
+    const first = await shell(granted, []);
+    const second = await shell(granted, []);
+    const readBack = [first, second].map((look) => {
+      expect(look.exitCode).toBe(0);
+      expect(look.stdout).toContain("earlier: Your earlier click finished");
+      return look.stdout.includes("[g1:e3]") ? "g1:e3" : "g1:e2";
+    });
+    expect(readBack.sort()).toEqual(["g1:e2", "g1:e3"]);
+
+    // Both read back, the next command runs afresh.
+    const fresh = await shell(granted, []);
+    expect(fresh.exitCode).toBe(0);
+    expect(fresh.stdout).not.toContain("earlier:");
+    expect(browser.calls.filter((call) => call.op === "inspect")).toHaveLength(1);
+    expect(browser.act).toHaveBeenCalledTimes(2);
+  });
+
   // Outside issue #743: a refusal kept while the captain held the browser must not answer after Return control.
   it("runs the next command afresh instead of serving a kept refusal over who held the browser", async () => {
     const channel = await openChannel();
@@ -487,9 +534,65 @@ describe("the task channel and the infinitary-browser-axi launcher", () => {
     expect(decode(click.stdout)).toMatchObject({ code: "NO_CHANNEL" });
   });
 
+  // INF-19739: the app's main thread waited for each command's own process to finish ending, 163
+  // times in one alpha's nine hours, up to 267 ms. The order check in commandProcess.bounded.test.ts
+  // holds which answer each command hears; this one runs the real process and its threads.
+  it("runs overlapping commands of two tasks in one process, which goes on after them, and starts another when it ends", async () => {
+    const spawned: HostChildProcess[] = [];
+    let ended = 0;
+    const native = forkChildProcess(fixture.entry);
+    const channel = await AxiChannel.open({
+      spawner: {
+        spawn: () => {
+          const child = native.spawn();
+          child.onExit(() => {
+            ended += 1;
+          });
+          spawned.push(child);
+          return child;
+        },
+      },
+      binDir: BIN_DIR,
+      version: "9.9.9-test",
+      keysDir: join(scratchDir("infinitary-axi-kept-"), "task-channel"),
+    });
+    channels.push(channel);
+    const mine = standIn("Mine");
+    const theirs = standIn("Theirs");
+    const left = channel.grant("task-a", { browser: mine });
+    const right = channel.grant("task-b", { browser: theirs });
+
+    const [ownPage, malformed, otherPage] = await Promise.all([
+      shell(left, ["snapshot"]),
+      shell(left, ["press", "Explode"]),
+      shell(right, ["snapshot"]),
+    ]);
+    expect(ownPage.exitCode).toBe(0);
+    expect(ownPage.stdout).toContain("title: Mine\n");
+    expect(malformed.exitCode).toBe(2);
+    expect(otherPage.exitCode).toBe(0);
+    expect(otherPage.stdout).toContain("title: Theirs\n");
+    expect((await shell(right, ["snapshot"])).exitCode).toBe(0);
+    expect({ started: spawned.length, ended }).toEqual({ started: 1, ended: 0 });
+
+    const opening = deferred<void>();
+    mine.navigate = async () => {
+      opening.resolve();
+      return new Promise<never>(() => {});
+    };
+    const open = shell(left, ["open", "http://127.0.0.1:5555/"]);
+    await opening.promise;
+    spawned[0]?.kill();
+    const stopped = await open;
+    expect(stopped.exitCode).toBe(1);
+    expect(stopped.stdout).toContain("The command stopped before it answered.");
+    expect((await shell(left, ["snapshot"])).exitCode).toBe(0);
+    expect({ started: spawned.length, ended }).toEqual({ started: 2, ended: 1 });
+  });
+
   // INF-8835: a command process per ask cost waiting runs about four processors.
   // The wrapper's claims, receipts and peak requests are answered by the app itself; its other
-  // commands still run in a process of their own.
+  // commands still run in the command process.
   it("answers load claims, receipts and peak requests without a command process, with the words one would print", async () => {
     let spawns = 0;
     const native = forkChildProcess(fixture.entry);
@@ -612,7 +715,7 @@ describe("the task channel and the infinitary-browser-axi launcher", () => {
     );
     expect(peaks).toEqual([4242, 4243]);
     expect(spawns).toBe(0);
-    // The bare command, its help and anything else still run in a command process.
+    // The bare command, its help and anything else still run in the command process.
     const help = await load(["claim", "--help"]);
     expect(help.exitCode).toBe(0);
     expect(decode(help.stdout)).toMatchObject({ command: "claim" });
@@ -896,6 +999,69 @@ describe("the infinitary-files-axi command", () => {
 
     const browserOnly = channel.grant("task-b", { browser: standIn("Sign up") });
     expect((await run(browserOnly, [])).stdout).toContain("code: NO_TOOL");
+  });
+
+  // INF-19703's ask: "Once the app answers a write as saved ... that write is on disk".
+  it("answers only once the disk holds what the command saved, and says when it does not", async () => {
+    const disk = deferred<void>();
+    const onDisk = vi.fn(() => disk.promise);
+    const channel = await openChannel(undefined, undefined, onDisk);
+    const files = filesStandIn();
+    let answered = false;
+    const copying = run(channel.grant("task-a", { files }), ["get", "home:~/clips.csv"]).then(
+      (result) => {
+        answered = true;
+        return result;
+      },
+    );
+    await vi.waitFor(() => expect(onDisk).toHaveBeenCalledTimes(1), { timeout: 20_000 });
+    expect(files.calls).toEqual([["copy", "home:~/clips.csv"]]);
+    expect(answered).toBe(false);
+    disk.reject(new Error("The disk did not confirm the app's newest saves."));
+    const refused = await copying;
+    expect(refused.exitCode).toBe(1);
+    expect(decode(refused.stdout)).toMatchObject({ code: "REFUSED" });
+    expect(refused.stdout).toContain("The disk did not confirm the app's newest saves.");
+  });
+
+  // docs/architecture.md, "An answer waits for the disk": a refusal waits for none.
+  it("gives a command's own refusal at once, in its own words, whatever the disk does", async () => {
+    const onDisk = vi.fn(async () => {
+      throw new Error("The disk did not confirm the app's newest saves.");
+    });
+    const channel = await openChannel(undefined, undefined, onDisk);
+    const granted = channel.grant("task-a", { files: filesStandIn() });
+    const refused = await run(granted, ["get", "home:~/auth.json"]);
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stdout).toContain("holds the app's own sign-ins or keys");
+    expect(onDisk).not.toHaveBeenCalled();
+  });
+
+  // INF-19703's ask, "without a freeze people would notice": in its staged power cuts, commands that
+  // started in their shell's last 650 ms were put by for the wait for the disk, 60 to 80 ms there,
+  // and the next command read that answer back instead of running.
+  it.each([
+    ["past the deadline", 2_350],
+    ["50 ms before the shell's limit", 2_950],
+  ])("answers a command that starts %s, wait for the disk included", async (_when, age) => {
+    const onDisk = vi.fn(() => new Promise<void>((done) => setTimeout(done, 80)));
+    const channel = await openChannel(undefined, undefined, onDisk);
+    const files = filesStandIn();
+    const granted = channel.grant("task-a", { files });
+    // The app's clock stands still, so the shell is as far along whatever this computer is doing.
+    const now = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    try {
+      const late = await run(granted, ["get", "home:~/clips.csv"], {
+        [SHELL_CAP_ENV]: "3000",
+        [SHELL_STARTED_ENV]: String(now - age),
+      });
+      expect(late.exitCode).toBe(0);
+      expect(late.stdout).toContain("copied: /handover/0123456789abcdef-clips.csv");
+      expect(onDisk).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps a copy that runs past the shell's limit for the next command, never copying it twice", async () => {
@@ -1392,22 +1558,19 @@ describe("the Secrets command's disposable operation proof", () => {
     expect(noPanel.exitCode).toBe(1);
     expect(noPanel.stdout).toContain("code: NO_TOOL");
 
-    // A grant recorded under commands mode delivers that mode to command processes outside the ALS scope.
-    const commandsGrant = withAppToolWords("commands", () =>
-      channel.grant("commands-mode-task", { browser: standIn("Commands") }),
-    );
-    const cmdHelp = await shell(commandsGrant, ["click", "--help"], {}, "infinitary-browser-axi");
+    // A browser command's help names the command that shows a card.
+    const browserGrant = channel.grant("browser-task", { browser: standIn("Commands") });
+    const cmdHelp = await shell(browserGrant, ["click", "--help"], {}, "infinitary-browser-axi");
     expect(cmdHelp.exitCode).toBe(0);
     expect(cmdHelp.stdout).toContain("infinitary-card-axi emit");
     expect(cmdHelp.stdout).not.toContain("emit_card");
   });
 });
 
-// Intent: INF-9584's approved plan, part 6 (`switch`), and its review: a
-// command's answer names the app's tools in the words its task's grant
-// records, wherever in the call the browser words it.
+// Intent: INF-9584's approved plan, part 3 (`served-words`): a command's answer names the app's
+// tools by the commands that run them, wherever in the call the browser words it.
 describe("a browser command's words", () => {
-  it("names the app's tools in its grant's words", async () => {
+  it("names the app's tools by their commands", async () => {
     const channel = await openChannel();
     const withdrawing = (): CrewmateBrowser => ({
       ...standIn("Sign in"),
@@ -1415,14 +1578,9 @@ describe("a browser command's words", () => {
         text: `Withdrew your request. Close your request card with ${appTool("close_card")} if it is still up.`,
       }),
     });
-    const tools = channel.grant("tools-task", { browser: withdrawing() });
-    const commands = withAppToolWords("commands", () =>
-      channel.grant("commands-task", { browser: withdrawing() }),
-    );
-    const inTools = await shell(tools, ["stop"]);
-    const inCommands = await shell(commands, ["stop"]);
-    expect(inTools.stdout).toContain("with close_card if");
-    expect(inCommands.stdout).toContain("with infinitary-card-axi close if");
-    expect(inCommands.stdout).not.toContain("close_card");
+    const granted = channel.grant("browser-task", { browser: withdrawing() });
+    const stopped = await shell(granted, ["stop"]);
+    expect(stopped.stdout).toContain("with infinitary-card-axi close if");
+    expect(stopped.stdout).not.toContain("close_card");
   });
 });

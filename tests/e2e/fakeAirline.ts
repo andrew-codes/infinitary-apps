@@ -30,7 +30,12 @@ export const BOOKING_REFERENCE = "AUR-7K2Q";
 export const SYNTHETIC_EMAIL = "sam@aurora.example";
 export const SYNTHETIC_PASSWORD = "aurora-synthetic-pass-7";
 export const SYNTHETIC_CARD = "0000 1111 2222 3333";
-export const SYNTHETIC_EXPIRY = "12/29";
+/**
+ * Its year is past 31, so no date holds it: Chromium's LevelDB logs start each
+ * line with YYYY/MM/DD, and a journey reads every file in the app's data
+ * folder for this value.
+ */
+export const SYNTHETIC_EXPIRY = "12/87";
 export const SYNTHETIC_CODE = "7406";
 
 export type FakeAirline = {

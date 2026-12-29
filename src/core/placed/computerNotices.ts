@@ -19,11 +19,13 @@ import { CaptureStopNotices } from "./captureStopNotices";
 import type { ComputerResources } from "./computerResources";
 import { type CrewMemoryFacts, CrewMemoryNotices } from "./crewMemoryNotices";
 import { type DiskComputerSample, DiskWarning } from "./diskWarning";
+import { GraphicsRunNotice, type LiveRunFacts } from "./graphicsRunNotice";
 import { finishedTask, LineBlocked, leftBehindReader } from "./leftBehindNotices";
 import { LineStoppedNotice } from "./lineStoppedNotice";
 import { type LineReach, LineWait } from "./lineWait";
-import { type OverAskFacts, OverAskNotice } from "./overAskNotice";
+import { OverAskNotice } from "./overAskNotice";
 import { recordedPressureLeftovers, resolveClearedLeftovers } from "./pressureLeftovers";
+import { PrivacyWaitNotices } from "./privacyWaitNotices";
 import { QuietRun } from "./quietRun";
 import { ResourcePressure } from "./resourcePressure";
 import type { WaitingMovesFeed } from "./waitingMoves";
@@ -50,7 +52,13 @@ export function attachComputerNotices(
   options: {
     tasks: Pick<
       TaskService,
-      "get" | "resolve" | "leftoverNotes" | "resolveLeftoverNote" | "note" | "together"
+      | "get"
+      | "resolve"
+      | "leftoverNotes"
+      | "resolveLeftoverNote"
+      | "note"
+      | "noteProgress"
+      | "together"
     >;
     /** The move card's id in its series, past the ones the captain already answered. */
     cards?: Pick<CardService, "offerCardId">;
@@ -63,11 +71,14 @@ export function attachComputerNotices(
     notify: (wake: TypedWake) => unknown;
     /** Sends a task's crewmate a wake through the task's own lane. */
     steer: (taskId: string, wake: TypedWake) => unknown;
-    /** Tells a task's crewmate its program was held or stopped (`CrewMemoryNotices`, `CaptureStopNotices`). */
+    /** Tells a task's crewmate its program was held, stopped or ended (`CrewMemoryNotices`, `CaptureStopNotices`, `PrivacyWaitNotices`). */
     steerProgram?: (taskId: string, wake: TypedWake) => unknown;
-    /** Tells a task's crewmate its run is past its ask, reaching one that waits on the run (`OverAskNotice`). */
-    steerOverAsk: (taskId: string, wake: TypedWake & { facts: OverAskFacts }) => unknown;
-    inbox: Pick<InboxStore, "wokenNames" | "recordOnce" | "woken">;
+    /**
+     * Tells a task's crewmate its run is past its ask or fills the graphics chip,
+     * reaching one that waits on the run (`OverAskNotice`, `GraphicsRunNotice`).
+     */
+    steerOverAsk: (taskId: string, wake: TypedWake & { facts: LiveRunFacts }) => unknown;
+    inbox: Pick<InboxStore, "wokenNames" | "wokenTimes" | "recordOnce" | "woken">;
     broadcast: (event: FmEvent) => void;
     observeDaemon?: (view: ComputerResourcesView) => void;
     /** A task's work posture, so a memory warning reads a background job as working. */
@@ -211,6 +222,7 @@ export function attachComputerNotices(
   const woken = (taskId: string, once: string) => inbox.woken(taskId, once);
   const quietRun = new QuietRun({ open, woken, steer: options.steer });
   const overAsk = new OverAskNotice({ open, woken, steer: options.steerOverAsk });
+  const graphicsRun = new GraphicsRunNotice({ open, woken, steer: options.steerOverAsk });
   const steerProgram = options.steerProgram;
   const crewMemory = steerProgram
     ? new CrewMemoryNotices({
@@ -226,6 +238,26 @@ export function attachComputerNotices(
     activity: (taskId, line) =>
       tasks.note(taskId, line.text, { news: true, feed: true, data: { ...line, feedLine: true } }),
     general: (line) => options.broadcast({ type: "firstmate_note", ...line, tone: "warn" }),
+    steer: steerProgram,
+  });
+  const privacyWaits = new PrivacyWaitNotices({
+    open,
+    heard,
+    recordOnce: (once) => inbox.recordOnce("", once),
+    together: (write) => tasks.together(write),
+    progress: (taskId, line, { state, question }) =>
+      tasks.noteProgress(taskId, line.text, "host", undefined, {
+        macosPrivacy: state,
+        question,
+        said: line.said,
+      }),
+    note: (taskId, line) => tasks.note(taskId, line.text, { news: true, data: line }),
+    activity: (line) => options.broadcast({ type: "firstmate_note", ...line, tone: "warn" }),
+    wokenAt: (taskId, once) => inbox.wokenTimes(taskId, once).at(-1)?.at,
+    recordWake: (taskId, once) => {
+      const told = inbox.wokenTimes(taskId, once).length;
+      inbox.recordOnce(taskId, told === 0 ? once : `${once}:again:${told}`);
+    },
     steer: steerProgram,
   });
   const observe = (view: ComputerResourcesView): void => {
@@ -269,8 +301,10 @@ export function attachComputerNotices(
     });
     quietRun.observe(view);
     overAsk.observe(view);
+    graphicsRun.observe(view);
     crewMemory?.observe(view);
     captureStops.observe(view);
+    privacyWaits.observe(view);
     diskWarning.observe(view);
     lineStopped.observe(view);
     for (const { computerId, label, reading } of view.computers)

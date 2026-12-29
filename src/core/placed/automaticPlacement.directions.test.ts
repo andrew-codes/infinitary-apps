@@ -15,14 +15,16 @@ import type { ComputerResourceFeed } from "./computerResourceFeed";
 import { memoryUsedBytes } from "./memoryUsed";
 
 /**
- * INF-14679, piece 1 of INF-14670's plan: Automatic follows the hours and
- * conditions in standing directions. A kept answer that depends on the
- * clock is asked again once a local quarter hour, one that depends on who
- * uses a computer once that changed and its quarter hour ended, and a fixed
- * one never; the answer names the direction that decided.
+ * INF-14679, piece 1 of INF-14670's plan, less the hours, which INF-16603's
+ * plan made each computer's own setting: Automatic follows standing
+ * directions, "not while I am using it" included. A kept answer that keeps
+ * the task off a computer for now is asked again once a local quarter hour,
+ * one that depends on who uses a computer once that changed and its quarter
+ * hour ended, and a fixed one never; the answer names the direction that
+ * decided.
  */
-describe("follows the hours and conditions in standing directions", () => {
-  const AFTER_HOURS = "Use the Mac mini only after 6 PM.";
+describe("follows the conditions in standing directions", () => {
+  const NOT_IN_USE = "Leave the Mac mini alone while someone uses it.";
   const QUARTER = 15 * 60_000;
   /**
    * The two computers' fresh readings, with whether someone uses each as
@@ -61,7 +63,7 @@ describe("follows the hours and conditions in standing directions", () => {
     } as unknown as ComputerResourceFeed;
   }
 
-  it("holds a task for a direction's hours, quoting it, and asks again only once each quarter hour", async () => {
+  it("holds a task a direction keeps off for now, quoting it, and asks again only once each quarter hour", async () => {
     let at = Date.UTC(2026, 11, 15, 1, 50);
     let asks = 0;
     const w = pickWorld(
@@ -71,8 +73,8 @@ describe("follows the hours and conditions in standing directions", () => {
           asks += 1;
           return {
             pick: { computerId: macMini.id, mode: "hold" },
-            depends: { clock: true, someone: false },
-            direction: AFTER_HOURS,
+            depends: { notNow: true, someone: false },
+            direction: NOT_IN_USE,
           };
         },
       },
@@ -80,12 +82,12 @@ describe("follows the hours and conditions in standing directions", () => {
     );
     try {
       const task = w.task("evening", "Fix the ledger footer");
-      // The Mac mini has room, yet the task waits for the direction's hours.
+      // The Mac mini has room, yet the task waits for the direction to allow it.
       expect(await w.start(task)).toEqual({
         wait: expect.objectContaining({
           kind: "other",
           words:
-            "Waiting until your standing direction lets Mac mini take it: “Use the Mac mini only after 6 PM”. Existing work stays where it started.",
+            "Waiting until your standing direction lets Mac mini take it: “Leave the Mac mini alone while someone uses it”. Existing work stays where it started.",
         }),
       });
       at += 9 * 60_000;
@@ -108,7 +110,7 @@ describe("follows the hours and conditions in standing directions", () => {
       let at = Date.UTC(2026, 11, 15, 1, 50);
       let says = "notnow";
       let asks = 0;
-      const only = "Run work on this MacBook only after 6 PM.";
+      const only = "Run work on this MacBook only while I am away from it.";
       const w = pickWorld(
         computerChooser(
           {
@@ -125,7 +127,7 @@ describe("follows the hours and conditions in standing directions", () => {
                         ? "directiona"
                         : when;
                   return value
-                    ? [[id, { outcome: "answered" as const, value, version: "cc17-x" }]]
+                    ? [[id, { outcome: "answered" as const, value, version: "cc19-x" }]]
                     : [];
                 }),
               );
@@ -134,7 +136,7 @@ describe("follows the hours and conditions in standing directions", () => {
           {
             applying: () => [{ text: only }],
           } as unknown as Parameters<typeof computerChooser>[1],
-          { now: () => at, zone: () => "America/Los_Angeles" },
+          () => at,
         ),
         { devices: () => [], clock: () => at },
       );
@@ -143,7 +145,7 @@ describe("follows the hours and conditions in standing directions", () => {
         expect(await w.start(task)).toMatchObject({ wait: { kind: "other" } });
         await w.start(task);
         expect(asks).toBe(1);
-        // 6:05 PM in Los Angeles: the direction now lets the computer take it.
+        // Its person left: the direction now lets the computer take it.
         at += QUARTER;
         says = "use";
         expect(await w.start(task)).toMatchObject({ computerId: null });
@@ -159,7 +161,7 @@ describe("follows the hours and conditions in standing directions", () => {
       allowed: () => true,
       pick: async () => ({
         pick: { computerId: macMini.id, mode: "start" },
-        depends: { clock: false, someone: false },
+        depends: { notNow: false, someone: false },
         direction: "Code changes run on the Mac mini.",
       }),
     });
@@ -184,7 +186,7 @@ describe("follows the hours and conditions in standing directions", () => {
       allowed: () => true,
       pick: async () => ({
         pick: { computerId: null, mode: "start" },
-        depends: { clock: false, someone: false },
+        depends: { notNow: false, someone: false },
         direction: "Run ledger work on the home computer.",
       }),
     });
@@ -227,7 +229,7 @@ describe("follows the hours and conditions in standing directions", () => {
           asks += 1;
           return {
             pick: { computerId: macMini.id, mode: "wait" },
-            depends: { clock: false, someone: false },
+            depends: { notNow: false, someone: false },
             direction: "Code changes always wait for the Mac mini.",
           };
         },
@@ -256,7 +258,7 @@ describe("follows the hours and conditions in standing directions", () => {
           asks += 1;
           return {
             pick: { computerId: macMini.id, mode: "wait" },
-            depends: { clock: false, someone: true },
+            depends: { notNow: false, someone: true },
             direction: "While I am using the MacBook, wait for the Mac mini.",
           };
         },
@@ -283,7 +285,7 @@ describe("follows the hours and conditions in standing directions", () => {
     }
   });
 
-  it("asks about the only computer while a direction applies, and holds the task for its hours", async () => {
+  it("asks about the only computer while a direction applies, and holds the task while the direction keeps it off", async () => {
     let asks = 0;
     const asked: ComputerChoiceComputer[][] = [];
     let applies = true;
@@ -296,8 +298,8 @@ describe("follows the hours and conditions in standing directions", () => {
           asked.push(computers);
           return {
             pick: { computerId: null, mode: "hold" },
-            depends: { clock: true, someone: false },
-            direction: "Run work on this MacBook only after 6 PM.",
+            depends: { notNow: true, someone: false },
+            direction: "Run work on this MacBook only while I am away from it.",
           };
         },
       },
@@ -317,7 +319,7 @@ describe("follows the hours and conditions in standing directions", () => {
     }
   });
 
-  it("starts a task the captain started with Start now as before, never held for the hours", async () => {
+  it("starts a task the captain started with Start now as before, never held for a direction", async () => {
     let asks = 0;
     const w = pickWorld({
       allowed: () => true,
@@ -326,8 +328,8 @@ describe("follows the hours and conditions in standing directions", () => {
         asks += 1;
         return {
           pick: { computerId: macMini.id, mode: "hold" },
-          depends: { clock: true, someone: false },
-          direction: AFTER_HOURS,
+          depends: { notNow: true, someone: false },
+          direction: NOT_IN_USE,
         };
       },
     });
@@ -355,7 +357,7 @@ describe("follows the hours and conditions in standing directions", () => {
    */
   describe("counts a computer whose heavy-run line has runs waiting as busy", () => {
     const NIGHT =
-      "Run Infinitary work on the Mac mini. From 2 AM to 8 AM the MacBook Pro may also take work while the Mac mini is busy.";
+      "Run Infinitary work on the Mac mini. The MacBook Pro may also take work while the Mac mini is busy.";
     const GIB = 1024 ** 3;
     // A test suite running on the Mac mini and two more waiting behind it for
     // processors, as its line answers them.
@@ -412,7 +414,7 @@ describe("follows the hours and conditions in standing directions", () => {
       } as unknown as ComputerResourceFeed;
     }
 
-    /** The signals as a model answers them for `NIGHT` at 3 AM: use the Mac mini, nothing said of the MacBook. */
+    /** The signals as a model answers them for `NIGHT`: use the Mac mini, nothing said of the MacBook. */
     function nightChooser(at: number) {
       return computerChooser(
         {
@@ -431,18 +433,18 @@ describe("follows the hours and conditions in standing directions", () => {
                         : "none"
                       : id === "because"
                         ? "directiona"
-                        : "clock",
-                  version: "cc18-x",
+                        : "neither",
+                  version: "cc19-x",
                 },
               ]),
             ),
         },
         { applying: () => [{ text: NIGHT }] } as unknown as Parameters<typeof computerChooser>[1],
-        { now: () => at, zone: () => "America/Los_Angeles" },
+        () => at,
       );
     }
 
-    // 3:00 AM in Los Angeles, inside the direction's hours.
+    // 3:00 AM in Los Angeles.
     const at = Date.UTC(2026, 11, 19, 11, 0);
 
     it("starts the task on the other computer while the line has runs waiting", async () => {

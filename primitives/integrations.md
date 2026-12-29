@@ -1,6 +1,11 @@
 # Integrations
 
-An integration is a declared connection to a service outside the person's projects, signed in as the person, whose typed actions and events every agent and every panel reach through one door.
+An integration is a declared connection whose typed actions and events every agent reaches through one door:
+a service outside the person's projects,
+signed in as the person,
+which every panel reaches too,
+or one of the captain's own panels that offers actions,
+which only the agents reach.
 
 ## Intended use
 
@@ -9,6 +14,10 @@ The captain's design is INF-775: one core primitive, a Settings tab, the same re
 The captain's principle of 2026-11-02 makes it every surface's one way out: the first mate, a crewmate, Automation and every panel reach a service outside your projects through an integration, and no surface brings its own sign-in, key or approval ([`../docs/principles.md`](../docs/principles.md)).
 Each kind is a binding (`IntegrationBinding`) that declares its connections, their actions and the events they can tell; the service applies every rule, so a new kind adds declarations, not rules.
 GitHub is the first kind, an MCP server the second, and Google (Gmail and Calendar) the third.
+A panel of the captain's own that offers actions is a kind too (`panel`),
+with no sign-in:
+its actions run in the panel's own process ([`../docs/integrations.md`](../docs/integrations.md),
+"A panel's own actions").
 
 ## When to use it, and when not
 
@@ -26,7 +35,12 @@ An integration keeps a key it signs in with, and each key an MCP server's Runs l
 - Binding contract: `IntegrationBinding`, `IntegrationActionSpec`, `IntegrationEventSpec`, `IntegrationSecretSlot` and `IntegrationOutcomeUnknown` ([`../src/core/integrations/binding.ts`](../src/core/integrations/binding.ts)).
 - Place facts: an action's scope may declare where a call lands (`PlaceFacts` on `IntegrationScope`, [`../src/shared/writeAsk.ts`](../src/shared/writeAsk.ts)) and whether a decision model may screen it; every reader of a yes reads those facts, never the kind's name, and a saved yes keeps them through one mapping ([`../src/shared/placeFacts.ts`](../src/shared/placeFacts.ts)).
 - Data from outside: the marks a kind's fenced answers and summaries carry, and `fencedSpans`, which finds them ([`../src/shared/outsideData.ts`](../src/shared/outsideData.ts)).
-- Kinds: [`../src/core/integrations/providers/`](../src/core/integrations/providers/) (`github.ts`, `mcp/`, `google/`, and the unpackaged-only `standIn.ts`).
+- Kinds:
+  [`../src/core/integrations/providers/`](../src/core/integrations/providers/) (`github.ts`,
+  `mcp/`,
+  `google/`,
+  `panelOffers.ts` for the captain's own panels,
+  and the unpackaged-only `standIn.ts`).
 - Wire shape Settings draws and the first mate reads: [`../src/shared/integrations.ts`](../src/shared/integrations.ts); a kept ask is `IntegrationAsk` in [`../src/shared/writeAsk.ts`](../src/shared/writeAsk.ts).
 - First mate: the `integrations` and `use_integration` tools ([`../src/core/pi/integrationTools.ts`](../src/core/pi/integrationTools.ts)), and `app_change` in the area `integrations`.
 - Crewmate: the `infinitary-integrations-axi` command on its task channel, reached through `IntegrationsService.forTask`, with one instruction line (`CREWMATE_INTEGRATIONS_LINE`, [`../src/core/integrations/commandWords.ts`](../src/core/integrations/commandWords.ts)).
@@ -56,7 +70,10 @@ An integration keeps a key it signs in with, and each key an MCP server's Runs l
 - The captain-only `integration-action-rule` catalog line changes one action's Asks you or Always allowed, and the captain-only `integration-group-rule` line sets a whole Reads, Changes or Sends group, leaving tools the server marks destructive alone; the existing switch remains Off.
 - The first mate's held call waits on the row the host files for its approval card, and its outcome wakes it once.
 - A panel's held call waits the same way, marked `by: "panel"`, with its manifest's why as its reason; one stands per panel and action at a time (`PanelAsks`), and its outcome wakes nobody: the panel's line offers Ask again.
-- A panel reaches only the connections, actions and events its manifest names; anything else is refused in one wording (`undeclaredIntegrationMessage`), and its calls spend no task's or seat's allowance.
+- A panel reaches only the connections,
+  actions and events its manifest names;
+  anything else is refused in one wording (`undeclaredIntegrationMessage`),
+  and its calls take no task's or seat's share of the calls left.
 - Project forge delivery and event summaries stay outside this rule.
 - A paused integration answers nobody, and a call while a needed key is missing is refused.
 - Adding GitHub or Google is a sign-in, so it is the captain's own; `integration-remove` needs the captain's own words.

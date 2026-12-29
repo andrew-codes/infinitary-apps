@@ -51,7 +51,19 @@ describe("the branch check repeats edited tests in the jobs it already starts", 
   });
 
   it.each([
-    ["push", ["browser-tests", "journeys-list", "reached-tests", "reached-tests-parts"]],
+    [
+      "push",
+      [
+        "browser-tests",
+        "docs-site",
+        "journeys-list",
+        "linux-secrets",
+        "reached-tests",
+        "reached-tests-parts",
+        "share-page",
+        "worker-environments",
+      ],
+    ],
     ["workflow_dispatch", []],
   ])("preserves full ordinary cohorts on %s, without repeat jobs", (event, reached) => {
     expect(selected(event)).toEqual(

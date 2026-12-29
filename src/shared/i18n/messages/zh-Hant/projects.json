@@ -5,8 +5,15 @@
     "plural": "count",
     "other": "{project} 中的 {count} 個任務現在改為在本機建置，不建立 pull request。"
   },
+  "projectsFolderCopyStranded": "{copy} 的工作副本屬於一個已不在 {folder} 的專案資料夾，因此保持原樣。如果資料夾已移動，請在「設定 → 專案」輸入它的新位置。",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "other": "{project} 現在使用移動後的資料夾。{count} 項未完成的任務隨之轉移。"
+  },
   "projectsFolderHoldsSignIns": "{path} 包含應用程式自己的登入資訊或金鑰，這些永遠不會被複製：請指定不含它們的資料夾。",
   "projectsFolderIsFile": "{path} 是檔案，不是資料夾：請指定專案的資料夾。",
+  "projectsFolderLacksWork": "這個資料夾不含 {tasks} 的工作，因此沒有任何變更。請選擇移動後的那個資料夾，而不是專案的另一份副本。",
+  "projectsFolderMoveFirst": "請先移動專案的資料夾；變更它的資料夾從不移動檔案。",
   "projectsFolderNotBundled": "無法打包 {path}：{reason}。",
   "projectsForgeAccountUpdate": "必須先更新 {name}，它才能處理在程式碼主機上使用多個帳號之一的專案。",
   "projectsHost": "專案的主機",

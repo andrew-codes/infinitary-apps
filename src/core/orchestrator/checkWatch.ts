@@ -1,5 +1,6 @@
 import { isForkReview } from "@shared/mergeReview";
 import { allowanceResetOf, BATCH_CHECK, type ForgeReadiness, isRedCheckState } from "../forge";
+import { besideRound, forRound } from "../forge/hostCalls";
 import { REQUEST_QUIET_MS, underSignal } from "../session/requestLimit";
 import type { InboxStore } from "../storage/inboxStore";
 import type { CiWatch, TaskRecord } from "../storage/taskRecords";
@@ -15,7 +16,9 @@ import {
 } from "./mergeAuthorization";
 import type { ReadingTurns } from "./readingTurns";
 import type { TypedWake, WakeFacts } from "./wakes";
-import { queueAfter, WATCH_LIMIT_MS, watchTimedOut } from "./watchQueue";
+import { ROUND_REST_MS } from "./watchGate";
+import { queueAfter, WATCH_LIMIT_MS, waitsOutRefusal, watchTimedOut } from "./watchQueue";
+import type { VersionAsk } from "./watchRound";
 
 /**
  * The check watch (docs/forge.md, "The check watch"): the host reads a
@@ -37,8 +40,9 @@ import { queueAfter, WATCH_LIMIT_MS, watchTimedOut } from "./watchQueue";
  *   twice, even across a restart between the wake and the clear. A read
  *   that first sees a failure and also sees the checks finished sends
  *   only the end wake.
- * - Bounded: it reads on the shared tick, every minute for ten minutes
- *   and then every two, and stops at `CHECK_WATCH_BOUND_MS`, leaving out
+ * - Bounded: it reads in the rounds of its sign-in, every 30 seconds to
+ *   every five minutes by how much of the host's limit is used
+ *   (`WatchGate.joinsRound`), and stops at `CHECK_WATCH_BOUND_MS`, leaving out
  *   time its run waited in its CI's queue while another run of the same
  *   project was running (`watchQueue.ts`), and always by `WATCH_LIMIT_MS`.
  * - Finished checks on live pull requests refresh quietly every five minutes
@@ -71,17 +75,28 @@ export const CHECK_WATCH_BOUND_MS = 2 * 60 * 60 * 1000;
 /** How long finished checks on a live pull request stand before the quiet refresh reads them again. */
 export const CHECK_REFRESH_MS = 5 * 60_000;
 
-/** How many reads stay one minute apart before the watch slows to every two minutes. */
-export const CHECK_WATCH_FAST_READS = 10;
-
-/** The pause before each of the first `CHECK_WATCH_FAST_READS` reads. */
+/** The pause between reads of a pushed branch while its merge card waits on the version. */
 export const CHECK_WATCH_FAST_MS = 60_000;
 
-/** The pause before each later read, through the two-hour bound. */
+/** The pause between reads of the default branch's checks, and between a watch's whole pull request reads. */
 export const CHECK_WATCH_SLOW_MS = 2 * 60_000;
 
-export function checkWatchDelay(tries: number): number {
-  return tries < CHECK_WATCH_FAST_READS ? CHECK_WATCH_FAST_MS : CHECK_WATCH_SLOW_MS;
+/** How long a watch stands before it also reads its pull request whole. */
+export const CHECK_WATCH_WHOLE_AFTER_MS = 10 * 60_000;
+
+/**
+ * Whether a standing watch's read also takes the whole pull request, which
+ * costs a request of its own however often the rounds go: once in each
+ * `CHECK_WATCH_SLOW_MS` after `CHECK_WATCH_WHOLE_AFTER_MS`, by the time of
+ * the reading before it.
+ */
+export function readsWhole(
+  watch: Pick<CiWatch, "since">,
+  before: number | undefined,
+  now: number,
+): boolean {
+  const part = (at: number) => Math.floor((at - watch.since) / CHECK_WATCH_SLOW_MS);
+  return now - watch.since >= CHECK_WATCH_WHOLE_AFTER_MS && part(now) > part(before ?? watch.since);
 }
 
 /**
@@ -91,7 +106,7 @@ export function checkWatchDelay(tries: number): number {
  */
 export function armWatch(existing: CiWatch | undefined, head: string, now: number): CiWatch {
   if (existing?.head === head) return existing;
-  return { head, since: now, nextAt: now + checkWatchDelay(0), tries: 0 };
+  return { head, since: now, nextAt: now + ROUND_REST_MS, tries: 0 };
 }
 
 /** The name one watch event goes out under: the head, when it began there, and which wake. */
@@ -184,7 +199,8 @@ export type WatchedReading =
       signIn?: boolean;
       /**
        * The host's allowance is spent and comes back at this time (epoch
-       * ms): the watch keeps standing and reads again then (INF-2149).
+       * ms): the watch keeps standing, past its own bound too, and reads
+       * again then (INF-2149).
        */
       retryAt?: number;
       observationId?: string;
@@ -196,7 +212,17 @@ export type CheckWatcherHost = {
   tasks: TaskService;
   inbox: Pick<InboxStore, "woken">;
   /** Read the watched change's checks where the project lives. */
-  read(taskId: string, afterTurn?: boolean): Promise<WatchedReading>;
+  read(taskId: string, afterTurn?: boolean, asked?: VersionAsk): Promise<WatchedReading>;
+  /**
+   * The standing watches this round reads, asked together before their reads
+   * go out, each handed its own version's answer (`WatchRound.askVersions`).
+   * Absent = each reads its own.
+   */
+  ask?(due: { taskId: string; version: string }[]): Map<string, VersionAsk>;
+  /** Whether the task's standing watch reads at this look (`WatchRound.changeJoins`). Absent = whenever due. */
+  joins?(taskId: string, now: number): boolean;
+  /** Whether a rate limit refusal holds the task's change reads now (`WatchRound.changeHeld`). */
+  held?(taskId: string, now: number): boolean;
   /**
    * The task stands idle behind another task, nothing else moving it or
    * before the captain (`WorkPostures.workPosture`'s `dependency`): its
@@ -224,7 +250,7 @@ export type CheckWatcherHost = {
     now: number,
   ): Promise<boolean>;
   /**
-   * The line the minute's readings take (`ChangeChecks.turns`). `read` hands
+   * The line a look's readings take (`ChangeChecks.turns`). `read` hands
    * its own answer on in a turn; the watches waiting on one read of the
    * project's runs take theirs here, or they would all write at once.
    * Absent = a reading goes on as soon as its answer lands.
@@ -301,9 +327,14 @@ export class CheckWatcher {
 
   constructor(private readonly host: CheckWatcherHost) {}
 
-  /** One pass on the shared tick: every watch that is due reads once. */
-  async poll(now: number): Promise<void> {
-    const live = this.host.tasks.listLive();
+  /**
+   * One look: every watch that is due reads once. With `standing`, only the
+   * standing watches are looked at, which their rounds bring between ticks.
+   * Answers the tasks it read.
+   */
+  async poll(now: number, only?: "standing"): Promise<string[]> {
+    const all = this.host.tasks.listLive();
+    const live = only ? all.filter((record) => record.delivery?.ciWatch) : all;
     for (const { id, delivery } of live) {
       const told = delivery?.ciToldRunning;
       if (told && !told.over && now - told.since >= WATCH_LIMIT_MS)
@@ -311,8 +342,31 @@ export class CheckWatcher {
           ciToldRunning: { ...told, over: true },
         });
     }
-    const due = live.filter((record) => this.due(record, now));
-    await Promise.all(due.map((record) => this.pollGuarded(record, now)));
+    // The read after a turn goes even while the round is held: a merge card
+    // waits on it, and a refusal of it counts as done.
+    const due = live.filter(
+      (record) =>
+        this.due(record, now) &&
+        (this.turnSince(record) ||
+          (record.delivery?.ciWatch
+            ? this.host.joins?.(record.id, now) !== false
+            : this.host.held?.(record.id, now) !== true)),
+    );
+    const inRound = new Map(
+      due.flatMap((record) =>
+        record.delivery?.ciWatch && !this.turnSince(record)
+          ? [[record.id, record.delivery.ciWatch.head] as const]
+          : [],
+      ),
+    );
+    const asked = this.host.ask?.([...inRound].map(([taskId, version]) => ({ taskId, version })));
+    await Promise.all(
+      due.map((record) => {
+        const read = () => this.pollGuarded(record, now, asked?.get(record.id));
+        return inRound.has(record.id) ? forRound(read) : read();
+      }),
+    );
+    return due.map((record) => record.id);
   }
 
   /**
@@ -400,8 +454,8 @@ export class CheckWatcher {
     return this.readWhileWorking.has(record.id) && this.host.working?.(record) !== true;
   }
 
-  private pollGuarded(record: TaskRecord, now: number): Promise<void> {
-    return this.pollRecord(record, now).catch((caught: unknown) => {
+  private pollGuarded(record: TaskRecord, now: number, asked?: VersionAsk): Promise<void> {
+    return this.pollRecord(record, now, asked).catch((caught: unknown) => {
       // One task's bookkeeping failing never stops the others' reads.
       console.warn("[crew] check watch could not read a task:", caught);
     });
@@ -422,7 +476,7 @@ export class CheckWatcher {
    * waiting for that read until a restart. Its fetches that join the
    * request signal are aborted then, so a stuck read does not pile up.
    */
-  private async pollRecord(record: TaskRecord, now: number): Promise<void> {
+  private async pollRecord(record: TaskRecord, now: number, asked?: VersionAsk): Promise<void> {
     const mark = {};
     this.reading.set(record.id, mark);
     const afterTurn = this.turnSince(record);
@@ -442,7 +496,7 @@ export class CheckWatcher {
     });
     try {
       await Promise.race([
-        underSignal(abort.signal, () => this.readRecord(record, now, afterTurn)),
+        underSignal(abort.signal, () => this.readRecord(record, now, afterTurn, asked)),
         limit,
       ]);
     } finally {
@@ -452,7 +506,12 @@ export class CheckWatcher {
   }
 
   /** Merge facts outlive check watches, captain choices, dependencies and app restarts. */
-  private async readRecord(record: TaskRecord, now: number, afterTurn: boolean): Promise<void> {
+  private async readRecord(
+    record: TaskRecord,
+    now: number,
+    afterTurn: boolean,
+    asked: VersionAsk | undefined,
+  ): Promise<void> {
     if (record.delivery?.prNumber !== undefined && this.host.reconcileMerged) {
       try {
         if (await this.host.reconcileMerged(record.id)) return;
@@ -479,7 +538,7 @@ export class CheckWatcher {
       await this.host.readComments?.(record.id).catch((caught: unknown) => {
         console.warn("[crew] could not read a pull request's comments:", caught);
       });
-    if (after.delivery?.ciWatch) await this.pollTask(record.id, now, afterTurn);
+    if (after.delivery?.ciWatch) await this.pollTask(record.id, now, afterTurn, asked);
     else if (this.refreshesChecks(after)) await this.refreshTask(record.id, now);
     await this.host.readUnpushed?.(record.id).catch((caught: unknown) => {
       console.warn("[crew] could not read a task's unpushed commits:", caught);
@@ -691,8 +750,7 @@ export class CheckWatcher {
       this.forwardedObservation(taskId, id);
       return;
     }
-    void this.host
-      .steer(taskId, wake)
+    void this.steer(taskId, wake)
       .then(() => {
         if (wake.once && this.host.inbox.woken(taskId, wake.once))
           this.forwardedObservation(taskId, id);
@@ -700,11 +758,20 @@ export class CheckWatcher {
       .catch((caught: unknown) => console.warn("[crew] check observation not forwarded:", caught));
   }
 
+  private steer(taskId: string, wake: TypedWake): Promise<unknown> {
+    return besideRound(() => this.host.steer(taskId, wake));
+  }
+
   private inTurn<T>(answer: Promise<T>): Promise<T> {
     return this.host.turns?.after({}, answer) ?? answer;
   }
 
-  private async pollTask(taskId: string, now: number, afterTurn: boolean): Promise<void> {
+  private async pollTask(
+    taskId: string,
+    now: number,
+    afterTurn: boolean,
+    asked: VersionAsk | undefined,
+  ): Promise<void> {
     const watch = this.watchOf(taskId);
     if (!watch) return;
     // Its wake already went out - the app stopped between the wake and the
@@ -718,7 +785,7 @@ export class CheckWatcher {
     }
     let read: WatchedReading;
     try {
-      read = await this.host.read(taskId, afterTurn);
+      read = await this.host.read(taskId, afterTurn, asked);
       this.readRecorded(taskId, read);
     } catch (caught) {
       const retryAt = allowanceResetOf(caught);
@@ -746,7 +813,9 @@ export class CheckWatcher {
       (read.kind === "pending" || read.kind === "finished") && read.head !== watch.head
         ? { head: read.head, since: now, nextAt: now, tries: 0 }
         : watch;
-    const queue = queueAfter(rearmed.queue, rearmed.since, now, waiting, held);
+    // A failed read saw no run: the time up to it is for the next read that answers to count.
+    const seen = read.kind === "failed" ? (rearmed.queue?.at ?? rearmed.since) : now;
+    const queue = queueAfter(rearmed.queue, rearmed.since, seen, waiting, held);
     const current: CiWatch = { ...rearmed, queue };
     const inBound = !watchTimedOut({
       since: current.since,
@@ -774,6 +843,10 @@ export class CheckWatcher {
         },
         read.observationId,
       );
+    // A rate limit says nothing of the checks, so it is waited out, past the
+    // bound too, before anything is told or recorded as told.
+    if (read.kind === "failed" && read.retryAt !== undefined && waitsOutRefusal(current.since, now))
+      return this.readAgain(taskId, watch, current, now, read.retryAt);
     // Before the wake, so a restart between the two never tells it twice.
     const last = after.delivery?.checks;
     const runsOn =
@@ -830,8 +903,7 @@ export class CheckWatcher {
         return this.end(taskId, current, { outcome: "gone", ...branchOnlyOf(read) });
       case "failed":
         // A host hiccup is not a verdict: read again, inside the bound.
-        if (read.transient && inBound)
-          return this.readAgain(taskId, watch, current, now, read.retryAt);
+        if (read.transient && inBound) return this.readAgain(taskId, watch, current, now);
         return this.end(
           taskId,
           current,
@@ -869,7 +941,7 @@ export class CheckWatcher {
           head: read.head,
           checks: failing,
         });
-        if (facts) await this.host.steer(taskId, { facts, once });
+        if (facts) await this.steer(taskId, { facts, once });
       } catch (caught) {
         console.warn("[crew] check watch's early steer not delivered:", caught);
       }
@@ -904,7 +976,7 @@ export class CheckWatcher {
         ...watch,
         ...(watch.failureSeen || (sameHead && standing.failureSeen) ? { failureSeen: true } : {}),
         tries: watch.tries + 1,
-        nextAt: Math.max(now + checkWatchDelay(watch.tries + 1), notBefore),
+        nextAt: Math.max(now + ROUND_REST_MS, notBefore),
       },
     });
   }

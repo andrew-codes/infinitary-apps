@@ -57,8 +57,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayInputStream
-import java.security.MessageDigest
-import java.util.Base64
 import kotlin.math.abs
 
 /**
@@ -97,6 +95,11 @@ class CardBody(
     private val covering: PhoneCardPlace? = null,
     /** The card was shared as a link, so its frame also draws the counts of what came in from it (`votes`). */
     private val shared: Boolean = false,
+    /**
+     * The view draws only the status line a merge card's body split off (`PhoneCard.factsStrip`), the iPhone's `.facts`
+     * part: read-only, with no choices, live reads or split of its own, since its card still carries the merge's facts.
+     */
+    private val strip: Boolean = false,
 ) : PressWebView(context) {
     /** What the body tells the card around it. */
     interface Events {
@@ -125,6 +128,8 @@ class CardBody(
         fun questioned(top: Double, height: Double) {}
         /** The body stopped answering while shown; the card removes it and offers Retry. */
         fun stopped() {}
+        /** The status line the page split off the body, which the card draws beside its choices; null when it took none. */
+        fun facts(html: String?) {}
         /** The page is ready to hear how the card's notes stand. */
         fun ready() {}
         /** A part, or words selected in it, the captain picked to note, and where it sits in the body, in dp. */
@@ -154,11 +159,14 @@ class CardBody(
     private var mounted = false
     private var ready = false
     /** The reads and views the body's script may subscribe to now, and the session's pushes it hears while it grants any. */
-    private var granted = PhoneCardReads.granted(card, cover = covering != null)
+    private var granted = grants(card)
     private var hearing: Any? = null
     /** What the body last told its card page, told again to the page it returns to after it parked. */
     private var drawnHeight: Int? = null
     private var lastReading: JsonElement? = null
+    private var lastFacts: String? = null
+    /** Kept for `rebind`: a body can stop while parked, when nobody hears it, and only its card page offers Retry. */
+    private var stopped = false
     /** The focused text box the page last told of, whether or not the view holds the window's focus. */
     private var pageBox: RectF? = null
     /** Whether the trusted page has finished loading; also read on WebView's own thread (`PhoneCardPage.answer`). */
@@ -189,7 +197,7 @@ class CardBody(
      * One moment of the body's birth in the log: the page loaded, the body mounted, its frame ready, its height drawn. A
      * body that stays blank is read from which of them came, as a person cannot see why a card shows only its title.
      */
-    private fun moment(what: String) { Log.i(TAG, "${card.id}${if (covering != null) " (cover)" else ""}: $what") }
+    private fun moment(what: String) { Log.i(TAG, "${card.id}${if (covering != null) " (cover)" else if (strip) " (status line)" else ""}: $what") }
 
     init {
         webViewClient = Client()
@@ -219,7 +227,7 @@ class CardBody(
         when (val look = watch.look(shown)) {
             // A body pressed last holds focus, and Android hands a removed view's focus to the window's first field,
             // which raised the keyboard over the stopped card; cleared in touch mode, focus goes nowhere.
-            PhoneCardWatchdog.Look.Stalled -> { clearFocus(); events.stopped(); return }
+            PhoneCardWatchdog.Look.Stalled -> { stop(); return }
             is PhoneCardWatchdog.Look.Ping -> evaluateJavascript("window.phoneCard?.ping(${look.seq})") { if (!closed) watch.pageAnswered(look.seq) }
             PhoneCardWatchdog.Look.Wait -> {}
         }
@@ -256,13 +264,21 @@ class CardBody(
         events = Parked
     }
 
-    /** Puts a parked body on the card page that now shows it, with what it drew and read while it was parked. */
+    /** Puts a parked body on the card page that now shows it, with what it drew and read, or that it stopped, while it was parked. */
     fun rebind(events: Events, scope: CoroutineScope) {
         (parent as? android.view.ViewGroup)?.removeView(this)
         this.events = events
         this.scope = scope
         drawnHeight?.let(events::drawn)
         lastReading?.let(events::answers)
+        lastFacts?.let(events::facts)
+        if (stopped) events.stopped()
+    }
+
+    private fun stop() {
+        stopped = true
+        clearFocus()
+        events.stopped()
     }
 
     /** Lets the card's draft go of this body; set by whoever attached it. */
@@ -291,22 +307,23 @@ class CardBody(
             "textScale" to JsonPrimitive(PhoneTextSize.scale(resources.configuration.fontScale)),
             "language" to JsonPrimitive(context.getString(R.string.catalog_language)),
             // A cover answers nothing, but its part's own buttons, Fit among them, stay pressable: read-only locks them all.
-            "readOnly" to JsonPrimitive(covering == null && card.isPast),
+            "readOnly" to JsonPrimitive(strip || (covering == null && card.isPast)),
             "fill" to fill,
-            "actions" to JsonArray((if (card.isPast || covering != null) emptyList() else actions).map(::JsonPrimitive)),
+            "actions" to JsonArray((if (card.isPast || covering != null || strip) emptyList() else actions).map(::JsonPrimitive)),
             "width" to (card.value["width"]?.takeUnless { it is JsonNull } ?: JsonPrimitive("wide")),
             "keys" to JsonArray(emptyList()),
+            "privateSites" to JsonArray(sentSites.map(::JsonPrimitive)),
             // The WebView at times keeps stale parts of the page's and the body's accessibility trees, which then miss
             // words on screen; each is rebuilt once as the body first reports drawn (docs/android.md, "Home").
             "rebuildsAccessibility" to JsonPrimitive(true),
         )
-        if (covering == null) {
+        if (covering == null && !strip) {
             val facts = mutableMapOf<String, JsonElement>("actions" to JsonArray(card.actions))
             for (key in listOf("reviewTaskId", "risk")) card.value[key]?.takeUnless { it is JsonNull }?.let { facts[key] = it }
             fields["card"] = JsonObject(facts)
             fields["marks"] = card.value["changes"]["marks"]?.takeUnless { it is JsonNull } ?: JsonArray(emptyList())
-        } else fields["expanded"] = covering.json
-        if (shared && covering == null) fields["votes"] = JsonPrimitive(true)
+        } else if (covering != null) fields["expanded"] = covering.json
+        if (shared && covering == null && !strip) fields["votes"] = JsonPrimitive(true)
         fields += granted
         hearReads()
         evaluateJavascript("window.phoneCard.mount(${PhoneJson.write(JsonObject(fields))})", null)
@@ -315,6 +332,17 @@ class CardBody(
         moment("mounted")
         handedBack?.let { handBack(it) }
         handedBack = null
+    }
+
+    /**
+     * The computer's Private sites list (`PhoneSession.privateSites`): a body not yet mounted takes it with its mount, and a
+     * shown one takes each change, so its links open plain http to a name the list covers, as on the computer.
+     */
+    private var sentSites: List<String> = session.privateSites.value
+    fun privateSites(sites: List<String>) {
+        if (closed || sites == sentSites) return
+        sentSites = sites
+        if (mounted) evaluateJavascript("window.phoneCard?.privateSites(${PhoneJson.write(JsonArray(sites.map(::JsonPrimitive)))})", null)
     }
 
     /**
@@ -332,12 +360,14 @@ class CardBody(
      * whose body keeps what it drew.
      */
     fun declare(next: PhoneCard) {
-        val reads = PhoneCardReads.granted(next, cover = covering != null)
+        val reads = grants(next)
         if (closed || reads == granted) return
         granted = reads
         hearReads()
         if (mounted) evaluateJavascript("window.phoneCard?.reads(${PhoneJson.write(reads)})", null)
     }
+
+    private fun grants(of: PhoneCard) = if (strip) JsonObject(emptyMap()) else PhoneCardReads.granted(of, cover = covering != null)
 
     /** While the body may read live, the session hands the page each push and reload its reads read again on. */
     private fun hearReads() {
@@ -475,12 +505,6 @@ class CardBody(
             reply.postMessage(PhoneJson.write(JsonObject(fields)))
         }
         when (payload["type"].text) {
-            "hash" -> {
-                val scripts = payload["scripts"].list.mapNotNull { it.text }
-                if (scripts.sumOf { it.toByteArray(Charsets.UTF_8).size } > 262_144) return answer(null, PhoneMessages.`phoneCardWebTooLarge`())
-                val digest = { text: String -> "sha256-" + Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))) }
-                answer(JsonArray(scripts.map { JsonPrimitive(digest(it)) }))
-            }
             "answers" -> {
                 payload["reading"]?.let { reading -> lastReading = reading; events.answers(reading) }
                 answer(null)
@@ -553,6 +577,19 @@ class CardBody(
                     }
                 }
             }
+            "library" -> {
+                // A piece of a code library or binary file; the page checked the body names it, and `assets` checks its name.
+                val name = payload["name"].text ?: return answer(null, PhoneMessages.`phoneCardWebNoDataFile`())
+                val offset = payload["offset"].numeric ?: return answer(null, PhoneMessages.`phoneCardWebNoDataFile`())
+                reads.launch {
+                    try { answer(assets.library(name, offset.toInt())) } catch (error: Exception) {
+                        if (error is CancellationException) throw error
+                        answer(null, error.message ?: PhoneMessages.`phoneCardWebDataUnreadable`())
+                    }
+                }
+            }
+            // The page could not draw the body, as when a code library it runs could not be read: the card offers Retry, as for a stall.
+            "unread" -> { answer(null); stop() }
             "ask" -> {
                 // One of the live reads the open card declared, asked as a panel's page asks it, on a read's channel alone:
                 // never a change, a panel's store, files or background work. The page holds the grant per read and view.
@@ -580,7 +617,11 @@ class CardBody(
                 answer(null)
             }
             "pong" -> { payload["seq"].numeric?.let { watch.bodyAnswered(it.toInt()) }; answer(null) }
-            "mounted" -> { watch.pageMounted(); answer(null) }
+            "mounted" -> {
+                watch.pageMounted()
+                if (covering == null && !strip) { lastFacts = payload["facts"].text; events.facts(lastFacts) }
+                answer(null)
+            }
             "annotate" -> {
                 val box = payload["box"]
                 val top = box["top"].numeric; val bottom = box["bottom"].numeric
@@ -760,7 +801,7 @@ class CardBody(
         """.trimIndent()
 
         /**
-         * The trusted page: the same parent the iPhone loads, with the bridge's shim before the runtime. The runtime asks
+         * The trusted page: the same parent the iPhone loads, with the bridge's shim before the catalog file and runtime. The runtime asks
          * `window.webkit.messageHandlers.cardHost` as on the iPhone, and the shim carries each ask to this host and back.
          * It also carries the claims the card's own frame posts (`CLAIMS`), moved from the frame's CSS pixels to this
          * view's pixels by where the frame sits on the page, each with its slider mark. Its `frame-src` lets the frame
@@ -769,7 +810,7 @@ class CardBody(
          */
         internal val PAGE = """
             <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' $ORIGIN/assets/cards/; style-src 'unsafe-inline'; frame-src about: http: https:; img-src data: app-frame:; font-src app-frame:; base-uri 'none'; form-action 'none'">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' $ORIGIN/assets/cards/; style-src 'unsafe-inline'; frame-src about: http: https:; img-src data: app-frame:; font-src app-frame:; base-uri 'none'; form-action 'none'">
             <style>html,body{margin:0;padding:0;background:transparent}iframe{width:100%;border:0}</style>
             <script>(function(){var port=window.$BRIDGE;var asks=new Map();var next=0;
             port.onmessage=function(event){var answer=JSON.parse(event.data);var ask=asks.get(answer.id);if(!ask)return;asks.delete(answer.id);
@@ -784,6 +825,7 @@ class CardBody(
             window.addEventListener("message",function(event){var frame=document.querySelector("iframe");if(!frame||event.source!==frame.contentWindow)return;
             var box=event.data&&event.data.cardFocus;if(!Array.isArray(box))return;if(box.length===4){var at=frame.getBoundingClientRect();box=[box[0]+at.left,box[1]+at.top,box[2],box[3]];}
             window.webkit.messageHandlers.cardHost.postMessage({type:"focus",box:box}).catch(function(){});});})();</script>
+            <script src="${PhoneCardPage.WORDS}"></script>
             <script src="${PhoneCardPage.RUNTIME}"></script></head><body></body></html>
         """.trimIndent()
     }

@@ -154,6 +154,23 @@ describe("where a custom connection's failure is told", () => {
     });
   });
 
+  // Outside issue #1945: a server that refuses Short's marks answers the same request without them.
+  it("tells a refusal of the cache marks at the line's Cache retention field", () => {
+    const refused = { address, stage: "check" as const, status: 400, cacheRefused: true };
+    expect(
+      placeCustomApiFailure("server", { ...refused, reason: "cache_control: unknown field" }),
+    ).toEqual({
+      at: "row",
+      cache: true,
+      text: "The server refused the cache marks Short sends, and answered without them. It said: “cache_control: unknown field”",
+    });
+    expect(placeCustomApiFailure("server", refused)).toEqual({
+      at: "row",
+      cache: true,
+      text: "The server refused the cache marks Short sends, and answered without them.",
+    });
+  });
+
   it("offers an organization's certificate only on an organization network", () => {
     expect(
       placeCustomApiFailure("certificate", { address, stage: "list", network: "private" }),

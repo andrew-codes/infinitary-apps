@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "android-narrow-phone-tabs",
+      "kind": "fix",
+      "area": "devices",
+      "title": "All four tabs keep their icons on narrow Android phones",
+      "body": "On a narrow Android phone, the Panels tab at the top was squeezed to half its width and lost its icon. Home, Tasks, Activity and Panels now share the room equally, each with its icon.",
+      "picture": {
+        "dark": "android-narrow-phone-tabs-dark.png",
+        "light": "android-narrow-phone-tabs-light.png",
+        "alt": "The top bar of a 320 dp wide Android phone: Settings, then Home, Tasks, Activity and the lit Panels tab at equal widths, each with its icon, then the filter button."
+      },
+      "noDocsSite": "No docs site page covers the Android top bar's tabs.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

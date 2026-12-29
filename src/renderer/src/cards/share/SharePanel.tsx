@@ -1,3 +1,4 @@
+import { windowFrameDocument, windowFrameMessage } from "@shared/browserFrames";
 import {
   CARD_LINK_ALLOWANCE,
   type CardLinkRefusal,
@@ -22,10 +23,12 @@ import { createPortal } from "react-dom";
 import { useShellStore } from "../../app/store";
 import { Button, Input, Switch } from "../../design";
 import { useModalKeys } from "../../design/core/modalKeys";
+import { postToFrame } from "../../plugins/frames/postToFrame";
 import { cardStylesheet } from "../prototypeSrcdoc";
 import { useCardLinks } from "./cardLinksView";
 import { sharePreviewPage } from "./previewPage";
 import { ShareDaysSelect } from "./ShareDaysSelect";
+import { postsOwed, SharePosts, useSharePosts } from "./SharePosts";
 import { useSharePanel } from "./sharePanelStore";
 
 const KIND_WORDS: Record<PrivateDetailKind, () => string> = {
@@ -63,8 +66,13 @@ const HEADING: React.CSSProperties = {
   color: "var(--fg-1)",
 };
 
-function look(seen?: string): ShareLook {
-  return { style: cardStylesheet(), language: currentLanguage(), ...(seen ? { seen } : {}) };
+function look(seen?: string, post?: string): ShareLook {
+  return {
+    style: cardStylesheet(),
+    language: currentLanguage(),
+    ...(seen ? { seen } : {}),
+    ...(post ? { post } : {}),
+  };
 }
 
 /** The window's one Share panel, open while `useSharePanel` names a card. */
@@ -78,7 +86,8 @@ export function SharePanelHost() {
  * The Share panel (docs/card-links.md, "The Share panel"; design skill `components/cards/SharePanel.prompt.md`):
  * the finished page, the private details found, the words the author hides, pictures left out, the name people see,
  * what stays on this computer and how long the link lasts. Nothing leaves until Create link, or Update link on a card
- * already shared; every other control only builds the preview again.
+ * already shared; every other control only builds the preview again. The one part anyone who sees the link can read
+ * without its key is the preview for posts and chats, drawn beside its switch (`SharePosts`).
  */
 export function SharePanel({ cardId, onClose }: { cardId: string; onClose: () => void }) {
   const root = useRef<HTMLDivElement>(null);
@@ -86,7 +95,7 @@ export function SharePanel({ cardId, onClose }: { cardId: string; onClose: () =>
   const nameId = useId();
   const daysId = useId();
   const [preview, setPreview] = useState<SharePreview | null>(null);
-  const liveAllowance = useCardLinks()?.allowance;
+  const live = useCardLinks();
   const [choices, setChoices] = useState<ShareChoices | null>(null);
   const [link, setLink] = useState<CardLinkView | null>(null);
   const [refusal, setRefusal] = useState<CardLinkRefusal | null>(null);
@@ -98,6 +107,7 @@ export function SharePanel({ cardId, onClose }: { cardId: string; onClose: () =>
   const selected = useRef("");
   const hideSelection = useRef<HTMLButtonElement>(null);
   useModalKeys(root, onClose);
+  const posts = useSharePosts(cardId, choices, { digest: preview?.digest, linkId: link?.id, look });
 
   const build = useCallback(
     (next: ShareChoices | null) => {
@@ -145,7 +155,13 @@ export function SharePanel({ cardId, onClose }: { cardId: string; onClose: () =>
     setBusy("create");
     setRefusal(null);
     try {
-      const made = await window.infinitary.cardLinks.create(cardId, choices, look(preview?.digest));
+      const now = await posts.settled();
+      if (!now.choices) return;
+      const made = await window.infinitary.cardLinks.create(
+        cardId,
+        now.choices,
+        look(now.digest, now.post),
+      );
       if (made.ok) {
         setLink(made.link);
         setDirty(false);
@@ -162,10 +178,12 @@ export function SharePanel({ cardId, onClose }: { cardId: string; onClose: () =>
     setBusy("update");
     setRefusal(null);
     try {
+      const now = await posts.settled();
+      if (!now.choices) return;
       const sent = await window.infinitary.cardLinks.update(
         link.id,
-        choices,
-        look(preview?.digest),
+        now.choices,
+        look(now.digest, now.post),
       );
       if (sent.ok) {
         setLink(sent.link);
@@ -219,7 +237,12 @@ export function SharePanel({ cardId, onClose }: { cardId: string; onClose: () =>
   };
 
   // The live view follows every create, end and expiry from any window; the preview's copy is as it was when built.
-  const allowance = liveAllowance ?? preview?.allowance;
+  const allowance = live?.allowance ?? preview?.allowance;
+  // A preview still on its way when Create link answered is heard of from the live view once it lands.
+  const held =
+    link?.preview === "unsure" ? live?.links.find((one) => one.id === link.id) : undefined;
+  const linkNow = held ? { ...link, preview: held.preview } : link;
+  const owed = linkNow ? postsOwed(posts, linkNow) : undefined;
 
   return createPortal(
     <div
@@ -359,19 +382,21 @@ export function SharePanel({ cardId, onClose }: { cardId: string; onClose: () =>
                 >
                   <span style={{ minWidth: 0, display: "grid" }}>
                     <span style={{ fontSize: "var(--text-sm)", color: "var(--fg-2)" }}>
-                      {KIND_WORDS[detail.kind]()} ·{" "}
-                      {m.cardShareDetailCount({ count: detail.count })}
+                      {detail.kind === "key" && detail.text !== undefined
+                        ? m.cardShareKindNamed()
+                        : KIND_WORDS[detail.kind]()}{" "}
+                      · {m.cardShareDetailCount({ count: detail.count })}
                     </span>
                     <span
                       className="inf-mono"
                       style={{ ...QUIET, overflowWrap: "anywhere", color: "var(--fg-1)" }}
                     >
-                      {detail.kind === "key" ? m.cardShareKeyNeverShown() : detail.text}
+                      {detail.text ?? m.cardShareKeyNeverShown()}
                     </span>
                   </span>
-                  {detail.kind === "key" ? null : (
+                  {detail.text === undefined ? null : (
                     <Switch
-                      aria-label={m.cardShareDetailShow({ text: detail.text ?? "" })}
+                      aria-label={m.cardShareDetailShow({ text: detail.text })}
                       checked={detail.shown}
                       onChange={(on) =>
                         change({
@@ -436,10 +461,12 @@ export function SharePanel({ cardId, onClose }: { cardId: string; onClose: () =>
                   const name = event.target.value;
                   const { name: _drop, ...rest } = choices;
                   setChoices(name ? { ...rest, name } : rest);
+                  if (link) setDirty(true);
                 }}
                 onBlur={() => build(choices)}
               />
             </div>
+            <SharePosts posts={posts} link={linkNow} />
             <section
               data-share-stays=""
               style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}
@@ -553,7 +580,7 @@ export function SharePanel({ cardId, onClose }: { cardId: string; onClose: () =>
                 size="sm"
                 data-share-update=""
                 pending={busy === "update"}
-                disabled={busy !== null || !preview || !(link.changed || dirty)}
+                disabled={busy !== null || !preview || !(link.changed || dirty || owed)}
                 onClick={() => void update()}
               >
                 {m.cardShareUpdate()}
@@ -617,10 +644,10 @@ function PreviewFrame({
   useEffect(() => {
     let documentId: string | undefined;
     const send = (message: Record<string, unknown>) =>
-      frame.current?.contentWindow?.postMessage({ fm: FRAME_BRIDGE_VERSION, ...message }, "*");
+      postToFrame(frame.current?.contentWindow, { fm: FRAME_BRIDGE_VERSION, ...message });
     const heard = (event: MessageEvent) => {
       if (event.source === null || event.source !== frame.current?.contentWindow) return;
-      const parsed = frameMessageSchema.safeParse(event.data);
+      const parsed = frameMessageSchema.safeParse(windowFrameMessage(event.data));
       if (!parsed.success) return;
       const message = parsed.data;
       if (message.type === "ready") {
@@ -656,7 +683,7 @@ function PreviewFrame({
       data-share-preview=""
       {...(drawn === srcdoc ? { "data-frame-drawn": "" } : {})}
       sandbox={FRAME_SANDBOX}
-      srcDoc={srcdoc}
+      srcDoc={windowFrameDocument(srcdoc)}
       style={{
         width: "100%",
         // The hairline counts inside the full width, or the frame is 2px wider than the panel, which then scrolls

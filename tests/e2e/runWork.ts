@@ -359,11 +359,17 @@ export function user(model?: MockProviderServer) {
 }
 
 /** `<app> work <args>` from Terminal, typing `input` when it asks. */
-export function work(args: string[], env: NodeJS.ProcessEnv, input = "", packaged = false) {
+export function work(
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  input = "",
+  packaged = false,
+  switches: string[] = [],
+) {
   const cwd = scratchDir("infinitary-run-work-cwd-");
   const child = spawn(
     electronPath as unknown as string,
-    [packaged ? packagedEntry() : builtAppDir(), "work", ...args],
+    [packaged ? packagedEntry() : builtAppDir(), ...switches, "work", ...args],
     { env, cwd, detached: process.platform !== "win32" },
   );
   children.push(trackChildTree(child, cwd));

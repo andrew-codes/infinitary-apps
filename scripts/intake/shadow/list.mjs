@@ -8,11 +8,11 @@ import { existsSync, mkdirSync, readFileSync, appendFileSync, writeFileSync } fr
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { HANDOFF_LABELS } from "../../intake-labels.mjs";
+import { HANDOFF_LABELS, PR_WELCOME } from "../../intake-labels.mjs";
 import { readMethodTemplates } from "../draft-check.mjs";
 import { isBotCrewReply } from "../outside.mjs";
 import { loginsToRead, owedItems } from "../owed-items.mjs";
-import { GITHUB_SENDS, postsUntil } from "../sending.mjs";
+import { GITHUB_HANDS_OVER, onGitHubsList } from "../sending.mjs";
 import { dropAlreadyRead, sinceFrom } from "./cursor.mjs";
 import { DAY_ZONE, dayOf } from "./day.mjs";
 import { gitHubReader } from "./github.mjs";
@@ -20,28 +20,50 @@ import { isOwnRun } from "./newest-artifact.mjs";
 
 /** At most 25 batches read at once, the plan's bound; one run starts no more than it can run at once. */
 export const BATCHES_PER_RUN = 25;
-/** 60 batches of 20 is 1,200 item reads a day, about eight times an ordinary day's 150 looks. */
+/** Items in a full batch, which "The list" splits by. */
+export const FULL_BATCH = 20;
+/**
+ * The most of the plan one day uses, in full batches: 60 of 20 is 1,200 item reads, about eight
+ * times an ordinary day's 150 looks. A smaller batch counts as the share `batchShare` gives it.
+ */
 export const BATCHES_PER_DAY = 60;
+/**
+ * What starting a batch costs before its first item, in items: each of its agents reads its own
+ * instructions and files whatever the batch holds. At 5 a lone issue counts as 0.24 of a full batch.
+ * Twelve new issues, each run alone, cost 0.14 of one on average, and 0.23 where a judge read them,
+ * so a day of lone issues uses no more of the plan than a day of full batches.
+ */
+export const START_ITEMS = 5;
 export { DAY_ZONE, dayOf };
 
 /** Hand-overs that need no agent: a label each, so one run labels no more than a round can read. */
 export const HANDOVERS_PER_RUN = 50;
 
+/** What a batch of `items` items uses of the plan, as a share of a full one. */
+export const batchShare = (items) => (START_ITEMS + items) / (START_ITEMS + FULL_BATCH);
+
 /**
- * How many of `batches` this run starts: no more than one run's cap, and no more than the day's
- * cap leaves after `ledger` (the batches earlier runs started on its day). Returns the batches to
- * start, how many wait for a later run, and the ledger to keep.
+ * How many of `batches` this run starts, in their order: no more than one run's cap, and no more
+ * than the day's cap leaves after `ledger` (the full batches' worth earlier runs started on its
+ * day). Returns the batches to start, how many wait for a later run, and the ledger to keep.
  */
 export function capBatches(batches, { ledger, now }) {
   const day = dayOf(now);
   const usedToday = ledger?.day === day ? Number(ledger.batches) || 0 : 0;
-  const room = Math.max(0, Math.min(BATCHES_PER_RUN, BATCHES_PER_DAY - usedToday));
-  const start = batches.slice(0, room);
+  const start = [];
+  let used = usedToday;
+  for (const batch of batches.slice(0, BATCHES_PER_RUN)) {
+    // Whole thousandths, or adding shares up all day would drift from their true sum.
+    const after = Math.round(1000 * (used + batchShare(batch.length))) / 1000;
+    if (after > BATCHES_PER_DAY) break;
+    used = after;
+    start.push(batch);
+  }
   return {
     start,
     waiting: batches.length - start.length,
     usedToday,
-    ledger: { ...(ledger?.day === day ? ledger : {}), day, batches: usedToday + start.length },
+    ledger: { ...(ledger?.day === day ? ledger : {}), day, batches: used },
   };
 }
 
@@ -82,10 +104,11 @@ export async function rerunBatches(gh, { now, run, attempt }) {
 }
 
 /**
- * The day's ledger for the list of attempt `as`, with the batches of `started` it leaves out:
- * `counted` names each attempt it holds, so none is added twice. A run started again runs its own
- * commit's list, which may be too old to keep `counted`; its attempts are then added again, which
- * can only stop the day early.
+ * The day's ledger for the list of attempt `as`, with the batches of `started` it leaves out, each
+ * as a full one, since GitHub keeps no word of how many items a job read: `counted` names each
+ * attempt it holds, so none is added twice. A run started again runs its own commit's list, which
+ * may be too old to keep `counted`; its attempts are then added again, which can only stop the day
+ * early.
  */
 export function recount(ledger, started, { now, as }) {
   const day = dayOf(now);
@@ -99,12 +122,13 @@ export function recount(ledger, started, { now, as }) {
 }
 
 /**
- * What GitHub's side takes of a listing while it posts: an open issue with no crew reply, no
- * hand-off label and time left to post. `handOver` names each open issue owed a later reply, which
- * only the local round gives, so it is labeled with no agent run. Pull requests, closed items and
- * older issues are the local round's with no word from GitHub.
+ * What GitHub's side takes of a listing while it hands over: an open issue with no crew reply and no
+ * hand-off label, until the local rounds may list it (`onGitHubsList`). `handOver` names each open
+ * issue owed a later reply, which only the local round gives, so it is labeled with no agent run.
+ * Pull requests, closed items and older issues are the local round's with no word from GitHub. So is an issue labeled `pr-welcome`:
+ * a later reply there may carry no mark, which would leave a hand-off label on for good.
  */
-export function githubTakes(listing, { open, now, batchSize = 20 }) {
+export function githubTakes(listing, { open, now, batchSize = FULL_BATCH }) {
   const byNumber = new Map(open.map((item) => [item.number, item]));
   const fresh = new Set(listing.fresh);
   const take = [];
@@ -112,9 +136,10 @@ export function githubTakes(listing, { open, now, batchSize = 20 }) {
   for (const number of listing.batches.flat()) {
     const item = byNumber.get(number);
     if (!item || item.pull_request) continue;
-    if ((item.labels ?? []).some((label) => HANDOFF_LABELS.includes(typeof label === "string" ? label : label.name))) continue;
-    if (!fresh.has(number)) handOver.push({ number, actAt: listing.acts[number] });
-    else if (now < postsUntil(item.created_at)) take.push(number);
+    if ((item.labels ?? []).some((label) => [...HANDOFF_LABELS, PR_WELCOME].includes(typeof label === "string" ? label : label.name))) continue;
+    if (!onGitHubsList(listing.owedSince[number], now)) continue;
+    if (fresh.has(number)) take.push(number);
+    else handOver.push({ number, actAt: listing.acts[number] });
   }
   const batches = [];
   for (let i = 0; i < take.length; i += batchSize) batches.push(take.slice(i, i + batchSize));
@@ -179,13 +204,13 @@ async function main() {
   const manual = Boolean(values.items.trim());
   let listing;
   if (manual) {
-    const batches = manualBatches(values.items, 20);
+    const batches = manualBatches(values.items, FULL_BATCH);
     listing = { since: "manual", listed: batches.flat().length, noReply: null, batches, skipped: null, acts: {}, alreadyRead: 0 };
   } else {
     const since = sinceFrom(cursor, now);
     const saved = await readListMetadata(gh, { since, now });
     const owed = owedItems({ ...saved, since });
-    listing = dropAlreadyRead(GITHUB_SENDS ? githubTakes(owed, { open: saved.open, now }) : owed, cursor, { now });
+    listing = dropAlreadyRead(GITHUB_HANDS_OVER ? githubTakes(owed, { open: saved.open, now }) : owed, cursor, { now });
   }
   const ledger = recount(readJson(values.ledger), started, { now, as: `${run}/${attempt}` });
   const capped = capBatches(listing.batches, { ledger, now });
@@ -196,11 +221,11 @@ async function main() {
   const inputs = { cursor, now, listedMetadata: !manual, waiting: capped.waiting, started: capped.start.flat(), acts: listing.acts };
   writeFileSync(join(values.out, "cursor-inputs.json"), `${JSON.stringify(inputs)}\n`);
   const matrix = capped.start.map((batch, i) => ({ index: i + 1, items: batch.join(",") }));
-  const posts = GITHUB_SENDS && (matrix.length > 0 || (listing.handOver ?? []).length > 0);
+  const posts = GITHUB_HANDS_OVER && (matrix.length > 0 || (listing.handOver ?? []).length > 0);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `batches=${JSON.stringify(matrix)}\nposts=${posts}\n`);
   const s = listing.skipped;
   console.log(
-    `Listed ${listing.listed} since ${listing.since ?? "none today"}, ${listing.alreadyRead} already read at the same act today; starting ${capped.start.length} batches, ${capped.waiting} waiting for a later run (${capped.usedToday} started earlier today of ${BATCHES_PER_DAY}); ${gh.calls} reads.`,
+    `Listed ${listing.listed} since ${listing.since ?? "none today"}, ${listing.alreadyRead} already read at the same act today; starting ${capped.start.length} batches, ${capped.waiting} waiting for a later run (${capped.usedToday} full batches' worth started earlier today, of ${BATCHES_PER_DAY}); ${gh.calls} reads.`,
   );
   for (const [again, count] of Object.entries(started)) console.log(`Run started again: attempt ${again} started ${count} of today's batches.`);
   if (s) console.log(`Not listed: ${s.registry} for the registry, ${s.waitingOnAuthor} waiting on author, ${s.canWrite} by accounts that can write, ${s.automation} by automation, ${s.unchanged} unchanged.`);

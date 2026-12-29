@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "leftover-parent-kill",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "On Linux, a crewmate cleaning up a leftover program no longer stops Infinitary",
+      "body": "When a crewmate ended the program above one that an earlier test or command had left running, that could be the Linux service that runs Infinitary itself. Infinitary and every other crewmate's work then stopped until you logged in or started it again. Now only that crewmate's own leftovers end. Crewmates are also told to end only programs they started.",
+      "noPicture": "No screen changes: what changes is which programs a crewmate's stop reaches.",
+      "noDocsSite": "The docs site does not describe how crewmates end the programs they start, so no page needs to change.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -375,7 +375,7 @@ export class Computers {
         // Connected on another version, it found this Mac where it is now.
         ...(stranded ? { addressChanged: true } : {}),
         // A new address strands it first: that is the way back to say.
-        ...(!inReach && !version && !stranded && pairing.heldOnLocalNetwork(device.id)
+        ...(!inReach && !version && !stranded && this.heldByMacOs(device)
           ? { heldOnLocalNetwork: true }
           : {}),
         tasks: running.get(device.id) ?? 0,
@@ -1128,8 +1128,23 @@ export class Computers {
       return { workSetup: { state: "blocked", reason: report.reason ?? "not-reached" } };
     if (this.updatingOf(deviceId)) return {};
     if (this.options.now() - at < WORK_REACH_GRACE_MS) return { workSetup: { state: "starting" } };
-    const held = mayBeHeld && this.options.pairing.heldOnLocalNetwork(deviceId);
+    const device = this.options.pairing.list().find((entry) => entry.id === deviceId);
+    // Its window found no run and Windows took the start: the row never says that work runs, nor
+    // that Windows did not start it, which only a window that read the task held back can say.
+    if (report.state === "starting" && device?.system === "windows")
+      return { workSetup: { state: "blocked", reason: "not-running" } };
+    const held = mayBeHeld && device !== undefined && this.heldByMacOs(device);
     return { workSetup: { state: "blocked", reason: held ? "local-network" : "not-reached" } };
+  }
+
+  /**
+   * Held on the local network is macOS's alone, so read only of a Mac or of an
+   * entry from before devices said their system, which only a Mac could be;
+   * never of a Linux computer or a Windows PC, whose systems hold no such dial.
+   */
+  private heldByMacOs(device: DeviceView): boolean {
+    const mac = device.system === undefined || device.system === "macos";
+    return mac && this.options.pairing.heldOnLocalNetwork(device.id);
   }
 
   /**
@@ -1279,6 +1294,10 @@ export class Computers {
     followed.cancel();
     this.followed.delete(deviceId);
     this.updatingMoved();
+    // A Windows PC whose work did not come back: its window finds whether Windows started it.
+    const device = this.options.pairing.list().find((entry) => entry.id === deviceId);
+    if (device?.system === "windows" && !this.options.work.inReach(deviceId))
+      this.fixWork(deviceId);
   }
 
   private updatingMoved(): void {

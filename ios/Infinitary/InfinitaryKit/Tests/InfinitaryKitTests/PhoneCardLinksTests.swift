@@ -127,6 +127,36 @@ struct PhoneCardLinksTests {
         #expect(PhoneCardLinks.placeWords(input.now[0]) == "On “Every week”")
     }
 
+    /// INF-19366, the captain's ask for a preview where a card's link is posted (docs/card-links.md, "Preview in posts and
+    /// chats"): the sheet reads the computer's picture and words, says who sees them or why the link shows the shared
+    /// picture, and lets Update link add a preview or take one away.
+    @Test func thePreviewSaysWhoSeesItAndWhatUpdateLinkWouldChange() throws {
+        let post = { (more: String) in
+            let json = #"{"offered":true,"on":true,"title":"Sam shared a card","description":"Open the card to read it","picture":"/9j/"\#(more)}"#
+            return try JSONDecoder().decode(PhoneLinkPost.self, from: Data(json.utf8))
+        }
+        let link = { (preview: String?) in
+            PhoneCardLink(id: "l1", cardId: "c1", title: "Tax", url: "https://share.getinfinitary.com/c/abc#k", expiresAt: 0, preview: preview)
+        }
+        #expect(try !JSONDecoder().decode(PhoneLinkPost.self, from: Data(#"{"offered":false}"#.utf8)).offered)
+        let own = try post(#","id":"p1""#)
+        #expect(own.title == "Sam shared a card")
+        #expect(PhoneCardLinks.postWords(own, on: true, owed: .add) == PhoneMessages.cardSharePostsOn())
+        #expect(PhoneCardLinks.postOwed(own, on: true, link: link(nil)) == .add)
+        #expect(PhoneCardLinks.postOwed(own, on: true, link: link("unsure")) == .add)
+        #expect(PhoneCardLinks.postOwed(own, on: true, link: link("kept")) == nil)
+        let off = try post(#","sealed":"off""#)
+        #expect(PhoneCardLinks.postWords(off, on: false, owed: nil) == PhoneMessages.cardSharePostsOff())
+        #expect(PhoneCardLinks.postOwed(off, on: false, link: link("kept")) == .remove)
+        #expect(PhoneCardLinks.postWords(off, on: false, owed: .remove) == nil)
+        #expect(PhoneCardLinks.postOwed(off, on: false, link: link(nil)) == nil)
+        #expect(PhoneCardLinks.postWords(try post(#","sealed":"scripts""#), on: true, owed: nil) == PhoneMessages.cardSharePostsScripts())
+        // Update link takes a preview away where the new one could not be drawn, so the sheet says so.
+        let failed = try post(#","sealed":"failed""#)
+        #expect(PhoneCardLinks.postWords(failed, on: true, owed: nil) == PhoneMessages.cardSharePostsFailed())
+        #expect(PhoneCardLinks.postOwed(failed, on: true, link: link("kept")) == .remove)
+    }
+
     @Test func choicesLeaveAnEmptyNameOut() throws {
         let choices = PhoneShareChoices(hide: ["reading-group"], name: "", days: 7)
         let data = try JSONSerialization.data(withJSONObject: choices.argument, options: [.sortedKeys])

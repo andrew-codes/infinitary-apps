@@ -1,0 +1,11 @@
+reviewed ar/projects.md #move-a-projects-folder read=fa829c469d91b188 lines=2f1729fb,d0fef5ed,cbd03106,aeea4f24,7d4b0bd5,420556e4,e70e16ca,1ccef1b6
+reviewed de/projects.md #move-a-projects-folder read=fa829c469d91b188 lines=2f1729fb,d0fef5ed,cbd03106,aeea4f24,7d4b0bd5,420556e4,e70e16ca,1ccef1b6
+reviewed es/projects.md #move-a-projects-folder read=fa829c469d91b188 lines=2f1729fb,d0fef5ed,cbd03106,aeea4f24,7d4b0bd5,420556e4,e70e16ca,1ccef1b6
+reviewed fr/projects.md #move-a-projects-folder read=fa829c469d91b188 lines=2f1729fb,d0fef5ed,cbd03106,aeea4f24,7d4b0bd5,420556e4,e70e16ca,1ccef1b6
+reviewed ja/projects.md #move-a-projects-folder read=fa829c469d91b188 lines=2f1729fb,d0fef5ed,cbd03106,aeea4f24,7d4b0bd5,420556e4,e70e16ca,1ccef1b6
+reviewed ko/projects.md #move-a-projects-folder read=fa829c469d91b188 lines=2f1729fb,d0fef5ed,cbd03106,aeea4f24,7d4b0bd5,420556e4,e70e16ca,1ccef1b6
+reviewed pt-br/projects.md #move-a-projects-folder read=fa829c469d91b188 lines=2f1729fb,d0fef5ed,cbd03106,aeea4f24,7d4b0bd5,420556e4,e70e16ca,1ccef1b6
+reviewed ru/projects.md #move-a-projects-folder read=fa829c469d91b188 lines=2f1729fb,d0fef5ed,cbd03106,aeea4f24,7d4b0bd5,420556e4,e70e16ca,1ccef1b6
+reviewed vi/projects.md #move-a-projects-folder read=fa829c469d91b188 lines=2f1729fb,d0fef5ed,cbd03106,aeea4f24,7d4b0bd5,420556e4,e70e16ca,1ccef1b6
+reviewed zh-hans/projects.md #move-a-projects-folder read=fa829c469d91b188 lines=2f1729fb,d0fef5ed,cbd03106,aeea4f24,7d4b0bd5,420556e4,e70e16ca,1ccef1b6
+reviewed zh-hant/projects.md #move-a-projects-folder read=fa829c469d91b188 lines=2f1729fb,d0fef5ed,cbd03106,aeea4f24,7d4b0bd5,420556e4,e70e16ca,1ccef1b6

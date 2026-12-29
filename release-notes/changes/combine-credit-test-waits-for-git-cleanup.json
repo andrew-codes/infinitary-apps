@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "combine-credit-test-waits-for-git-cleanup",
+      "reason": "Internal: the batch credit tests now wait for the git cleanup a fetch leaves running before their folders are removed, through a new reading of those cleanups that the git cleanup tests use too; this stops a test run failing after every test passed, and nothing a person sees changes."
+    }
+  ]
+}

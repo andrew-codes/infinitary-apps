@@ -44,7 +44,7 @@ export class MainCheckWatcher {
   private readonly reading = new Set<string>();
   /** Hosts that cannot read a default branch's checks: the close remains the resume. */
   private readonly unsupported = new Set<string>();
-  /** A failed read waits out the check watch's slow pause before the next try. */
+  /** A failed read waits two minutes (`CHECK_WATCH_SLOW_MS`) before the next try. */
   private readonly retryAfter = new Map<string, number>();
 
   constructor(private readonly host: MainCheckWakeHost) {}

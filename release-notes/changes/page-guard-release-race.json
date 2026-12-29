@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "page-guard-release-race",
+      "reason": "Changes only the project's own tests: the check that a camera still opening is refused at Return control no longer depends on which arrives first. Nothing in the app changes."
+    }
+  ]
+}

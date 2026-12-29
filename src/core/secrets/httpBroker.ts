@@ -3,7 +3,11 @@ import { canonical, sha256 } from "./custody";
 
 export type HttpCredential = {
   ref: string;
-  delivery: { kind: "header"; name: string; prefix?: string } | { kind: "form"; name: string };
+  delivery:
+    | { kind: "header"; name: string; prefix?: string }
+    | { kind: "form"; name: string }
+    /** HTTP Basic, whose password is the key, kept as itself so Replace can change it. */
+    | { kind: "basic"; user: string };
 };
 
 /**
@@ -54,11 +58,16 @@ export function httpSecretBroker(options: {
       );
       if ((bound.form !== undefined || hasForm) && bound.body !== undefined) return undefined;
       for (const { delivery } of Object.values(bound.credentials)) {
-        const name = delivery.kind === "header" ? delivery.name.toLowerCase() : delivery.name;
-        const key = `${delivery.kind}:${name}`;
+        const name =
+          delivery.kind === "basic"
+            ? "authorization"
+            : delivery.kind === "header"
+              ? delivery.name.toLowerCase()
+              : delivery.name;
+        const key = `${delivery.kind === "form" ? "form" : "header"}:${name}`;
         if (!name || names.has(key)) return undefined;
         names.add(key);
-        if (delivery.kind === "header") {
+        if (delivery.kind !== "form") {
           if (
             headers.has(name) ||
             ["host", "content-length", "connection", "transfer-encoding"].includes(name)
@@ -90,6 +99,12 @@ export function httpSecretBroker(options: {
             if (!value) throw new Error("Credential unavailable.");
             if (delivery.kind === "header")
               sentHeaders.set(delivery.name, `${delivery.prefix ?? ""}${value.toString("utf8")}`);
+            else if (delivery.kind === "basic")
+              sentHeaders.set(
+                "authorization",
+                // i18n-exempt: an HTTP header, never shown to a person
+                `Basic ${Buffer.from(`${delivery.user}:${value.toString("utf8")}`, "utf8").toString("base64")}`,
+              );
             else form.set(delivery.name, value.toString("utf8"));
           }
           const formBody = bound.form !== undefined || hasForm;

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-journey-pictures-kept",
+      "reason": "The Android emulator journeys' runner copies a failed class's screen pictures into its CI artifact; it changes only how the project's own checks report, not the app."
+    }
+  ]
+}

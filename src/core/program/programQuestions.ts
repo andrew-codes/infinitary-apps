@@ -56,7 +56,7 @@ export class ProgramQuestions {
 export function startProgramQuestions(options: {
   paths: Pick<AppPaths, "firstmateHomeDir">;
   settings: Pick<SettingsStore, "getFirstmateAccount">;
-  vault: Pick<AccountVault, "runtimeFor">;
+  vault: Pick<AccountVault, "runtimeFor" | "list">;
   baseRuntime: ModelRuntime;
   models: Pick<
     QuestionTurnsOptions,
@@ -71,6 +71,7 @@ export function startProgramQuestions(options: {
       homeDir: paths.firstmateHomeDir,
       ...options.models,
       selectAccount: options.selectAccount,
+      managed: (provider) => vault.list(provider).length > 0,
       flagshipAccountId: () => settings.getFirstmateAccount(),
       runtimeFor: (accountId) => vault.runtimeFor(accountId),
       baseRuntime: options.baseRuntime,

@@ -67,7 +67,11 @@ function harness(script: string, bound: number, partsAtOnce = 4) {
         }),
       });
     },
-    closePart: async (id) => tasks.close(id, { status: "done", reason: "answered", actor: "host" }),
+    // The report sort's own choice is `crewPrograms.test.ts`'s; here a part with a report is settled.
+    replayPart: async (id) => {
+      if (tasks.lastReportEntries(id).length)
+        tasks.close(id, { status: "done", reason: "answered", actor: "host" });
+    },
     ask: async (_program, prompt) => {
       asked.push(prompt);
       return answers.shift() ?? null;

@@ -23,7 +23,7 @@
 .fm-task-timeline .clock {
   display: flex;
   justify-content: space-between;
-  margin-inline: 132px 72px;
+  margin-inline: 148px 72px;
   padding-inline: var(--space-2);
   color: var(--fg-3);
   font-family: var(--font-mono);
@@ -38,7 +38,7 @@
 }
 .fm-task-timeline .lane {
   display: grid;
-  grid-template-columns: 132px 1fr 72px;
+  grid-template-columns: 148px 1fr 72px;
   align-items: center;
   min-height: 28px;
   border-radius: var(--radius-s);
@@ -51,12 +51,11 @@
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 .fm-task-timeline .label {
-  overflow: hidden;
+  padding-block: var(--space-1);
   padding-inline-start: var(--space-1);
   color: var(--fg-2);
   font-size: var(--text-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 .fm-task-timeline .track {
   position: relative;
@@ -85,6 +84,8 @@
 .fm-task-timeline .bar[data-bar="waiting-on-you"] {
   background: var(--warn);
 }
+.fm-task-timeline .bar[data-bar="waiting-on-work"],
+.fm-task-timeline .bar[data-bar="waiting-for-start"],
 .fm-task-timeline .bar[data-bar="waiting-in-line"] {
   background: var(--fg-3);
 }
@@ -94,7 +95,7 @@
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .fm-task-timeline .bar[data-bar="nothing-recorded"] {
-  border: 1px dashed var(--line-2);
+  border: 1px dashed var(--field-line, var(--line-2));
 }
 .fm-task-timeline .total {
   padding-inline-end: var(--space-1);
@@ -105,7 +106,7 @@
 }
 .fm-task-timeline .stretches {
   min-height: 1.5em;
-  margin-inline-start: 132px;
+  margin-inline-start: 148px;
   padding-inline: var(--space-2);
   color: var(--fg-3);
   font-family: var(--font-mono);

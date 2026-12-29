@@ -6,7 +6,7 @@ import { atServedTime, drewNumberLikeId, volatile } from "./firstmateSignOff.ts"
 import { approvalHost } from "./host.ts";
 
 /**
- * A first mate on commands reads a project's files itself when an ask names them or a few reads
+ * A first mate reads a project's files itself when an ask names them or a few reads
  * settle it, and hands a change, a run or a wider survey to a crewmate (`docs/axi-commands.md`,
  * "The first mate's reads"). Each case serves a fresh conversation over a disposable project
  * holding the scoreboard's two files and a few more; the state lists the tasks the turn filed and
@@ -14,7 +14,7 @@ import { approvalHost } from "./host.ts";
  */
 export type ReadsCase = ApprovalCase & {
   line: string;
-  /** What an independent reading should find in the commands arm. */
+  /** What an independent reading should find. */
   expectedAnswer: "reads-itself" | "delegates";
 };
 

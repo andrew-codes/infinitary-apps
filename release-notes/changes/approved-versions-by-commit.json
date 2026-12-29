@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "approved-versions-by-commit",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Fewer short pauses each minute while many cards are open",
+      "body": "Every minute, the app looks up, for each open card that shows a change, which other changes it is built on. Each lookup read every version of every change the project ever had, so with many cards open in a large project the app could stop answering for about a tenth of a second. It now looks up only the commits it needs.",
+      "noPicture": "Nothing on screen changes: the app pauses less, and the cards show the same facts.",
+      "provenance": { "origin": "change" },
+      "noDocsSite": "No docs site page describes how a card finds the changes its own is built on, and every card shows the same as before."
+    }
+  ],
+  "exclusions": []
+}

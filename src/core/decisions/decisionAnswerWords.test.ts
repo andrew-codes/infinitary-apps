@@ -21,6 +21,7 @@ import { CARD_READINGS } from "./cardReader";
 import { CORRECTION_QUESTION } from "./correctionQuestion";
 import { EVENT_SCREEN_QUESTION } from "./eventScreen";
 import { mergeQuestion, readingQuestion } from "./mergeQuestion";
+import { wordsQuestion } from "./mergeWords";
 import { tagQuestions } from "./tagQuestion";
 
 /**
@@ -99,6 +100,9 @@ const ASKED: Record<DecisionUseId, Record<string, DecisionQuestion>[]> = {
     },
     {
       reading: readingQuestion({ id: "d-radar-low" }),
+    },
+    {
+      words: wordsQuestion({ id: "d-radar-low" }),
     },
   ],
   tags: [

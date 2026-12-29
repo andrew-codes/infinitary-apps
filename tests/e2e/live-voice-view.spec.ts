@@ -4,12 +4,13 @@ import { CardStore } from "../../src/core/storage/cardStore";
 import { openDatabase } from "../../src/core/storage/db";
 import * as m from "../../src/shared/i18n/messages.generated";
 import type { CallLive } from "../../src/shared/liveVoice";
-import { seedGrokVoicePicked } from "../helpers/liveVoiceHome";
+import { cardInFront, seedGrokVoicePicked } from "../helpers/liveVoiceHome";
 import { scratchDir } from "../helpers/scratchDirs";
 import { DICTATION_KEY, holdPastTheHold, voiceSettled } from "./dictation";
 import { type LaunchedApp, launchApp } from "./launch";
 import { startMockProvider } from "./mockProvider";
 import { promptInput } from "./prompt";
+import { joinByLink } from "./replacedPage";
 import { provideSpeech, waitForSpeechCapture } from "./speech";
 import { cardReply, shownCard } from "./stack";
 import { focusOn, pressKey, pressWindowKey, runFromSearch } from "./windowKeys";
@@ -74,9 +75,7 @@ async function press(control: Locator): Promise<void> {
 /** Joins `view` to `home`, as a link pasted in Devices does; joining starts the window over. */
 async function joinTo(view: Page, home: Page): Promise<void> {
   const invite = await home.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
-  await view.evaluate((link) => {
-    void window.infinitary.devices.join(link);
-  }, invite.link);
+  await joinByLink(view, invite.link);
   await expect(contactOf(view)).toHaveAttribute("data-remote-control", "in-reach");
 }
 const contactOf = (view: Page) => view.locator("[data-remote-control]");
@@ -185,7 +184,7 @@ test("another computer holds the same call with its own card, and loses it with 
       await press(callButton(view));
       await expect(callRow(view)).toHaveAttribute("data-call-row", "live");
       expect(voice.urls).toHaveLength(1);
-      await expect.poll(() => voice.instructions()).toContain(CARDS.harbour);
+      await expect.poll(() => voice.instructions()).toContain(cardInFront(CARDS.harbour));
       expect(await microphoneOpens(view)).toBe(true);
     });
 
@@ -201,8 +200,8 @@ test("another computer holds the same call with its own card, and loses it with 
         );
       await runFromSearch(airApp, view, "cards.next");
       await expect(shownCard(view, CARDS.tide)).toBeVisible();
-      await expect.poll(() => voice.instructions()).toContain(CARDS.tide);
-      expect(voice.instructions()).not.toContain(CARDS.harbour);
+      await expect.poll(() => voice.instructions()).toContain(cardInFront(CARDS.tide));
+      expect(voice.instructions()).not.toContain(cardInFront(CARDS.harbour));
       expect(await heard(pro.page)).toEqual([]);
       await view.screenshot({ path: test.info().outputPath("call-from-another-computer.png") });
     });

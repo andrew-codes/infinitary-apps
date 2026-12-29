@@ -35,9 +35,9 @@ export function reviewPick(
     reviewId: string;
     brief: string;
     shape: WorkShape;
-    route: Pick<RouteOptions, "avoidProvider" | "images">;
+    route: Pick<RouteOptions, "avoidProvider" | "avoidAlso" | "images">;
     started: ReviewStart;
-    /** The words the person sent with a Critique press. */
+    /** The words the person sent with a Critique or Advise press. */
     words?: string;
   },
 ): Promise<ReviewPick | undefined> {

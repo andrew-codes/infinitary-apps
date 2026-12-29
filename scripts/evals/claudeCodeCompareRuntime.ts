@@ -2,11 +2,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AccountRecord } from "../../src/core/pi/accountRecord.ts";
 import type { AccountModel, Options } from "./runner.ts";
-import { COMPARE_LIMITS, COMPARE_MODEL } from "./claudeCodeCompareScore.ts";
+import type { SeatName } from "./claudeCodeCompareChange.ts";
+import { COMPARE_LIMITS, COMPARE_MODEL, ROUND_INPUT_LIMIT } from "./claudeCodeCompareScore.ts";
 import { type GateRequest, type InputGate, startInputGate } from "./inputGate.ts";
 
-export type CompareSeat = "firstmate" | "infinitary" | "plain";
-export type CompareCase = { group: string; seat: CompareSeat; digest: string };
+export type CompareSeat = SeatName;
+export type CompareCase = { group: string; seat: CompareSeat; digest: string; identity: string };
 export type MeteredPhase = {
   env: InputGate["env"];
   remainingMs: number;
@@ -74,7 +75,7 @@ export function comparisonMeter(ceiling: number, options: Options, upstream?: st
         if (phase.blocked) return phase.blocked;
         const reason = gate.totals().closedBy;
         if (reason === "request-ceiling") return "model call limit";
-        if (reason === "ceiling") return gate.totals().ceiling < COMPARE_LIMITS.inputTokens ? "round input limit" : "input token limit";
+        if (reason === "ceiling") return gate.totals().ceiling < COMPARE_LIMITS.inputTokens ? ROUND_INPUT_LIMIT : "input token limit";
         if (reason) return `input gate refusal: ${reason}`;
         return remainingMs <= 0 ? "trial time limit" : undefined;
       };

@@ -1,6 +1,7 @@
 import { cardSchema } from "@shared/cards";
 import { describe, expect, it } from "vitest";
-import { cardNote } from "./cardNote";
+import { CARD_GOES_ON } from "../prompts/liveVoiceCall";
+import { cardNote, cardNoteOf } from "./cardNote";
 
 /**
  * INF-15539: on a call the voice gets the card in front's title, words and
@@ -144,5 +145,55 @@ describe("the card note a call gives the voice", () => {
         'release_name (text, "Release name"); now "Blue". ' +
         'Its reply field holds: "Tell support first".',
     );
+  });
+
+  // INF-16689's approved plan with the captain's pick "The whole card by section, up to 16,000
+  // characters": every section by handle, kind and name with its words, and past that length the
+  // later ones by name only.
+  describe("given by section", () => {
+    const handles = (sections: readonly unknown[]) => sections.map((_, at) => `s${at + 1}`);
+    const sectioned = (body: string) =>
+      cardNoteOf(
+        card({ title: "Markers", body, labels: [] }),
+        undefined,
+        undefined,
+        undefined,
+        handles,
+      ).text;
+
+    it("names each section by its handle, kind and name with the words under it", () => {
+      expect(sectioned(REVIEW.body)).toContain(
+        ['s1 heading "What the measurement found": - The largest team waited'].join(""),
+      );
+      expect(
+        sectioned(
+          "<p>Read this.</p><details><summary>For the builder</summary><p>First.</p><h3>Storage format</h3><p>One row.</p></details>",
+        ),
+      ).toBe(
+        'Title: "Markers". Read this.\ns1 folded section "For the builder": First.\ns2 heading "Storage format": One row. No buttons.',
+      );
+    });
+
+    it("gives a card longer than its length whole words up to it, then the later sections by name only", () => {
+      const sentence = "Each marker keeps the words it was put on and the place they stood in. ";
+      const body = Array.from(
+        { length: 12 },
+        (_, at) => `<h3>Part ${at + 1}</h3><p>${sentence.repeat(30)}</p>`,
+      ).join("");
+      const note = sectioned(body);
+      expect(note.length).toBeLessThanOrEqual(16_000);
+      // Seven parts of 2,130 characters fit whole; the next is cut and the rest are names.
+      expect(note.length).toBeGreaterThan(15_800);
+      const parts = note
+        .replace('Title: "Markers". ', "")
+        .split("\n")
+        .filter((line) => /^s\d+ heading/.test(line));
+      expect(parts.map((line) => line.split(" ")[0])).toEqual(
+        Array.from({ length: 12 }, (_, at) => `s${at + 1}`),
+      );
+      expect(parts[0]).toContain(sentence.repeat(30).trim());
+      expect(parts[10]).toBe('s11 heading "Part 11"');
+      expect(note).toContain(CARD_GOES_ON);
+    });
   });
 });

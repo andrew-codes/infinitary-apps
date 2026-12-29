@@ -93,7 +93,7 @@ describe("a started task moves to another computer (INF-1713, real git)", {
     // The record offers the move, and the crew line says how it would go.
     expect(h.supervisor.moves.computerMoveFacts(record())).toEqual({ movable: true });
     expect(h.supervisor.moves.awayFact(record())).toContain(
-      `On the captain's yes, move_task with leave_behind continues it`,
+      `On the captain's yes, infinitary-task-axi move with leave_behind continues it`,
     );
     const options = await h.supervisor.moves.moveOptions(h.taskId);
     expect(options).toMatchObject({

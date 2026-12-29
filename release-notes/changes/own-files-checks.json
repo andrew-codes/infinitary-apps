@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "own-files-checks",
+      "reason": "On a pushed branch, the Linux Secrets, shared card page and docs site checks start only when the branch's own files are on their lists; how the project itself is checked, nothing a person notices."
+    }
+  ]
+}

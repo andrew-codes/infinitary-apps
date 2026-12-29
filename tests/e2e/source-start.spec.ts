@@ -37,7 +37,9 @@ test("a source desktop opens with private state and a usable host bridge", async
       userData: userDataDir,
       sandboxDisabled: false,
     });
-    await expect(page.getByRole("textbox", { name: "Task prompt" })).toBeVisible();
+    // This profile has no subscription, so its first screen is the first launch, which keeps the
+    // message box hidden until one answers (docs/first-launch.md, "What a fresh install shows").
+    await expect(page.locator('[data-first-run-gate="open"]')).toBeVisible();
     const evidence = process.env.INFINITARY_SOURCE_EVIDENCE;
     if (evidence) {
       mkdirSync(evidence, { recursive: true });

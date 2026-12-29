@@ -27,7 +27,7 @@ const unreadDot: React.CSSProperties = {
   right: 6,
   width: 6,
   height: 6,
-  borderRadius: "var(--radius-pill)",
+  borderRadius: "50%",
   background: "var(--accent)",
   boxShadow: "0 0 0 2px var(--bg-0)",
   pointerEvents: "none",
@@ -232,6 +232,8 @@ export type CardStackProps = {
   envelopeHeight?: string;
   /** The switch between the stage's views, hung left of the pager. */
   viewSwitch?: CardViewSwitch | undefined;
+  /** Whether the stack may draw its lane; the phone layout keeps its pager beside the message box. */
+  lane?: boolean;
   /** The view this pager sits under; in columns it sits under the stack. */
   pagerView?: CardStageView;
 };
@@ -257,6 +259,7 @@ export function CardStack({
   style,
   envelopeHeight,
   viewSwitch,
+  lane = true,
   pagerView = "stack",
 }: CardStackProps) {
   const showCardCount = pagerView !== "stack";
@@ -281,7 +284,7 @@ export function CardStack({
       >
         <div style={{ position: "relative" }}>{children}</div>
       </div>
-      {drawsLane(count, viewSwitch) && (
+      {lane && drawsLane(count, viewSwitch) && (
         <div
           data-card-pager-lane=""
           data-card-pager={count > 1 ? "" : undefined}

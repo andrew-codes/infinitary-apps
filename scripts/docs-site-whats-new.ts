@@ -10,8 +10,9 @@ import {
   type NoteEntry,
   type ReleaseManifest,
 } from "../src/core/releaseNotes/catalog.ts";
-import { compareSemver, isStableVersion } from "../src/shared/semver.ts";
-import { ledgerProblems, run } from "./release-notes.ts";
+import { compareSemver, isAlphaVersion, isStableVersion } from "../src/shared/semver.ts";
+import type { NotInStable } from "../docs-site/not-in-stable.ts";
+import { ledgerProblems, manifestReader } from "./release-notes.ts";
 
 /**
  * The docs site's What's new pages (docs/docs-site.md, "Generated pages"),
@@ -29,13 +30,20 @@ import { ledgerProblems, run } from "./release-notes.ts";
  * needs full history and tags. The pages are not committed: a release is a
  * tag, not a commit, and the pages would be out of step after every one.
  *
- *   node scripts/docs-site-whats-new.ts   writes docs-site/src/content/docs/whats-new.md and whats-new/
+ * It also writes which pages describe a change no stable release holds yet,
+ * for the line under their title (docs/docs-site.md, "The line on a change
+ * no stable holds").
+ *
+ *   node scripts/docs-site-whats-new.ts   writes docs-site/src/content/docs/whats-new.md, whats-new/ and docs-site/src/not-in-stable.json
  */
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const WHATS_NEW_PAGE = "docs-site/src/content/docs/whats-new.md";
 /** Each stable's own page, one file per version; the folder holds nothing else, so each build replaces it whole. */
 export const RELEASE_PAGES = "docs-site/src/content/docs/whats-new";
+
+/** The changes no stable holds yet, by the page that describes them; the site's page title reads it. */
+export const NOT_IN_STABLE = "docs-site/src/not-in-stable.json";
 
 /** How many stable releases What's new shows, newest first: the rest are a line each in its index. */
 const STABLES_LISTED = 5;
@@ -191,16 +199,46 @@ export function releasePage(
   return `${lines.join("\n")}\n`;
 }
 
-function manifestOf(version: string, root: string): ListedRelease {
-  const committed = join(root, "release-notes", "releases", `${version}.json`);
-  const text = existsSync(committed)
-    ? readFileSync(committed, "utf8")
-    : run(["manifest", "--version", version, "--repo", root]);
-  return JSON.parse(text) as ListedRelease;
+/**
+ * The features and improvements no stable release holds, under each page
+ * their notes name, each with the first alpha that holds it, or null when no
+ * release does. Newest first on a page, so the ones no release holds lead.
+ */
+export function notInStable(
+  entries: Iterable<NoteEntry>,
+  stables: ListedRelease[],
+  alphas: ListedRelease[],
+): NotInStable {
+  const newest = (a: string, b: string) => compareSemver(b, a) ?? 0;
+  const held = new Set(stables.flatMap((release) => release.entryIds));
+  const firstAlpha = new Map<string, string>();
+  for (const { version, entryIds } of [...alphas].sort((a, b) => newest(a.version, b.version)))
+    for (const id of entryIds) firstAlpha.set(id, version);
+  const pages: NotInStable = {};
+  for (const { id, kind, title, docsSite } of entries) {
+    if ((kind !== "feature" && kind !== "improvement") || held.has(id)) continue;
+    for (const page of docsSite ?? [])
+      (pages[page] ??= []).push({ title, alpha: firstAlpha.get(id) ?? null });
+  }
+  for (const changes of Object.values(pages))
+    changes.sort((a, b) =>
+      a.alpha === null || b.alpha === null
+        ? Number(a.alpha !== null) - Number(b.alpha !== null)
+        : newest(a.alpha, b.alpha),
+    );
+  return pages;
 }
 
-/** Every stable release, newest first, each with the stable before it. */
-export function stableReleases(root = ROOT): StableRelease[] {
+type ReleaseReader = {
+  /** Every version published here: this checkout's release tags and the archived history's record. */
+  versions: string[];
+  git: (...args: string[]) => string;
+  /** Each release's record, in the order given: its committed manifest, or the one its tag derives. */
+  manifests: (versions: string[]) => ListedRelease[];
+};
+
+/** One reader serves the stables and the alphas, since deriving a record starts by resolving every tag. */
+export function releaseReader(root = ROOT): ReleaseReader {
   const git = (...args: string[]) =>
     execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   if (git("rev-parse", "--is-shallow-repository") === "true")
@@ -217,18 +255,58 @@ export function stableReleases(root = ROOT): StableRelease[] {
     const problems = ledgerProblems(root);
     if (problems.length > 0) throw new Error(problems.join("\n"));
   }
-  const versions = [...new Set([...tags, ...Object.keys(pins?.archive?.releases ?? {})])]
+  let derived: ReturnType<typeof manifestReader> | null = null;
+  return {
+    versions: [...new Set([...tags, ...Object.keys(pins?.archive?.releases ?? {})])],
+    git,
+    manifests: (versions) =>
+      versions.map((version) => {
+        const committed = join(root, "release-notes", "releases", `${version}.json`);
+        if (existsSync(committed)) return JSON.parse(readFileSync(committed, "utf8")) as ListedRelease;
+        derived ??= manifestReader(root);
+        return derived(version);
+      }),
+  };
+}
+
+/** Every stable release, newest first, each with the stable before it. */
+export function stableReleases(root = ROOT, reader = releaseReader(root)): StableRelease[] {
+  const versions = reader.versions
     .filter(isStableVersion)
     .sort((a, b) => compareSemver(b, a) ?? 0);
-  return versions.map((version, index) => {
-    const previous = versions[index + 1];
-    return { release: manifestOf(version, root), before: previous ? manifestOf(previous, root) : null };
-  });
+  const releases = reader.manifests(versions);
+  return releases.map((release, index) => ({ release, before: releases[index + 1] ?? null }));
+}
+
+/**
+ * The alphas that can hold a change no stable does: those whose commit is
+ * outside the newest stable's history, since a stable holds every change in
+ * its own. Deriving the hundreds of others took longer than the rest of the
+ * build's reading.
+ */
+export function alphasOutsideStable(reader: ReleaseReader): ListedRelease[] {
+  const tagged = new Set(reader.git("tag", "--list", "v*").split("\n"));
+  const stable = reader.versions
+    .filter((version) => isStableVersion(version) && tagged.has(`v${version}`))
+    .sort((a, b) => compareSemver(b, a) ?? 0)[0];
+  const outside = reader
+    .git("tag", "--list", "v*", ...(stable ? ["--no-merged", `v${stable}`] : []))
+    .split("\n")
+    .map((tag) => tag.slice(1))
+    .filter(isAlphaVersion);
+  return reader.manifests(outside);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const releases = stableReleases();
+  const reader = releaseReader();
+  const releases = stableReleases(ROOT, reader);
   const entries = ledgerEntries();
+  const pending = notInStable(
+    entries.values(),
+    releases.map(({ release }) => release),
+    alphasOutsideStable(reader),
+  );
+  writeFileSync(join(ROOT, NOT_IN_STABLE), `${JSON.stringify(pending, null, 2)}\n`);
   writeFileSync(join(ROOT, WHATS_NEW_PAGE), whatsNewPage(releases, entries));
   const folder = join(ROOT, RELEASE_PAGES);
   rmSync(folder, { recursive: true, force: true });
@@ -241,4 +319,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     written += 1;
   }
   console.log(`wrote ${WHATS_NEW_PAGE} and ${written} pages in ${RELEASE_PAGES}/`);
+  console.log(`wrote ${NOT_IN_STABLE}: ${Object.keys(pending).length} pages describe a change no stable release holds`);
 }

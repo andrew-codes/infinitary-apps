@@ -1,15 +1,17 @@
+import { type CardAnswer } from "../../../src/shared/cardAnswers";
 import { type Card, cardAnswersSchema, cardQuestionsSchema, isPlayableBody, splitSettleFacts, takesTaskFacts } from "../../../src/shared/cards";
-import { cardDataName, cardDataNames, demoSources, isReadableLogSource, logSources, playableSoundKind, soundSources, viewablePictures } from "../../../src/shared/cardPictures";
+import { decodedPiece, readCardLibraryPieces } from "../../../src/shared/cardLibraryRead";
+import { cardDataName, cardDataNames, cardLibraryName, demoSources, isReadableLogSource, logSources, parseCardLibraryFileName, playableSoundKind, soundSources, viewablePictures } from "../../../src/shared/cardPictures";
 import { ACTION_VALUE_MAX_BYTES, frameMessageSchema, frameRequestSchema, type FrameAnswers, type FrameMessage } from "../../../src/shared/plugins/bridge";
 import { FRAME_SANDBOX, frameCsp } from "../../../src/shared/plugins/containment";
 import { buildFrameDocument, type FrameTheme } from "../../../src/shared/plugins/frameDocument";
-import { guardFrameScripts } from "../../../src/shared/plugins/frameBodyGuard";
+import { cardLibraryNames, guardFrameScripts } from "../../../src/shared/plugins/frameBodyGuard";
 import { isSafeCardHref } from "../../../src/shared/linkify";
 import { taskKeysIn } from "../../../src/shared/taskKeys";
 import { cardBodyHtml, cardBodyMarkup, cardStylesheet, expandedStamp } from "../../../src/renderer/src/cards/prototypeSrcdoc";
 import { type CardNote, cardNoteSchema, cardNotesSchema } from "../../../src/shared/cardNotes";
 import { noteTarget, pickedNote } from "../../../src/shared/cardNoteTargets";
-import { cardNavigationParts, type NavigationPart } from "../../../src/shared/cardParts";
+import { cardNoteParts, type NavigationPart } from "../../../src/shared/cardParts";
 import { setCurrentLanguage } from "../../../src/shared/i18n/current";
 import { wordSaidBody } from "../../../src/shared/i18n/said";
 import { appBodyOf } from "../../../src/shared/welcome";
@@ -22,6 +24,7 @@ import { sharePreviewPage } from "../../../src/renderer/src/cards/share/previewP
 import { pageScheme } from "./pageScheme";
 import { phoneReads } from "./phoneReads";
 import { phonePressRule } from "./pressRule";
+import { sha256Hex, sha256Pin } from "./sha256";
 import { phoneTextRule, textScale } from "./textSize";
 import { type PhoneColorTheme, phoneThemeRule } from "./themeRule";
 
@@ -37,6 +40,7 @@ declare global {
       expanded(index: number, state: string): void; textScale(value: number): void; pressMoved(): void;
       fill(answers: unknown): boolean;
       reads(value: CardReads): void; push(channel: string, payload: unknown): void; resync(): void;
+      privateSites(sites: string[]): void;
       votes(value: unknown): void; preview(value: Preview): Promise<void>; stylesheet(): string;
     };
   }
@@ -70,6 +74,11 @@ type Input = {
    * author's vote drawing, as the Mac's does, and `phoneCard.votes` hands it the counts.
    */
   votes?: boolean;
+  /**
+   * #660: the captain's Private sites list as the phone heard it from the computer, so plain http to a name it covers
+   * links and opens from the body, as on the Mac (src/shared/linkify.ts); `phoneCard.privateSites` hands each change.
+   */
+  privateSites?: string[];
 } & CardReads;
 /**
  * The Share panel's finished page (docs/card-links.md, "Sharing from a phone"): the copy the computer built, drawn as the
@@ -97,6 +106,24 @@ type Revealed = { top: number; height: number } | "missing" | "unavailable";
 type QuestionAsk = { step: 1 | -1; unpicked: boolean; keyboard: boolean };
 /** Where a step went: the box of the question now marked, `end` past the last one, or `none` when the body asks none. */
 type Questioned = { top: number; height: number } | "end" | "none";
+/** A code library or binary file the body names, a piece at a time through native code, from the computer's kept copy. */
+const library = (name: string) => readCardLibraryPieces(async (offset) =>
+  decodedPiece(await native({ type: "library", name, offset }) as { size: number; data: string }));
+/**
+ * Each code library a body runs, by name (docs/card-authoring.md, "Code and binary files by reference"). Its bytes must be
+ * the ones its name was minted from, as on the Mac (`cardLibraryTexts`), so what this page pins is what the computer checked.
+ */
+async function libraryTexts(names: readonly string[]): Promise<Map<string, string>> {
+  const texts = new Map<string, string>();
+  for (const name of names) {
+    const bytes = await library(name);
+    if (sha256Hex(bytes).slice(0, 32) !== parseCardLibraryFileName(name)?.hex) throw fail("This card's code could not be read.");
+    texts.set(name, new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
+  }
+  return texts;
+}
+/** Counts the mounts, so one that waited for a library never draws over a newer one. */
+let mounts = 0;
 /** The phone's own stamp, which the bridge's reveal asks for, as the Mac's revision navigation writes its offer. */
 const OFFER = "phone";
 const native = (message: unknown) => window.webkit.messageHandlers.cardHost.postMessage(message);
@@ -123,6 +150,7 @@ const sendVotes = () => {
 let handedBack: { index: number; state: string } | undefined;
 let bodyDrawn = false;
 let linked: string[] = [];
+let privateSites: string[] = [];
 /** The body whose first drawing had this page's accessibility tree rebuilt (`rebuildsAccessibility`). */
 let rebuiltFor: string | undefined;
 /**
@@ -164,6 +192,19 @@ const reads = phoneReads((channel, args) => native({ type: "ask", channel, args 
 /** Whether the body's document reuses its last value (`ready`'s `reuseReads`), as the desktop's controller reads it. */
 let reuseReads = false;
 const subscriptions = new FrameSubscriptions(reads.executor, (message) => frame?.contentWindow?.postMessage(message, "*"), () => reuseReads);
+/**
+ * The documents this mount's frame showed before its current one, so a message an old document queued before its reload
+ * never takes the frame back; bounded, as the Mac's frame controller bounds its own.
+ */
+const retired = new Set<string>();
+/** The answers the body last reported, which a document the body's own code reloaded starts from instead of the mount's. */
+let heard: CardAnswer[] | undefined;
+function reborn(gone: string) {
+  retired.add(gone);
+  const oldest = retired.size > 32 ? retired.values().next().value : undefined;
+  if (oldest !== undefined) retired.delete(oldest);
+  subscriptions.drop();
+}
 /** What the body may read now: the mount's declaration, then each the card's changes hand it. */
 let declaration: FrameReadDeclaration = declared({});
 function declared(value: CardReads): FrameReadDeclaration {
@@ -180,12 +221,15 @@ window.addEventListener("message", (event: MessageEvent) => {
   const message = parsed.data;
   if (previewRevision !== undefined) { previewHeard(message); return; }
   if (message.type === "ready") {
-    if (documentID || !message.document) return;
+    if (!message.document || message.document === documentID || retired.has(message.document)) return;
+    // The body's own code can reload its frame, as a Restart button does: the new document is the one that answers from
+    // here on, as the Mac's frame controller takes it, so the old one's reads end and the captain's picks so far fill it.
+    if (documentID) reborn(documentID);
     documentID = message.document;
     reuseReads = message.reuseReads === true;
     // INF-1338: the body can answer a ping from here on, so the native watchdog starts counting its own answers.
     void native({ type: "ready" }).catch(() => {});
-    send({ type: "form", fill: cardAnswersSchema.parse(input.fill ?? []), readOnly: input.readOnly });
+    send({ type: "form", fill: heard ?? cardAnswersSchema.parse(input.fill ?? []), readOnly: input.readOnly });
     // INF-3881: a part such as the map opens live in a cover of its own (`inf.expand`); inside the cover the same call
     // only tells the phone where the part now stands.
     // A card that may still be answered plays its sound clips in the strip under its body, so the bridge draws their
@@ -195,6 +239,7 @@ window.addEventListener("message", (event: MessageEvent) => {
     send({ type: "width", width: input.width });
     // A Text Size change while the body loaded reaches it before it draws.
     send({ type: "text-scale", scale });
+    send({ type: "sites", sites: privateSites });
     if (linked.length > 0) send({ type: "tasks", keys: linked });
     // INF-1562: a picture comes over the connection and waits while the computer is out of reach, so the body draws
     // and takes its height without it; WebKit's fonts.ready alone would wait for every picture.
@@ -209,6 +254,8 @@ window.addEventListener("message", (event: MessageEvent) => {
       const questions = cardQuestionsSchema.safeParse(raw);
       const answers = { ...reading, ...(questions.success ? { questions: questions.data } : { questionsGap: "invalid" as const }) };
       void native({ type: "answers", reading: answers }).catch(() => {});
+      const kept = cardAnswersSchema.safeParse(reading.answers);
+      if (kept.success) heard = kept.data;
       if (message.seq !== undefined) {
         const collection = collections.get(message.seq);
         if (collection) { clearTimeout(collection.timer); collections.delete(message.seq); collection.resolve(answers); }
@@ -246,6 +293,14 @@ window.addEventListener("message", (event: MessageEvent) => {
         const name = cardDataName(request.data.src);
         if (!name || !cardDataNames(input.body).includes(name)) { reply(false, "This card names no such data file."); return; }
         void native({ type: "data", name }).then((text) => reply(true, text), (error) => reply(false, error));
+        break;
+      }
+      // A binary file the body names, its bytes in a buffer of the frame's own.
+      if (request.success && request.data.verb === "bytes") {
+        const name = cardLibraryName(request.data.src, "bin");
+        if (!name || !cardLibraryNames(input.body).binary.includes(name)) { reply(false, "This card names no such binary file."); return; }
+        const asked = documentID;
+        void library(name).then((bytes) => { if (documentID === asked) reply(true, bytes.buffer); }, (error) => reply(false, error));
         break;
       }
       if (!request.success || request.data.verb !== "action" || input.readOnly || !input.actions.includes(request.data.action)) {
@@ -288,7 +343,7 @@ window.addEventListener("message", (event: MessageEvent) => {
       break;
     // INF-1524: a link opens in the phone's own browser, a draft goes to the message box and a key opens its record.
     case "link":
-      if (pressed() && isSafeCardHref(message.href)) void native({ type: "link", href: message.href }).catch(() => {});
+      if (pressed() && isSafeCardHref(message.href, privateSites)) void native({ type: "link", href: message.href }).catch(() => {});
       break;
     case "draft":
       if (pressed()) void native({ type: "draft", text: message.text }).catch(() => {});
@@ -356,59 +411,75 @@ function previewHeard(message: FrameMessage) {
   }
 }
 
+/** Draws the body in a frame of its own; `mount` is this drawing's place in `mounts`. */
+async function draw(given: Input, mount: number): Promise<void> {
+  // The Mac's `useWordedBody` (PrototypeBody.tsx): a body the app wrote itself, in the phone's language, or each
+  // saved fact worded in it, the change marks moved with the words (docs/i18n.md, "Saved facts").
+  setCurrentLanguage(given.language ?? "en");
+  const app = appBodyOf(given.body);
+  const worded = app === undefined ? wordSaidBody(given.body) : { body: app, at: () => 0 };
+  const value = worded.body === given.body ? given : { ...given, body: worded.body, ...(given.marks ? { marks: given.marks.map(worded.at) } : {}) };
+  input = value;
+  privateSites = value.privateSites ?? [];
+  previewRevision = undefined;
+  if (!value.votes) voteInput = undefined;
+  scale = textScale(value.textScale);
+  subscriptions.drop();
+  heard = undefined;
+  declaration = declared(value);
+  // The Mac's split: a settle card's fact strip stands beside its choices, and the body shows the rest.
+  const split = value.card && takesTaskFacts(value.card) ? splitSettleFacts(value.body) : undefined;
+  const marks = (value.marks ?? []).map((mark) => (split && mark > split.at ? mark - split.facts.length : mark));
+  linked = value.keys?.length ? taskKeysIn(value.body).filter((key) => value.keys!.includes(key)) : [];
+  void native({ type: "mounted", facts: split?.facts ?? null }).catch(() => {});
+  // INF-3296: the body carries the stamp the bridge's reveal asks for, as the Mac's revision navigation writes it,
+  // after every part, so no part's offset moves. A plain-words body is drawn as the Mac draws it, its paragraphs parts.
+  const shown = split?.body ?? value.body;
+  // INF-3881: a cover's copy opens with its part's stamp before the body, so the part reads it as it starts.
+  const cover = value.expanded ? expandedStamp(value.expanded.index, value.expanded.state) : "";
+  const drawn = `${cover}${cardBodyHtml(shown)}<i hidden data-inf-revision-offer="${OFFER}"></i>`;
+  const toRendered = (start: number) => (split && start > split.at ? start - split.facts.length : start);
+  notes = { parts: cardNoteParts(drawn), source: cardBodyHtml(value.body), toRendered, queued: [] };
+  pointing = false;
+  selectionAsked = false;
+  // The Mac's card mount (frameMounts.ts): each script the body runs opens with the frame's WebRTC guard, and only
+  // those texts are pinned, never an event attribute or a data block (INF-14701, frameBodyGuard.ts).
+  const markup = cardBodyMarkup(drawn, cardBodyHtml(shown) === shown && !cover ? marks : []).html;
+  // The page answers the watchdog's pings while a library comes over a slow connection, so the wait is never a stall.
+  const code = await libraryTexts(cardLibraryNames(markup).code);
+  if (mount !== mounts) return;
+  const body = guardFrameScripts(markup, code);
+  const hashes = body.scripts.map(sha256Pin);
+  // A shared card also runs the author's vote drawing, the app's own pinned script, as the Mac's frame mount adds it.
+  const document = buildFrameDocument({ csp: `${frameCsp(value.votes ? [...hashes, FRAME_VOTE_AUTHOR_SHA256] : hashes, undefined, body.webAssembly)}; base-uri 'none'; form-action 'none'`,
+    theme: value.theme, style: `${cardStylesheet()}${phoneTextRule(scale)}${phonePressRule()}${phoneThemeRule(value.theme, value.colorTheme)}`, html: body.html,
+    ...(value.votes ? { script: FRAME_VOTE_AUTHOR_SCRIPT } : {}) });
+  pageScheme(value.theme);
+  frame = window.document.createElement("iframe");
+  frame.title = "Card body";
+  frame.setAttribute("sandbox", FRAME_SANDBOX);
+  frame.style.cssText = value.expanded ? "display:block;width:100%;height:100%;border:0" : "display:block;width:100%;height:48px;border:0";
+  if (value.expanded) window.document.documentElement.style.height = window.document.body.style.height = "100%";
+  // INF-6865: a face's frame grows to its body, so the card's own scroller is the only one. WebKit can keep a frame's
+  // inner scroller measured at a stale height after a revision in place (folded sections with marked parts, read at
+  // the card's end); that scroller then takes the swipe, slides the words up inside the frame and leaves the choices
+  // out of reach. The frame never scrolls sideways either, as on the Mac: a table wider than the card scrolls in its
+  // own box instead (CARD_TABLE_STYLE), and a drag that starts on it is the body's (CardClaims, CardBodyTouches).
+  else frame.setAttribute("scrolling", "no");
+  // INF-1263 / INF-1651: native code keeps the web view out of reach and out of accessibility until it holds the
+  // drawn body's height. Hiding the frame here would stick on iOS 27.0, which never exposes the body again.
+  frame.srcdoc = document;
+  window.document.body.replaceChildren(frame);
+}
+
 window.phoneCard = {
   async mount(given) {
-    // The Mac's `useWordedBody` (PrototypeBody.tsx): a body the app wrote itself, in the phone's language, or each
-    // saved fact worded in it, the change marks moved with the words (docs/i18n.md, "Saved facts").
-    setCurrentLanguage(given.language ?? "en");
-    const app = appBodyOf(given.body);
-    const worded = app === undefined ? wordSaidBody(given.body) : { body: app, at: () => 0 };
-    const value = worded.body === given.body ? given : { ...given, body: worded.body, ...(given.marks ? { marks: given.marks.map(worded.at) } : {}) };
-    input = value;
-    previewRevision = undefined;
-    if (!value.votes) voteInput = undefined;
-    scale = textScale(value.textScale);
-    subscriptions.drop();
-    declaration = declared(value);
-    // The Mac's split: a settle card's fact strip stands beside its choices, and the body shows the rest.
-    const split = value.card && takesTaskFacts(value.card) ? splitSettleFacts(value.body) : undefined;
-    const marks = (value.marks ?? []).map((mark) => (split && mark > split.at ? mark - split.facts.length : mark));
-    linked = value.keys?.length ? taskKeysIn(value.body).filter((key) => value.keys!.includes(key)) : [];
-    void native({ type: "mounted", facts: split?.facts ?? null }).catch(() => {});
-    // INF-3296: the body carries the stamp the bridge's reveal asks for, as the Mac's revision navigation writes it,
-    // after every part, so no part's offset moves. A plain-words body is drawn as the Mac draws it, its paragraphs parts.
-    const shown = split?.body ?? value.body;
-    // INF-3881: a cover's copy opens with its part's stamp before the body, so the part reads it as it starts.
-    const cover = value.expanded ? expandedStamp(value.expanded.index, value.expanded.state) : "";
-    const drawn = `${cover}${cardBodyHtml(shown)}<i hidden data-inf-revision-offer="${OFFER}"></i>`;
-    const toRendered = (start: number) => (split && start > split.at ? start - split.facts.length : start);
-    notes = { parts: cardNavigationParts(drawn), source: cardBodyHtml(value.body), toRendered, queued: [] };
-    pointing = false;
-    selectionAsked = false;
-    // The Mac's card mount (frameMounts.ts): each script the body runs opens with the frame's WebRTC guard, and only
-    // those texts are pinned, never an event attribute or a data block (INF-14701, frameBodyGuard.ts).
-    const body = guardFrameScripts(cardBodyMarkup(drawn, cardBodyHtml(shown) === shown && !cover ? marks : []).html);
-    const hashes = await native({ type: "hash", scripts: body.scripts }) as string[];
-    // A shared card also runs the author's vote drawing, the app's own pinned script, as the Mac's frame mount adds it.
-    const document = buildFrameDocument({ csp: `${frameCsp(value.votes ? [...hashes, FRAME_VOTE_AUTHOR_SHA256] : hashes)}; base-uri 'none'; form-action 'none'`,
-      theme: value.theme, style: `${cardStylesheet()}${phoneTextRule(scale)}${phonePressRule()}${phoneThemeRule(value.theme, value.colorTheme)}`, html: body.html,
-      ...(value.votes ? { script: FRAME_VOTE_AUTHOR_SCRIPT } : {}) });
-    pageScheme(value.theme);
-    frame = window.document.createElement("iframe");
-    frame.title = "Card body";
-    frame.setAttribute("sandbox", FRAME_SANDBOX);
-    frame.style.cssText = value.expanded ? "display:block;width:100%;height:100%;border:0" : "display:block;width:100%;height:48px;border:0";
-    if (value.expanded) window.document.documentElement.style.height = window.document.body.style.height = "100%";
-    // INF-6865: a face's frame grows to its body, so the card's own scroller is the only one. WebKit can keep a frame's
-    // inner scroller measured at a stale height after a revision in place (folded sections with marked parts, read at
-    // the card's end); that scroller then takes the swipe, slides the words up inside the frame and leaves the choices
-    // out of reach. The frame never scrolls sideways either, as on the Mac: a table wider than the card scrolls in its
-    // own box instead (CARD_TABLE_STYLE), and a drag that starts on it is the body's (CardClaims, CardBodyTouches).
-    else frame.setAttribute("scrolling", "no");
-    // INF-1263 / INF-1651: native code keeps the web view out of reach and out of accessibility until it holds the
-    // drawn body's height. Hiding the frame here would stick on iOS 27.0, which never exposes the body again.
-    frame.srcdoc = document;
-    window.document.body.replaceChildren(frame);
+    const mount = ++mounts;
+    try { await draw(given, mount); } catch (error) {
+      // Android's page never hears this rejection, so whatever stopped the drawing, the page says so and the card offers Retry.
+      if (mount === mounts) void native({ type: "unread" }).catch(() => {});
+      throw error;
+    }
   },
   collect() {
     if (!documentID) return Promise.reject(fail("This card is still drawing. Try again once it is ready."));
@@ -469,6 +540,7 @@ window.phoneCard = {
     const answers = cardAnswersSchema.safeParse(value);
     if (!answers.success || input.readOnly || input.expanded) return false;
     if (!documentID) { input = { ...input, fill: answers.data }; return false; }
+    heard = answers.data;
     send({ type: "fill", answers: answers.data });
     return true;
   },
@@ -482,6 +554,11 @@ window.phoneCard = {
   // A push from the computer, or a reload of what the phone held, which the card's live reads read again on.
   push(channel, payload) { reads.push(channel, payload); },
   resync() { reads.resync(); },
+  // #660: the list changed at the computer; the body links and unlinks its plain http addresses by it.
+  privateSites(sites) {
+    privateSites = sites.filter((site) => typeof site === "string");
+    if (documentID) send({ type: "sites", sites: privateSites });
+  },
   // The shared card's counts changed, or first came: the frame draws them beside its options.
   votes(value) {
     const parsed = cardLinkInputSchema.safeParse(value);

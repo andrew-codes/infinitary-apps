@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "applied-project-change-stays-applied",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A project runbook or panel change you apply no longer shows as waiting again",
+      "body": "When you chose Apply on a change to a project's own runbook or panel just as the app was checking that project's files, the change took effect but could show as waiting for Apply again until the project's next change. The app now finishes one before it starts the other, so an applied change stays applied in Settings on your computer and your phone.",
+      "noPicture": "No view changes: an applied change's row looks as it already did; it no longer returns to waiting.",
+      "noDocsSite": "The project files page already says Apply puts a waiting change into effect; this fix makes that hold while the app reads the project's files.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

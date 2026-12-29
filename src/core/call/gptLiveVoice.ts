@@ -18,6 +18,7 @@ import {
   REFUSED_SETUP,
   RETOLD_BYTES,
   recentTurns,
+  type SessionFields,
   type Socket,
   socketClosed,
   untilReady,
@@ -104,6 +105,8 @@ export async function openGptLiveVoice(input: {
   events: VoiceEvents;
   /** What a session opened partway through the call starts from. */
   carry?: Carry;
+  /** Only the speaker: GPT-Live takes no speed, and its eagerness stays low. */
+  fields?: Pick<SessionFields, "speaker">;
 }): Promise<VoiceSession> {
   const { socket, events, carry } = input;
   const format = { type: "audio/pcm", rate: 24_000 };
@@ -147,7 +150,7 @@ export async function openGptLiveVoice(input: {
             model: input.model,
             instructions: marking,
             ...(history.length > 0 ? { input: history } : {}),
-            audio: { format, output: { voice: "marin" } },
+            audio: { format, output: { voice: input.fields?.speaker ?? "marin" } },
             // At its default eagerness GPT-Live can begin answering "What's the
             // next card?" as "next" ends, describe the card in front and mark
             // nothing; at low, 1.2 waited for the whole request in live replay
@@ -316,6 +319,8 @@ export async function openGptLiveVoice(input: {
       if (audio.length > 0)
         send({ type: "session.input_audio.append", audio: audio.toString("base64") });
     },
+    // GPT-Live calls no tool, so it never presses a handle: the cards list
+    // a moving call gives (`setCard`'s second argument) is never sent to it.
     setCard(note) {
       // Every call starts with no card, and a note saying so talks over the
       // words the session opened with.

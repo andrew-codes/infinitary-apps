@@ -16,18 +16,27 @@ export const MAC_UNIT_FILES = [
   "src/main/host/claudeKeychainAccess.integration.test.ts",
   // macOS's own sample tool reading the test's stuck main thread.
   "src/core/freeze/nativeSample.integration.test.ts",
+  // The same tool telling a real program held in open from one that goes on.
+  "src/core/privacy/heldInOpen.integration.test.ts",
   // The kernel's answer for whether the test's own main thread is ready to run.
   "src/core/freeze/readyTime.integration.test.ts",
   // The kernel's memory answers beside the vm_stat and sysctl they replace.
   "src/main/host/macMemoryNative.integration.test.ts",
+  // The kernel's answer for which file a program runs once an install moved it away.
+  "src/main/installedCopy.integration.test.ts",
   // The kernel's physical footprint of a real program, and a heavy run's peak read from it.
   "src/core/placed/processResources.integration.test.ts",
   "src/core/placed/loadPeak.integration.test.ts",
+  // The graphics driver's entries beside the ioreg that prints them.
+  "src/core/placed/macGraphics.integration.test.ts",
   // APFS cloning and macOS filesystem behavior.
   "src/core/folderMove/copy.test.ts",
   "src/core/folderMove/move.test.ts",
   "tests/install-clones.test.ts",
+  "tests/copy-record.integration.test.ts",
   "src/core/tasks/restingTaskFiles.integration.test.ts",
+  // lsof's own fields for whether a stand-in virtual machine writes outside a task's folders.
+  "src/core/tasks/leftoverPrograms.integration.test.ts",
   "src/core/workspace/sharedFiles.integration.test.ts",
   "src/core/workspace/sharedFiles.bounded.test.ts",
   "src/core/standby/keeperClones.integration.test.ts",
@@ -37,6 +46,7 @@ export const MAC_UNIT_FILES = [
   "src/core/utilityQos.test.ts",
   "src/core/jobs/jobManager.test.ts",
   "src/core/workspace/git.test.ts",
+  "src/core/workspace/gitHooksOff.integration.test.ts",
   "src/core/workspace/worktreeSeeds.integration.test.ts",
   "src/core/devices/relay.test.ts",
   "src/core/devices/remoteLogin.test.ts",
@@ -54,12 +64,18 @@ export const MAC_UNIT_FILES = [
   // The automatic fseventsd restart's reader and its program: the reader answers nothing off
   // macOS, and the program is built only on a Mac (scripts/build-load-supervisor.ts).
   "src/core/placed/fseventsdAutoRestart.integration.test.ts",
+  // The folder watch program, which only a Mac builds and watches through.
+  "src/core/folderWatch.integration.test.ts",
   // Native same-group fork/exec, macOS birth identities and receipt cancellation.
   "src/core/placed/loadLine.integration.test.ts",
   // The heavy-run wrapper's fork, whose group race only macOS has, under its own bash 3.2.
   "src/core/placed/loadWrapper.integration.test.ts",
+  // A waiting run the system refuses a process: bash 3.2 ends at once, where Linux's tries again first.
+  "src/core/placed/loadRefusedStart.integration.test.ts",
   // The disk floor reads native descriptors and process stops.
   "src/core/placed/diskBrake.integration.test.ts",
+  // The guard's reading, wake and end of a server macOS paused (task_suspend, pid_suspend).
+  "src/core/silence/guardProcess.integration.test.ts",
   // Idle disk diagnosis samples native Mac process identities only on demand.
   "src/core/placed/diskWatch.integration.test.ts",
   // The cleanup looks' process reads on a Mac: BSD ps, whose comm column shows a
@@ -97,14 +113,13 @@ export const MAC_UNIT_FILES = [
   // The live Mac catalog retains its existing offline/opt-in behavior; a merge
   // batch runs it apart, as a warning (LIVE_CATALOG_PROBE below).
   "src/core/pi/piCatalogProbe.test.ts",
-  // The installed Google Chrome: the full check's Linux machines have no display,
-  // so each file's Chrome cases skip there and run in this lane alone, among them
-  // the zoomed window in the Dock, which only a Mac's Chrome reads as maximized.
+  // The installed Google Chrome with windows, which the engine gives it on a Mac
+  // and never on Linux, among them the zoomed window in the Dock, which only a
+  // Mac's Chrome reads as maximized.
   "src/main/host/chrome/chromeEngine.integration.test.ts",
   "src/main/host/chrome/chromeEngine.ownBrowser.integration.test.ts",
   "src/main/host/chrome/chromeEngine.profiles.integration.test.ts",
-  // The installed Google Chrome with a screen, which no Linux test group has;
-  // the file skips where Chrome is not installed.
+  // The same Chrome; the file skips where it is not installed.
   "src/main/host/chrome/chromeReach.integration.test.ts",
 ] as const;
 

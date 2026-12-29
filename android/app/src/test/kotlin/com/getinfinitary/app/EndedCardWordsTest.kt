@@ -44,6 +44,15 @@ class EndedCardWordsTest {
         assertEquals("Fermer", ended.noteDoneLabel)
     }
 
+    /** INF-18590: a question its task's close took down, the first mate's sentence after the line, as `taskEndedLineOf` saves it. */
+    @Test fun aLineForATaskThatEndedReadsFromItsFact() {
+        val ended = card(
+            """"ended":{"by":"host","at":1793000003000,"line":"INF-12 was dropped before you answered, so nothing here was done. Your first mate: “You no longer want it.”",""" +
+                """"said":{"m":"cardEndedTaskSentence","a":{"line":{"m":"cardEndedTaskDropped","a":{"task":"INF-12"}},"sentence":"You no longer want it."}}}""",
+        )
+        assertEquals("INF-12 a été écartée avant votre réponse, donc rien n’a été fait ici. Votre second : « You no longer want it. »", ended.endedLine)
+    }
+
     @Test fun aCardEndedBeforeItsLinesFactReadsItsSavedLine() {
         val line = "Its crewmate ended this card. Nothing on it waits on you."
         assertEquals(line, card(""""ended":{"by":"crewmate","at":1793000003000,"line":"$line"}""").endedLine)

@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { ShellAuditBody } from "@shared/auditEvents";
 import { isCustomApiProvider } from "@shared/customApi";
-import { isMessageTooBig } from "@shared/plainProblem";
+import { isMessageTooBig, isProviderRefusal } from "@shared/plainProblem";
 import type { Reasoning } from "@shared/reasoning";
 import { SEAT_COMMAND_TOOL_NAME } from "../axi/seatCommands";
 import type { ServedInstructions, ServedMessage, ServedState } from "../orchestrator/seat";
@@ -46,11 +46,13 @@ import {
   eventType,
   holdingRecoverableAttempt,
   isFailedTurnEnd,
+  preserveMeasuredUsage,
   rewriteTimedOutTurn,
 } from "./failedTurns";
 import { inputTokens, LOCAL_CONTEXT_RESERVE, localInputFits } from "./ollamaStream";
 import { piCardWriter, replyEffort, type WireEffort } from "./piCardWriter";
 import { piSessionEvents } from "./piEvents";
+import { cutPiConversation, piCutUnanswered, undoPiCut } from "./piLateTurnCut";
 import { type PromptParts, refuseUnreadablePictures, toImageContents } from "./promptImages";
 import { requestClock, sentRequests } from "./requestClock";
 import type { ServedPrefix } from "./servedPrefix";
@@ -111,6 +113,7 @@ export class PiRollingSession implements ModelSession {
     message: object;
     textSha256: string;
     parentEntryId: string | null;
+    order?: string;
     /** The prompt's own: the messages it was appended to, fingerprinted when read. */
     prefix?: readonly object[];
   }> = [];
@@ -125,8 +128,14 @@ export class PiRollingSession implements ModelSession {
   private writer: WritingModel | undefined;
   /** What the newest request's payload sent as its level (`wireEffort`). */
   private sent: WireEffort | undefined;
+  /** The conversation goes on in a late turn's cut (`cutForLateTurn`) the model has not answered in. */
+  private cut: boolean;
+  /** The provider refused that cut, and the running prompt goes again to the whole conversation. */
+  private resending = false;
   private disposed = false;
-  /** Includes host-side prompt preparation before Pi itself becomes busy. */
+  /** `letGoNow` released it already, ahead of a `dispose` still waiting for the run. */
+  private letGo = false;
+  /** Includes host-side prompt preparation before Pi itself becomes busy, and a cut being written. */
   private readonly promptFinishes = new Set<Promise<void>>();
   /** The app's own inputs that go before every queued steer (`steerFirst`). */
   private readonly firstSteers = new WeakSet<object>();
@@ -180,6 +189,8 @@ export class PiRollingSession implements ModelSession {
     },
   ) {
     this.servedPrefix = options.servedPrefix;
+    // Only the first mate's seat is ever cut (`cutForLateTurn`), and it alone is opened watched.
+    this.cut = options.stripFailed && piCutUnanswered(session);
     if (options.stripFailed) this.servedPrefix.stripFailedThinking(session.messages);
     this.unsubscribeTracking = session.subscribe((event) => this.onPiEvent(event));
     // Pi polls for steers after preparing its next request (where it folds
@@ -294,7 +305,9 @@ export class PiRollingSession implements ModelSession {
       // Pi may recover an overflow by compacting and retrying. A local session
       // raises no failure card until that recovery has settled; prompt() throws
       // the final failure through the owner's existing visible-error path instead.
-      if (!(this.options.local && isFailedTurnEnd(event))) {
+      if (this.resending && isFailedTurnEnd(event)) {
+        preserveMeasuredUsage(deliver, event);
+      } else if (!(this.options.local && isFailedTurnEnd(event))) {
         // A local session keeps its own path: prompt() reads a length stop as unfinished.
         deliver(
           this.options.local ? event : cutShortTurn(event, sentRequests.get(this.session) ?? []),
@@ -350,79 +363,151 @@ export class PiRollingSession implements ModelSession {
     });
     this.promptFinishes.add(promptFinished);
     try {
-      const { reserve, roomless } = budgetCustomCompaction(
-        this.session,
-        compactionNow(this.options.compaction),
-        this.options.summaryBudget,
-        this.options.local ? LOCAL_CONTEXT_RESERVE : DEFAULT_COMPACTION_SETTINGS.reserveTokens,
-      );
-      if (this.options.local) {
-        const fits = async () =>
-          localInputFits(await this.nextInput(text, parts), this.session.model?.contextWindow ?? 0);
-        // Pi's built-in pre-prompt check excludes the incoming user message.
-        // Include it here, use Pi's real compactor, and recheck before sending.
-        if (!(await fits())) {
-          try {
-            await this.session.compact();
-          } catch {
-            throw new Error(
-              this.failure ??
-                "Your first mate could not shorten this conversation enough for the local model. Send less at once or choose a model with more room.",
-            );
-          }
-          if (!(await fits()))
-            throw new Error(
-              "This request is too large for the local model, even after shortening the conversation. Send less at once or choose a model with more room.",
-            );
-        }
+      await this.send(text, parts);
+      if (this.cut && isProviderRefusal(this.lastReply()?.errorMessage)) {
+        const again = this.resending;
+        this.backToWhole(again);
+        if (again) await this.send(text, parts);
       }
-      // Every Pi conversation is measured whole before sending (`fitsWindow`); a local
-      // model keeps its own measure above.
-      // With no history room a reply gets a token or none and every fold has
-      // only its summary to shorten (#1509): end on the limit, sending nothing.
-      const roomFailure = { error: NO_HISTORY_ROOM_TEXT, contextOverflow: true } as const;
-      const fits = this.options.local
-        ? true
-        : roomless
-          ? roomFailure
-          : await this.fitsWindow(text, parts, reserve);
-      if (this.disposed) throw new Error(ENDED_SESSION_TEXT);
-      if (this.failure !== undefined) throw new Error(this.failure);
-      // A safe stop came while the prompt was prepared: Pi never takes it,
-      // and its input goes again.
-      if (this.stop?.cut) throw new StoppedBeforeStartError();
-      if (fits !== true) {
-        this.failUnsent(fits);
-        return;
-      }
-      await this.session.prompt(text, parts ? { source: "rpc", images: parts } : { source: "rpc" });
-      if (this.options.local) {
-        if (this.failure !== undefined) throw new Error(this.failure);
-        const last = this.lastAssistant as AssistantMessage | undefined;
-        if (last && isContextOverflow(last, this.session.model?.contextWindow)) {
-          throw new Error(
-            "Your first mate could not shorten this conversation enough for the local model. Send less at once or choose a model with more room.",
-          );
-        }
-        if (
-          !last ||
-          last.stopReason === "error" ||
-          last.stopReason === "aborted" ||
-          last.stopReason === "length"
-        ) {
-          throw new Error(
-            last?.errorMessage ||
-              "The local model did not finish its answer. Try again or choose a different model.",
-          );
-        }
-      }
+      if (this.options.local) this.checkLocalReply();
     } finally {
+      this.resending = false;
       this.promptOpen = false;
       this.executing.clear();
       this.inToolBatch = false;
       this.promptFinishes.delete(promptFinished);
       finished();
     }
+  }
+
+  private async send(text: string, parts: PromptParts): Promise<void> {
+    const { reserve, roomless } = budgetCustomCompaction(
+      this.session,
+      compactionNow(this.options.compaction),
+      this.options.summaryBudget,
+      this.options.local ? LOCAL_CONTEXT_RESERVE : DEFAULT_COMPACTION_SETTINGS.reserveTokens,
+    );
+    if (this.options.local) {
+      const fits = async () =>
+        localInputFits(await this.nextInput(text, parts), this.session.model?.contextWindow ?? 0);
+      // Pi's built-in pre-prompt check excludes the incoming user message.
+      // Include it here, use Pi's real compactor, and recheck before sending.
+      if (!(await fits())) {
+        try {
+          await this.session.compact();
+        } catch {
+          throw new Error(
+            this.failure ??
+              "Your first mate could not shorten this conversation enough for the local model. Send less at once or choose a model with more room.",
+          );
+        }
+        if (!(await fits()))
+          throw new Error(
+            "This request is too large for the local model, even after shortening the conversation. Send less at once or choose a model with more room.",
+          );
+      }
+    }
+    // Every Pi conversation is measured whole before sending (`fitsWindow`); a local
+    // model keeps its own measure above.
+    // With no history room a reply gets a token or none and every fold has
+    // only its summary to shorten (#1509): end on the limit, sending nothing.
+    const roomFailure = { error: NO_HISTORY_ROOM_TEXT, contextOverflow: true } as const;
+    const fits = this.options.local
+      ? true
+      : roomless
+        ? roomFailure
+        : await this.fitsWindow(text, parts, reserve);
+    if (this.disposed) throw new Error(ENDED_SESSION_TEXT);
+    if (this.failure !== undefined) throw new Error(this.failure);
+    // A safe stop came while the prompt was prepared: Pi never takes it,
+    // and its input goes again.
+    if (this.stop?.cut) throw new StoppedBeforeStartError();
+    if (fits !== true) {
+      this.failUnsent(fits);
+      return;
+    }
+    await this.session.prompt(text, parts ? { source: "rpc", images: parts } : { source: "rpc" });
+  }
+
+  private lastReply(): AssistantMessage | undefined {
+    return this.lastAssistant;
+  }
+
+  private checkLocalReply(): void {
+    if (this.failure !== undefined) throw new Error(this.failure);
+    const last = this.lastAssistant;
+    if (last && isContextOverflow(last, this.session.model?.contextWindow)) {
+      throw new Error(
+        "Your first mate could not shorten this conversation enough for the local model. Send less at once or choose a model with more room.",
+      );
+    }
+    if (
+      !last ||
+      last.stopReason === "error" ||
+      last.stopReason === "aborted" ||
+      last.stopReason === "length"
+    ) {
+      throw new Error(
+        last?.errorMessage ||
+          "The local model did not finish its answer. Try again or choose a different model.",
+      );
+    }
+  }
+
+  /** Pi's own edits to what the model reads (`piLateTurnCut.ts`): the same session and file go on. */
+  async cutForLateTurn(): Promise<boolean> {
+    const open = () => !this.disposed && !this.promptOpen && !this.session.isStreaming;
+    if (this.cut || !open()) return false;
+    const cutting = cutPiConversation(this.session, open);
+    // `dispose` waits for it, so nothing is written once the file is another session's.
+    const finished = cutting.then(
+      () => {},
+      () => {},
+    );
+    this.promptFinishes.add(finished);
+    try {
+      this.cut = await cutting;
+    } finally {
+      this.promptFinishes.delete(finished);
+    }
+    // A digest of the messages before the edits says nothing of the ones after.
+    if (this.cut) this.servedPrefix.release();
+    return this.cut;
+  }
+
+  /**
+   * A cut the provider refused before any answer in it is taken back; any
+   * other failure, such as an outage, says nothing about the cut. A steer the
+   * refused request carried waits again, ahead of the ones that came later.
+   */
+  private backToWhole(again: boolean): void {
+    const [prompt, ...steers] = this.served;
+    undoPiCut(this.session, again ? prompt?.message : undefined);
+    this.cut = false;
+    this.resending = false;
+    this.servedPrefix.release();
+    if (again) {
+      this.served = [];
+      this.servedPromptPending = true;
+      this.lastAssistant = undefined;
+      const queue = steeringQueue(this.session.agent);
+      queue?.messages.unshift(...steers.map(({ message }) => this.steerAgain(message)));
+      this.steerOrders.unshift(
+        ...steers.flatMap(({ textSha256, order }) => (order ? [{ textSha256, order }] : [])),
+      );
+    }
+    this.tell({ type: "late_cut", outcome: "refused" });
+  }
+
+  /** A copy, since a read finds the entry Pi saved a message as by the message itself. */
+  private steerAgain(message: object): QueuedMessage {
+    const again = { ...message } as QueuedMessage;
+    if (this.firstSteers.has(message)) this.firstSteers.add(again);
+    return again;
+  }
+
+  private tell(event: SessionEvent): void {
+    for (const listener of [...this.readListeners]) listener(event);
   }
 
   /** The request the next prompt would send, as Pi's compactor counts it. */
@@ -516,7 +601,7 @@ export class PiRollingSession implements ModelSession {
         provider: this.session.model?.provider,
       } as AssistantMessage;
       if (isContextOverflow(refused) || isMessageTooBig(error)) return pastWindow;
-      // A summary cut for room or out of time had no way to be written either.
+      // A summary cut for room, cut at its whole allowance or out of time had no way to be written either.
       const sent = sentRequests.get(this.session) ?? [];
       if (sent.some((call) => call.seq > sentBefore && summaryAtLimit(call))) return pastWindow;
       return { error };
@@ -723,13 +808,29 @@ export class PiRollingSession implements ModelSession {
       .abort()
       .then(async () => {
         await Promise.all(this.promptFinishes);
-        this.unsubscribeTracking();
-        this.servedPrefix.release();
-        this.options.shellCalls?.close();
-        this.session.dispose();
-        this.markClosed();
+        if (!this.letGo) this.release();
       })
       .catch(this.failClosed);
+  }
+
+  /**
+   * Pi's own dispose disconnects the transcript's writer at once, so a run
+   * that ignores its signal writes nothing more, and its prompt may stay open.
+   */
+  letGoNow(): void {
+    this.disposed = true;
+    if (this.letGo) return;
+    this.letGo = true;
+    void this.session.abort().catch(() => {});
+    this.release();
+  }
+
+  private release(): void {
+    this.unsubscribeTracking();
+    this.servedPrefix.release();
+    this.options.shellCalls?.close();
+    this.session.dispose();
+    this.markClosed();
   }
 
   closed(): Promise<void> {
@@ -768,7 +869,19 @@ export class PiRollingSession implements ModelSession {
     if (this.promptOpen && type === "message_end") {
       this.noteServed(event);
       const message = (event as { message?: AssistantMessage }).message;
-      if (message?.role === "assistant") this.lastAssistant = message;
+      if (message?.role === "assistant") {
+        this.lastAssistant = message;
+        if (this.cut && message.stopReason !== "error" && message.stopReason !== "aborted") {
+          this.cut = false;
+          this.tell({ type: "late_cut", outcome: "answered" });
+        }
+        this.resending =
+          this.cut &&
+          this.failure === undefined &&
+          !this.disposed &&
+          !this.stop?.cut &&
+          isProviderRefusal(message.errorMessage);
+      }
     }
     if (this.promptOpen && this.failure === undefined && type === "turn_end") {
       this.countModelTurn(event);
@@ -878,6 +991,7 @@ export class PiRollingSession implements ModelSession {
       item.prefix = this.servedPrefix.take(this.session.messages, message);
     }
     const order = item.prefix ? this.promptOrder : this.takeSteerOrder(item.textSha256);
+    if (order) item.order = order;
     this.served.push(item);
     queueMicrotask(() => {
       const manager = this.session.sessionManager;

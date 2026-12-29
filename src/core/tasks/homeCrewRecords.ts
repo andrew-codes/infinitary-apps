@@ -4,6 +4,7 @@ import { type AppPaths, crewmateCaptainWordsFile, crewmateSessionsDir } from "..
 import type { AccountVault } from "../pi/accountVault";
 import { CREWMATE_TOOLS } from "../pi/crewmateTaskTools";
 import { GENERATE_IMAGE_TOOL_NAME } from "../pi/generateImageTool";
+import { GENERATE_VIDEO_TOOL_NAME } from "../pi/generateVideoTool";
 import { claudeStoreDirOf } from "../quota/homeQuota";
 import { CrewActions } from "./crewActions";
 import { CrewTranscripts } from "./crewTranscript";
@@ -52,6 +53,7 @@ export function startHomeCrewRecords({
     modelLabel,
     cards,
     actions: (record) => crewActions.sourced(record),
+    actionsAhead: (record) => crewActions.ahead(record),
   });
   const crewTranscripts = new CrewTranscripts({
     recordDirOf,
@@ -63,14 +65,17 @@ export function startHomeCrewRecords({
 
 /**
  * The crewmate tools whose calls are already the task's events, so the
- * Activity reader skips them. The routed `web_search` and `generate_image`
- * keep no task event of their own, so each reads as the crewmate's action
+ * Activity reader skips them. The routed `web_search`, `generate_image` and
+ * `generate_video` keep no task event of their own, so each reads as the crewmate's action
  * once it is answered.
  */
 export function crewmateAppTools(): ReadonlySet<string> {
   return new Set(
     CREWMATE_TOOLS.map((tool) => tool.name).filter(
-      (name) => name !== ROUTED_SEARCH.tool && name !== GENERATE_IMAGE_TOOL_NAME,
+      (name) =>
+        name !== ROUTED_SEARCH.tool &&
+        name !== GENERATE_IMAGE_TOOL_NAME &&
+        name !== GENERATE_VIDEO_TOOL_NAME,
     ),
   );
 }

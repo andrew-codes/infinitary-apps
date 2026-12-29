@@ -109,6 +109,38 @@ Um aufzuhören, öffne auf diesem Computer die Einstellungen → **Geräte** und
 Um einen Computer vom Computer deines ersten Offiziers abzutrennen, öffne sein Menü, die drei Punkte in seiner Zeile, und wähl **Entfernen**.
 Ein Computer, der deinen ersten Offizier nur steuert, braucht einen neuen Link, um zurückzukommen.
 
+## Über einen Webbrowser steuern {#control-from-a-web-browser}
+
+Ein Browser, den du koppelst, zeigt dasselbe Fenster wie Infinitary, mit deinen Karten, Aufgaben und deiner Unterhaltung.
+Er steuert deinen ersten Offizier wie ein anderer Computer.
+
+1. Öffne auf dem Computer, auf dem dein erster Offizier lebt, die Einstellungen → **Geräte**.
+2. Drück unter **Browser** auf **Über einen Webbrowser steuern**.
+3. Drück auf diesem Computer **Öffnen**, oder kopier den Link dort in ein aktuelles Chrome, Edge, Firefox oder Safari.
+   Scann auf einem anderen Gerät in deinem Tailscale-Netzwerk den Code oder öffne den zweiten Link.
+
+Jeder Link funktioniert einmal, zehn Minuten lang.
+Der Browser behält einen Schlüssel, der ihn nie verlässt, und braucht deshalb keinen Link mehr.
+
+Um ihn von einem anderen Gerät aus zu öffnen, schalte **Integriertes Tailscale** unter Einstellungen → **Geräte** auf dem Computer ein, auf dem dein erster Offizier lebt, oder starte dort die Tailscale-App, und schalte MagicDNS und HTTPS in den DNS-Einstellungen von Tailscale ein.
+Drück dann **Zertifikat abrufen**.
+Das Zertifikat von Tailscale schreibt den Namen dieses Computers in öffentliche Zertifikatsprotokolle, die jeder lesen kann.
+Solange integriertes Tailscale eingeschaltet ist, verwendet der zweite Link dessen eigenen Namen, der mit `infinitary-` beginnt.
+
+Auf einem Handy oder in jedem Browserfenster, das schmaler als 960 Pixel ist, bekommst du die Bildschirme von Infinitary auf dem iPhone: **Übersicht**, **Aufgaben**, **Aktivität** und **Panels**, mit den Einstellungen oben.
+Wisch über eine Karte, um die nächste zu sehen.
+
+Ein Browser hat kein Diktat, keine Taste, die Karten über anderen Apps zeigt, und keine eigenen Updates.
+
+Ein Browser kann dich über neue Karten und über Antworten auf deine Nachrichten benachrichtigen, auch wenn seine Seite geschlossen ist.
+Öffne in diesem Browser die Einstellungen → **Geräte**, drück **Benachrichtigungen einschalten** und erlaube sie, wenn der Browser fragt.
+Auf einem Handy findest du das in den Einstellungen → **Dieses Telefon** → **Mitteilungen**.
+In der Zeile jedes Browsers steht, ob seine Benachrichtigungen an sind und wann zuletzt eine angezeigt wurde.
+Nichts wird gesendet, solange du an einem Computer oder einer Seite bist, die deinen ersten Offizier zeigt.
+Leg die Seite auf einem iPhone oder iPad zuerst über das Menü **Teilen** in Safari auf deinen Home-Bildschirm und kopple sie dort mit einem neuen Link aus **Über einen Webbrowser steuern**.
+
+Um einen Browser abzutrennen, drück **Entfernen** in seiner Zeile; jeder Tab, den er offen hat, hält sofort an.
+
 ## Mehrere erste Offiziere behalten {#keep-several-first-mates}
 
 Ein Computer kann mehrere erste Offiziere behalten, etwa seinen eigenen und einen auf einem anderen Computer, und sein Fenster zeigt jeweils einen.
@@ -189,13 +221,16 @@ Solange dieser Computer außer Reichweite ist, warten die Aufgaben des Projekts 
 Auch ein Projekt, das nur auf dem Computer liegt, auf dem dein erster Offizier lebt, kann auf deinen anderen Computern laufen.
 Infinitary schickt diesem Computer den Verlauf des Projekts, und die Arbeit jeder Aufgabe kommt zurück und wird in den Ordner des Projekts gemergt.
 
-Mit **Automatisch** können deine Vorgaben sagen, welcher Computer Arbeit übernimmt und wann, etwa „nutze das MacBook nur von 2 bis 8 Uhr morgens“ oder „nicht, während ich ihn benutze“.
-Automatisch prüft sie anhand deiner Ortszeit und daran, ob gerade jemand den jeweiligen Computer benutzt, und eine Aufgabe wartet auf die Zeiten eines Computers, wenn eine Vorgabe neue Arbeit vorerst von ihm fernhält.
+Wenn die App den Computer für eine Aufgabe auswählt, können deine Vorgaben sagen, welcher Arbeit übernimmt, etwa „erledige Abrechnungsarbeit auf dem iMac“ oder „nicht, während ich ihn benutze“.
+Sie liest sie, wenn die Aufgabe startet, und die Aufgabe wartet, solange eine Vorgabe neue Arbeit vorerst von einem Computer fernhält.
+Einer Vorgabe dazu, ob jemand einen Computer benutzt, folgt sie nur, wenn eines deiner eigenen Modelle auswählt, nicht **Jev** oder ein anderes Entscheidungsmodell.
 Ein Linux-Computer kann nicht erkennen, ob ihn gerade jemand benutzt.
 Eine Aufgabe, die du mit **Jetzt starten** startest, startet trotzdem.
 Einstellungen → **Geräte** zitiert die Vorgabe in der Zeile jedes Computers, und die **Aktivität** der Aufgabe sagt, welcher Vorgabe sie gefolgt ist.
-Auch laufende Arbeit folgt ihnen: Enden die Zeiten eines Computers, zieht eine Aufgabe, die Automatisch dort gestartet hat, am Ende ihres Zugs auf einen Computer um, den deine Vorgaben erlauben, oder pausiert dort, bis einer sie übernehmen darf, und ihre **Aktivität** sagt warum und zitiert die Vorgabe.
-Eine Vorgabe kann stattdessen sagen, dass solche Arbeit dort zu Ende läuft, umzieht oder pausiert, und eine Aufgabe, die du auf einen Computer gelegt, dort gehalten oder deren Umzug du abgebrochen hast, bleibt.
+Die Zeiten eines Computers sind seine eigene Einstellung, die oben beschrieben ist; eine Vorgabe, die Zeiten nennt, legt sie nicht fest.
+Laufende Arbeit bleibt, wo sie ist, wenn jemand anfängt, ihren Computer zu benutzen.
+Die Zeiten des Computers können sie weiterhin umziehen lassen oder pausieren, und ein aufwendiger Lauf, der 30 Minuten in der Warteschlange gewartet hat, kann sie weiterhin umziehen lassen.
+Eine Aufgabe, die du auf einen Computer gelegt oder dort gehalten hast, bleibt, und ebenso eine, deren Umzug du nach dem Ende der Zeiten des Computers abgebrochen hast.
 Verlangt eine Vorgabe etwas zu deinen Computern, das nichts befolgen kann, etwa wie viele Aufgaben einer übernimmt, sagt es dir dein erster Offizier.
 
 Ein Computer kann auch als anderer Benutzer auf dem Computer Arbeit ausführen, auf dem dein erster Offizier lebt.
@@ -351,7 +386,8 @@ Dort steht **Übernehmen** für jeden Computer, der deinen ersten Offizier ausf�
 
 Wenn der Computer, der verloren war, zurückkommt, führt er deinen ersten Offizier nicht mehr aus und behält stattdessen eine Kopie.
 Unter **Abgegeben** listen seine Einstellungen → **Geräte** auf, was er nach der Kopie gespeichert hat und was deinen ersten Offizier nie erreicht hat.
-Er legt dieses Protokoll beiseite, und nichts öffnet es je wieder.
+Er hat dieses Protokoll beiseitegelegt, und nichts öffnet es je wieder.
+Um seinen Platz freizugeben, entferne es unter **Alte Kopien von einem Umzug** in Einstellungen → **Allgemein**.
 
 Wenn zwei Computer beide sagen, dass sie deinen ersten Offizier ausführen, fragt dich Einstellungen → **Geräte** unter **Zwei erste Offiziere**: **Diesen behalten** oder den anderen behalten.
 In einem anderen Fenster nennt jede Taste den Computer, den du damit behältst.

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-daily-run",
+      "reason": "Internal: every phone part is checked on main once a day, beside the phone release's own check. Nothing in the app changes."
+    }
+  ]
+}

@@ -65,7 +65,7 @@
   font-size: var(--text-sm);
   color: var(--fg-1);
   background: var(--bg-2);
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--field-line, var(--line-1));
   border-radius: var(--radius-m);
   padding: var(--space-1) var(--space-2);
 }
@@ -323,7 +323,7 @@
   height: 3px;
   margin-top: 0;
   background: var(--bg-3);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corners, 1));
   overflow: hidden;
 }
 
@@ -331,7 +331,7 @@
   display: block;
   height: 3px;
   background: var(--fg-3);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corners, 1));
 }
 
 .fm-usage-detail {
@@ -585,7 +585,7 @@
 .fm-usage .fm-usage-cost-filter {
   position: relative;
   margin: 0;
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--field-line, var(--line-1));
   border-radius: var(--radius-m);
   background: var(--bg-2);
 }

@@ -35,8 +35,10 @@ const SHOWN: Record<PracticeLineState, object> = {
   "waiting-repair": { practice: "waiting-repair" },
   "waiting-base": { practiceWaitsKey: "MTR-9" },
   clashes: { practiceClashes: true },
+  "clashes-change": { practiceClashesKey: "MTR-9" },
   "clashes-branch": { practiceClashesWith: "main" },
   moved: { practiceMoved: true },
+  refused: { practiceRefused: "it changes nothing" },
 };
 const STATES = Object.keys(SHOWN) as PracticeLineState[];
 
@@ -58,7 +60,7 @@ const BATCHES = {
 };
 
 const READING =
-  /^(practice|practiceWaitsKey|practiceClashes|practiceClashesWith|practiceMoved|practiceWaitsBatch)$/;
+  /^(practice|practiceWaitsKey|practiceClashes|practiceClashesKey|practiceClashesWith|practiceMoved|practiceRefused|practiceTrying|practiceWaitsBatch)$/;
 
 it("shows a saved reading only for the version it read, with its age, and never over a live check", () => {
   let cases = 0;
@@ -72,7 +74,13 @@ it("shows a saved reading only for the version it read, with its age, and never 
             held: false,
             branch: "main",
             entries: [
-              { taskId: "t-read", head: READ, state, ahead: "t-ahead" },
+              {
+                taskId: "t-read",
+                head: READ,
+                state,
+                ahead: "t-ahead",
+                reason: "it changes nothing",
+              },
               { taskId: "t-gone", head: READ, state },
             ],
           };
@@ -120,6 +128,6 @@ it("shows a saved reading only for the version it read, with its age, and never 
           expect(said, where).toEqual([shown ? SHOWN[state] : none, none]);
           expect(repo?.practiceAt, where).toBe(shown ? CHECKED_AT : undefined);
         }
-  // Seven readings, two versions, four batches, with and without a live check.
-  expect(cases).toBe(112);
+  // Nine readings, two versions, four batches, with and without a live check.
+  expect(cases).toBe(144);
 });

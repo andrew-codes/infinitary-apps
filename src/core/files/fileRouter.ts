@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, rm } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join, win32 } from "node:path";
 import { HOME } from "@shared/deviceNames";
 import {
   FILES_COMMAND,
@@ -13,6 +13,7 @@ import {
   fileSnapshotSchema,
 } from "@shared/files";
 import { type Said, said } from "@shared/i18n/said";
+import { pathRulesOf } from "../folderMove/pathRules";
 import { LOCAL_MACHINE_ID } from "../session/session";
 import type { FileReach } from "./fileReach";
 import type { FilePiece } from "./pieces";
@@ -134,16 +135,17 @@ function plain(name: string): string {
 
 /**
  * `<computer>:<path>` split at the colon that starts its path - the first
- * one followed by `/`, `~` or nothing - so a name may hold a colon too.
+ * one followed by `/`, `~`, a Windows drive or share, or nothing - so a name
+ * may hold a colon too.
  */
 export function splitTarget(target: string): { computer: string; path: string } | undefined {
   const trimmed = target.trim();
   for (let at = trimmed.indexOf(":"); at >= 0; at = trimmed.indexOf(":", at + 1)) {
-    const next = trimmed[at + 1];
-    if (next === undefined || next === "/" || next === "~") {
+    const path = trimmed.slice(at + 1);
+    if (path === "" || /^[/~]/.test(path) || pathRulesOf(path) === win32) {
       const computer = trimmed.slice(0, at).trim();
       if (!computer) return undefined;
-      return { computer, path: trimmed.slice(at + 1) || "~" };
+      return { computer, path: path || "~" };
     }
   }
   return undefined;
@@ -304,7 +306,9 @@ export class FileRouter {
       if (closed) throw closed;
       if (!local) fetched = await this.fetch({ id: reader.machine, name: source.name }, snapshot);
       const staged = fetched ?? this.options.here.stagedPath(snapshot.id);
-      const name = basename(path.replace(/\/+$/, "")) || basename(snapshot.path);
+      // `path` may start at `~`, so the resolved path says whose rules wrote both.
+      const rules = pathRulesOf(snapshot.path);
+      const name = rules.basename(path) || rules.basename(snapshot.path);
       const delivered = await this.options.deliver(taskId, staged, name, snapshot.sha256);
       this.options.note(
         taskId,

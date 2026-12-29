@@ -305,6 +305,13 @@ public struct PhoneProjectsPage: Decodable, Sendable, Equatable {
         public let value: String
         public let choices: [PhoneChoice]
     }
+    /// Whether work that merges on its own leaves a note, and what on and off do behind the row's info mark; absent for
+    /// the personal workspace and from an older computer.
+    public struct MergeNotes: Decodable, Sendable, Equatable {
+        public let title: String
+        public let info: String
+        public let on: Bool
+    }
     /// Who answers its crewmates' decision cards; absent for the personal workspace and from an older computer.
     public struct DecisionCards: Decodable, Sendable, Equatable {
         public let title: String
@@ -341,6 +348,7 @@ public struct PhoneProjectsPage: Decodable, Sendable, Equatable {
         public let personal: Bool
         public let delivery: Delivery
         public let asks: Asks
+        public let mergeNotes: MergeNotes?
         public let decisionCards: DecisionCards?
         public let rigor: Rigor
         public let cost: Cost?
@@ -360,12 +368,29 @@ public struct PhoneRunbooksPage: Decodable, Sendable, Equatable {
         public let description: String
         public let enabled: Bool
         public let error: String?
-        /// A project's runbook: the repository and commit it comes from.
+        /// Where an added or a project's runbook comes from.
         public let from: String?
-        /// A project's runbook: what waits on the person, each its own line.
+        /// What waits on the person, each its own line.
         public let notes: [String]?
         /// A project's runbook: the change waiting for Apply, at the commit shown.
         public let apply: Apply?
+        /// An added runbook: its Update or Turn back on, and its Remove.
+        public let presses: [Press]?
+    }
+    /// A press on an added runbook's row, by its record's id; `ask` is the question that comes first.
+    public struct Press: Decodable, Sendable, Equatable, Identifiable {
+        public enum Kind: String, Decodable, Sendable { case update, turnOn = "turn-on", remove }
+        public struct Ask: Decodable, Sendable, Equatable {
+            public let question: String
+            public let confirm: String
+            public let keep: String
+        }
+        public let kind: Kind
+        public let id: String
+        public let label: String
+        public let ask: Ask?
+        /// What an Update that changed nothing says.
+        public let refused: String?
     }
     public struct Apply: Decodable, Sendable, Equatable {
         public let commit: String
@@ -381,4 +406,63 @@ public struct PhoneRunbooksPage: Decodable, Sendable, Equatable {
     public let lead: String
     public let groups: [Group]
     public let foot: String
+}
+
+/// Settings → Community as the script answers it: one section per kind of shared item, each whole on its own, and the
+/// project's pages.
+public struct PhoneCommunityPage: Decodable, Sendable, Equatable {
+    public struct Item: Decodable, Sendable, Equatable, Identifiable {
+        public let id: String
+        public let name: String
+        /// Its author and version.
+        public let by: String
+        public let description: String
+        /// Why the row has no Add: it is added, or the organization blocks it.
+        public let state: String?
+        public let add: Button?
+        /// Why its last Add put no card up.
+        public let error: String?
+    }
+    /// A button's word and the longer name VoiceOver reads.
+    public struct Button: Decodable, Sendable, Equatable {
+        public let label: String
+        public let name: String
+    }
+    public struct More: Decodable, Sendable, Equatable {
+        public let label: String
+        public let shown: Int
+    }
+    public struct Section: Decodable, Sendable, Equatable, Identifiable {
+        public let id: String
+        public let label: String
+        public let empty: String?
+        public let items: [Item]
+        public let more: More?
+    }
+    public struct Shared: Decodable, Sendable, Equatable {
+        public let find: String
+        public let none: String?
+        public let sections: [Section]
+    }
+    public struct Notice: Decodable, Sendable, Equatable {
+        public let text: String
+        public let retry: String?
+    }
+    public struct Link: Decodable, Sendable, Equatable, Identifiable {
+        public let id: String
+        public let title: String
+        public let line: String
+        public let url: String
+        public let name: String
+    }
+    public struct Links: Decodable, Sendable, Equatable {
+        public let label: String
+        public let open: String
+        public let rows: [Link]
+    }
+    public let summary: String
+    /// Absent on the sample and with a computer too old to answer.
+    public let shared: Shared?
+    public let notice: Notice?
+    public let links: Links
 }

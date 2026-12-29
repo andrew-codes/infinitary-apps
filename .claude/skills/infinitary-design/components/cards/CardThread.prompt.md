@@ -155,8 +155,9 @@ No incoming revision scrolls the card automatically; a collapsed thread keeps it
 ## An ended card's line
 
 When its author ends a card the user has seen, the thread opens beside it with one app line, in the app's quiet row: who ended it (`Its crewmate` or `Your first mate`), the reason it gave, and "Nothing on it waits on you.", with its time.
+When its task's close took the card down before the user answered, the line instead names the task, how it ended and that nothing on the card was done.
 Under it sits a small secondary `Close card` button, a Tab stop, which closes the card as the footer's Close does.
-No waiting line follows it, and the line is never saved on the thread: the card's past view reads "Withdrawn by its author".
+No waiting line follows it, and the line is never saved on the thread: the card's past view reads "Withdrawn by its author", or "Taken down when the task ended".
 The line sits among the messages by when the card ended, so a line written after it, such as the one below naming the work the reply started, reads under it.
 
 ## The line naming the work a reply started

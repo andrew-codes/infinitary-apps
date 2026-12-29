@@ -6,6 +6,7 @@ import { COMPUTER, HERE, PLACE_SAID } from "@shared/deviceNames";
 import {
   computerForgeHost,
   computerForgeName,
+  DEVICE_SETUP_ACTIONS,
   deviceForgeGateReason,
   deviceForgeGateRef,
   deviceForgeWaitLine,
@@ -18,6 +19,7 @@ import { GITHUB_COM } from "@shared/forge";
 import { forgeSignInCardId } from "@shared/forges";
 import * as m from "@shared/i18n/messages.generated";
 import { type Said, said, saidLine, wordedLine, wordSaid } from "@shared/i18n/said";
+import { SaidError } from "@shared/i18n/saidError";
 import { findNamedOffering, namesOffering, offeringKey, type Slot } from "@shared/modelSlots";
 import {
   AUTOMATIC_COMPUTER,
@@ -34,7 +36,7 @@ import { type RepoView, RUNS_ON_THIS_MAC, runsHereOnly } from "@shared/repos";
 import type { WorkShape } from "@shared/routingPolicy";
 import { RUNS_ON_SOURCE_WORDS, type TaskRunsOn } from "@shared/taskPolicies";
 import type { TaskPlace } from "@shared/tasks";
-import { resolveWorkComputer, takesNoNewWorkWords } from "@shared/workComputer";
+import { resolveWorkComputer, takesNoNewWorkSaid, takesNoNewWorkWords } from "@shared/workComputer";
 import { ANTIGRAVITY_ON_COMPUTERS } from "../antigravity/placedContract";
 import { seatTool } from "../axi/appToolWords";
 import { contractChange } from "../connection/contractChanges";
@@ -219,7 +221,7 @@ export class TaskPlacement {
     prompt: string,
     shape: WorkShape,
     machine: string | null,
-    route: Pick<RouteOptions, "avoidProvider" | "images"> = {},
+    route: Pick<RouteOptions, "avoidProvider" | "avoidAlso" | "images"> = {},
     publish?: (routed: RouteResult | undefined) => void,
   ): Promise<RouteResult | undefined> {
     const router = this.options.router;
@@ -285,7 +287,7 @@ export class TaskPlacement {
     prompt: string,
     shape: WorkShape,
     machine: string | null,
-    route: Pick<RouteOptions, "avoidProvider" | "images" | "taskId"> = {},
+    route: Pick<RouteOptions, "avoidProvider" | "avoidAlso" | "images" | "taskId"> = {},
   ): Promise<ReturnType<Router["reviewerModels"]> | undefined> {
     const prepared = await this.prepared(machine, route);
     return prepared?.router.reviewerModels(prompt, shape, prepared.options);
@@ -303,7 +305,7 @@ export class TaskPlacement {
     shape: WorkShape,
     shapeAt: (level: Slot) => WorkShape,
     machine: string | null,
-    route: Pick<RouteOptions, "avoidProvider" | "images" | "taskId"> = {},
+    route: Pick<RouteOptions, "avoidProvider" | "avoidAlso" | "images" | "taskId"> = {},
   ): Promise<
     | {
         models: ReturnType<Router["reviewerModels"]>["models"];
@@ -330,7 +332,7 @@ export class TaskPlacement {
    */
   private async prepared(
     machine: string | null,
-    route: Pick<RouteOptions, "avoidProvider" | "images" | "taskId"> = {},
+    route: Pick<RouteOptions, "avoidProvider" | "avoidAlso" | "images" | "taskId"> = {},
   ): Promise<{ router: Router; options: PreparedRouteOptions } | undefined> {
     const router = this.options.router;
     if (!router) return undefined;
@@ -384,7 +386,7 @@ export class TaskPlacement {
       if (!own)
         throw new Error(
           m.accountsAntigravitySignedOut({
-            here: this.options.machines?.nameOf?.(machine) ?? COMPUTER.one,
+            here: this.options.machines?.nameOf?.(machine) ?? m.placeOtherComputer(),
           }),
         );
       return { backend: "antigravity", accountId: own };
@@ -431,8 +433,8 @@ export class TaskPlacement {
   /**
    * Whether a started task's place still follows Automatic: no computer
    * named for it, its parent or its project, and nothing that keeps it on
-   * this Mac. The hours in a direction move only such a task
-   * (docs/helper.md, "When the hours in a direction end").
+   * this Mac. The end of a computer's own work hours moves only such a task
+   * (docs/helper/computer-work-hours.md).
    */
   followsAutomatic(record: PlacementRecord): boolean {
     return Boolean(
@@ -641,7 +643,7 @@ export class TaskPlacement {
     );
     if (resolved !== AUTOMATIC_COMPUTER && resolved !== RUNS_ON_THIS_MAC && machines)
       if (!this.takesNewWork(resolved))
-        throw new Error(takesNoNewWorkWords(machines.nameOf(resolved)));
+        throw new SaidError(takesNoNewWorkSaid(machines.nameOf(resolved)));
     return resolved;
   }
 
@@ -1180,8 +1182,7 @@ export class TaskPlacement {
     const place = this.options.machines?.placeOf(deviceId);
     if (!place) return;
     // A project that records its account asks that computer for that account, by its login.
-    const repo = subject.repoId ? this.options.repos.get(subject.repoId) : undefined;
-    const user = repo?.host?.name === host ? repo.forgeAccount : undefined;
+    const user = this.forgeAccountOn(host, subject.repoId);
     const login = user ? this.options.forgeAccountOf?.(host, user)?.login : undefined;
     const name = login ? `${computerForgeName(host)} (${login})` : computerForgeName(host);
     // Said once per subject and computer, until that computer signs in.
@@ -1193,11 +1194,17 @@ export class TaskPlacement {
         text: deviceForgeWaitLine(subject.name, place.who, name),
       });
     }
-    // The setup card asks for github.com's sign-in alone, so only that
-    // host's card waits behind it; every other host asks for its own.
-    if (host === GITHUB_COM && this.host.cards.has(deviceSetupCardId(deviceId))) return;
+    // The setup card asks for a first github.com sign-in alone, so only that
+    // waits behind it: every other host, and a further account, asks for its own.
+    const setup = this.host.cards.get(deviceSetupCardId(deviceId));
+    if (
+      host === GITHUB_COM &&
+      setup &&
+      (!user || setup.actions.some((action) => action.id === DEVICE_SETUP_ACTIONS.github))
+    )
+      return;
     this.host.cards.hostCards.addForgeSignInCard(forgeSignInCardId(host, deviceId), host, name, 0, {
-      there: { deviceId, project: subject.project, place },
+      there: { deviceId, project: subject.project, place, ...(user ? { account: user } : {}) },
     });
     this.host.cards.scheduleBroadcast();
   }
@@ -1230,21 +1237,53 @@ export class TaskPlacement {
     }
   }
 
+  /** The account a project on `host` records, by the host's number; none for one that records none. */
+  private forgeAccountOn(host: string, repoId: string | null | undefined): string | undefined {
+    const repo = repoId ? this.options.repos.get(repoId) : undefined;
+    return repo?.host?.name === host ? repo.forgeAccount : undefined;
+  }
+
   /**
-   * A computer reported its own sign-in for a host where projects live: its
-   * GitHub card comes down, and every task held for that sign-in starts.
+   * A computer reported its own sign-ins for a host where projects live, as
+   * `accounts` by the host's numbers: every task held for one of them
+   * starts, and the host's card comes down. A task whose project records
+   * another account keeps its hold, and the card stays or asks for that one;
+   * a computer that names no account (`accounts` absent) starts them all.
    * A quit, even one during a start here, lifts no more holds: each task
    * left keeps its hold until that computer next says its sign-in.
    */
-  async resumeDeviceForgeSignInTasks(deviceId: string, host: string): Promise<void> {
+  async resumeDeviceForgeSignInTasks(
+    deviceId: string,
+    host: string,
+    accounts?: readonly string[],
+  ): Promise<void> {
     if (this.host.disposed()) return;
-    this.host.cards.hostCards.clearAuthDecisionCard(forgeSignInCardId(host, deviceId));
     const ref = deviceForgeGateRef(host, deviceId);
+    const stillWaits = (record: TaskRecord) => {
+      const user = this.forgeAccountOn(host, record.repoId);
+      return user !== undefined && accounts !== undefined && !accounts.includes(user);
+    };
+    const waiting = this.options.tasks
+      .listOpen()
+      .filter((record) => record.kind === "work" && record.gate?.ref === ref && stillWaits(record));
+    const saidStill = new Set(waiting.map((each) => `${ref}\n${this.waitSubject(each).key}`));
     for (const said of [...this.deviceForgeSaid])
-      if (said.startsWith(`${ref}\n`)) this.deviceForgeSaid.delete(said);
+      if (said.startsWith(`${ref}\n`) && !saidStill.has(said)) this.deviceForgeSaid.delete(said);
+    // The one card a host has for this computer names one account, so it is
+    // raised again when the account it asks for is no longer one waited for.
+    const id = forgeSignInCardId(host, deviceId);
+    const asked = this.host.cards
+      .get(id)
+      ?.actions.map(({ effect }) =>
+        effect?.kind === "open" ? effect.forgeSignInOn?.account : undefined,
+      )
+      .find((account) => account !== undefined);
+    if (!waiting.some((each) => this.forgeAccountOn(host, each.repoId) === asked))
+      this.host.cards.hostCards.clearAuthDecisionCard(id);
+    if (waiting[0]) this.deviceForgeSignInNeeded(deviceId, host, this.waitSubject(waiting[0]));
     for (const record of this.options.tasks.listOpen()) {
       if (this.host.disposed()) return;
-      if (record.kind !== "work" || record.gate?.ref !== ref) continue;
+      if (record.kind !== "work" || record.gate?.ref !== ref || stillWaits(record)) continue;
       this.options.tasks.placement.setGate(
         record.id,
         null,

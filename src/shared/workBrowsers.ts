@@ -12,6 +12,7 @@ import {
   taskBrowserPlacesSchema,
   taskBrowserRequestSchema,
   taskBrowserSizeSchema,
+  taskBrowserWatchSchema,
 } from "./taskBrowser";
 import { placedTaskIdSchema } from "./workIdentity";
 
@@ -55,10 +56,19 @@ export const browserOrders = {
       ),
     }),
   },
-  /** Whether the captain watches the task's browser now: pictures come while he does. */
+  /**
+   * Whether the captain watches the task's browser now: pictures come while
+   * he does. `paced` (`paced-browser-pictures`) asks for a small view's
+   * pictures, and `plain` for the page's stream beside them; without `paced`
+   * the stream comes alone.
+   */
   "inf:task-browser:watch": {
     effect: "change",
-    request: aboutBrowser({ watching: z.boolean() }),
+    request: aboutBrowser({
+      watching: z.boolean(),
+      paced: taskBrowserWatchSchema.optional(),
+      plain: z.literal(true).optional(),
+    }),
     response: doneSchema,
   },
   /** The room his maximized view gives the page, or null for its own size. */

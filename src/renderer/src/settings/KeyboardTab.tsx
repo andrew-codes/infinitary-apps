@@ -1148,7 +1148,7 @@ function CardOverlayRow({
   // A Windows PC on Arm has no overlay: the row says why, and its switch and key stay put.
   const arm = overlay.problem === "arm";
   return (
-    <div style={{ marginBottom: ROW_GAP }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: ROW_GAP, marginBottom: ROW_GAP }}>
       <SettingRow
         id="keyboard-card-overlay"
         title={m.settingsKeyboardCardOverlay()}

@@ -19,11 +19,13 @@ import { readUpdateMarker } from "./updateChannels";
  * Stand-in `sudo` and `pkexec` that act as the system's do on the rule's
  * paths: `allowed` is the rule, which `pkexec … on` writes and `sudo -n … off`
  * removes; `sudo -n -k <updater> check` answers whether it stands;
- * `sudo -n <updater> <channel> <version>` answers as `updater` says. Every call is logged, one per line.
+ * `sudo -n <updater> <channel> <version>` answers as `updater` says. Without
+ * the rule, sudo says `asks`. Every call is logged, one per line.
  */
 function system(
   updater = { code: 0, out: "infinitary:installed=0.9.0\n", err: "" },
   pkexecCode = 0,
+  asks = "sudo: a password is required",
 ) {
   const dir = scratchDir("inf-root-updater-");
   const bin = join(dir, "bin");
@@ -38,9 +40,9 @@ function system(
     join(bin, "sudo"),
     script(`
 case "$*" in
-  "-n -k ${ROOT_UPDATER} check") [ -e '${rule}' ] && exit 0; echo "sudo: a password is required" >&2; exit 1 ;;
-  "-n ${ALLOW_UPDATES} off") [ -e '${rule}' ] || { echo "sudo: a password is required" >&2; exit 1; }; rm -f '${rule}'; exit 0 ;;
-  "-n ${ROOT_UPDATER} "*) [ -e '${rule}' ] || { echo "sudo: a password is required" >&2; exit 1; }
+  "-n -k ${ROOT_UPDATER} check") [ -e '${rule}' ] && exit 0; echo "${asks}" >&2; exit 1 ;;
+  "-n ${ALLOW_UPDATES} off") [ -e '${rule}' ] || { echo "${asks}" >&2; exit 1; }; rm -f '${rule}'; exit 0 ;;
+  "-n ${ROOT_UPDATER} "*) [ -e '${rule}' ] || { echo "${asks}" >&2; exit 1; }
     cat '${join(dir, "out")}'; cat '${join(dir, "err")}' >&2; exit ${updater.code} ;;
 esac
 exit 1`),
@@ -187,10 +189,16 @@ describe("the package's own updater", () => {
     await expect(s.root.run("stable", "0.9.0")).rejects.toThrow(m.updateDownloadChecksum());
   });
 
-  it("says the password is asked again when the rule is gone", async () => {
-    const s = system();
-    await expect(s.root.run("stable", "0.9.0")).rejects.toThrow(m.updateRootAsksAgain());
-  });
+  it.each([
+    ["classic sudo", "sudo: a password is required"],
+    ["sudo-rs", "sudo: interactive authentication is required"],
+  ])(
+    "says the password is asked again when the rule is gone, in %s's words",
+    async (_sudo, asks) => {
+      const s = system(undefined, 0, asks);
+      await expect(s.root.run("stable", "0.9.0")).rejects.toThrow(m.updateRootAsksAgain());
+    },
+  );
 
   it("quotes what the system's installer said when it stopped", async () => {
     const s = system({ code: 100, out: "", err: "E: dpkg was interrupted\n" });

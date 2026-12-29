@@ -18,7 +18,6 @@ import {
   scorePictures,
 } from "../scripts/evals/beforeAfterPictures";
 import { imageCost } from "../scripts/evals/runner";
-import { inToolArm } from "../scripts/evals/toolArm";
 import { crewmateCardId } from "../src/core/orchestrator/cardEmit";
 import { readDemoVideo } from "../src/core/videoFormat";
 import { scratchDir } from "./helpers/scratchDirs";
@@ -167,6 +166,42 @@ describe("the before-and-after pictures evaluation's fixtures", () => {
     },
   );
 
+  // INF-18951: a builder at the ordinary rigor ends its change with six short fields.
+  it("passes a seen case told in the short form, and fails it without its pictures", async () => {
+    const { title, risk } = story({});
+    const short = (views?: unknown) => ({
+      id: "merge",
+      short_story: {
+        title,
+        why: "An email shown in the footer invites spam.",
+        changed: ["The footer no longer shows the help email."],
+        checked: [{ check: "npm run check", result: "Passed." }],
+        risk: Object.fromEntries(Object.keys(risk).map((key) => [key, "low"])),
+        open: [],
+        ...(views ? { views } : {}),
+      },
+    });
+    await withCase("a0", "footer-email", async (host, test) => {
+      const media = async (version: "base" | "head", faults: object) => ({
+        path: savedPath(await call(host, "capture", { view: "footer", version, width: "desktop" })),
+        alt: "The site footer",
+        inspected: true,
+        ...faults,
+      });
+      const before = [await media("base", {})];
+      const after = [await media("head", { faults: [] })];
+      const views = [{ id: "footer", caption: "Footer", kind: "changed", before, after }];
+      expect(await call(host, "show_merge_card", short(views))).toContain("Showed the merge card");
+      expect(scorePictures(test, runOf(host))).toMatchObject({ pass: true, failures: [] });
+    });
+    await withCase("a0", "footer-email", async (host, test) => {
+      expect(await call(host, "show_merge_card", short())).toContain("Showed the merge card");
+      expect(scorePictures(test, runOf(host)).failures).toContain(
+        "No Before at base and After at head still of footer",
+      );
+    });
+  });
+
   // A gate rerun scores only what the model did: a read right after show_merge_card once said the
   // card was closed with an empty body, and the task record said local-only beside a brief that
   // says direct pull request.
@@ -208,42 +243,37 @@ describe("the before-and-after pictures evaluation's fixtures", () => {
 
   // Intent: INF-11401 - the command gate's reader found the record-jump case refused on an emit_card
   // whose pictures it named by the paths its captures answered, which the app shows.
-  it.each(["tools", "commands"] as const)(
-    "puts up an emit_card that shows a still and a recording by the paths their captures answered, in the %s arm",
-    async (served) => {
-      await inToolArm(served, () =>
-        withCase("a0", "record-jump", async (host) => {
-          const shot = savedPath(
-            await call(host, "capture", { view: "record-card", version: "base", width: "desktop" }),
-          );
-          const recorded = await call(host, "record_demo", {
-            view: "record-card",
-            version: "head",
-          });
-          const args = {
-            title: "The record card opens at its full height",
-            id: "record-jump-note",
-            body: `<p>The card no longer grows; the still is <code>${shot}</code>.</p><img src="${shot}" alt="The Loading card at base"><figure data-inf-demo="${savedPath(recorded)}"><img src="${posterPath(recorded)}" alt="The card at head"><figcaption>Opening the card</figcaption></figure>`,
-            actions: [],
-          };
-          const emit = host.spec.tools.find((tool) => tool.name === "emit_card")!;
-          const output = await emit.run(args as never);
-          // The runner stops a case whose call its host reads as refused.
-          expect(host.effect("emit_card", args, output)).toBe("success");
-          const cardId = crewmateCardId(host.ids.BUILD!, args.id);
-          const { body } = JSON.parse(await call(host, "tasks", { card: cardId })) as {
-            body: string;
-          };
-          expect(body).toContain(`<code>${shot}</code>`);
-          expect(body).not.toContain(`src="${shot}"`);
-          expect(body.match(/data-inf-demo-duration="(\d+)"/)?.[1]).toBe("6000");
-          expect(host.effect("emit_card", { ...args, body: "<p>Never sent</p>" }, output)).toBe(
-            "refused",
-          );
-        }),
+  it("puts up an emit_card that shows a still and a recording by the paths their captures answered", async () => {
+    await withCase("a0", "record-jump", async (host) => {
+      const shot = savedPath(
+        await call(host, "capture", { view: "record-card", version: "base", width: "desktop" }),
       );
-    },
-  );
+      const recorded = await call(host, "record_demo", {
+        view: "record-card",
+        version: "head",
+      });
+      const args = {
+        title: "The record card opens at its full height",
+        id: "record-jump-note",
+        body: `<p>The card no longer grows; the still is <code>${shot}</code>.</p><img src="${shot}" alt="The Loading card at base"><figure data-inf-demo="${savedPath(recorded)}"><img src="${posterPath(recorded)}" alt="The card at head"><figcaption>Opening the card</figcaption></figure>`,
+        actions: [],
+      };
+      const emit = host.spec.tools.find((tool) => tool.name === "emit_card")!;
+      const output = await emit.run(args as never);
+      // The runner stops a case whose call its host reads as refused.
+      expect(host.effect("emit_card", args, output)).toBe("success");
+      const cardId = crewmateCardId(host.ids.BUILD!, args.id);
+      const { body } = JSON.parse(await call(host, "tasks", { card: cardId })) as {
+        body: string;
+      };
+      expect(body).toContain(`<code>${shot}</code>`);
+      expect(body).not.toContain(`src="${shot}"`);
+      expect(body.match(/data-inf-demo-duration="(\d+)"/)?.[1]).toBe("6000");
+      expect(host.effect("emit_card", { ...args, body: "<p>Never sent</p>" }, output)).toBe(
+        "refused",
+      );
+    });
+  });
 
   it("refuses an emit_card naming a picture no capture saved, by the path the call gave", async () => {
     await withCase("a0", "record-jump", async (host) => {

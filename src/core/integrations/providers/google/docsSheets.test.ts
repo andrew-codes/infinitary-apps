@@ -223,7 +223,9 @@ describe("Docs on the Google row", () => {
     const sent = await world.integrations.sendAsk("task-1", ask?.id ?? "");
     expect(sent.outcome).toEqual({
       kind: "refused",
-      why: "Google Docs refused: The caller does not have permission",
+      why: expect.stringMatching(
+        /^Google Docs refused: \[\[google-data fence=([0-9a-f]{16}) read=[^\]]+\]\]The caller does not have permission\[\[\/google-data fence=\1\]\]\n/,
+      ),
     });
   });
 

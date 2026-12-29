@@ -83,7 +83,8 @@ type Step = { at: number; doing: string };
 
 /**
  * One stall in words: its processor time, what the journey was doing, its
- * call path, innermost first, and when the watchdog read that path.
+ * call path, innermost first, when the watchdog read that path, and how fast
+ * the computer ran.
  */
 const described = (line: FreezeLine, steps: readonly Step[]) =>
   `${line.cpuMs} ms of processor time in ${line.wallMs} ms, ${
@@ -93,7 +94,18 @@ const described = (line: FreezeLine, steps: readonly Step[]) =>
       .slice(0, 8)
       .map((frame) => `${frame.name} (${frame.file}:${frame.line})`)
       .join(" <- ") || "no call path"
-  }${readAt(line)}`;
+  }${readAt(line)}${speedAt(line)}`;
+
+/**
+ * How long the recorder's fixed speed probe took around the stall, so a reader
+ * of a failure tells a slower computer from more work.
+ */
+const speedAt = (line: FreezeLine) =>
+  line.speed
+    ? `, speed probe ${line.speed.beforeNs} ns before it${
+        line.speed.afterNs === undefined ? "" : ` and ${line.speed.afterNs} ns after`
+      }, ${line.speed.fastestNs} ns at its fastest`
+    : "";
 
 /**
  * When the watchdog asked for the stall's call path after the stall began,
@@ -108,9 +120,10 @@ const readAt = (line: FreezeLine) =>
       } ms later${line.uncertain ? ` (${line.uncertain})` : ""}`
     : "";
 
-/** The minute pass's step the stall fell in, as the recorder tagged it (docs/freeze-recorder.md). */
+/** The step the stall fell in and what set it off, as the recorder tagged them (docs/freeze-recorder.md). */
 const passStep = (line: FreezeLine) => {
-  const running = line.step?.running ? ` in step ${line.step.running}` : "";
+  const setOff = line.step?.triggers?.length ? `, set off by ${line.step.triggers.join(", ")}` : "";
+  const running = line.step?.running ? ` in step ${line.step.running}${setOff}` : "";
   const unsettled = line.step?.unsettled?.length
     ? ` with ${line.step.unsettled.join(", ")} unsettled`
     : "";
@@ -118,9 +131,9 @@ const passStep = (line: FreezeLine) => {
 };
 
 test("the main thread never spends 250 ms of its own processor time at once on a record the captain's size", async () => {
-  // Seeding 909,810 events and 21,205 tasks through the one writer takes
-  // about three minutes on a Mac and longer on a shared runner; the places
-  // at rest, passes, turns, starts and the merge take about two more.
+  // Seeding 909,810 events and 21,205 tasks takes about a minute on a Mac and
+  // up to three on a slow shared runner; the places at rest, passes, turns,
+  // starts and the merge take about two more.
   test.setTimeout(600_000);
   const userDataDir = scratchDir("infinitary-freeze-journey-");
   // The seed hands this worker's event loop a turn between its transactions,

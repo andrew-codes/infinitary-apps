@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "call-journey-waits-for-turn-close",
+      "reason": "Internal: the iPhone and Android call checks wait until the turn that pressed a card's button has closed before they say the next request; nothing in the app changes."
+    }
+  ]
+}

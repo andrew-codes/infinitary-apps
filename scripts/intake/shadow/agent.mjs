@@ -19,8 +19,8 @@ export const METHOD_PATH = resolve(HERE, "../../../docs/outside-intake.md");
 export const INPUT_DIR = ".intake-shadow";
 
 /**
- * Each role's model, tools and the method's sections its prompt carries. The models are the ones
- * the local steps run on: the reader and proposer on Sonnet 5.5, the send task on Opus 5.5.
+ * Each role's model, tools and the method's sections its prompt carries. The models are pinned here
+ * and do not follow the local steps, which run on whatever model the app picks for each task.
  */
 export const ROLES = {
   reader: {
@@ -31,6 +31,8 @@ export const ROLES = {
   drafter: {
     model: "claude-sonnet-5-5",
     tools: ["Read", "Glob", "Grep"],
+    // The key its answer's object holds, which tells a second whole answer from words after a first.
+    answer: "drafts",
     sections: ["What a round answers", "Reproduce first", "Measure first", "Standing answers", "What is odd", "Every answer that fits"],
   },
   judge: {
@@ -41,7 +43,7 @@ export const ROLES = {
   checker: {
     model: "claude-opus-5-5",
     tools: ["Read", "Glob", "Grep"],
-    sections: ["The send task", "What is odd"],
+    sections: ["Which bugs the crew takes", "The send task", "What is odd"],
   },
 };
 
@@ -199,8 +201,9 @@ export function noResultReason(stderr) {
 /**
  * Reads Claude Code's JSON result. Returns the answer object the role printed, its usage, and
  * whether a plan limit stopped it or the model's safeguards did; the raw text is refused first when it holds a token shape.
+ * With `key`, the answer is the last object that has it, whatever words came first.
  */
-export function readResult(stdout, stderr = "") {
+export function readResult(stdout, stderr = "", key = null) {
   const shapes = tokenShapes(stdout);
   if (shapes.length) return { refused: shapes };
   let result;
@@ -225,14 +228,105 @@ export function readResult(stdout, stderr = "") {
     const said = String(result.result ?? result.subtype ?? "");
     return { ...facts, flagged: result.stop_reason === "refusal", limited: LIMITED.test(said), error: LIMITED.test(said) ? "a plan limit stopped the run" : "Claude Code ended with an error" };
   }
-  const text = String(result.result ?? "");
+  const answer = readAnswer(String(result.result ?? ""), key);
+  return answer === undefined ? { ...facts, error: UNREADABLE } : { ...facts, answer };
+}
+
+/** The error of a run whose answer no reading below makes one JSON object; the run is asked once more. */
+export const UNREADABLE = "the answer is not one JSON object";
+
+function parseAnswer(text, key) {
+  const end = text.lastIndexOf("}") + 1;
+  // The words before an answer can hold brackets and fenced code of their own. The key tells the
+  // answer from an object inside it, which is all a cut-off one would leave whole; scanning from the
+  // first brace, a second whole answer after a first one is the one read.
+  for (const { index } of key ? text.slice(0, end).matchAll(/\{/g) : [])
+    try {
+      const answer = JSON.parse(text.slice(index, end));
+      if (key in answer) return answer;
+    } catch {}
+  const fenced = text.match(/```(?:json)?\s*\n([\s\S]*?)\n```/);
+  try {
+    return JSON.parse(fenced ? fenced[1] : text.slice(text.indexOf("{"), end));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The answer in `text`, read as written or after one of two mends of slips drafters made on GitHub;
+ * undefined when none parses. A mend changes only quotation marks or a brace outside every string,
+ * so no word of the answer is changed or guessed.
+ */
+export function readAnswer(text, key = null) {
+  const asWritten = parseAnswer(text, key);
+  if (asWritten !== undefined) return asWritten;
   const fenced = text.match(/```(?:json)?\s*\n([\s\S]*?)\n```/);
   const body = fenced ? fenced[1] : text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-  try {
-    return { ...facts, answer: JSON.parse(body) };
-  } catch {
-    return { ...facts, error: "the answer is not one JSON object" };
+  const unquoted = unescapedQuotes(body);
+  for (const mended of [unquoted, withoutOneCloser(body), unquoted && withoutOneCloser(unquoted)]) {
+    if (!mended) continue;
+    const answer = parseAnswer(mended, key);
+    if (answer !== undefined) return answer;
   }
+  return undefined;
+}
+
+/**
+ * `text` with each string written as `\"...\"` outside any string turned into a plain one, as a
+ * drafter does when it writes the rest of its answer as if still inside a reply's text; null when
+ * there is none, or when such a string holds a backslash or a bare quotation mark of its own, whose
+ * meaning would then be a guess.
+ */
+function unescapedQuotes(text) {
+  let out = "";
+  let found = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j;
+    } else if (c === "\\" && text[i + 1] === '"') {
+      const close = text.indexOf('\\"', i + 2);
+      if (close < 0) return null;
+      const inner = text.slice(i + 2, close);
+      if (/["\\]/.test(inner)) return null;
+      out += `"${inner}"`;
+      found = true;
+      i = close + 1;
+    } else out += c;
+  }
+  return found ? out : null;
+}
+
+/**
+ * `text` without one closing brace or bracket, when removing one outside every string makes it parse
+ * and every such removal reads the same; null otherwise, since two readings would be a guess.
+ */
+function withoutOneCloser(text) {
+  let reading = null;
+  let kept = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      while (++i < text.length && text[i] !== '"') if (text[i] === "\\") i++;
+      continue;
+    }
+    if (c !== "}" && c !== "]") continue;
+    const candidate = text.slice(0, i) + text.slice(i + 1);
+    let parsed;
+    try {
+      parsed = JSON.stringify(JSON.parse(candidate));
+    } catch {
+      continue;
+    }
+    if (reading !== null && parsed !== reading) return null;
+    reading = parsed;
+    kept = candidate;
+  }
+  return kept;
 }
 
 /** Writes the role's settings and prompt into `home` and returns Claude Code's arguments for them. */
@@ -246,12 +340,12 @@ export function prepareRun(role, { cwd, home }) {
 }
 
 /** Runs Claude Code once; resolves with its stdout and stderr, neither of which a caller may print or store. */
-export function runClaude({ claude, args, env, cwd, input }) {
+export function runClaude({ claude, args, env, cwd, input, timeoutMs = AGENT_TIMEOUT_MS }) {
   return new Promise((done, fail) => {
     const child = spawn(claude, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
-    const timer = setTimeout(() => child.kill("SIGKILL"), AGENT_TIMEOUT_MS);
+    const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
     child.stdout.on("data", (chunk) => (stdout += chunk));
     child.stderr.on("data", (chunk) => (stderr += chunk));
     child.on("error", fail);
@@ -264,6 +358,44 @@ export function runClaude({ claude, args, env, cwd, input }) {
     child.stdin.on("error", () => {});
     child.stdin.end(input);
   });
+}
+
+async function attemptOnce({ claude, args, env, cwd, input, role, timeoutMs }) {
+  const { stdout, code, stderr } = await runClaude({ claude, args, env, cwd, input, timeoutMs });
+  return { code, stderr, read: readResult(stdout, stderr, ROLES[role].answer ?? null) };
+}
+
+/** Adds one attempt's usage into `spent`; a total stays null until an attempt reports it. */
+function addUsage(spent, read) {
+  if (read.tokens) {
+    spent.tokens ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    for (const key of Object.keys(spent.tokens)) spent.tokens[key] += read.tokens[key] ?? 0;
+  }
+  if (read.turns != null) spent.turns = (spent.turns ?? 0) + read.turns;
+  if (read.costUsd != null) spent.costUsd = (spent.costUsd ?? 0) + read.costUsd;
+  if (read.denials) {
+    const tools = new Set([...(spent.denials?.tools ?? []), ...read.denials.tools]);
+    spent.denials = { count: (spent.denials?.count ?? 0) + read.denials.count, tools: [...tools].sort() };
+  }
+  return spent;
+}
+
+function writeUsage(file, { role, batch, startedAt, attempts, code, stderr, read, spent }) {
+  const record = {
+    role,
+    model: ROLES[role].model,
+    batch,
+    startedAt,
+    endedAt: new Date().toISOString(),
+    attempts,
+    exitCode: code,
+    stderrBytes: Buffer.byteLength(stderr),
+    ...spent,
+    limited: Boolean(read.limited),
+    refused: read.refused ?? null,
+    error: read.error ?? null,
+  };
+  writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
 }
 
 async function main() {
@@ -295,31 +427,21 @@ async function main() {
   const batch = values.batch.split(",").filter(Boolean).map(Number);
   const startedAt = new Date().toISOString();
   const env = claudeEnv({ token: process.env.CLAUDE_CODE_OAUTH_TOKEN, home });
-  const { stdout, code, stderr } = await runClaude({
-    claude: values.claude,
-    args,
-    env,
-    cwd,
-    input: readFileSync(values.input, "utf8"),
-  });
-  const read = readResult(stdout, stderr);
-  const record = {
-    role,
-    model: ROLES[role].model,
-    batch,
-    startedAt,
-    endedAt: new Date().toISOString(),
-    exitCode: code,
-    stderrBytes: Buffer.byteLength(stderr),
-    tokens: read.tokens ?? null,
-    turns: read.turns ?? null,
-    costUsd: read.costUsd ?? null,
-    denials: read.denials ?? null,
-    limited: Boolean(read.limited),
-    refused: read.refused ?? null,
-    error: read.error ?? null,
-  };
-  writeFileSync(values.usage, `${JSON.stringify(record, null, 2)}\n`);
+  const input = readFileSync(values.input, "utf8");
+  const started = Date.now();
+  const spent = { tokens: null, turns: null, costUsd: null, denials: null };
+  let read;
+  let code;
+  let stderr;
+  for (let attempt = 1; ; attempt++) {
+    // Both attempts share one AGENT_TIMEOUT_MS, so the job's own time cap still holds a second one.
+    ({ code, stderr, read } = await attemptOnce({ claude: values.claude, args, env, cwd, input, role, timeoutMs: AGENT_TIMEOUT_MS - (Date.now() - started) }));
+    addUsage(spent, read);
+    // Written after each attempt, so a job its time cap ends during a second one still counts the first.
+    writeUsage(values.usage, { role, batch, startedAt, attempts: attempt, code, stderr, read, spent });
+    if (read.error !== UNREADABLE || attempt === 2 || Date.now() - started >= AGENT_TIMEOUT_MS) break;
+    console.log(`The ${role}'s answer was not one JSON object; asking once more.`);
+  }
   if (read.refused) {
     console.error(`Refused the ${role}'s answer: it holds a ${read.refused.join(", ")} token shape. Nothing of it is stored.`);
     process.exit(4);
@@ -329,7 +451,7 @@ async function main() {
     process.exit(read.limited ? 3 : 5);
   }
   writeFileSync(values.out, `${JSON.stringify(read.answer, null, 2)}\n`);
-  console.log(`The ${role} answered for ${batch.length} items in ${read.turns ?? "?"} turns.`);
+  console.log(`The ${role} answered for ${batch.length} items in ${spent.turns ?? "?"} turns.`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

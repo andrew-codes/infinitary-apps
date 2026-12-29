@@ -274,6 +274,21 @@ describe("the live checks", () => {
     assert.match(failures[0].detail, /the answer holds: <script type="module" src="https:\/\/static\.cloudflareinsights\.com\//);
   });
 
+  // The live check runs from any computer (docs/docs-site.md, "Verify"): an alpha published after the page
+  // gives a new build of the same commit other words for a change no stable holds, on a site that is fine.
+  it("pass when only the line on a change no stable holds was worded before a later alpha", async () => {
+    const page = (release) =>
+      `${built.inner}<div class="not-in-stable" data-pagefind-ignore><p>Not in a stable release yet: <bdi lang="en">Linux packages for ARM</bdi> (${release}). See <a href="/update-and-remove/#stable-or-alpha">Stable or alpha</a>.</p></div>`;
+    const live = "in no release when this page was published";
+    const later = { ...built, inner: page('in alpha from <bdi dir="ltr" class="version">0.8.23-alpha.286</bdi>') };
+    const names = async (inner) => {
+      const fetchImpl = servedFetch((answer, key) => (key === "/install/" ? { ...answer, body: inner } : answer));
+      return (await checkLive(ORIGIN, { built: later, fetchImpl })).filter((r) => !r.ok).map((r) => r.name);
+    };
+    assert.deepEqual(await names(page(live)), []);
+    assert.deepEqual(await names(`${page(live)}<script></script>`), ["inner page: exactly as built"]);
+  });
+
   it("fail when plain http serves the page instead of moving to https", async () => {
     const plain = servedFetch((answer, key) => (key === "plain-http" ? served["/install/"] : answer));
     const failed = (await checkLive(ORIGIN, { built, fetchImpl: plain })).filter((r) => !r.ok).map((r) => r.name);

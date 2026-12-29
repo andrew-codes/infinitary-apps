@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { quotaBudgetSchema } from "./budget";
+import { servedDateTime } from "./i18n/format";
 import { panelSignInNameSchema } from "./panelSignIns";
 import type {
   PanelQuotaProvider,
@@ -21,12 +22,6 @@ export {
   slotSchema,
 } from "./modelSlots";
 
-/**
- * When an allowance comes back, in the words every reader shows it: the
- * time on the same day ("resets 1:10pm"), else the day ("resets Fri"). The
- * one formatter, shared by the usage readings the core builds and the
- * waiting line a card thread derives (docs/card-threads.md).
- */
 /** A moment's local time of day the way the allowance words write it: "6pm", "2:30pm". */
 export function clockTime(at: number): string {
   const date = new Date(at);
@@ -39,13 +34,45 @@ export function clockTime(at: number): string {
     : `${hour12}:${String(minutes).padStart(2, "0")}${suffix}`;
 }
 
+/**
+ * A moment as the credits offers and their feed lines name it: the time
+ * alone today, else its day too ("4pm", "Jan 14, 4pm"), since a monthly
+ * reset can be weeks away. English, as the lines around it are.
+ */
+export function clockDay(at: number, now: number): string {
+  const date = new Date(at);
+  if (date.toDateString() === new Date(now).toDateString()) return clockTime(at);
+  const day = servedDateTime(at, { month: "short", day: "numeric" });
+  return `${day}, ${clockTime(at)}`;
+}
+
+/**
+ * When an allowance comes back, in the words every reader shows it: the
+ * time on the same day ("resets 1:10pm"), else the day ("resets Fri"). The
+ * one formatter, shared by the usage readings the core builds and the
+ * waiting line a card thread derives (docs/card-threads.md).
+ */
 export function formatResetText(resetsAtMs: number, now: number): string | undefined {
+  return resetText(resetsAtMs, now, false);
+}
+
+function resetText(resetsAtMs: number, now: number, dated: boolean): string | undefined {
   if (!Number.isFinite(resetsAtMs)) return undefined;
   const reset = new Date(resetsAtMs);
   const nowDate = new Date(now);
   if (reset.toDateString() === nowDate.toDateString()) return `resets ${clockTime(resetsAtMs)}`;
   const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-  return `resets ${days[reset.getDay()]}`;
+  const date = servedDateTime(resetsAtMs, { month: "short", day: "numeric" });
+  return `resets ${dated ? date : days[reset.getDay()]}`;
+}
+
+/**
+ * `formatResetText` where the words stand alone with no meter beside them,
+ * such as a run-out card: a weekday names one day only within the week, so
+ * a later reset names its date ("resets Jan 14").
+ */
+export function formatResetDate(resetsAtMs: number, now: number): string | undefined {
+  return resetText(resetsAtMs, now, resetsAtMs - now >= 6 * 24 * 60 * 60 * 1000);
 }
 
 /** A reading older than this is last-known rather than current, on every computer. */
@@ -148,19 +175,41 @@ export function savedResetsNow(
 /**
  * The quota providers whose accounts offer the Keep going on credits switch
  * (INF-4104 piece 2, docs/quota.md "Keep going on credits"): Claude's extra
- * usage and ChatGPT's Codex credits. Copilot waits until its refusal can be
- * read.
+ * usage, ChatGPT's Codex credits and OpenCode Go's Use balance. Copilot
+ * waits until its refusal can be read.
  */
-export const CREDITS_SWITCH_PROVIDERS: readonly string[] = ["claude", "codex"];
+export const CREDITS_SWITCH_PROVIDERS: readonly string[] = ["claude", "codex", "opencode-go"];
+
+/**
+ * Of those, the providers whose allowance reading never says what the
+ * credits are: only a refusal or a paid request served past the spent
+ * allowance does (`AccountVault.learnedCredits`).
+ */
+const LEARNED_CREDITS_PROVIDERS: readonly string[] = ["opencode-go"];
+
+/** Whether an account's credits are known only from its provider's answers. */
+export function learnsCredits(provider: string): boolean {
+  return LEARNED_CREDITS_PROVIDERS.includes(provider);
+}
+
+/** What a run-out card says of the credits it offers. */
+export type CreditsOffered = {
+  usedPercent?: number;
+  balance?: string;
+  /** The provider does not say beforehand whether the credits are on (`learnsCredits`). */
+  unknown?: true;
+};
 
 /**
  * What a run-out card offers of an account's credits: the provider is one
- * with the switch and says its credits are available. Undefined offers none.
+ * with the switch and says its credits are available, or never says so
+ * beforehand and has not refused. Undefined offers none.
  */
 export function creditsOfferOf(
   row: Pick<QuotaProviderView, "provider" | "credits"> | undefined,
-): { usedPercent?: number; balance?: string } | undefined {
+): CreditsOffered | undefined {
   if (!row || !CREDITS_SWITCH_PROVIDERS.includes(row.provider)) return undefined;
+  if (learnsCredits(row.provider) && row.credits === undefined) return { unknown: true };
   if (row.credits?.state !== "available") return undefined;
   return {
     ...(row.credits.usedPercent !== undefined ? { usedPercent: row.credits.usedPercent } : {}),

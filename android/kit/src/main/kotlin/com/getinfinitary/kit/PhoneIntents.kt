@@ -276,7 +276,12 @@ class PhoneIntentLedger {
 
 /** What the screens show: the home's snapshot with the pending intents drawn over it in the order sent. */
 object PhoneIntentFold {
-    fun cards(synced: List<PhoneCard>, intents: List<PhoneIntent>): List<PhoneCard> {
+    /**
+     * `shown` is the list on screen: a fold makes its card anew each time and a page draws again for a new object, so a
+     * card equal to the one shown stays that one.
+     */
+    fun cards(synced: List<PhoneCard>, intents: List<PhoneIntent>, shown: List<PhoneCard> = emptyList()): List<PhoneCard> {
+        val held = shown.associateBy { it.id }
         var cards = synced
         for (intent in intents) {
             when (val kind = intent.kind) {
@@ -290,7 +295,7 @@ object PhoneIntentFold {
                 else -> {}
             }
         }
-        return cards
+        return cards.map { card -> held[card.id]?.takeIf { it == card } ?: card }
     }
 
     /** A reply's words join its thread as the person's, marked `sending`, as the thread push will carry them. */
@@ -363,7 +368,7 @@ val PhoneCrew.Line.sending: Boolean get() = id.startsWith(PhoneIntentFold.SENDIN
 
 /** The same card, put aside or brought back, as the home writes `minimized`. */
 internal fun PhoneCard.minimizing(minimized: Boolean): PhoneCard =
-    if (minimized) with("minimized", JsonPrimitive(true)) else PhoneCard.read(JsonObject(value - "minimized"))
+    if (minimized) with("minimized", JsonPrimitive(true)) else without("minimized")
 
 /** Why a change shown at the tap was taken back, said once where the person is. */
 data class PhoneChangeNotice(val words: String, val place: String? = null, val id: Long = System.nanoTime())

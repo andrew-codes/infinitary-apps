@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { type CardResolved, withdrawsAsk } from "@shared/cardLeave";
-import { CARD_REPLY_MAX_CHARS } from "@shared/cards";
+import { CARD_REPLY_MAX_CHARS, cardAnswerer } from "@shared/cards";
 import {
   CORRECTION_OFFER_WORDS,
   type KeepReach,
@@ -20,6 +20,7 @@ import { STABLE_CARD_ID_MAX } from "../pi/cardTool";
 import type { EmittedCardInput } from "../session/tools";
 import type { CardStore } from "../storage/cardStore";
 import { FIRSTMATE_RECIPIENT, type InboxStore } from "../storage/inboxStore";
+import type { TaskRecord } from "../storage/taskRecordTypes";
 import type { TaskService } from "../tasks/taskService";
 import type { CorrectionConsumer } from "./correctionConsumer";
 import { CORRECTION_CASES } from "./correctionConsumer";
@@ -38,6 +39,7 @@ export const correctionCaseRequestSchema = z.object({
   text: z.string().optional(),
   directionId: z.string().optional(),
   untilTask: z.string().optional(),
+  fileTask: z.string().optional(),
   expectedRevision: z.number().int().optional(),
   affectedTaskIds: z.array(z.string()).optional(),
   explicitSourceId: z.string().optional(),
@@ -98,6 +100,36 @@ export class CorrectionCases {
         ? this.options.tasks.capture.taskForCard(source.cardId)
         : undefined;
     return task?.repoId ?? undefined;
+  }
+  /** The open task an offer's field names, refused when it is closed or unknown. */
+  private openTask(
+    field: "untilTask" | "fileTask",
+    ref: string | undefined,
+  ): TaskRecord | undefined {
+    if (!ref) return undefined;
+    const task = this.options.tasks.resolve(ref);
+    if (!task) throw new Error(`No task ${ref}: ${field} names an open task by its key.`);
+    if (!isOpen(task))
+      throw new Error(
+        field === "untilTask"
+          ? `${task.key} is closed: untilTask names an open task whose finish retires the direction.`
+          : `${task.key} is closed: fileTask names an open task writing the same rule into a project's own documents.`,
+      );
+    return task;
+  }
+  /**
+   * Whether the captain's reply went to a crewmate: typed in its tab, or under
+   * a card it answers. A closed task's replies go to the first mate
+   * (`CardReplies.replyToFirstmate`), so only an open task counts.
+   */
+  private reachedCrewmate(
+    source: CorrectionInput["source"],
+    task: TaskRecord | undefined,
+  ): boolean {
+    if (!task || !isOpen(task)) return false;
+    if (source.kind === "crewmate-tab") return true;
+    const card = source.cardId ? this.options.cards.get(source.cardId) : undefined;
+    return card !== undefined && cardAnswerer(card) === "crewmate";
   }
   private pending(): { id: number; input: CorrectionInput }[] {
     return this.options.inbox.allFor(CORRECTION_CASES).flatMap((row) => {
@@ -274,13 +306,24 @@ export class CorrectionCases {
     if (secondScope === scope)
       throw new Error("secondReach names the offer's own reach: name another, or leave it out.");
     if (input.offer?.savedRevision) throw new Error("This offer is already saved.");
-    const untilTask = request.untilTask ? this.options.tasks.resolve(request.untilTask) : undefined;
-    if (request.untilTask && !untilTask)
-      throw new Error(`No task ${request.untilTask}: untilTask names an open task by its key.`);
-    if (untilTask && untilTask.status !== "open" && untilTask.status !== "active")
-      throw new Error(
-        `${untilTask.key} is closed: untilTask names an open task whose finish retires the direction.`,
-      );
+    // A revision that names none keeps the offer's writing task while it is open; "" drops it.
+    const keptFile = input.offer?.file
+      ? this.options.tasks.get(input.offer.file.taskId)
+      : undefined;
+    const fileTask =
+      request.fileTask === undefined
+        ? keptFile && isOpen(keptFile)
+          ? keptFile
+          : undefined
+        : this.openTask("fileTask", request.fileTask);
+    // The captain saw the card promise a retirement at that task's merge, so a revision that
+    // changes neither field keeps both; the kept task alone would turn the promise around.
+    const keepsUntil =
+      request.fileTask === undefined &&
+      request.untilTask === undefined &&
+      fileTask !== undefined &&
+      input.offer?.until?.taskId === fileTask.id;
+    const untilTask = keepsUntil ? fileTask : this.openTask("untilTask", request.untilTask);
     const cardId =
       input.offer?.cardId ??
       `${FIRSTMATE_CARD_PREFIX}${createHash("sha256")
@@ -300,6 +343,7 @@ export class CorrectionCases {
         : {}),
       ...(expectedRevision !== undefined ? { expectedRevision } : {}),
       ...(untilTask ? { until: { taskId: untilTask.id, key: untilTask.key } } : {}),
+      ...(fileTask ? { file: { taskId: fileTask.id, key: fileTask.key } } : {}),
     };
     const quote =
       typeof input.state.facts.latest_captain_reply === "string"
@@ -320,13 +364,16 @@ export class CorrectionCases {
       ...(request.answersMessage !== undefined ? { answersMessage: request.answersMessage } : {}),
       body: offerBody({
         reach,
+        second: secondReach,
         taskKey: sourceTask?.key,
+        crewmateHas: this.reachedCrewmate(input.source, sourceTask),
         current: existing?.text,
         proposed: offer.text,
         quote,
         until: untilTask
           ? { key: untilTask.key, doneTitle: shipsNothing(untilTask) ? untilTask.title : undefined }
           : undefined,
+        fileKey: fileTask?.key,
       }),
       actions: [
         { id: offer.declineActionId, label: CORRECTION_OFFER_WORDS.decline, declines: true },
@@ -759,6 +806,8 @@ export class CorrectionCases {
   }
 }
 
+const isOpen = (task: TaskRecord) => task.status === "open" || task.status === "active";
+
 const KEEP_ACTION = "keep";
 const SECOND_KEEP_ACTION = "keep-other";
 
@@ -789,28 +838,48 @@ const filled = (sentence: string, html: string) =>
  */
 function offerBody(offer: {
   reach: KeepReach;
+  second: KeepReach | undefined;
   taskKey: string | undefined;
+  crewmateHas: boolean;
   current: string | undefined;
   proposed: string;
   quote: string;
   until: { key: string; doneTitle: string | undefined } | undefined;
+  fileKey: string | undefined;
 }): string {
   const words = CORRECTION_OFFER_WORDS;
-  const key = offer.taskKey ? escapeCardText(offer.taskKey) : "";
+  const link = (task: string) => {
+    const key = escapeCardText(task);
+    return `<a href="#" data-inf-task="${key}">${key}</a>`;
+  };
   const source = offer.taskKey
-    ? filled(words.fromTask(SLOT), `<a href="#" data-inf-task="${key}">${key}</a>`)
+    ? filled(words.fromTask(SLOT), link(offer.taskKey))
     : escapeCardText(words.fromConversation);
-  const untilLink = offer.until
-    ? `<a href="#" data-inf-task="${escapeCardText(offer.until.key)}">${escapeCardText(offer.until.key)}</a>`
-    : "";
-  const until = !offer.until
-    ? ""
-    : `<p>${filled(
-        offer.until.doneTitle !== undefined
-          ? words.untilDone(SLOT, offer.until.doneTitle)
-          : words.untilMerges(SLOT),
-        untilLink,
-      )}</p>`;
+  const { lead, lines } = words.place(offer.reach, offer.second);
+  const place = `<p>${[lead, ...lines].map(escapeCardText).join("<br>")}</p>`;
+  const { until, fileKey } = offer;
+  // One task's merge is said once: its own line says the retirement too. A
+  // task that ships nothing never merges, so its until line stands alone.
+  const sameTask = until !== undefined && until.key === fileKey;
+  const file =
+    fileKey === undefined || (sameTask && until.doneTitle !== undefined)
+      ? ""
+      : `<p>${filled(sameTask ? words.fileRetires(SLOT) : words.fileStays(SLOT), link(fileKey))}</p>`;
+  const untilLine =
+    until === undefined || (sameTask && file)
+      ? ""
+      : `<p>${filled(
+          until.doneTitle !== undefined
+            ? words.untilDone(SLOT, until.doneTitle)
+            : words.untilMerges(SLOT),
+          link(until.key),
+        )}</p>`;
+  const reword =
+    offer.reach.kind === "project" && fileKey === undefined ? words.rewordOrFile : words.reword;
+  const already =
+    offer.crewmateHas && offer.taskKey
+      ? `<p>${filled(words.alreadyHas(SLOT), link(offer.taskKey))}</p>`
+      : "";
   const wording =
     offer.current === undefined
       ? `<blockquote style="white-space:pre-wrap">${escapeCardText(offer.proposed)}</blockquote>`
@@ -824,8 +893,8 @@ function offerBody(offer: {
           )
         : escapeCardText(words.question(offer.reach))
     }</p>` +
-    `<p>${source}</p>${wording}${until}<p>${escapeCardText(words.reword)}</p>` +
-    `<details><summary>${escapeCardText(words.yourCorrection)}</summary><p>${escapeCardText(offer.quote)}</p></details>`
+    `${place}<p>${source}</p>${file}${wording}${untilLine}<p>${escapeCardText(reword)}</p>` +
+    `<details><summary>${escapeCardText(words.yourCorrection)}</summary><p>${escapeCardText(offer.quote)}</p>${already}</details>`
   );
 }
 

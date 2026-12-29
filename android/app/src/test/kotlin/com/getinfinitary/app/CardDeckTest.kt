@@ -203,6 +203,45 @@ class CardDeckTest : PhoneScreenFixture() {
     }
 
     /**
+     * The captain: "the first time i swiped it, it came back by itself after a few seconds. and i had to swipe again". On
+     * the merge card the iPhone kit recorded (`PhoneCardStrip.json`), the computer rewriting only the checks line leaves the
+     * Discard question and a held choice as they stood, and the choice goes when its 4 seconds end.
+     */
+    @Test fun aRewrittenChecksLineLeavesTheQuestionAndTheHeldChoice() {
+        val recorded = StandInComputer.recorded("PhoneCardStrip.json")
+        val buoys = StandInComputer.home.list[1]
+        val computer = StandInComputer()
+        val session = inReach(computer, cards = JsonArray(listOf(recorded["before"]!!, buoys)), appearance = swipeOn())
+        val tag = "card-${recorded["before"]["id"].text}"
+        var seq = 0
+        fun push(name: String) {
+            val cards = JsonArray(listOf(recorded[name]!!, buoys))
+            computer.frame("t" to "push", "seq" to ++seq, "channel" to "inf:cards", "payload" to cards)
+            until { computer.answer(cards); session.cards.value.first().body == recorded[name]["body"].text }
+        }
+        compose.onNodeWithTag("card-action-discard").performScrollTo().performClick()
+        compose.onNodeWithTag("card-discard-cancel").assertExists()
+        push("stripRewritten")
+        compose.waitForIdle()
+        compose.onNodeWithTag("card-discard-cancel").performClick()
+
+        val before = computer.invokes.size
+        compose.onNodeWithTag(tag).performTouchInput { down(center); repeat(12) { moveBy(Offset(60f, 0f)) } }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(tag).performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithTag("swipe-undo").assertExists()
+        push("before")
+        compose.mainClock.advanceTimeBy(600)
+        compose.onNodeWithTag("swipe-undo").assertExists()
+        assertTrue("nothing goes while the choice is held", acts(computer, before).isEmpty())
+        compose.mainClock.advanceTimeBy(PhoneSwipeDecideMotion.UNDO_HOLD_MS)
+        compose.mainClock.autoAdvance = true
+        until { acts(computer, before).isNotEmpty() }
+        assertEquals("merge", acts(computer, before).single()["args"].list[1].text)
+    }
+
+    /**
      * The cards-swipe journey's steps 16 and 17 (#426, "Critique on plan cards"), with the send-away rule
      * (docs/card-threads.md): a Critique tap takes the plan off the deck and the card behind comes up; once the critique
      * is in, the computer sends the redrawn plan back under the shown card, and once the deck is turned to it a throw

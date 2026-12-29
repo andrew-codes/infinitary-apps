@@ -7,6 +7,9 @@ import { taskStopsCommand } from "../tasks/taskStops";
 import { isMachineProgram, machineFilesFromLsof } from "./machinePrograms";
 import {
   folderIndex,
+  heldMachineNames,
+  MACHINE_FOLDERS,
+  machineIdentity,
   machineNames,
   machineOwners,
   type TaskTies,
@@ -241,6 +244,105 @@ describe("bounded check: the folder lookup ties what testing every folder tied",
       }
     expect(differ.slice(0, 5)).toEqual([]);
     expect(cases).toBe(2 * 85 * 1365);
+  });
+});
+
+/**
+ * A machine can hold 130,000 files open, so a reading passes over files that
+ * hold no runtime's mark, reads a folder's files once and looks files up only
+ * at the lengths task folders have. Each must name and tie exactly what running
+ * every pattern over every file and testing every folder (`under`) did.
+ */
+describe("bounded check: the quick reading of many files ties what reading each file did", () => {
+  function texts(letters: readonly string[], length: number): string[] {
+    let level = [""];
+    const all = [""];
+    for (let size = 1; size <= length; size++) {
+      level = level.flatMap((text) => letters.map((letter) => text + letter));
+      all.push(...level);
+    }
+    return all;
+  }
+
+  it("agrees for every run of three files up to 2 characters, against every folder up to 2", () => {
+    const letters = ["a", "A", "/", "\\"];
+    const files = texts(letters, 2);
+    const folders = texts(letters, 2);
+    let cases = 0;
+    const differ: { separator: string; run: string[]; folder: string }[] = [];
+    for (const separator of ["/", "\\"]) {
+      const tasks = folders.map(
+        (folder): TaskTies => ({ taskId: folder, prefixes: [folder], stops: [] }),
+      );
+      const index = folderIndex(tasks, separator);
+      for (const first of files)
+        for (const second of files)
+          for (const third of files) {
+            const run = [first, second, third];
+            const held = tasksHoldingFiles(run, index);
+            for (const task of tasks) {
+              const scanned = run.some((file) => under(file, task.prefixes, separator));
+              if (held.has(task) !== scanned) differ.push({ separator, run, folder: task.taskId });
+            }
+            cases++;
+          }
+    }
+    expect(differ.slice(0, 5)).toEqual([]);
+    expect(cases).toBe(2 * 21 ** 3);
+  });
+
+  it("names every machine running each pattern over each file named, for every path of up to 4 parts", () => {
+    const parts = [
+      "a",
+      ".",
+      "..",
+      ".lima",
+      ".colima",
+      "_lima",
+      ".tart",
+      "vms",
+      "com.apple.container",
+      "containers",
+      "b.utm",
+      "c.avd",
+      "com.apple.CoreSimulator.SimDevice.0123ABCD-0123-0123-0123-0123456789AB",
+    ];
+    const paths = texts(
+      parts.map((part) => `/${part}`),
+      4,
+    );
+    const named = (file: string) =>
+      MACHINE_FOLDERS.flatMap(({ parent }) => {
+        const name = parent.exec(file)?.[1];
+        return name && name !== "." && name !== ".." ? [name] : [];
+      });
+    const differ: { file: string; names: string[]; expected: string[] }[] = [];
+    let found = 0;
+    for (const file of paths) {
+      const expected = named(file);
+      if (expected.length) found++;
+      const names = machineNames(file);
+      if (names.join("\n") !== expected.join("\n")) differ.push({ file, names, expected });
+      // The same folder's other file, and a file beside it, read as one run.
+      const run = [file, `${file}/x`, `${file}/y`];
+      const held = [...heldMachineNames(run)].sort();
+      const union = [...new Set(run.flatMap(named))].sort();
+      if (held.join("\n") !== union.join("\n")) differ.push({ file, names: held, expected: union });
+      const identity = machineIdentity(run);
+      const first = run
+        .flatMap((one) =>
+          MACHINE_FOLDERS.flatMap(({ kind, parent }) => {
+            const name = parent.exec(one)?.[1];
+            return name && name !== "." && name !== ".." ? [{ kind, name }] : [];
+          }),
+        )
+        .at(0) ?? { kind: "machine" };
+      if (JSON.stringify(identity) !== JSON.stringify(first))
+        differ.push({ file, names: [JSON.stringify(identity)], expected: [JSON.stringify(first)] });
+    }
+    expect(differ.slice(0, 5)).toEqual([]);
+    expect(paths).toHaveLength(1 + 13 + 13 ** 2 + 13 ** 3 + 13 ** 4);
+    expect(found).toBeGreaterThan(5000);
   });
 });
 

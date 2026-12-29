@@ -1,7 +1,7 @@
 /* The knowledge browser, the Knowledge panel's card (./cards/browser.tsx;
    docs/knowledge.md, "The browser"; the design skill's
    components/knowledge/KnowledgeBrowser): under the app's own title row,
-   its Find row and Directions Project filter - and the tabs, then the tab's pane and the
+   one row of its own - the tabs, Directions' Project filter and Find - then the tab's pane and the
    inspector side by side, each scrolling on its own, and the live line. The
    card fills the stage's height. Under 720px the inspector takes the
    pane's place. */
@@ -36,8 +36,7 @@
 }
 
 .fm-kb-find {
-  margin-inline-start: auto;
-  flex: 0 1 280px;
+  flex: 0 1 220px;
   min-width: 160px;
 }
 
@@ -47,7 +46,7 @@
   font-size: var(--text-sm);
   color: var(--fg-1);
   background: var(--surface-input);
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--field-line, var(--line-1));
   border-radius: var(--radius-m);
   padding: var(--space-1) var(--space-2);
   outline: none;
@@ -60,7 +59,7 @@
 
 .fm-kb-select:focus,
 .fm-kb-input:focus {
-  border-color: var(--line-2);
+  border-color: var(--field-line, var(--line-2));
 }
 
 .fm-kb-tabs,
@@ -73,8 +72,7 @@
 .fm-kb-tabs {
   flex-wrap: wrap;
   align-items: center;
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--line-1);
+  margin-inline-end: auto;
 }
 
 .fm-kb-tabs button,
@@ -200,7 +198,6 @@
   font-size: var(--text-sm);
 }
 
-.fm-kb-controls,
 .fm-kb-actions,
 .fm-kb-pager {
   display: flex;
@@ -232,6 +229,20 @@
 
 .fm-kg-holder {
   position: relative;
+}
+
+/* The camera's controls, in the drawing's bottom end corner; the drawing
+   places no label under them. */
+.fm-kg-camera {
+  position: absolute;
+  inset-block-end: var(--space-1);
+  inset-inline-end: var(--space-1);
+  max-width: calc(100% - 2 * var(--space-1));
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  background: var(--bg-1);
+  border-radius: var(--radius-m);
 }
 
 .fm-kg-empty {

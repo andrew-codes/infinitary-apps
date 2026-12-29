@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { deferred } from "../../../tests/helpers/deferred";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import {
   admissionClock,
   fakeClockEachTest,
@@ -52,7 +53,7 @@ describe("FirstmateAgent durable inbox (design A)", () => {
       status: "answered" as const,
     };
     const text = "C:\\FleetCheckSetup\\shell-pc-job-host-remove.cmd";
-    const report = f.crewSpecs[0]?.tools.find((tool) => tool.name === "report");
+    const report = heldTools(f.crewSpecs[0]).find((tool) => tool.name === "report");
     expect(report).toBeDefined();
     await report!.run({
       text,

@@ -7,6 +7,7 @@ import {
   validSecretBring,
 } from "../secrets/bring";
 import { SECRET_BRING_FLAGS } from "../secrets/commandWords";
+import { type SecretGiveRequest, type SecretGiveStatus, validSecretGive } from "../secrets/give";
 import {
   type InjectAnswer,
   type Injection,
@@ -27,7 +28,8 @@ export type SecretsOp =
   | "secrets.status"
   | "secrets.cancel"
   | "secrets.ask"
-  | "secrets.bring";
+  | "secrets.bring"
+  | "secrets.give";
 export type SecretsAnswer = {
   secrets?: SecretReference[];
   secret?: SecretReference;
@@ -42,8 +44,13 @@ export type SecretsAnswer = {
     | { ask: string; state: "unavailable" | "withdrawn" };
   /** A bring from another tool: waiting, unavailable (its help beside it), or how it ended, by name, reference and outcome. */
   bring?: SecretBringStatus | { bring: string; state: "unavailable" | "withdrawn" };
+  /** A give to a connection: waiting, unavailable (why, its help beside it), or how it ended. */
+  give?:
+    | SecretGiveStatus
+    | { give: string; state: "unavailable"; refused?: string }
+    | { give: string; state: "withdrawn" };
   unavailable?: true;
-  /** The id a status read found no use, ask or bring by; its help says so. */
+  /** The id a status read found no use, ask, bring or give by; its help says so. */
   unknown?: string;
   /** Why a use is unavailable, what a check means, or where a run's files go; host words, never a backend's. */
   help?: string;
@@ -81,23 +88,34 @@ function invalid(): never {
   throw new AxiError("The request is not valid. Use this command's --help.", "VALIDATION_ERROR");
 }
 
-/** This interface accepts a flat JSON string map; duplicate decoded keys refuse. */
-function mapping(raw: string): Record<string, string> {
+type TextMap = Record<string, string>;
+
+const isMap = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const stringsIn = (value: unknown): number =>
+  isMap(value)
+    ? Object.values(value).reduce<number>((count, one) => count + 1 + stringsIn(one), 0)
+    : 1;
+
+/**
+ * A JSON map whose values are all text, or, for the one key `nested` names, a
+ * map of text. JSON.parse keeps the last of two equal keys without a word, so
+ * fewer strings parsed than written means a duplicate, which refuses.
+ */
+function mapping(raw: string): TextMap;
+function mapping(raw: string, nested: string): Record<string, string | TextMap>;
+function mapping(raw: string, nested?: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(raw);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) invalid();
-  const keys = new Set<string>();
+  if (!isMap(parsed)) invalid();
   // JSON.parse already checked syntax. Tokenize strings, skipping their escaped contents.
   const strings = raw.match(/"(?:[^"\\]|\\.)*"/g) ?? [];
-  if (strings.length !== Object.keys(parsed).length * 2) invalid();
-  for (let i = 0; i < strings.length; i += 2) {
-    const token = strings[i];
-    if (token === undefined) invalid();
-    const key = JSON.parse(token) as string;
-    if (keys.has(key)) invalid();
-    keys.add(key);
-  }
-  if (Object.values(parsed).some((value) => typeof value !== "string")) invalid();
-  return parsed as Record<string, string>;
+  if (strings.length !== stringsIn(parsed)) invalid();
+  const text = (value: unknown) => typeof value === "string";
+  for (const [key, value] of Object.entries(parsed))
+    if (!text(value) && !(key === nested && isMap(value) && Object.values(value).every(text)))
+      invalid();
+  return parsed;
 }
 
 const COMMANDS: Record<string, AxiCommand<SecretsConnection>> = {
@@ -205,6 +223,30 @@ const COMMANDS: Record<string, AxiCommand<SecretsConnection>> = {
       return call(connection, "ask", "secrets.ask", input);
     },
   },
+  give: {
+    usage:
+      'give <reference> --to \'{"connection":"<name>","variable":"<NAME>"}\' | \'{"place":"<place>","name":"<which>","field":"<field>","with":{"<setting>":"<value>"}}\' --reason \'<why>\' --id <give>',
+    description:
+      'Hand a kept secret to what uses it in Infinitary; never ask the captain to paste a key into Settings. <reference> is the kept secret, as list names it. For a connection that runs a program on the computer that keeps Secrets, such as an MCP server, --to names the connection as integrations lists it, and the variable its program reads the key from. To add the connection with the same press, since a program that needs its key cannot start without it, give its new name and "runs":"<program> <args...>", with no key in it. For any other key field, such as a search service\'s key or a custom API\'s, --to names its place, and name, field and with only as that place takes them: {"place":"list"} answers with every place and what each takes, asking nothing. Every check runs first, and a refusal says what passes. Infinitary\'s own card then asks the captain once; on Allow it tries the secret there and keeps it only if it works, and a failure changes nothing. Answers at once; how it ended reaches your inbox once, never the value. status <give> reads it; cancel <give> withdraws it.',
+    flags: { "--to": "value", "--reason": "value", "--id": "value" },
+    run: async (args, connection) => {
+      if (args.positional.length !== 1) invalid();
+      let to: unknown;
+      try {
+        to = mapping(String(args.flags["--to"]), "with");
+      } catch {
+        invalid();
+      }
+      const input = {
+        id: args.flags["--id"],
+        reason: args.flags["--reason"],
+        secret: args.positional[0],
+        to,
+      } as SecretGiveRequest;
+      if (!validSecretGive(input)) invalid();
+      return call(connection, "give", "secrets.give", input);
+    },
+  },
   bring: {
     usage: "bring --from '<JSON>' --reason '<why>' --id <bring>",
     description:
@@ -233,8 +275,8 @@ for (const name of ["status", "cancel"] as const) {
     usage: `${name} <request>`,
     description:
       name === "status"
-        ? "Read a use's state and exit status without launching again, or an ask's or bring's state, by the id it was made with."
-        : "Withdraw unused permission, or a waiting ask or bring by its id; an operation already sent may still finish.",
+        ? "Read a use's state and exit status without launching again, or an ask's, bring's or give's state, by the id it was made with."
+        : "Withdraw unused permission, or a waiting ask, bring or give by its id; an operation already sent may still finish.",
     run: async (args, connection) => {
       if (args.positional.length !== 1 || !args.positional[0]) invalid();
       return call(connection, name, `secrets.${name}`, { request: args.positional[0] });
@@ -251,7 +293,7 @@ export function secretsAxi(
     version,
     connect,
     description:
-      "Request approved program operations using secret references, ask the captain to keep a secret, or bring secrets from another tool. Task names are context, not secret authority. No value-returning command.",
+      "Request approved program operations using secret references, ask the captain to keep a secret, bring secrets from another tool, or give a kept secret to a connection. Task names are context, not secret authority. No value-returning command.",
     commands: COMMANDS,
     // i18n-exempt: served to the crew in English
     bare: "the secrets the captain added, as the list command does",

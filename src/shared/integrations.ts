@@ -12,6 +12,7 @@ import { forgeSignInStateSchema, isForgeHostName } from "./forges";
 import { inLanguage } from "./i18n/current.ts";
 import { SOURCE_LANGUAGE } from "./i18n/languages.ts";
 import * as m from "./i18n/messages.generated.ts";
+import { integrationActionNameSchema } from "./integrationActionName";
 import { placeOf } from "./placeFacts.ts";
 import type { KeptOutsideData } from "./savedOutsideData";
 import {
@@ -41,7 +42,8 @@ import {
  * The kinds the app can connect: GitHub, per-host GitLab and GitHub Enterprise, Google (one row for Gmail and
  * Calendar, signed in once), a Discord bot of the person's own (one row per
  * bot, the `discord-integration` change), and any MCP server the person adds (each its
- * own row), and the inbox, a door the person's own programs drop events
+ * own row), the person's own panels that offer actions (one row per panel,
+ * the `panel-offers` change), and the inbox, a door the person's own programs drop events
  * through (`docs/integrations.md`, "The inbox"). A new kind is one more binding. `stand-in` is a development or
  * end-to-end run's stand-in that tells events from a folder
  * (`INFINITARY_STAND_IN_INTEGRATION`), never connected in a packaged build.
@@ -54,6 +56,7 @@ export const integrationKindSchema = z.enum([
   "google",
   "discord",
   "mcp",
+  "panel",
   "inbox",
   "stand-in",
 ]);
@@ -67,6 +70,8 @@ export const INTEGRATION_KIND_NAMES: Record<IntegrationKind, string> = {
   google: "Google",
   discord: DISCORD_NAME,
   mcp: "MCP server",
+  // i18n-exempt: names the kind to the first mate and the crew; Settings shows the panel's own name
+  panel: "Panel",
   inbox: "Infinitary Inbox",
   "stand-in": "Stand-in",
 };
@@ -94,10 +99,6 @@ export type IntegrationRule = z.infer<typeof integrationRuleSchema>;
 export function integrationRule(allowed: boolean, enabled: boolean): IntegrationRule {
   return !enabled ? "never" : allowed ? "allow" : "ask";
 }
-
-export const integrationActionNameSchema = z
-  .string()
-  .regex(/^[a-z][a-z0-9_]{0,47}$/, "an action is named in lowercase words joined by underscores");
 
 /**
  * Google's choice values with a fixed meaning (Google's approval guide,
@@ -561,6 +562,15 @@ export function integrationTakesUseOn(kind: IntegrationKind): boolean {
   return kind !== "github" && kind !== "inbox" && !isServerIntegration(kind);
 }
 
+/**
+ * Whether a connection of this kind is made and removed somewhere else: a
+ * panel leaves the list when it is deleted or stops offering, so Settings
+ * draws neither an add chip nor Remove for it.
+ */
+export function integrationIsPanel(kind: IntegrationKind): boolean {
+  return kind === "panel";
+}
+
 export const integrationsViewSchema = z
   .object({
     integrations: z.array(integrationViewSchema).max(64),
@@ -908,8 +918,9 @@ export const INBOX_WORDS = {
     return m.settingsIntegrationsCommandReach();
   },
   toggle: "Infinitary command on",
-  exampleNote:
-    'Run it bare to see what waits on you, or with card, task, say, watch and the rest. Add note "your words" to send your first mate a note.',
+  get exampleNote() {
+    return m.settingsIntegrationsCommandExample();
+  },
   /** The thin skill that points the person's own AI agents at the command, by its short name once linked. */
   setup: (linked: boolean) =>
     linked
@@ -1147,7 +1158,7 @@ const GOOGLE_NOTICE: IntegrationNotice = {
         },
         {
           name: "Saved task records",
-          text: `What your first mate and crew read stays in their saved conversations for ${GOOGLE_DATA_KEPT.days} days, then a note takes its place. To delete it sooner, here and on the computers that run your work, use Delete Google content in Settings → Integrations, under Data. A saved attachment or file stays in its task's folder until the task closes or ${GOOGLE_DATA_KEPT.days} days pass, and the same delete removes it sooner. Words a crewmate reads inside a saved file are not marked as information from outside, and stay in its conversation after the ${GOOGLE_DATA_KEPT.days} days. What they wrote themselves, in cards, notes and files, stays until you delete the task. Removing Google deletes what they read and saved, not what they wrote. Purge task data deletes every saved task on this computer.`,
+          text: `What your first mate and crew read stays in their saved conversations for ${GOOGLE_DATA_KEPT.days} days, then a note takes its place. To delete it sooner, here and on the computers that run your work, use Delete Google content in Settings → Integrations, under Data. A saved attachment or file stays in its task's folder until the task closes or ${GOOGLE_DATA_KEPT.days} days pass, and the same delete removes it sooner. Words a crewmate reads inside a saved file are not marked as information from outside, and stay in its conversation after the ${GOOGLE_DATA_KEPT.days} days. What they wrote themselves, in cards, notes and files, stays until you delete the task. Removing Google deletes what they read and saved, not what they wrote. Old copies Infinitary no longer works from, such as what a move to another computer left behind, can still hold what was read, and stay until they are removed. Purge task data deletes every saved task on this computer.`,
         },
       ],
     },
@@ -1404,7 +1415,6 @@ export const ASK_ROW_WORDS = {
   /** The tally under the rows: "2 of 3 ticked to run on your click". */
   of: " of ",
   ticked: " ticked to run on your click",
-  joined: "Joined while this card waited",
 } as const;
 
 /**

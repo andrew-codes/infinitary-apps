@@ -24,6 +24,7 @@ export async function claudeScorer(homeDir: string) {
     availableModels: () => [{ id: haiku, provider: CLAUDE_PROVIDER_ID, slot: "low" }],
     quotaModels: () => undefined,
     selectAccount: () => "claude",
+    managed: () => false,
     flagshipAccountId: () => null,
     runtimeFor: async () => {
       throw Error("Expected Claude");

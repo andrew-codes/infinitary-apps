@@ -11,6 +11,7 @@ import type { CrewmateSpec } from "./crewSession";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 import { moveAccount } from "./moveAccount";
 import { keptOn } from "./reopenedOn";
+import { reviewAvoids } from "./reviewAvoids";
 import type { TaskMovesHost } from "./taskMoves";
 import { limitWaitFor } from "./useOnHold";
 
@@ -185,7 +186,7 @@ export class ModelReroutes {
       !!routed &&
       !routed.named &&
       // A pool known to be empty: only a pin or a level holds it.
-      router.holdsAtALevel(routed.model, []) !== true;
+      router.holdsAtALevel(routed.model, { available: [] }) !== true;
     if (!may) {
       this.modelWaits.delete(taskId);
       this.failedOpens.delete(taskId);
@@ -208,7 +209,7 @@ export class ModelReroutes {
     if (!local && !pool) return true;
     const routed = this.reopensOn(taskId);
     if (!routed || routed.named) return true;
-    const kept = router.holdsAtALevel(routed.model, pool?.available) === true;
+    const kept = router.holdsAtALevel(routed.model, pool ?? undefined) === true;
     if (!kept) this.host.refuseOpened(taskId, machine);
     return kept;
   }
@@ -269,7 +270,9 @@ export class ModelReroutes {
       // The newest model named and served - at the start or by a move - is kept.
       if (routed.named) return undefined;
       // Undefined: what this Mac's accounts serve is not read yet.
-      return router.holdsAtALevel(routed.model, on?.available) === false ? routed.model : undefined;
+      return router.holdsAtALevel(routed.model, on ?? undefined) === false
+        ? routed.model
+        : undefined;
     };
     const asked = left(this.options.tasks.get(taskId));
     if (!asked) {
@@ -277,7 +280,7 @@ export class ModelReroutes {
       // until this Mac's accounts said what they serve: nothing opens on it
       // meanwhile, and the lane holds, saying nothing, until they have.
       const routed = this.reopensOn(taskId);
-      if (routed && router.holdsAtALevel(routed.model, pool?.available) === undefined) {
+      if (routed && router.holdsAtALevel(routed.model, pool ?? undefined) === undefined) {
         this.modelWaits.set(taskId, this.modelsNow(taskId, machine));
         this.waitCauses.set(taskId, "unread");
         return "wait";
@@ -314,8 +317,7 @@ export class ModelReroutes {
       if (!record || !from) return undefined;
       // Routing again is no move to a model named: a name the start gave was not the newest choice.
       const { override_model_id: _named, ...shape } = this.host.queuedShape(record);
-      const builder = shape.kind === "review" ? shape.basis : undefined;
-      const avoidProvider = builder ? router.servedProvider(builder) : undefined;
+      const avoids = reviewAvoids(router, { shape, parentId: record.parentId });
       const images = briefCarriesPictures(this.options.tasks, taskId, record.shape ?? undefined);
       const custom = isCustomApiProvider(from.provider);
       // Each model there is ranked on the account that would serve it now,
@@ -328,7 +330,7 @@ export class ModelReroutes {
       const prepare = (serving: ServedPool | undefined) =>
         router.prepare({
           ...(serving ? { pool: ranked(serving) } : {}),
-          ...(avoidProvider ? { avoidProvider } : {}),
+          ...avoids,
           images,
         });
       const prepared = await prepare(pool);

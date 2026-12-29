@@ -65,6 +65,40 @@ describe("the update ladder", () => {
     expect(step(STATUS, { now: NOW + 5 * 60_000 })?.line).toContain("5分前に確認しました。");
   });
 
+  // The ask: in every language, the update notice's and the Version row's line, buttons and
+  // problems read in that language, also when the status was kept from before a language change.
+  it("words what an English status says, and every button, in the window's language", () => {
+    setCurrentLanguage("de");
+    expect(reads(STATUS)).toEqual([
+      "Aktuell im Kanal „Stabil“. Gerade geprüft.",
+      null,
+      "Nach Updates suchen",
+    ]);
+    expect(reads(OFFERED)).toEqual([
+      "Version 0.1.31 ist verfügbar. Gerade geprüft. „Aktualisieren und neu starten“ sichert zuerst laufende Arbeit.",
+      "Nach Updates suchen",
+      "Aktualisieren und neu starten",
+    ]);
+    expect(step(OFFERED, { later: UPDATE_LATER })?.line).toContain(
+      "Das Update wartet, bis du es wieder wählst.",
+    );
+    expect(reads({ ...STATUS, phase: "error", problem: UPDATE_PROBLEMS.checkFailed })).toEqual([
+      "Es konnte nicht nach Updates gesucht werden.",
+      "Release-Seite öffnen",
+      "Erneut versuchen",
+    ]);
+    expect(
+      step({ ...STATUS, updateAvailable: false, problem: UPDATE_PROBLEMS.unknownInstallation }),
+    ).toMatchObject({
+      state: "unknown",
+      line: "Infinitary konnte nicht feststellen, wie diese Kopie installiert wurde. Installiere sie von der Release-Seite neu; deine gesicherte Arbeit bleibt erhalten.",
+      primary: { label: "Release-Seite öffnen" },
+    });
+    expect(step(OFFERED, { problem: UPDATE_PROBLEMS.unconfirmed })?.line).toContain(
+      "Das Update konnte nicht bestätigt werden.",
+    );
+  });
+
   it("says checking while a press reads, then what the read found and when", () => {
     expect(reads(STATUS, { checking: true })).toEqual([
       UPDATE_WORDS.checking,

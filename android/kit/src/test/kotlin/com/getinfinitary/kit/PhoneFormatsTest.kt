@@ -50,4 +50,37 @@ class PhoneFormatsTest {
         assertEquals("h:mm a", PhoneFormats.periodsAsAmPm("h:mm b"))
         assertEquals("h:mm 'Bb'", PhoneFormats.periodsAsAmPm("h:mm 'Bb'"))
     }
+
+    /**
+     * INF-17522: in Arabic every age and duration was in Latin digits whatever the region. They are in the digits the
+     * phone's own region writes, as on the desktop: Egypt's Arabic ones and the Emirates' Latin ones. The kit's tests
+     * word them in English, so only the digits differ.
+     */
+    @Test fun agesAndDurationsAreInTheRegionsDigits() {
+        assertEquals(listOf("٥m", "٢h", "٣d", "١h ٣٥m", "٢d ٣h", "١h ٠٥m", "٤٢s", "٣m ٠٥s", "١h ٠٧m"), agesAndDurations("ar-EG"))
+        assertEquals(listOf("5m", "2h", "3d", "1h 35m", "2d 3h", "1h 05m", "42s", "3m 05s", "1h 07m"), agesAndDurations("ar-AE"))
+    }
+
+    private fun agesAndDurations(tag: String): List<String> {
+        Locale.setDefault(Locale.forLanguageTag(tag))
+        EnglishWords.use()
+        val minute = 60_000.0
+        return listOf(5.0, 120.0, 4320.0).map { PhoneFormats.relativeAge(at, at + it * minute) } +
+            listOf(95.0, 3060.0).map { PhoneFormats.durationShort(it * minute) } +
+            PhoneFormats.checksDuration(65 * minute) +
+            listOf(42_000.0, 185_000.0, 67 * minute).map { PhoneRecord.elapsed(it) }
+    }
+
+    /** INF-17522: a parent's closed and open parts, on the recorded parent with one of its three closed. */
+    @Test fun aParentsPartsAreInTheRegionsDigits() {
+        EnglishWords.use()
+        val parent = PhoneTask.read(StandInComputer.recorded("PhoneTaskRecord.generated.json")["cases"].list
+            .single { it["name"].text == "a parent whose part started" }["row"]!!)
+        fun said(tag: String): String? {
+            Locale.setDefault(Locale.forLanguageTag(tag))
+            return PhoneRecord.attention(parent, at)?.guidance
+        }
+        assertEquals("١ closed, ٢ still open.", said("ar-EG"))
+        assertEquals("1 closed, 2 still open.", said("ar-AE"))
+    }
 }

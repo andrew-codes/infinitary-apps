@@ -29,9 +29,11 @@ export type StageHold = {
   forChecks?: ReworkHold;
   /**
    * A plan card the captain's Critique press sent away, held until its
-   * critique is in (docs/delivery-rigor.md, "Critiquing a plan"). Derived
-   * again from the planner's record (`PlanCritiqueRun.awayAt`) at every
-   * close-out and recheck, so a restart derives it again (`critiqueHolds`).
+   * critique is in (docs/delivery-rigor.md, "Critiquing a plan"), or a Review
+   * finding card their Advise press sent away, held until its advice is in
+   * ("Advising on review findings"). Derived from the planner's or builder's
+   * record (`awayAt`) at every close-out and recheck, so a restart derives it
+   * again (`secondReadHolds`).
    */
   forCritique?: true;
 };
@@ -82,7 +84,7 @@ export class CardStage {
     return [...this.holds].filter(([, hold]) => hold.forChecks).map(([id]) => id);
   }
 
-  /** The plan cards held for their critique. */
+  /** The cards held for their critique or advice. */
   forCritique(): string[] {
     return [...this.holds].filter(([, hold]) => hold.forCritique).map(([id]) => id);
   }

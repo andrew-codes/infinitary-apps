@@ -1,11 +1,11 @@
-import type { PanelTaskBoard, PanelTaskRow } from "@infinitary/contracts";
+import type { PanelFoundTask, PanelTaskBoard, PanelTaskRow } from "@infinitary/contracts";
 import {
   closedPastWeek,
-  foldForSearch,
   NOW_GROUP_LABELS,
   type NowGroup,
   nowGroupOf,
   pinnedPastWeek,
+  type taskStatusOf,
 } from "@infinitary/ui";
 import * as m from "./messages.generated";
 import {
@@ -14,8 +14,10 @@ import {
   failedStartCount,
   NO_TAG,
   restingLast,
+  startFailed,
   type TagFilter,
   tagProjectOf,
+  wordsMatch,
 } from "./rows";
 
 /**
@@ -117,7 +119,8 @@ export const BOARD_EMPTY_WORDS: Readonly<Record<BoardLane, string>> = {
 export const MAX_TILE_DEPTH = 2;
 
 export type BoardTile = {
-  task: PanelTaskRow;
+  /** Under Earlier matches, with where the words matched it. */
+  task: PanelFoundTask;
   /** Nesting under a parent in the same lane. */
   depth: number;
   /** The one dim word, or "". */
@@ -158,13 +161,55 @@ export function tileWordOf(task: PanelTaskRow, partOf: string | null): string {
   return partOf ? m.nowPanelBoardTilePartOf({ key: partOf }) : "";
 }
 
+/** The status each lane's own name already says; Earlier matches' names none, and Your asks reads as it does. */
+const LANE_STATUS: Readonly<Record<BoardLane, string | null>> = {
+  waiting: "waiting",
+  backlog: "backlog",
+  queued: "queued",
+  working: "working",
+  landed: "done",
+  dropped: "dropped",
+  earlier: null,
+};
+
+/**
+ * What a tile or a row says of its status, each fact once: no word its lane
+ * already says, and neither word nor reason (`plain`) on backlog work that
+ * only waits for Start, as all of Backlog does. Backlog work that a blocker,
+ * a stop, a failed start, a crew filing or the first mate holds still says so.
+ */
+export function tileStatusOf(
+  task: PanelTaskRow,
+  lane: BoardLane,
+  reading: ReturnType<typeof taskStatusOf>,
+): { word: string; reason: string; plain: boolean } {
+  const [wait, ...more] = task.waits ?? [];
+  const plain =
+    lane === "backlog" &&
+    reading.mark === "backlog" &&
+    task.status === "open" &&
+    !reading.outOfReach &&
+    !startFailed(task) &&
+    !task.crewFiling &&
+    !task.firstmate &&
+    wait?.kind === "backlog" &&
+    more.length === 0;
+  return {
+    word: LANE_STATUS[lane] === reading.mark ? "" : reading.word,
+    reason: plain ? "" : reading.reason,
+    plain,
+  };
+}
+
+/** Whether the project chip and the pressed tag keep a task. */
+function chipsKeep(task: PanelTaskRow, filter: BoardFilter): boolean {
+  if (filter.projectId && task.projectId !== filter.projectId) return false;
+  return carriesTag(task, filter.tag);
+}
+
 /** Whether a task passes the project chip, the tag and Find's words (its title or key). */
 export function boardMatches(task: PanelTaskRow, filter: BoardFilter): boolean {
-  if (filter.projectId && task.projectId !== filter.projectId) return false;
-  if (!carriesTag(task, filter.tag)) return false;
-  const q = foldForSearch(filter.query.trim());
-  if (!q) return true;
-  return foldForSearch(task.title).includes(q) || foldForSearch(task.key).includes(q);
+  return chipsKeep(task, filter) && wordsMatch(task, filter.query);
 }
 
 /**
@@ -290,13 +335,14 @@ export type BoardEarlier = { tiles: BoardTile[]; capped: boolean };
 /**
  * The earlier matches for Find's words: done work the search found beyond
  * the board's seven days - never dropped work, an answered question or a
- * decision, never a task the board already lists in a lane, each once - narrowed by the project chip and the words,
- * newest closed first. An answer as long as the search's limit may have
+ * decision, never a task the board already lists in a lane, each once - narrowed by the project chip, in the search's own order,
+ * best first. A row carries where the words matched; an older home sends none and matches
+ * goals too, so its rows stay narrowed by key and title. An answer as long as the search's limit may have
  * been cut before this narrowing, so it is `capped`: partial results,
  * never a total. Nothing without words.
  */
 export function boardEarlierOf(
-  found: readonly PanelTaskRow[],
+  found: readonly PanelFoundTask[],
   board: PanelTaskBoard,
   filter: BoardFilter,
 ): BoardEarlier {
@@ -309,20 +355,12 @@ export function boardEarlierOf(
   const tiles: BoardTile[] = [];
   for (const task of found) {
     if (task.kind !== "work" || task.status !== "done") continue;
-    if (seen.has(task.id) || !boardMatches(task, filter)) continue;
+    if (seen.has(task.id)) continue;
+    if (task.match ? !chipsKeep(task, filter) : !boardMatches(task, filter)) continue;
     seen.add(task.id);
     tiles.push({ task, depth: 0, word: "" });
   }
-  tiles.sort((a, b) => (b.task.closedAt ?? 0) - (a.task.closedAt ?? 0));
   return { tiles, capped: found.length >= EARLIER_SEARCH_LIMIT };
-}
-
-/** The board's count: every task in Waiting on you and the four lanes of work, every page of them. */
-export function boardCountOf(tiles: ReadonlyMap<BoardLane, readonly BoardTile[]>): number {
-  return (["waiting", ...BOARD_COLUMNS] as const).reduce(
-    (sum, lane) => sum + (tiles.get(lane)?.length ?? 0),
-    0,
-  );
 }
 
 /** Backlog tasks whose last start failed, for its "· N could not start". */

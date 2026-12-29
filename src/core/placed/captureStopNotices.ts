@@ -18,7 +18,7 @@ type Line = ReturnType<typeof saidLine>;
 
 /**
  * Names each program a Mac's app stopped for opening a device
- * (docs/macos-privacy.md, "A crewmate's program and the microphone"): one
+ * (docs/macos-privacy.md, "A crewmate's program, the microphone and the camera"): one
  * Activity line on its task and one wake to its crewmate, or one line in the
  * general Activity when no open task owns it, so no stop goes unnamed.
  */

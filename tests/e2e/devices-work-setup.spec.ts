@@ -16,6 +16,7 @@ import { cardBody } from "./frames";
 import { type LaunchedApp, launchApp } from "./launch";
 import type { Scenario } from "./mockProvider";
 import { promptInput } from "./prompt";
+import { joinByLink } from "./replacedPage";
 import { DEVICE_SETUP_FACTS_ASK, deviceSetupFacts } from "./scenarios/deviceSetupFacts";
 import { type ServiceManagerStandIn, serviceManagerStandIn } from "./serviceManagerStandIn";
 import { shownCard } from "./stack";
@@ -51,31 +52,35 @@ test.afterEach(async () => {
   standIn = null;
 });
 
-async function joinWithWorkRefused(scenarios?: Scenario[]) {
+/** Two hermetic launches: the home, and a computer whose work starts through the stand-in service manager. */
+async function twoComputers(scenarios?: Scenario[]) {
   const pro = await launchApp({
     ...(scenarios ? { withMockProvider: true, scenarios } : {}),
     env: { INFINITARY_DEVICE_NAME: "MacBook Pro", INFINITARY_JOINS_FROM_ANOTHER_MAC: "1" },
   });
   opened.push(pro);
   const airHome = scratchDir("infinitary-e2e-work-setup-home-");
-  standIn = serviceManagerStandIn(airHome);
-  // The system refuses the first start, as macOS does while Login Items keeps Infinitary out.
-  standIn.refuseStarts(1);
+  const service = serviceManagerStandIn(airHome);
+  standIn = service;
   const air = await launchApp({
     homeDir: airHome,
     env: {
-      ...standIn.env,
+      ...service.env,
       INFINITARY_DEVICE_NAME: "MacBook Air",
       INFINITARY_HELPER_DATA_DIR: join(scratchDir("infinitary-e2e-work-setup-work-"), "work"),
     },
   });
   opened.push(air);
+  return { pro, air, service };
+}
+
+async function joinWithWorkRefused(scenarios?: Scenario[]) {
+  const { pro, air, service } = await twoComputers(scenarios);
+  // The system refuses the first start, as macOS does while Login Items keeps Infinitary out.
+  service.refuseStarts(1);
 
   const { link } = await pro.page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
-  await air.page.evaluate((text) => {
-    // The window starts over as the other Mac's, so the answer may never come back.
-    void window.infinitary.devices.join(text);
-  }, link);
+  await joinByLink(air.page, link);
   await expect(air.page.locator("[data-remote-control]")).toHaveAttribute(
     "data-remote-control",
     "in-reach",
@@ -143,10 +148,8 @@ test("setup names the work wait, and sign-in choices return after Fix it in Inte
   await typeInto(input, DEVICE_SETUP_FACTS_ASK);
   await pressKey(input, "Enter");
   await expect.poll(() => read).toBeDefined();
-  const facts = JSON.parse(read ?? "[]");
-  expect(
-    facts.find((line: { action: string }) => line.action === "device-sign-in")?.current.computers,
-  ).toContainEqual(
+  const signIn = JSON.parse(read ?? "{}");
+  expect(signIn.current?.computers).toContainEqual(
     expect.objectContaining({
       deviceId,
       windowConnected: true,
@@ -193,4 +196,35 @@ test("setup names the work wait, and sign-in choices return after Fix it in Inte
   }).find(({ id }) => id === DEVICE_SETUP_ACTIONS.github);
   if (!github) throw new Error("The connected computer did not offer a GitHub sign-in");
   await expect(footer.getByRole("button", { name: github.label, exact: true })).toBeVisible();
+});
+
+// Outside request #3018: a computer added to take work only said it took work while nothing ran on
+// it, and its home listed it out of reach. Its window is refused from its first dial.
+test("a Mac added to take work only sets its work up, and says it takes work once its home has it in reach", async () => {
+  test.setTimeout(180_000);
+  const { pro, air } = await twoComputers();
+  const { link } = await pro.page.evaluate(() =>
+    window.infinitary.devices.invite({
+      kind: "mac",
+      abilities: { control: false, work: true },
+    }),
+  );
+  await air.page.evaluate((text) => {
+    void window.infinitary.devices.join(text);
+  }, link);
+
+  const pill = air.page.locator("[data-view-pill-words]");
+  await expect(pill).toBeVisible();
+  const home = await air.page.evaluate(async () => {
+    const mac = await window.infinitary.devices.thisMac();
+    return mac.role === "view" ? mac.name : "";
+  });
+  await expect(pill).toHaveText(m.viewPillControlOff({ name: home }));
+  // Read once, with no wait: the words come only after the home has the work in reach.
+  expect(
+    await pro.page.evaluate(async () =>
+      (await window.infinitary.devices.list()).map((device) => device.inReach),
+    ),
+  ).toEqual([true]);
+  await expect(air.page.locator("[data-work-setup-notice]")).toHaveCount(0);
 });

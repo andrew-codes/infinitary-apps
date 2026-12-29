@@ -1,6 +1,7 @@
 import { formatDate } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
-import { type ReleaseNotesView, type ShownReleaseNote, versionName } from "@shared/releaseTracking";
+import type { ReleaseNotesView, ShownReleaseNote } from "@shared/releaseTracking";
+import { versionLabel } from "@shared/updateWords";
 import type React from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { readHomeUpdate, useFollowersMoving, useHomeUpdateState } from "../app/homeUpdateState";
@@ -27,8 +28,6 @@ import "./version.css";
  * update status, which the row reads each time it opens, so it never waits
  * on the notes.
  */
-
-const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 export function shownOn(at: number): string {
   return formatDate(at, {
@@ -68,7 +67,7 @@ function NoteRow({
         onClick={() => showReleaseNote(note.version)}
       >
         <span>
-          {capitalized(note.name)}
+          {versionLabel(note.version)}
           {!note.listed && (
             <span className="fm-version-note-quiet"> {m.settingsVersionNoNewChanges()}</span>
           )}
@@ -161,10 +160,10 @@ export function VersionRowView({
       description={
         releaseNotes
           ? notes.length > 0
-            ? m.settingsVersionNotes({ name: capitalized(releaseNotes.name) })
-            : m.settingsVersionNoNotes({ name: capitalized(releaseNotes.name) })
+            ? m.settingsVersionNotes({ name: versionLabel(releaseNotes.version) })
+            : m.settingsVersionNoNotes({ name: versionLabel(releaseNotes.version) })
           : running
-            ? m.settingsVersionRunning({ name: capitalized(versionName(running)) })
+            ? m.settingsVersionRunning({ name: versionLabel(running) })
             : m.settingsVersionReading()
       }
       detail={

@@ -47,6 +47,35 @@ function directives(csp: string): Map<string, string[]> {
   return map;
 }
 
+// INF-17658's plan, section 3: "add 'wasm-unsafe-eval' only for a card that names such a file;
+// panels, shared links and other cards keep today's policy; add no network, worker or eval source".
+describe("a card that names a binary file", () => {
+  it("may compile WebAssembly, and its policy is otherwise a card's", () => {
+    const usual = directives(frameCsp(["sha256-one"]));
+    const engine = directives(frameCsp(["sha256-one"], undefined, true));
+    expect(engine.get("script-src")).toEqual([
+      ...(usual.get("script-src") ?? []),
+      "'wasm-unsafe-eval'",
+    ]);
+    engine.delete("script-src");
+    usual.delete("script-src");
+    expect(engine).toEqual(usual);
+  });
+
+  it("is the only frame that may: a panel, a file viewer, a plain card and a srcdoc card may not", () => {
+    for (const csp of [
+      FRAME_CSP,
+      SRCDOC_FRAME_CSP,
+      frameCsp(["sha256-one"]),
+      panelFrameCsp(["sha256-importmap"], "panel-abc"),
+      ...(["video", "sound", "picture", "pdf"] as const).map((kind) =>
+        fileViewerCsp("sha256-importmap", kind, "app-frame://view-x/file"),
+      ),
+    ])
+      expect(csp).not.toMatch(/unsafe-eval/);
+  });
+});
+
 describe("the plugin frame boundary", () => {
   it("sandboxes with allow-scripts alone", () => {
     expect([...FRAME_SANDBOX_TOKENS]).toEqual(["allow-scripts"]);

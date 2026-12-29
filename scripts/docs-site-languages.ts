@@ -5,6 +5,7 @@ import {
   catalogLanguages,
   headingId,
   KEYBOARD_WORDS,
+  NOT_IN_STABLE_WORDS,
   pagesFolder,
   SITE_ORIGIN,
   SCOPE_WORD_KEYS,
@@ -252,6 +253,7 @@ const KNOWN_WORDS = new Set<string>([
   ...SIDEBAR_WORDS,
   SHARE_IMAGE_ALT,
   ...KEYBOARD_WORDS,
+  ...NOT_IN_STABLE_WORDS,
   ...Object.values(SCOPE_WORD_KEYS),
 ]);
 
@@ -412,8 +414,11 @@ export function writeFingerprints(recorded: ReadonlyMap<string, Readonly<Record<
     if (!files.has(path)) rmSync(join(folder, path), { force: true });
   }
   for (const [path, languages] of files) {
-    mkdirSync(dirname(join(folder, path)), { recursive: true });
-    writeFileSync(join(folder, path), generatedJson(languages));
+    const file = join(folder, path);
+    const generated = generatedJson(languages);
+    if (existsSync(file) && readFileSync(file, "utf8") === generated) continue;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, generated);
   }
 }
 
@@ -484,12 +489,13 @@ if (process.argv[1]?.endsWith("docs-site-languages.ts")) {
     if (pages.length === 0) throw new Error("usage: node scripts/docs-site-languages.ts --stamp <page>...");
     for (const page of pages) stamp(page);
   } else {
-    const problems = languageProblems(readSiteLanguages());
+    const site = readSiteLanguages();
+    const problems = languageProblems(site);
     if (problems.length > 0) {
       for (const problem of problems) console.error(errorLine(problem, { title: "Docs site languages" }));
       console.error(`The docs site's languages check failed (docs/docs-site.md, "Languages"); run from ${REPO_ROOT}.`);
       process.exit(1);
     }
-    console.log(`The docs site's languages check passed: ${[...readSiteLanguages().languages.keys()].join(", ") || "English only"}.`);
+    console.log(`The docs site's languages check passed: ${[...site.languages.keys()].join(", ") || "English only"}.`);
   }
 }

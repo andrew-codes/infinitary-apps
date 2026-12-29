@@ -1,7 +1,7 @@
 package com.getinfinitary.app
 
 import com.getinfinitary.kit.PhoneGlance
-import com.getinfinitary.kit.PhoneGlanceSlots
+import com.getinfinitary.kit.PhoneGlanceSaves
 import java.io.File
 
 /**
@@ -10,7 +10,7 @@ import java.io.File
  * so neither a backup nor a move to a new phone carries a title along. Each file is written whole and renamed into
  * place, so the widget, drawn in this process, never reads half a record.
  */
-class PhoneGlanceStore(private val folder: File, private val seal: Seal = KeystoreSeal(ALIAS)) {
+class PhoneGlanceStore(private val folder: File, private val seal: Seal = KeystoreSeal(ALIAS)) : PhoneGlanceSaves.Slots {
     /** Seals and opens a slot's bytes; `open` is null for bytes the key no longer opens. */
     interface Seal {
         fun seal(plain: ByteArray): ByteArray
@@ -21,7 +21,7 @@ class PhoneGlanceStore(private val folder: File, private val seal: Seal = Keysto
      * A slot's record, or null when none is kept. A file the key no longer opens, such as after Android cleared the
      * app's keys, or one of another version, reads as none and is let go; the next write replaces it.
      */
-    fun read(slot: PhoneGlance.Slot): PhoneGlance? = synchronized(lock) {
+    override fun read(slot: PhoneGlance.Slot): PhoneGlance? = synchronized(lock) {
         val file = file(slot)
         if (!file.exists()) return null
         val glance = seal.open(file.readBytes())?.let(PhoneGlance::decode)
@@ -29,13 +29,13 @@ class PhoneGlanceStore(private val folder: File, private val seal: Seal = Keysto
         glance
     }
 
-    fun save(glance: PhoneGlance, slot: PhoneGlance.Slot): Unit = synchronized(lock) {
+    override fun save(glance: PhoneGlance, slot: PhoneGlance.Slot): Unit = synchronized(lock) {
         val staged = File(folder, "${name(slot)}.new")
         staged.writeBytes(seal.seal(PhoneGlance.encode(glance)))
         if (!staged.renameTo(file(slot))) error("The widget's record could not be saved")
     }
 
-    fun forget(slot: PhoneGlance.Slot): Unit = synchronized(lock) {
+    override fun forget(slot: PhoneGlance.Slot): Unit = synchronized(lock) {
         val file = file(slot)
         if (file.exists() && !file.delete()) error("The widget's record could not be emptied")
     }
@@ -43,11 +43,6 @@ class PhoneGlanceStore(private val folder: File, private val seal: Seal = Keysto
     /** What the widget draws: the app's record, or the push's facts of the same computer when they are newer. */
     fun shown(): PhoneGlance? = synchronized(lock) {
         PhoneGlance.shown(runCatching { read(PhoneGlance.Slot.App) }.getOrNull(), runCatching { read(PhoneGlance.Slot.Push) }.getOrNull())
-    }
-
-    /** A sealed push's facts, kept by `PhoneGlanceSlots.keepPushed`; true when it wrote. */
-    fun keepPushed(glance: PhoneGlance): Boolean = synchronized(lock) {
-        PhoneGlanceSlots.keepPushed(glance, { read(PhoneGlance.Slot.App) }, { read(PhoneGlance.Slot.Push) }) { save(it, PhoneGlance.Slot.Push) }
     }
 
     private fun file(slot: PhoneGlance.Slot) = File(folder, name(slot))

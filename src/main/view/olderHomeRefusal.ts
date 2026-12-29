@@ -22,6 +22,8 @@ const ADD_ABILITIES = contractChange("device-add-abilities");
 const OVER_HTTP = contractChange("browser-open-over-http");
 /** Check for new models on an account row (`model-check.md`). */
 const MODEL_CHECK = contractChange("model-check");
+/** A check naming a computer that runs work (`model-check-on-computers.md`). */
+const MODEL_CHECK_ON_COMPUTERS = contractChange("model-check-on-computers");
 
 /** Whether an add asks for what its form chose, which only a home with the change reads. */
 function formChoseAbilities(channel: string, rawArgs: readonly unknown[]): boolean {
@@ -108,6 +110,13 @@ export function refusedForOlderHome(
     throw new Error(m.viewDevicesAddAbilitiesUpdateThere({ mac: homeName() }));
   // An older home has no such request, and would refuse it unnamed.
   if (channel === "inf:models:check" && !listsChange(homeChanges, MODEL_CHECK))
+    throw new Error(m.viewModelCheckUpdateThere({ mac: homeName() }));
+  // An older home reads the check strictly, and would refuse its computer unnamed.
+  if (
+    channel === "inf:models:check" &&
+    typeof rawArgs[1] === "string" &&
+    !listsChange(homeChanges, MODEL_CHECK_ON_COMPUTERS)
+  )
     throw new Error(m.viewModelCheckUpdateThere({ mac: homeName() }));
   // An older home drops `another` for a work computer's account, which would use the sign-in already there.
   if (

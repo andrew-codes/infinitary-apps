@@ -1,6 +1,7 @@
 import { type LeftBehind, STOPS_COMMAND } from "@shared/leftoverPrograms";
 import { encode } from "@toon-format/toon";
 import { AxiError } from "axi-sdk-js";
+import { BROWSER_COMMAND } from "../browser/commandWords";
 import type { TaskStopsAnswer } from "../tasks/taskStops";
 import type { AxiArguments, TaskAxiCli } from "./cli";
 import type { ChannelReply } from "./protocol";
@@ -50,7 +51,7 @@ const DESCRIPTION =
 const HELP = [
   `Run \`${STOPS_COMMAND} add --label "<what it stops>" '<command that stops it>'\` in the same command that starts it; quote the command so the shell keeps it whole`,
   "A stop deletes what this task created and only stops what it borrowed",
-  `Run \`${STOPS_COMMAND} drop <id>\` after you stopped it yourself`,
+  `Before waiting on the captain, stop what rework will not need: run its stop yourself, then \`${STOPS_COMMAND} drop <id>\``,
   `For a job the captain asked to keep running, run \`${STOPS_COMMAND} keep --label "<the job>" --check '<command that checks it runs>' '<command that removes it>'\` before you set it up, and keep its files in the kept folder it answers`,
 ];
 
@@ -154,8 +155,7 @@ export function stopsAxi(
       },
       add: {
         usage: `add --label "<what it stops>" '<command that stops it>'`,
-        description:
-          "Register a stop. It runs once, in the folder you ran this in, after your session ends and before your working copy and temporary folder go.",
+        description: `Register a stop. It runs once, in the folder you ran this in, after your session ends and before your working copy and temporary folder go. On task close, the app runs stops newest first, then ends programs still holding your working copy or temp folder. Keep disks, PID files and logs in your temp folder where allowed. Before waiting on the captain, stop what rework will not need, run its stop yourself and drop it with \`${STOPS_COMMAND} drop <id>\` (the bare command lists ids). A browser server saved with \`${BROWSER_COMMAND} open <url> --start\` needs no registered stop.`,
         flags: { "--label": "value" },
         run: async (args, connection) => {
           const label = args.flags["--label"];

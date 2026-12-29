@@ -31,6 +31,16 @@ Eine Aufgabe, die du hinter einer anderen hast warten lassen, kommt zu deinem er
 Klick auf eine Zeile, um die Aufgabe zu öffnen.
 Wenn eine Karte der Aufgabe auf dich wartet, kommt diese Karte zuerst nach vorn.
 
+### Frühere Arbeit finden {#find-earlier-work}
+
+Drück in der Kopfzeile von Aufgaben auf **Aufgaben durchsuchen** und gib ein Kürzel oder ein paar Wörter ein.
+Die Gruppen zeigen dann nur Aufgaben, deren Kürzel oder Titel das Eingegebene enthält.
+Unter **früher** findest du auch fertige und aufgegebene Arbeit über Wörter irgendwo in ihrem Protokoll: im Ziel, in einem Bericht, in einer Karte, in deinen Antworten, deinen Nachrichten und den Antworten auf ihren Karten.
+Eine Zeile unter dem Titel sagt, wo die Wörter standen, etwa „In einem Bericht“, mit den Wörtern darum herum.
+Die Suche findet Wörter, keine Bedeutungen: „Login“ findet also nicht „Anmeldung“.
+Setz Wörter in gerade Anführungszeichen (""), um sie direkt nebeneinander zu finden.
+**Aufgaben durchsuchen** auf deinem Handy findet dieselbe Arbeit.
+
 ### Das Zeichen neben jeder Aufgabe {#the-mark-beside-each-task}
 
 Jede Zeile in Aufgaben beginnt mit einem kleinen Zeichen.
@@ -86,7 +96,7 @@ Das Board zeigt oben „Wartet auf dich“, darunter drei Spalten: Backlog, Eing
 Seine Ansichten listen auch das ganze Backlog, Fertig · 7 T. und die in dieser Woche aufgegebene Arbeit auf.
 **Deine Anfragen** listet jede deiner Nachrichten, die Arbeit auf dem Board gestartet hat, die neueste zuerst, mit den Aufgaben, die sie gestartet hat.
 Eine gemergte Aufgabe sagt, ob deine App sie schon hat, und fertige Aufgaben sind in einer Zeile zusammengefasst, die du öffnen kannst.
-Gib in **Aufgabe suchen** ein Kürzel oder einen Titel ein, um jede Spalte einzugrenzen, auch ältere fertige Arbeit.
+Gib in **Aufgabe suchen** Wörter ein, um jede Spalte nach Kürzel oder Titel einzugrenzen; **Frühere Treffer** listet ältere fertige Arbeit, die die Wörter irgendwo in ihrem Protokoll enthält.
 Hat dein Projekt Tags, zeigt das Board sie in einer Reihe, und wenn du auf eines drückst, zeigt das Board nur noch dessen Aufgaben; siehe [Tags](#tags).
 
 Um eine Aufgabe zu verschieben, zieh ihre Kachel in eine andere Spalte oder nutz ihr Menü ⋯:
@@ -111,7 +121,7 @@ Ihre **Aktivität** zeigt, wer sie wieder gestartet hat und worauf hin.
 Unter ihrem Titel steht eine Reihe von Tabs:
 
 - **Info**: worum du gebeten hast, wo sie steht, ihre Tags und wie sie geliefert wird.
-- **Zeitleiste**: wohin die Zeit der Aufgabe ging, von ihrer Erstellung bis zu ihrem Abschluss oder bis jetzt. Jede Spur - Arbeitet, Überprüfungen, Review, Wartet auf dich, Wartet in der Schlange, Zusammenführen und Nichts aufgezeichnet - zeigt ihre Abschnitte auf einer gemeinsamen Uhr und ihre Summe. Spuren können sich überschneiden, daher können ihre Summen mehr ergeben als das Ganze. Mit den Pfeiltasten nach oben und unten wechselst du zwischen den Spuren, hörst die Summe jeder Spur und siehst ihre Abschnitte. Sobald eine Aufgabe abgeschlossen ist, behält die App ihre ganze Zeit und die Summe jeder Spur, sodass du den ersten Offizier fragen kannst, wohin die Zeit der Aufgaben einer Woche ging, oder sie in einem eigenen Panel darstellen kannst.
+- **Zeitleiste**: wohin die Zeit der Aufgabe ging, von ihrer Erstellung bis zu ihrem Abschluss oder bis jetzt. Jede Spur - Arbeitet, Überprüfungen, Review, Wartet auf dich, Wartet auf andere Arbeit, Wartet auf Starten, Wartet in der Schlange, Zusammenführen und Nichts aufgezeichnet - zeigt ihre Abschnitte auf einer gemeinsamen Uhr und ihre Summe. Die Wartezeiten vor dem Start sagen, warum die Aufgabe noch nicht begonnen hatte: Sie brauchte zuerst andere Arbeit, niemand hatte ihren Start verlangt, oder sie stand in der Schlange. Spuren können sich überschneiden, daher können ihre Summen mehr ergeben als das Ganze. Mit den Pfeiltasten nach oben und unten wechselst du zwischen den Spuren, hörst die Summe jeder Spur und siehst ihre Abschnitte. Sobald eine Aufgabe abgeschlossen ist, behält die App ihre ganze Zeit und die Summe jeder Spur, sodass du den ersten Offizier fragen kannst, wohin die Zeit der Aufgaben einer Woche ging, oder sie in einem eigenen Panel darstellen kannst.
 - **Karten**: die Karten, die dir die Aufgabe gezeigt hat, mit ihrer Anzahl.
 - **Dateien**: jede Datei, jedes Bild, jede Aufnahme und jeder Soundclip auf den Karten der Aufgabe, jedes einmal, mit ihrer Anzahl. Speichere oder öffne die Dateien, speichere alle auf einmal und öffne Bilder und Aufnahmen im Bildbetrachter. Eine Datei, die ein PDF, eine Aufnahme, ein Bild oder ein Ton ist, hat **Ansehen**, das sie im eigenen Betrachter der App öffnet.
 - **Aktivität**: jede Zeile, die die Aufgabe geschrieben hat, der Reihe nach.
@@ -204,6 +214,13 @@ Jeder Schritt zwischen dem Review und dem Crewmitglied steht in der **Aktivität
 Eine Zeile aus einer Review-Runde nennt auch, wie groß die Änderung bei dieser Version war, etwa „Die Änderung bei 7551832 umfasst +4.621 −0 Zeilen.“, wobei Dateien, die das Projekt als generiert markiert, getrennt gezählt werden; so siehst du, wie eine Änderung von Runde zu Runde wächst.
 Wächst eine Änderung über die Review-Runden weit über ihren genehmigten Plan hinaus, baut der Reviewer, oder das Crewmitglied, wenn kein Review offen ist, nicht weiter am selben Entwurf und fragt dich auf einer Karte: ein kleinerer Schritt, der schon funktioniert, ein einfacherer Entwurf, der jede Zusicherung hält, oder weiter wie gebaut. Deine Antwort gilt, bis die Änderung über das hinauswächst, was du angenommen hast.
 
+### Wenn eine Live-Prüfung dein Ja braucht {#when-a-live-check-needs-your-yes}
+
+Wenn Prüfungen im Nachweis deine Konten, Abos oder Geräte nutzen, bittet dich das Crewmitglied auf einer Karte um dein Ja, mit einer Zeile je Prüfung: was sie tut, was sie nutzt und was ein Lauf kostet.
+Jede Zeile ist schon angehakt, ein Klick genehmigt also alle; entferne den Haken bei jeder, die du ablehnst.
+Dein Ja gilt für spätere Läufe der Prüfungen, die angehakt geblieben sind, und nach jeder anderen Prüfung wirst du auf einer neuen Karte gefragt.
+Die Karte nennt auch eine geplante Prüfung, die noch dein Ja braucht und nicht auf ihr steht.
+
 ### Wenn eine Live-Prüfung nicht laufen kann {#when-a-live-check-cannot-run}
 
 Kann eine Prüfung im Nachweis nicht laufen, etwa eine, die einen zweiten Computer braucht, fragt dich das Crewmitglied auf einer Karte, welche Prüfungen ohne Live-Nachweis weitergehen dürfen; der Rest bleibt angehalten.
@@ -274,6 +291,7 @@ Jedes Projekt fragt entweder vor dem Zusammenführen oder führt selbst zusammen
 Der Schalter **Vor dem Zusammenführen fragen** in Einstellungen → Projekte legt das fest.
 Wenn er an ist, wartet fertige Arbeit auf deine Karte zum Zusammenführen.
 Wenn er aus ist, darf Arbeit, die die Überprüfungen besteht, ohne Rückfrage zusammengeführt werden, und du bekommst danach eine Karte mit ihrer Geschichte.
+Schalte darunter **Hinweis zeigen, wenn Arbeit von selbst zusammengeführt wird** aus, dann bleibt diese Karte weg.
 Um das für eine einzelne Aufgabe zu ändern, sag es deinem ersten Offizier.
 
 ## Ein Schritt, der auf Arbeit wartet {#a-step-that-waits-on-work}

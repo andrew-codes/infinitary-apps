@@ -3,6 +3,7 @@ import { CardStore } from "../../src/core/storage/cardStore";
 import { openDatabase } from "../../src/core/storage/db";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
+import * as m from "../../src/shared/i18n/messages.generated";
 import { scratchDir } from "../helpers/scratchDirs";
 import { launchApp } from "./launch";
 import { expandDock, nowFrame, pressRow, recordCard } from "./rails";
@@ -277,6 +278,7 @@ test("open command search follows the visible note before arrival completes", as
     await expect(page.locator("[data-stage-shield]")).toHaveCount(1);
     const search = commandSearch(page);
     await pressWindowKey(app, "k", ["meta"], { whileArriving: true });
+    await search.field.fill(m.commandCardsNextNew());
     const newRow = search.row("cards.next-new");
     await expect(newRow).toHaveAttribute("aria-disabled", "true");
     await release();

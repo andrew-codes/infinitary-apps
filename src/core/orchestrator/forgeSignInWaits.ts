@@ -2,6 +2,8 @@ import type { Card } from "@shared/cards";
 import { deviceForgeGateRef } from "@shared/deviceSetup";
 import { accountWaitTarget, hostOfSignInKey } from "@shared/forgeAccounts";
 import { forgeSignInCardId } from "@shared/forges";
+import type { CrewSupervisor } from "./crewSupervisor";
+import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 import { FORGE_SIGN_IN_WAITING_ACTION } from "./hostCards";
 
 /** Whether a sign-in card where projects live was raised by a task waiting behind its gate. */
@@ -140,4 +142,21 @@ export class ForgeSignInWaits {
       .list()
       .some((repo) => repo.runsOn === deviceId && repo.host?.name === host);
   }
+}
+
+/** The owner over the crew's own record and cards. */
+export function forgeSignInWaitsOf(
+  options: Pick<CrewSupervisorOptions, "tasks" | "repos">,
+  crew: Pick<CrewSupervisor, "cards">,
+  clock: Pick<ForgeSignInWaitsHost, "disposed">,
+): ForgeSignInWaits {
+  return new ForgeSignInWaits({
+    tasks: options.tasks,
+    repos: options.repos,
+    cards: {
+      values: () => crew.cards.values(),
+      withdraw: (id, reason) => crew.cards.hostCards.withdrawHostCard(id, reason),
+    },
+    disposed: clock.disposed,
+  });
 }

@@ -1,0 +1,7 @@
+{
+  "entries": [],
+  "exclusions": [{
+    "id": "outside-start",
+    "reason": "Internal: a new GitHub workflow starts an outside pull request's waiting checks once a review passed its exact version, and reruns failed or cancelled ones up to three times. A version that changes anything in .github/ still waits for a maintainer's approval, and nothing merges by itself. Nothing a person using the app sees changes."
+  }]
+}

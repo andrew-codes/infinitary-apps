@@ -25,6 +25,8 @@ also fails a changed text with no record,
 whatever the generated file says;
 it reads no record on a checkout without the history to where it left `main`,
 and compares values only.
+`pnpm check:quick` runs the generator with `--write --check` to make allowed repairs first, without adding review records.
+It then checks the docs site's languages against the resulting fingerprints.
 A record names lines,
 not their places,
 so an identical sentence added or removed by another change counts for both,

@@ -22,11 +22,13 @@ import { BrokeredUses, type BrokerUseDescription } from "./brokeredUses";
 import type { BrokeredUse, SecretBroker } from "./brokers";
 import type { MoveSeal, StandbyFiles } from "./carriedApprovers";
 import { type CustodyRefusal, canonical, RootKeys, type SecretCustody, sha256 } from "./custody";
+import { prepareInside, type RunEnvironment } from "./insideRecipient";
 import { type HistoryItem, type JournalEntry, UseJournal } from "./journal";
 import type { DecisionEntries } from "./keptDecisions";
 import { ReadAccess, type ReadPermission } from "./readAccess";
 import {
   elsewhereOperations,
+  leavesComputers,
   type PreparedRecipient,
   prepareRecipient,
   type RecipientFacts,
@@ -65,6 +67,7 @@ import {
 } from "./requests";
 import { SavedTaskUses } from "./savedTaskUses";
 import { SecretCopies } from "./secretCopies";
+import { putWithCopies, sourceCurrent } from "./secretGiveCopies";
 import { SecretWrites } from "./secretWrites";
 import { checkSignedUses } from "./signedUses";
 import { type TaskUse, type TaskUseSecret, TaskUses } from "./taskUses";
@@ -99,6 +102,12 @@ export type ProtectedSecretsOptions = {
   workingCopy?: (task: string) => WorkingCopy | undefined;
   placedCopy?: (task: string, computer: string) => WorkingCopy | undefined;
   /**
+   * The environment a task's programs run in here, none for a task in a
+   * working copy (docs/secrets.md, "In a task's environment"). It throws for
+   * one that is not open, so its run never starts on the computer instead.
+   */
+  environmentOf?: (task: string) => Promise<RunEnvironment | undefined>;
+  /**
    * Infinitary's own command folders (`axi-bin`, `load-bin`), which a crew
    * use may never run (`task-command`, docs/secrets.md, "The crew's pre-check").
    */
@@ -117,6 +126,8 @@ export type ProtectedSecretsOptions = {
    * one applies to nothing. Absent, it applies.
    */
   standing?: () => boolean;
+  /** The connection copies a replaced secret was written into (`putWithCopies`); it returns at once, inside the write. */
+  copiesReplaced?: (refs: readonly string[]) => void;
   /**
    * Create the root key when nothing was ever sealed here. Only the trusted
    * controller's first Add sets it; an ordinary start never creates custody.
@@ -264,7 +275,7 @@ export class ProtectedSecrets implements SecretsBackend {
       canConfirm: () => this.canConfirm(),
       approvers: () => this.approvers(),
       crewEntries: (from, env) => this.crewEntries(from, env),
-      evaluate: (from, refs, operations) => this.evaluate(from, refs, operations),
+      evaluate: (from, refs, run) => this.evaluate(from, refs, run),
       allowanceFor: (...run) => this.allowanceFor(...run),
     });
     this.confirmations = new UseConfirmations(ready, {
@@ -354,13 +365,20 @@ export class ProtectedSecrets implements SecretsBackend {
     return refs.length > 0 && this.standing() && refs.every((ref) => allowed.includes(ref));
   }
 
-  /** The saved decisions a use meets, with Always allowed only while the policy lets it apply. */
+  /**
+   * The saved decisions a run meets, with Always allowed only while the policy
+   * lets it apply. The one reading every use and check takes.
+   */
   private evaluate(
     ready: Pick<Ready, "authority">,
     refs: string[],
-    operations: string | readonly string[],
+    run: Pick<PreparedRecipient, "facts" | "operations">,
   ): Evaluation {
-    return ready.authority.evaluate(refs, operations, this.standing());
+    const saved = ready.authority.evaluate(refs, run.operations, this.standing());
+    // No allow saved before covers a run whose secrets leave the person's computers; a Never still does.
+    return saved.effect === "allow" && leavesComputers(run.facts)
+      ? { effect: "ask", matched: [] }
+      : saved;
   }
 
   /** Live owner facts, rechecked synchronously at delivery after all awaited validation. */
@@ -406,19 +424,22 @@ export class ProtectedSecrets implements SecretsBackend {
     const base = this.options.environment();
     const place = asker ? this.options.workingCopy?.(asker.task) : undefined;
     const commands = this.options.commandFolders?.() ?? [];
+    let environment: RunEnvironment | undefined;
+    try {
+      environment = asker ? await this.options.environmentOf?.(asker.task) : undefined;
+    } catch {
+      return undefined;
+    }
+    const run = {
+      argv: input.argv,
+      cwd: input.cwd as string,
+      env: input.env,
+      ...(place ? { place } : {}),
+    };
     const recipientFor = (inPlace: boolean, dir = runDir) =>
-      prepareRecipient(
-        {
-          argv: input.argv,
-          cwd: input.cwd as string,
-          env: input.env,
-          ...(place ? { place } : {}),
-          commands,
-        },
-        dir,
-        base.PATH ?? "",
-        capture,
-        inPlace,
+      (environment
+        ? prepareInside(run, environment, dir, inPlace)
+        : prepareRecipient({ ...run, commands }, dir, base.PATH ?? "", capture, inPlace)
       ).catch(() => undefined);
     // A task whose allowance names these secrets runs in place when it covers
     // their records and no saved decision meets the run; otherwise the run is
@@ -435,14 +456,16 @@ export class ProtectedSecrets implements SecretsBackend {
     // allowed"); one a saved Never refuses is prepared again as an exact run.
     const refs = entries.map((entry) => entry.ref);
     const always = !capture && this.setForEvery(ready, refs);
-    let recipient = await recipientFor(holds || always);
+    // Neither covers a run at a provider, which is bound once, as an exact run.
+    const covers = (holds || always) && environment?.provider === undefined;
+    let recipient = await recipientFor(covers);
     let allowance: TaskUse | undefined;
     const bySetting =
       always &&
       !!recipient &&
       !("refused" in recipient) &&
-      this.evaluate(ready, refs, recipient.operations).allowedBy === "setting";
-    if ((holds || always) && !bySetting && recipient && !("refused" in recipient)) {
+      this.evaluate(ready, refs, recipient).allowedBy === "setting";
+    if (covers && !bySetting && recipient && !("refused" in recipient)) {
       allowance = holds
         ? this.allowanceFor(ready, asker, entries, recipient, undefined)
         : undefined;
@@ -485,11 +508,11 @@ export class ProtectedSecrets implements SecretsBackend {
     recipient: Pick<PreparedRecipient, "facts" | "operations">,
     computer: string | undefined,
   ): TaskUse | undefined {
-    if (!asker) return undefined;
+    if (!asker || leavesComputers(recipient.facts)) return undefined;
     const saved = this.evaluate(
       ready,
       entries.map((entry) => entry.ref),
-      recipient.operations,
+      recipient,
     );
     if (saved.effect !== "ask" || saved.matched.length > 0) return undefined;
     return this.taskUses.find(
@@ -616,7 +639,7 @@ export class ProtectedSecrets implements SecretsBackend {
   ): Promise<Prepared> {
     const refs = entries.map((entry) => entry.ref);
     const authority = ready.authority.authority;
-    const saved = this.evaluate(ready, refs, recipient.operations);
+    const saved = this.evaluate(ready, refs, recipient);
     // Only a run that no saved decision covers can be allowed for its task:
     // here, or on a computer that binds a covered run again in place. One
     // without that change keeps today's card, since it would run the next
@@ -625,6 +648,7 @@ export class ProtectedSecrets implements SecretsBackend {
       asker &&
       (!computer || computer.inPlace) &&
       !freshOnly &&
+      !leavesComputers(recipient.facts) &&
       saved.effect === "ask" &&
       saved.matched.length === 0
         ? asker.task
@@ -712,7 +736,7 @@ export class ProtectedSecrets implements SecretsBackend {
       !this.retired &&
       this.ready === ready &&
       writes() === written &&
-      canonical(this.evaluate(ready, refs, recipient.operations)) === decided &&
+      canonical(this.evaluate(ready, refs, recipient)) === decided &&
       (!covered || this.taskUses.stillCovers(covered.id, versions));
     // The run that starts: the card's, or the same run bound again in place
     // once its task's allowance was granted on that card.
@@ -1320,8 +1344,9 @@ export class ProtectedSecrets implements SecretsBackend {
     } = {},
   ): Promise<VaultEntry | undefined> {
     return this.change(async () => {
-      if (!(await this.custodyCurrent())) return undefined;
-      const previous = await this.ready?.vault.entry(ref);
+      const vault = this.ready?.vault;
+      if (!(await this.custodyCurrent()) || !vault) return undefined;
+      const previous = await vault.entry(ref);
       if (
         (options.expectedVersion !== undefined &&
           options.expectedVersion !== (previous?.version ?? 0)) ||
@@ -1329,6 +1354,7 @@ export class ProtectedSecrets implements SecretsBackend {
           options.expectedRevision !== (previous?.revision ?? null))
       )
         return undefined;
+      if (!(await sourceCurrent(vault, options.source))) return undefined;
       // The epoch voids an approval being saved; secretWrites ends uses of this secret, even at a reused version.
       this.materialEpoch += 1;
       this.endReadAccess();
@@ -1336,7 +1362,8 @@ export class ProtectedSecrets implements SecretsBackend {
       this.taskUses.end({ ref });
       return this.secretWrites.write(ref, async () => {
         await this.saveTaskUses();
-        return this.ready?.vault.put(ref, label, value, options);
+        const put = { ref, label, value, options, previous };
+        return putWithCopies(vault, put, this.secretWrites, this.options.copiesReplaced);
       });
     });
   }

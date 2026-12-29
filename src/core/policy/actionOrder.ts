@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type {
   GateAction,
   GatePass,
+  GateRecord,
   GateStep,
   GateVerdict,
   ReviewVerdict,
@@ -222,4 +223,16 @@ export function verdictOf(
 /** A step a timeline line records: every one but the pass and Full access, which decide nothing. */
 export function recordsStep(step: GateStep): boolean {
   return step !== "pass" && step !== "full" && step !== "runtime-review";
+}
+
+/** Whether the captain's yes can lift a stop: every stop but an administrator's refusal, a hard deny and a hook's stop. */
+export function liftableStop(
+  record: Pick<GateRecord, "run" | "step" | "review" | "hook">,
+): boolean {
+  return (
+    !record.run &&
+    record.step !== "admin" &&
+    record.review !== "hard-deny" &&
+    !(record.step === "hook" && record.hook?.answer !== "ask")
+  );
 }

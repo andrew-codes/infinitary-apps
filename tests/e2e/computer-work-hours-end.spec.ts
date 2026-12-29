@@ -5,26 +5,31 @@ import * as m from "../../src/shared/i18n/messages.generated";
 import { AUTOMATIC_COMPUTER } from "../../src/shared/placement";
 import type { TaskDetail } from "../../src/shared/tasks";
 import { scratchDir } from "../helpers/scratchDirs";
+import { crewComposer, crewmateView, sentBy } from "./crewmateTab";
 import { seedRepo } from "./githubStub";
-import { type LaunchedApp, launchApp } from "./launch";
+import { type LaunchedApp, launchApp, SHORT_TICK } from "./launch";
+import { resizeWindow } from "./layout";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { holdCpuBusy, homeReading, replayedCpu } from "./placementCpu";
 import { replayedMemory, replayMemoryWithRoom } from "./placementMemory";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
 import { promptInput } from "./prompt";
-import { taskKey } from "./rails";
+import { openRecord, taskKey } from "./rails";
+import { showTabByKeys } from "./taskBrowser";
+import { focusOn, typeInto } from "./windowKeys";
 
 /**
  * INF-16603's plan, part 1, item 5 (the captain's words: "this machine's
- * automatic routing only takes work during those hours"), re-typing the
- * hours-end journey for a computer's own hours: a task the app started on
- * this computer, its only one, pauses at its turn's end once this
- * computer's saved hours leave it outside them, and continues once they
- * allow it again. No standing direction and no decision model take part.
+ * automatic routing only takes work during those hours"): a task the app
+ * started on this computer, its only one, pauses at its turn's end once this
+ * computer's saved hours leave it outside them, a message typed to it then
+ * waits as the line says (INF-14681), and it continues once they allow it
+ * again. No standing direction and no decision model take part.
  *
  * Real: the saved setting through the request the Devices row's editor
  * sends, the start, the turn, the hours-end sweep on its own tick, the pause
- * and its return in the task's events. Stand-ins: the crew's model
+ * and its return in the task's events, and the message typed in the Crewmate
+ * tab. Stand-ins: the crew's model
  * (`mockProvider`), which only spawns the task, and this computer's
  * processor and memory readings, recorded ones with room (`placementCpu.ts`,
  * `placementMemory.ts`), so the runner's own load does not keep the task
@@ -34,6 +39,7 @@ import { taskKey } from "./rails";
 const PROJECT = "ledger";
 const PROJECT_ID = "repo-ledger";
 const TITLE = "ledger footer until its computer's hours end";
+const LATER = "Check the footer totals too.";
 
 let launched: LaunchedApp;
 
@@ -53,7 +59,7 @@ test.beforeEach(async () => {
   });
   seedHostedOrigins(db, userDataDir);
   db.close();
-  launched = await launchApp({ withMockProvider: true, userDataDir });
+  launched = await launchApp({ withMockProvider: true, userDataDir, env: SHORT_TICK });
   await (await holdCpuBusy(launched))();
   await replayMemoryWithRoom(launched);
   await expect
@@ -77,9 +83,10 @@ function closedNow(now: Date) {
   };
 }
 
-test("work the app started pauses when this computer's saved hours end, and continues once they allow it", async () => {
+test("work the app started pauses when this computer's saved hours end, keeps a message waiting, and continues once they allow it", async () => {
   test.setTimeout(240_000);
   const { page } = launched;
+  await resizeWindow(launched.app, page, { width: 1280, height: 860 });
   const input = promptInput(page);
   await expect(input).toBeEnabled({ timeout: 30_000 });
   await input.fill(`${SPAWN_PROMPT_MARKER} ${TITLE}`);
@@ -101,6 +108,22 @@ test("work the app started pauses when this computer's saved hours end, and cont
   const texts = async () => (await detail()).events.map((event) => event.text);
   await expect.poll(texts, { timeout: 150_000 }).toContainEqual(paused);
   expect(await detail()).toMatchObject({ status: "active" });
+
+  // "Messages to it wait": the crewmate is idle, so a line not held would start its turn and
+  // lose its queued mark; held, it keeps it.
+  await openRecord(page, key, id);
+  await showTabByKeys(page, "crewmate");
+  const field = crewComposer(crewmateView(page, id));
+  await focusOn(field);
+  await typeInto(field, LATER);
+  await page.keyboard.press("Enter");
+  await expect(field).toHaveValue("");
+  const sent = sentBy(crewmateView(page, id), "captain").filter({ hasText: LATER });
+  await expect(sent).toHaveAttribute("data-crew-queued", "");
+  expect(
+    (await texts()).filter((text) => text === paused),
+    "still paused once the message is kept",
+  ).toHaveLength(1);
 
   // Any time again: the pause ends with no model asked.
   await page.evaluate(() => window.infinitary.devices.setHours("this", null));

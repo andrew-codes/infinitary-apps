@@ -1,10 +1,9 @@
 import { existsSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { join } from "node:path";
-import { systemSystemctl } from "@core/helper/background";
+import { systemSchtasks, systemSystemctl } from "@core/helper/background";
 import { appLauncher } from "@core/helper/launcher";
 import { userUnitsDir } from "@core/helper/serviceLifecycle";
-import { powerShellTaskLookup, type Schtasks, windowsAccount } from "@core/helper/windowsTask";
+import { type Schtasks, windowsAccount } from "@core/helper/windowsTask";
 import { hostEnv } from "@core/hostEnv";
 import { hostPlatform } from "@core/platform";
 import { findOnPath } from "@core/userBin";
@@ -56,10 +55,7 @@ export function carriedRunEnv(env: NodeJS.ProcessEnv): Record<string, string> {
 export function windowsSchtasks(env: NodeJS.ProcessEnv, packaged: boolean): Schtasks {
   const standIn = packaged ? undefined : settingFrom(env, "SCHTASKS")?.trim();
   if (standIn) return systemSystemctl(standIn);
-  return Object.assign(
-    systemSystemctl(join(env.SystemRoot?.trim() || "C:\\Windows", "System32", "schtasks.exe")),
-    { lookup: (label: string) => powerShellTaskLookup(env, label) },
-  );
+  return systemSchtasks(env);
 }
 
 function program(name: "SYSTEMCTL" | "LOGINCTL" | "LAUNCHCTL", command: string) {

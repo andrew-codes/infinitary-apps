@@ -8,7 +8,6 @@
 }
 [data-feed] {
   --feed-fade: 40px;
-  --feed-thumb: 3px;
   --feed-dot: 5px;
   --feed-time: 32px;
   font-size: var(--text-base);
@@ -30,26 +29,26 @@
      would otherwise hold a middle row in place when rows above it grow
      (the typefaces landing after the first paint) and unpin the list. */
   overflow-anchor: none;
-  /* Mirror so Chromium paints the native thumb on the left rail. */
+  /* Mirror so the bar stands on the rail at the line's start. */
   transform: scaleX(-1);
+  /* The rail is the scroller's own ground, so the bar rides on it, and the
+     room a bar takes comes out of the space before the rows. */
+  scrollbar-gutter: stable;
+  --feed-rail-at: 2px;
+  background: linear-gradient(
+    to left,
+    transparent var(--feed-rail-at),
+    var(--line-1) var(--feed-rail-at) calc(var(--feed-rail-at) + 1px),
+    transparent calc(var(--feed-rail-at) + 1px)
+  );
 }
-[data-feed-scroller]::-webkit-scrollbar {
-  width: var(--feed-thumb);
-  height: var(--feed-thumb);
-}
-[data-feed-scroller]::-webkit-scrollbar-track {
-  background: transparent;
-}
-[data-feed-scroller]::-webkit-scrollbar-thumb {
-  background: var(--fg-3);
-}
-[data-feed-scroller]::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-[data-feed-scroller]::-webkit-scrollbar-corner {
-  background: transparent;
+[dir="rtl"] [data-feed-scroller] {
+  background: linear-gradient(
+    to right,
+    transparent var(--feed-rail-at),
+    var(--line-1) var(--feed-rail-at) calc(var(--feed-rail-at) + 1px),
+    transparent calc(var(--feed-rail-at) + 1px)
+  );
 }
 [data-feed-rows] {
   flex-shrink: 0;
@@ -57,26 +56,27 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding-inline-start: 14px;
+  padding-inline-start: calc(17px - var(--bar-room, 0px));
   padding-top: var(--space-1);
-  border-inline-start: 1px solid var(--line-1);
-  margin-inline-start: 2px;
   transform: scaleX(-1);
 }
-/* The line and the age are trimmed to their x-height, so the grid centres
-   their letters on the dot, never their line boxes (design skill readme,
-   Type: one line beside a dot or an icon); the row keeps one line's height. */
+/* The grid's first row is the first line's x-height, where the dot and the
+   age are centred on its letters, never on its line box (design skill
+   readme, Type: one line beside a dot or an icon); the line runs on below
+   it, and the padding makes up the first line's height. */
 [data-feed-row] {
   display: grid;
   grid-template-columns: var(--feed-dot) minmax(0, 1fr) minmax(var(--feed-time), max-content);
+  grid-template-rows: 1ex auto;
   column-gap: var(--space-3);
   align-items: center;
-  min-height: calc(var(--text-sm) * var(--leading-body));
+  font-size: var(--text-sm);
+  padding-top: calc((var(--text-sm) * var(--leading-body) - 1ex) / 2);
 }
 .dot {
   width: var(--feed-dot);
   height: var(--feed-dot);
-  border-radius: var(--radius-pill);
+  border-radius: calc(var(--feed-dot) / 2);
   background: var(--fg-3);
 }
 .dot.info {
@@ -103,13 +103,22 @@
   text-align: end;
   white-space: nowrap;
 }
-/* Cut sideways only: the descenders below the trimmed box stay drawn. */
+/* Two lines at most. Only its start is trimmed: Chromium trims the end of a
+   clamped line that was cut and not of one that fits, so rows would sit
+   unevenly. The padding, taken back by the margin, keeps the first line's
+   tall letters inside the box that cuts the third. */
 .line {
+  grid-area: 1 / 2 / span 2;
+  align-self: start;
   min-width: 0;
-  overflow-x: clip;
-  text-box: trim-both ex alphabetic;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-box: trim-start ex alphabetic;
+  padding-top: 0.5em;
+  margin-top: -0.5em;
   font-size: var(--text-sm);
   color: var(--fg-2);
   line-height: var(--leading-body);
@@ -124,7 +133,7 @@
    edges dissolve, so the feed draws the ring, glow and all, inside its
    own edge. */
 [data-feed-scroller]:focus-visible .line {
-  white-space: normal;
+  -webkit-line-clamp: none;
 }
 [data-feed-scroller]:focus-visible {
   box-shadow: none;

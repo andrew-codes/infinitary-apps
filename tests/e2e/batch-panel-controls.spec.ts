@@ -59,8 +59,12 @@ test("a batch whose checks wait in its CI's queue reads as waiting there", async
     await runFromSearch(launched.app, page, panelCommandId(PANEL, "open"));
     const card = shownPanelCardBody(page, PANEL, "details");
     // Run 7 reads as two checks: the workflow run's own row and its one check run, both held.
-    await expect(card.locator("[data-batches-details-queued]")).toHaveText(
-      words.batchesPanelCountQueued({ count: "2" }),
+    await expect(
+      card.locator('[data-batches-details-checks] [data-batches-count="queued"]'),
+    ).toHaveText(
+      new RegExp(
+        `^( · )?(${["40m", "41m"].map((duration) => words.batchesPanelCountQueuedFor({ duration })).join("|")})$`,
+      ),
     );
   } finally {
     await launched.close();

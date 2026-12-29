@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "release-rerun-finds-kept-zip",
+      "reason": "Internal: a release run whose failed checks are run again after its signing job passed now finds the checked zip that job already kept, instead of looking for a name that does not exist; a signing job running again still never takes an older zip. Only how releases are built changes; nothing a person sees in the app changes."
+    }
+  ]
+}

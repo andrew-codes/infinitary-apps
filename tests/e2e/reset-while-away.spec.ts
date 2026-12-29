@@ -8,7 +8,7 @@ import { type LaunchedApp, launchApp } from "./launch";
 import { resizeWindow, slidePointer } from "./layout";
 import { heroShot } from "./pictures";
 import { activityFrame, atRest, expandDock } from "./rails";
-import { unlessReplaced } from "./replacedPage";
+import { joinByLink, unlessReplaced } from "./replacedPage";
 import { launchSecrets, type SecretsJourneyGlobal } from "./secretsHarness";
 import { settingRow } from "./settings";
 
@@ -41,10 +41,7 @@ test("a computer closed during a reset hears it was removed once it opens again"
     );
     const studio = await launchSecrets({ env: { INFINITARY_DEVICE_NAME: STUDIO } });
     opened.push(studio);
-    // Joining starts the window over, so its answer may never return to this page.
-    await studio.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(studio.page, invite.link);
     await expect(studio.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

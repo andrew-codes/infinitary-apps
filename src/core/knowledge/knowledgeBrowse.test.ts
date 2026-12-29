@@ -537,7 +537,7 @@ describe("the knowledge browser's reads", () => {
     await f.concept("First");
     expect(existsSync(file)).toBe(true);
     expect(f.service.held()).toBe(true);
-    f.service.purge();
+    await f.service.purge();
     expect(f.service.held()).toBe(false);
     expect(f.service.window.concepts({ scope: PRIVATE_SCOPE })).toMatchObject({
       rows: [],

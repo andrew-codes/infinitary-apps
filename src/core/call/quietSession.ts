@@ -83,7 +83,7 @@ type Piece =
   | { kind: "audio"; pcm: Buffer }
   | { kind: "result"; id: string; result: string; speak: boolean }
   | { kind: "earlier"; request: string; result: string; speak: boolean }
-  | { kind: "card"; note: string | undefined }
+  | { kind: "card"; note: string | undefined; cards?: string }
   | { kind: "text"; text: string };
 
 /**
@@ -149,6 +149,8 @@ export async function openQuietVoice(input: {
   const asked = new Map<string, { session: number; request: string }>();
   const sessions = new WeakMap<VoiceSession, number>();
   let note: string | undefined;
+  /** The newest cards list, which a session opened later starts with. */
+  let list: string | undefined;
   let resume: string | undefined;
   let phase: "open" | "closed" | "opening" = "opening";
   let current = 0;
@@ -158,6 +160,8 @@ export async function openQuietVoice(input: {
   let active = 0;
   let voiceUntil = 0;
   let ending = false;
+  /** How the call sounds changed: the next quiet moment moves it to a session that opens with the change. */
+  let restyled = false;
   let done = false;
   let held: Buffer[] = [];
   /** All the person's audio the call has had, in bytes. */
@@ -188,7 +192,7 @@ export async function openQuietVoice(input: {
   const put = (to: VoiceSession | undefined, piece: Piece) => {
     if (!to) return;
     if (piece.kind === "audio") to.sendAudio(piece.pcm);
-    else if (piece.kind === "card") to.setCard(piece.note);
+    else if (piece.kind === "card") to.setCard(piece.note, piece.cards);
     else if (piece.kind === "text") to.sendText?.(piece.text);
     else if (piece.kind === "earlier") to.tellEarlier(piece.request, piece.result, piece.speak);
     else {
@@ -236,10 +240,11 @@ export async function openQuietVoice(input: {
         writing.set(item, text);
         events.hearing?.(text, item);
       },
-      said: (text) => {
+      said: (text, opens) => {
         if (!live()) return;
         addSaid(said, "ASSISTANT", text);
-        events.said(text);
+        if (opens) events.said(text, opens);
+        else events.said(text);
       },
       work: (call) => {
         if (!live()) return;
@@ -319,6 +324,7 @@ export async function openQuietVoice(input: {
     const carry: Carry = {
       said: said.filter((turn) => turn.text),
       ...(note !== undefined ? { card: note } : {}),
+      ...(list !== undefined ? { cards: list } : {}),
       ...(stillResumes ? { resume } : {}),
     };
     void opening(carry).then(
@@ -363,10 +369,15 @@ export async function openQuietVoice(input: {
       sleep();
       return;
     }
-    if (limits.sessionMs === undefined && !ending) return;
+    if (limits.sessionMs === undefined && !ending && !restyled) return;
     const left = (limits.sessionMs ?? Number.POSITIVE_INFINITY) - (now - openedAt);
     const quietMoment = now - last >= MOMENT_MS && !turnSpeaks && !answerOwed;
-    if (ending || left <= times.moveByMs || (left <= times.moveLookMs && quietMoment)) {
+    if (
+      ending ||
+      left <= times.moveByMs ||
+      ((left <= times.moveLookMs || restyled) && quietMoment)
+    ) {
+      restyled = false;
       const speaking = turnSpeaks ? turn : [];
       sleep(turnSpeaks);
       held = speaking;
@@ -416,9 +427,11 @@ export async function openQuietVoice(input: {
         () => read(true),
       );
     },
-    setCard(next) {
+    setCard(next, cards) {
       note = next;
-      if (phase !== "closed") line.send({ kind: "card", note: next });
+      if (cards !== undefined) list = cards;
+      if (phase !== "closed")
+        line.send({ kind: "card", note: next, ...(cards !== undefined ? { cards } : {}) });
     },
     sendResult(id, result, speak) {
       if (done) return;
@@ -437,6 +450,10 @@ export async function openQuietVoice(input: {
       active = Date.now();
       reopen("work");
       line.send({ kind: "earlier", request, result, speak });
+    },
+    restyle() {
+      // A closed session opens with the change when someone next speaks.
+      if (!done && phase !== "closed") restyled = true;
     },
     close() {
       if (done) return;

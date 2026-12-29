@@ -1,4 +1,5 @@
 import { englishOf, type SaidPart, said, saidPart, saidPartSchema } from "@shared/i18n/said";
+import { appTool } from "../axi/appToolWords";
 import type { Batches } from "../batches/batches";
 import { type LineLoop, loopNotePlain } from "../batches/line";
 import { behindNotePlain, type LineBehind } from "../batches/lineBehind";
@@ -89,7 +90,7 @@ export function batchPlaceAttempt(
   if (place?.state === "left-out" && place.rebuild)
     return {
       ok: false,
-      text: `Cannot merge yet: the change was left out of its batch because ${place.reason}. Its crewmate was told to rebuild it on its batch's version ${place.rebuild.head} (branch ${place.rebuild.branch}) and declare that push with check_change conflictRepair, giving ${place.rebuild.head} as newBase; the rebuilt version then goes in line behind that batch's changes and those already waiting, for the next batch.`,
+      text: `Cannot merge yet: the change was left out of its batch because ${place.reason}. Its crewmate was told to rebuild it on its batch's version ${place.rebuild.head} (branch ${place.rebuild.branch}) and declare that push with ${appTool("check_change")} conflictRepair, giving ${place.rebuild.head} as newBase; the rebuilt version then goes in line behind that batch's changes and those already waiting, for the next batch.`,
       plain: place.reason,
       plainSaid: saidPart("settleHoldBatchLeftOut"),
       stop: "queue",

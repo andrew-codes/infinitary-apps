@@ -1,4 +1,4 @@
-import { BEDROCK_SIGN_IN } from "./providers";
+import { BEDROCK_SIGN_IN, OPENCODE_GO_PROVIDER_ID } from "./providers";
 
 /**
  * Classifies an error as a provider auth failure (needs sign-in) from real
@@ -45,14 +45,81 @@ const PAYMENT_STATUS_PATTERNS: readonly RegExp[] = [
   /\(402\)/,
 ];
 
+/** What a refusal of a spent allowance says of the credits past it. */
+export const CREDITS_REFUSED_STATES = ["off", "spent"] as const;
+export type CreditsRefusedState = (typeof CREDITS_REFUSED_STATES)[number];
+
 /**
- * Whether a Pi provider failure is xAI saying the account's credits are
- * spent: status 402, read from where Pi's error puts the number and never
- * from the words, and only for xAI. Another provider's 402 can be about one
- * oversized request (OpenRouter's), so it stays an ordinary failed turn.
+ * OpenCode's own error types for a Go request past the plan's allowance
+ * (packages/schema/src/go-refusal.ts in its public repository). The limit
+ * error comes only while Use balance is off: with it on, a request past the
+ * limit goes to the balance, which answers or gives one of the other two.
+ * `FreeUsageLimitError` and `EntitlementError` say nothing of the allowance.
  */
-export function isOutOfCreditsRefusal(provider: string | undefined, message: string): boolean {
-  return provider === "xai" && PAYMENT_STATUS_PATTERNS.some((pattern) => pattern.test(message));
+const OPENCODE_GO_REFUSALS: ReadonlyMap<string, CreditsRefusedState> = new Map([
+  ["GoUsageLimitError", "off"],
+  ["CreditsError", "spent"],
+  ["BudgetLimitError", "spent"],
+]);
+
+/**
+ * What Pi writes before the body it kept, by request style: nothing
+ * (google-generative-ai), "429 " (anthropic-messages), "429: "
+ * (openai-completions) or "opencode-go API error (429): " (openai-responses).
+ */
+const PI_ERROR_PREFIX = /^(?:\d{3}:? |[^{(]{0,80}\(\d{3}\): )?(?=\{)/;
+
+/**
+ * The machine error type in the JSON body of an OpenCode error: `error.type`
+ * in OpenCode's envelope, the root's `type` where Pi kept only the inner
+ * error, or the `reason` of the `opencode.ai` ErrorInfo in Google's
+ * envelope, which OpenCode answers a Google-style request with.
+ */
+function openCodeErrorType(message: string): string | undefined {
+  const prefix = PI_ERROR_PREFIX.exec(message.trimStart());
+  if (!prefix) return undefined;
+  let body: unknown;
+  try {
+    body = JSON.parse(message.trimStart().slice(prefix[0].length));
+  } catch {
+    return undefined;
+  }
+  const root = objectOf(body);
+  const error = objectOf(root?.error);
+  if (Array.isArray(error?.details)) {
+    const info = error.details.map(objectOf).find((detail) => detail?.domain === "opencode.ai");
+    if (typeof info?.reason === "string") return info.reason;
+  }
+  const type = error ? error.type : root?.type;
+  return typeof type === "string" ? type : undefined;
+}
+
+function objectOf(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+/**
+ * A Pi provider failure that says the account's allowance is spent, as a
+ * typed cut-off, or undefined for every other failure:
+ *
+ * - xAI's status 402, read from where Pi's error puts the number and never
+ *   from the words. Another provider's 402 can be about one oversized
+ *   request (OpenRouter's), so it stays an ordinary failed turn.
+ * - OpenCode Go's own error types (`OPENCODE_GO_REFUSALS`), which also say
+ *   whether its credits are off or spent, never its words or status alone.
+ *
+ * Neither names a reset the host can use: Pi drops OpenCode's headers.
+ */
+export function spentRefusalOf(provider: string | undefined, message: string): CutOff | undefined {
+  if (provider === "xai")
+    return PAYMENT_STATUS_PATTERNS.some((pattern) => pattern.test(message))
+      ? { class: "no_headroom" }
+      : undefined;
+  if (provider !== OPENCODE_GO_PROVIDER_ID) return undefined;
+  const creditsState = OPENCODE_GO_REFUSALS.get(openCodeErrorType(message) ?? "");
+  return creditsState ? { class: "no_headroom", creditsState } : undefined;
 }
 
 /** HTTP reason phrases: standalone words in provider errors, not prose. */
@@ -122,6 +189,9 @@ export type CutOffClass = (typeof CUT_OFF_CLASSES)[number];
  * usage credits.
  * `credits` rides a `refused` the provider gave because this sign-in has too
  * few usage credits for what it sent, not because it declines the sign-in.
+ * `creditsState` rides a `no_headroom` whose refusal also said what the
+ * credits past the allowance are (OpenCode Go's), for a provider whose
+ * allowance reading never does.
  */
 export type CutOff = {
   class: CutOffClass;
@@ -129,6 +199,7 @@ export type CutOff = {
   model?: string;
   limit?: string;
   credits?: true;
+  creditsState?: CreditsRefusedState;
 };
 
 /** Bedrock's named refusal, never its HTTP status or message. */

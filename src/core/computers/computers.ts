@@ -22,6 +22,7 @@ import type {
   ForgeSignInFlow,
 } from "@shared/forges";
 import type { ManagedPolicy } from "@shared/managedPolicy";
+import type { ModelCheck } from "@shared/modelCheck";
 import type { QuotaSnapshotView } from "@shared/quota";
 import type { AntigravityMoved, ComputerSignIns, LimitRefusal, SignInPlace } from "@shared/signIns";
 import type { ContractChangeName } from "../connection/contractChanges";
@@ -204,6 +205,14 @@ export type ComputerSignInsSide = {
   set: (change: AccountChange) => Promise<void>;
   /** Check now: runs an allowance reader's command once there and answers what it read, saving nothing. */
   checkReader: (command: string) => Promise<AllowanceReaderCheck>;
+  /**
+   * Check for new models on one of its own accounts (docs/model-lists.md,
+   * "Checking one account now"): its model list read there now, with no
+   * model turn, and the models the home's board marks new once the read is
+   * in its lists. Never rejects for a computer out of reach, which answers
+   * `failed`; rejects with the update line for one too old to take it.
+   */
+  checkModels: (accountId: string) => Promise<ModelCheck>;
   /** Adds a new account on that computer (`AccountView` at home, `{ signInId }` on a work computer). */
   add: (
     providerId: string,
@@ -295,12 +304,14 @@ export function homeCopyKeeper(
   paths: WorkspacePaths,
   knownHosts: () => readonly KnownForgeHost[],
   workingBranch?: (repoDir: string, taskId?: string) => string | null | undefined,
+  ownClone?: (taskId: string) => boolean,
 ): WorkspaceService {
   return copyKeeper(paths, {
     knownHosts,
     pool: {},
     fetchTimeoutMs: REMOTE_TIMEOUT_MS,
     ...(workingBranch ? { workingBranch } : {}),
+    ...(ownClone ? { ownClone } : {}),
   });
 }
 

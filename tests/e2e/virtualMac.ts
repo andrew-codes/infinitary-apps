@@ -19,8 +19,10 @@ export function inVirtualMac(): boolean {
  * leave a frame's completion signal unset, and Chromium's GPU process waits
  * for that signal with no limit, so the app draws nothing until the GPU
  * watchdog ends the process 25 to 50 s later, past a screenshot's 30 s
- * (docs/testing.md, "Drawing in software").
+ * (docs/testing.md, "Drawing in software"). With no graphics process a Mac's
+ * camera frames have no shared memory to arrive in, and the stand-in camera
+ * opens and never shows one, so its frames take ordinary memory.
  */
 export function virtualMacSwitches(): string[] {
-  return inVirtualMac() ? ["--disable-gpu"] : [];
+  return inVirtualMac() ? ["--disable-gpu", "--disable-video-capture-use-gpu-memory-buffer"] : [];
 }

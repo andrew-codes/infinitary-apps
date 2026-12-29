@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { type Listing, type ListingsView, newestListed, readListingIndex } from "@shared/listings";
+import { type Listing, type ListingsView, readListingIndex } from "@shared/listings";
+import { newestListed } from "@shared/newestListed";
 import { STAR_PROJECT } from "@shared/releaseTracking";
 import { z } from "zod";
 
@@ -11,7 +12,8 @@ import { z } from "zod";
  * serves from the `registry` branch, read once a day and whenever an add or
  * a person asks. The request is the same from every install - no account, no
  * identifier and no count (docs/sharing.md, "The shared list") - and what it
- * answered last stays on disk, so a start with no network still has it.
+ * answered last stays on disk, so a start with no network still has it, and a
+ * list that has not changed since is not sent again.
  */
 
 const LISTINGS_URL = `https://raw.githubusercontent.com/${STAR_PROJECT}/registry/index.json`;
@@ -19,11 +21,19 @@ const LISTINGS_URL = `https://raw.githubusercontent.com/${STAR_PROJECT}/registry
 export const LISTINGS_REFRESH_MS = 24 * 60 * 60 * 1000;
 /** A person waits on this read at an add's click, so a silent network gives up soon. */
 const READ_TIMEOUT_MS = 10_000;
-/** About forty thousand listings; an answer past it is no index. */
+/** About twenty thousand listings; an answer past it is no index. */
 const INDEX_BYTES_CAP = 16 * 1024 * 1024;
 
-const keptSchema = z.object({ readAt: z.number(), index: z.unknown() });
-type Kept = { readAt: number; index: unknown; listings: Listing[] };
+/** The name GitHub gives one version of the file, as its `ETag` header writes it. */
+const ETAG = /^(?:W\/)?"[\x21\x23-\x7e]{1,200}"$/;
+
+const keptSchema = z.object({
+  readAt: z.number(),
+  index: z.unknown(),
+  etag: z.string().regex(ETAG).optional().catch(undefined),
+});
+type KeptFile = z.infer<typeof keptSchema>;
+type Kept = KeptFile & { listings: Listing[] };
 
 export type ListingIndexOptions = {
   /** The file the last answer is kept in; this reader is its one writer. */
@@ -31,6 +41,8 @@ export type ListingIndexOptions = {
   url?: string;
   fetchImpl?: typeof fetch;
   now: () => number;
+  /** Hears each answer read, before whoever asked for it does (./addedListings.ts). */
+  read?: (listings: readonly Listing[]) => Promise<void>;
 };
 
 /** One listing as an add takes it: the version, and the one commit it names. */
@@ -55,6 +67,12 @@ export class ListingIndex {
     this.fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
 
+  /** Hands the last kept answer to `read` again, as at a start. */
+  async hearKept(): Promise<void> {
+    const kept = await this.last();
+    if (kept) await this.options.read?.(kept.listings);
+  }
+
   /** The daily read: asks only when the last answer is a day old, or never came. */
   async refreshDaily(): Promise<void> {
     if (!(await this.current())) await this.ask();
@@ -64,8 +82,18 @@ export class ListingIndex {
   async view(fresh: boolean): Promise<ListingsView> {
     if (fresh) await this.askNow();
     else await this.refreshDaily();
+    return this.keptView();
+  }
+
+  /** The listings as last read, asking for nothing, with how that reading went. */
+  async keptView(): Promise<ListingsView> {
     const kept = await this.last();
     return { state: this.state, readAt: kept?.readAt ?? null, listings: kept?.listings ?? [] };
+  }
+
+  /** The listings as last read, asking for nothing, or null when none ever were. */
+  async held(): Promise<readonly Listing[] | null> {
+    return (await this.last())?.listings ?? null;
   }
 
   /** The newest version an add of `id` takes, by an index asked for now. */
@@ -134,16 +162,26 @@ export class ListingIndex {
 
   private async askOnce(): Promise<void> {
     // Loaded before the answer replaces it, or a slow first read could put the older one back.
-    await this.last();
+    const last = await this.last();
     const readAt = this.options.now();
     let text: string;
+    let etag: string | undefined;
     try {
       const response = await this.fetchImpl(this.url, {
-        headers: { "User-Agent": "infinitary" },
+        headers: {
+          "User-Agent": "infinitary",
+          ...(last?.etag ? { "If-None-Match": last.etag } : {}),
+        },
         signal: AbortSignal.timeout(READ_TIMEOUT_MS),
       });
+      if (response.status === 304 && last) {
+        await this.keep({ ...last, readAt });
+        return;
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       text = await boundedText(response);
+      const named = response.headers.get("etag");
+      etag = named && ETAG.test(named) ? named : undefined;
     } catch (error) {
       this.state = "out-of-reach";
       console.warn("[infinitary] the shared list could not be read:", error);
@@ -160,14 +198,20 @@ export class ListingIndex {
       this.state = "unreadable";
       return;
     }
-    this.state = "ready";
-    this.kept = Promise.resolve({ readAt, index, listings });
-    await this.writeFile({ readAt, index }).catch((error: unknown) => {
-      console.warn("[infinitary] the shared list could not be kept:", error);
-    });
+    await this.keep({ readAt, index, ...(etag ? { etag } : {}), listings });
   }
 
-  private async writeFile(kept: { readAt: number; index: unknown }): Promise<void> {
+  private async keep(kept: Kept): Promise<void> {
+    this.state = "ready";
+    this.kept = Promise.resolve(kept);
+    const { listings, ...file } = kept;
+    await this.writeFile(file).catch((error: unknown) => {
+      console.warn("[infinitary] the shared list could not be kept:", error);
+    });
+    await this.options.read?.(listings);
+  }
+
+  private async writeFile(kept: KeptFile): Promise<void> {
     const { file } = this.options;
     await mkdir(dirname(file), { recursive: true });
     const whole = `${file}.${randomUUID()}.tmp`;

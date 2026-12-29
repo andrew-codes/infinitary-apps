@@ -47,6 +47,7 @@ import { createChangeDelivery } from "./changeDelivery";
 import { ChangePresentations } from "./changePresentations";
 import { CrewSupervisor } from "./crewSupervisor";
 import type { RunReading } from "./runWatch";
+import { ROUND_REST_MS } from "./watchGate";
 
 const PROJECT = "meter";
 const MINUTE = 60_000;
@@ -267,7 +268,7 @@ function world(
     pass,
     checksRead,
     recorded,
-    due: clock + MINUTE,
+    due: clock + ROUND_REST_MS,
   };
 }
 

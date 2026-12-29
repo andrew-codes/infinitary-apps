@@ -46,6 +46,19 @@ export function heldAccounts(reach: SignInAccountReach, host?: string): HeldAcco
   });
 }
 
+/** The sign-in on `host` that is the account a host answered for, by its number, or else its login. */
+export function sameAccountOn(
+  reach: SignInAccountReach,
+  host: string,
+  reading: { user?: string | undefined; login: string | null },
+): string | undefined {
+  return heldAccounts(reach, host).find((account) => {
+    if (reading.user && account.user) return account.user === reading.user;
+    const record = reach.readable(account.key);
+    return reading.login !== null && record?.login === reading.login;
+  })?.key;
+}
+
 /**
  * Where a new sign-in on `host` is kept: over the sign-in of the same
  * account, which it renews; else over the one a sign-in again was asked for
@@ -63,12 +76,8 @@ export async function placeNewSignIn(
   wanted?: string,
 ): Promise<string> {
   const onHost = heldAccounts(reach, host);
-  const same = onHost.find((account) => {
-    if (reading.user && account.user) return account.user === reading.user;
-    const record = reach.readable(account.key);
-    return reading.login !== null && record?.login === reading.login;
-  });
-  if (same) return same.key;
+  const same = sameAccountOn(reach, host, reading);
+  if (same) return same;
   const unreadable = (key: string) => reach.options.store.facts(key) === "unreadable";
   if (wanted && hostOfSignInKey(wanted) === host && (unreadable(wanted) || !reading.login))
     return wanted;

@@ -212,7 +212,7 @@ export function ProjectsPicker({
                 fontSize: "var(--text-sm)",
                 color: "var(--fg-1)",
                 background: "var(--surface-input)",
-                border: "1px solid var(--line-1)",
+                border: "1px solid var(--field-line, var(--line-1))",
                 borderRadius: "var(--radius-s)",
                 padding: "var(--space-1) var(--space-2)",
               }}

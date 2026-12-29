@@ -29,6 +29,7 @@ import {
   writeAnthropicToolUse,
 } from "./helpers/anthropicDialect.ts";
 import { scratchDir } from "./helpers/scratchDirs.ts";
+import { servedCall } from "./helpers/scriptedCalls.ts";
 import { restartCase, restartStory } from "./helpers/taskRestartCase.ts";
 
 // INF-9218's approved plan, part upfront-picture-words: a whole builder task runs again from its real
@@ -52,6 +53,15 @@ const MIRROR = git(process.cwd(), ["rev-parse", "--show-toplevel"]);
 const BASE = git(MIRROR, ["rev-parse", "HEAD"]);
 const restart = (seen: boolean) => restartCase(seen, MIRROR, BASE);
 const story = (extra: Record<string, unknown>) => restartStory(BASE, extra);
+/** The docs-only story a builder files, as the command its own shell runs. */
+const filed = (tools: readonly { name: string }[] = []) =>
+  servedCall(
+    {
+      name: "prepare_change",
+      args: { story: story({ noPicture: "Only a docs page changes." }) },
+    },
+    tools.map((tool) => tool.name),
+  );
 const model = { provider: "anthropic-claude", id: "claude-sonnet-5-5" };
 type Host = Awaited<ReturnType<typeof restartHost>>;
 
@@ -171,7 +181,6 @@ describe("a task-restart sheet under its own case limits", () => {
         "stand-ins live beside it",
       );
       beginAnthropicStream(res, docs ? 1_000 : LIMITS.inputTokens / 2 + 1, n);
-      const prepare = body.tools!.find((tool) => tool.name.endsWith("prepare_change"))!;
       const answered = JSON.stringify(body.messages?.at(-1)?.content ?? "").includes("tool_result");
       if (docs && answered) {
         writeAnthropicText(res, 0, "Done.");
@@ -183,8 +192,7 @@ describe("a task-restart sheet under its own case limits", () => {
         docs
           ? {
               id: `toolu_${n}`,
-              name: prepare.name,
-              args: { story: story({ noPicture: "Only a docs page changes." }) },
+              ...filed(body.tools),
             }
           : { id: `toolu_${n}`, name: "Bash", args: { command: "git push origin HEAD" } },
       );
@@ -260,7 +268,6 @@ async function runWaitingCase(waiting: (finished: string) => void) {
     beginAnthropicStream(res, 1_000, n);
     const messages = JSON.stringify(body.messages ?? []);
     const answered = JSON.stringify(body.messages?.at(-1)?.content ?? "").includes("tool_result");
-    const prepare = body.tools!.find((tool) => tool.name.endsWith("prepare_change"))!;
     if (!answered && !messages.includes(JOURNEYS)) {
       writeAnthropicToolUse(res, 0, {
         id: `toolu_${n}`,
@@ -280,8 +287,7 @@ async function runWaitingCase(waiting: (finished: string) => void) {
     if (!answered) {
       writeAnthropicToolUse(res, 0, {
         id: `toolu_${n}`,
-        name: prepare.name,
-        args: { story: story({ noPicture: "Only a docs page changes." }) },
+        ...filed(body.tools),
       });
       return finishAnthropicStream(res, "tool_use", 7);
     }

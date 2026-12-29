@@ -8,12 +8,15 @@ import { AccountSelector } from "../routing/accountRouter";
 import { PlacedWorkScores } from "../routing/placedWork";
 import { Router } from "../routing/router";
 import { DecisionStore } from "../storage/decisionStore";
+import { usageReads } from "../storage/homeUsage";
 import { SettingsStore } from "../storage/settingsStore";
 import { selectTasks } from "../storage/taskSelection";
+import { UsageStore } from "../storage/usageStore";
 import { seedTask } from "../tasks/seedTask";
 import { queryTasksAsync } from "../tasks/taskQuery";
 import { TaskService } from "../tasks/taskService";
 import type { RecordAnswer, RecordChild, RecordParent, RecordRead } from "./protocol";
+import { RecordReadEngine } from "./recordEngine";
 import { RECORD_READER_TIMEOUTS, RecordReader } from "./recordReader";
 
 /** The transport boundary only: readiness and replies are controlled by each case. */
@@ -254,6 +257,7 @@ describe("the record reader's process at rest", () => {
 describe("a read past its limit", () => {
   it("is refused with what passes, and the window's search waiting behind it is answered", async () => {
     vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const { reader, peers } = readerOverPeers();
     try {
       const week = { since: AT - 7 * 86_400_000, until: AT };
@@ -269,8 +273,12 @@ describe("a read past its limit", () => {
       await vi.advanceTimersByTimeAsync(0);
       const [read] = lastBatch(peers[1]);
       expect(read?.request).toMatchObject({ kind: "closed", input: { text: "release notes" } });
-      peers[1]?.emit({ type: "answer", id: read?.id ?? -1, answer: { ids: ["INF-9443"] } });
-      expect(await search).toEqual({ ids: ["INF-9443"] });
+      peers[1]?.emit({
+        type: "answer",
+        id: read?.id ?? -1,
+        answer: { ids: ["INF-9443"], matches: {} },
+      });
+      expect(await search).toEqual({ ids: ["INF-9443"], matches: {} });
     } finally {
       await reader.dispose();
     }
@@ -281,6 +289,7 @@ describe("a read past its limit", () => {
   // answer; crewmates' starts and other reads take turns, so neither waits for two of the other's.
   it("ends only itself, in every order of 7 starts, searches, answers, limits and stops", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setImmediate", "clearImmediate"] });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     let cases = 0;
     const explore = async (order: readonly Event[]): Promise<void> => {
       const next = await play(order, order.length === EVENTS);
@@ -289,6 +298,112 @@ describe("a read past its limit", () => {
     };
     await explore([]);
     expect(cases).toBeGreaterThan(4_000);
+  });
+});
+
+// INF-20929's approved plan, part wrapped-steps: a slow step is refused alone, a start goes between
+// two steps, the home keeps why as a typed fact, and one log line says so without the read's contents.
+describe("Usage's Wrapped numbers through the record process", () => {
+  it("let a start go between two steps, and a step past its limit is refused alone, with its reason", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(AT);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { reader, peers } = readerOverPeers();
+    const db = freshDatabase();
+    const engine = new RecordReadEngine(db);
+    const usage = usageReads(
+      new UsageStore(db),
+      { view: () => ({ models: [], byName: [] }) },
+      reader,
+    );
+    /** Answers what the newest process is reading from the record itself, and says what that was. */
+    const answerNext = async (): Promise<string[]> => {
+      const reads = lastBatch(peers.at(-1));
+      for (const answer of engine.batch(reads)) peers.at(-1)?.emit(answer);
+      await vi.advanceTimersByTimeAsync(0);
+      return reads.map(({ request }) => request.kind);
+    };
+    const start = () => reader.placed({ rows: [], now: AT, observations: [], prices: {} });
+    try {
+      const slow = expect(usage.wrapped({ period: "year" })).rejects.toThrow(
+        "did not answer in time",
+      );
+      peers[0]?.emit({ type: "ready" });
+      await vi.advanceTimersByTimeAsync(0);
+      const between = start();
+      expect(await answerNext()).toEqual(["usageWrapped"]);
+      expect(await answerNext()).toEqual(["placed"]);
+      await between;
+
+      const waiting = start();
+      await vi.advanceTimersByTimeAsync(RECORD_READER_TIMEOUTS.answerMs);
+      await slow;
+      expect(usage.wrappedRefusal({ period: "year" })).toEqual({ reason: "slow" });
+      expect(usage.wrappedRefusal({ period: "30d" })).toEqual({ reason: null });
+      expect(warned.mock.calls).toEqual([["[record reader] refused usageWrapped (slow)"]]);
+      peers[1]?.emit({ type: "ready" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await answerNext()).toEqual(["placed"]);
+      await waiting;
+
+      const again = usage.wrapped({ period: "year" });
+      await vi.advanceTimersByTimeAsync(0);
+      let steps = 0;
+      while (lastBatch(peers[1]).length && steps < 6) {
+        expect(await answerNext()).toEqual(["usageWrapped"]);
+        steps++;
+      }
+      expect((await again).query).toEqual({ period: "year" });
+      expect(usage.wrappedRefusal({ period: "year" })).toEqual({ reason: null });
+    } finally {
+      await reader.dispose();
+      db.close();
+    }
+  });
+
+  it.each([
+    ["stopped", "the process ends while it reads", (peer: Peer) => peer.exit()],
+    [
+      "failed",
+      "the read meets an error",
+      (peer: Peer) =>
+        peer.emit({ type: "error", id: lastBatch(peer)[0]?.id ?? -1, message: "disk I/O error" }),
+    ],
+  ] as const)("say %s when %s", async (reason, _when, happen) => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { reader, peers } = readerOverPeers();
+    try {
+      const refused = expect(
+        reader.wrappedStep({ part: "merged", from: null }),
+      ).rejects.toMatchObject({ reason });
+      peers[0]?.emit({ type: "ready" });
+      await vi.waitFor(() => expect(lastBatch(peers[0])).toHaveLength(1));
+      happen(peers[0] as Peer);
+      await refused;
+      expect(warned.mock.calls).toEqual([[`[record reader] refused usageWrapped (${reason})`]]);
+    } finally {
+      await reader.dispose();
+    }
+  });
+
+  it.each([
+    [
+      "it says the record did not open",
+      (peer: Peer) => peer.emit({ type: "failed", message: "SQLITE_CANTOPEN" }),
+    ],
+    ["it ends before it opened", (peer: Peer) => peer.exit()],
+  ] as const)("say unopened when the process starts and %s", async (_when, happen) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { reader, peers } = readerOverPeers();
+    try {
+      const refused = expect(
+        reader.wrappedStep({ part: "merged", from: null }),
+      ).rejects.toMatchObject({ reason: "unopened" });
+      happen(peers[0] as Peer);
+      await refused;
+    } finally {
+      await reader.dispose();
+    }
   });
 });
 
@@ -334,7 +449,7 @@ async function play(order: readonly Event[], drain: boolean): Promise<Event[]> {
               prices: { [name]: 1 },
               learning: { readings: [], cycles: [] },
             }
-          : { ids: [name] };
+          : { ids: [name], matches: {} };
       peer?.emit({ type: "answer", id, answer });
     }
     if (event === "limit") vi.advanceTimersByTime(RECORD_READER_TIMEOUTS.answerMs);

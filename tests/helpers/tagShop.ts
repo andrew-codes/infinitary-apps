@@ -39,8 +39,12 @@ export function shop(classifier?: KindClassifier) {
   git(folder, "clone", "--quiet", "--no-tags", origin, ".");
   seedProject(h.db, { id: "shop", name: "shop", path: folder, origin, delivery: "direct-pr" });
 
-  /** A merge on origin's main, recorded as the task's merge commit, and the task closed merged. */
-  const merge = (id: string, title: string, parent?: string) => {
+  /**
+   * A merge on origin's main, recorded as the task's merge commit, and the
+   * task closed merged; `short` saves its first 11 characters, as a close
+   * naming a short commit id once did.
+   */
+  const merge = (id: string, title: string, parent?: string, short?: "short") => {
     git(upstream, "commit", "--allow-empty", "-m", title);
     git(upstream, "push", "--quiet", "origin", "HEAD:main");
     seedTask(h.tasks, {
@@ -51,7 +55,8 @@ export function shop(classifier?: KindClassifier) {
       repoId: "shop",
       ...(parent ? { parentId: parent } : {}),
     });
-    seedDelivery(h.tasks, id, { mergedSha: git(upstream, "rev-parse", "HEAD") });
+    const sha = git(upstream, "rev-parse", "HEAD");
+    seedDelivery(h.tasks, id, { mergedSha: short ? sha.slice(0, 11) : sha });
     h.tasks.close(id, { status: "done", reason: "merged", actor: "host" });
   };
   /** A tag at upstream's main as it stands, annotated as a release run makes one, pushed to origin. */

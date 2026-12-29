@@ -1,5 +1,6 @@
 import { clearLiveVoiceLevel, setLiveVoiceLevel } from "./liveVoiceLevel";
 import { MicRecorder } from "./micRecorder";
+import { microphone } from "./microphone";
 import type { PcmClip } from "./pcm.worker";
 import { isLikelyHallucination, VOICE_SAMPLE_RATE } from "./voiceInput";
 import { transcribeAudio, warmUpWhisper } from "./whisperClient";
@@ -26,6 +27,8 @@ export type Listening = {
  */
 class VoiceController {
   private recorder: MicRecorder | null = null;
+  /** Lets this window's microphone go (./microphone). */
+  private release: (() => void) | null = null;
   private levelRaf = 0;
   private sessionToken = 0;
   /** Changes when a recording opens or is abandoned, never when it finishes, so its pieces still land. */
@@ -38,18 +41,26 @@ class VoiceController {
     const token = ++this.sessionToken;
     const recording = ++this.recordingToken;
     this.pieces = null;
+    const release = microphone.claim("dictation");
+    // i18n-exempt: not shown (the caller says why dictation did not start)
+    if (!release) throw new Error("A call has the microphone");
     const recorder = new MicRecorder();
     recorder.onLimitReached = listening.onLimit;
     recorder.onPiece = (clip) => {
       const earlier = this.pieces ?? Promise.resolve();
       this.pieces = earlier.then(() => this.transcribePiece(clip, recording, listening));
     };
-    const analyser = await recorder.start();
+    const analyser = await recorder.start().catch((error: unknown) => {
+      release();
+      throw error;
+    });
     if (token !== this.sessionToken) {
       recorder.stop();
+      release();
       return;
     }
     this.recorder = recorder;
+    this.release = release;
     recorder.beginCapture();
     // Warm the model in the background; the worker queues init before any
     // transcribe, so the load overlaps with the user talking.
@@ -120,6 +131,8 @@ class VoiceController {
     cancelAnimationFrame(this.levelRaf);
     this.recorder?.stop();
     this.recorder = null;
+    this.release?.();
+    this.release = null;
     clearLiveVoiceLevel();
   }
 }

@@ -6,16 +6,24 @@ import { TaskService } from "../../../src/core/tasks/taskService";
 type Input = { origin: string; asked: string; filed: string };
 
 /**
- * Two tasks waiting in Backlog for the captain's Start: one the captain
- * asked for, which reads the plain start wait, and one a crewmate filed
- * while working on the origin, which reads the crew filing's wait.
+ * Two programs held in Backlog by the origin, each with one part: one the
+ * captain asked for, and one a crewmate filed while working on the origin,
+ * whose wait the board styles apart. A program's finished parts lead its wait:
+ * Backlog's own name says the status, so no status word does.
  */
 export default function seed(userDataDir: string, { origin, asked, filed }: Input): void {
   const db = openDatabase(userDataDir);
+  const shape = { kind: "research" as const, program: { script: "return null;", bound: 1 } };
   try {
     const tasks = new TaskService({ db, strict: true });
     seedTask(tasks, { id: "origin", title: origin, status: "queued" });
-    seedTask(tasks, { id: "asked", title: asked, status: "queued", startPolicy: "on-request" });
+    seedTask(tasks, {
+      id: "asked",
+      title: asked,
+      status: "queued",
+      startPolicy: "on-request",
+      shape,
+    });
     tasks.fileFollowup({
       id: "filed",
       originId: "origin",
@@ -23,7 +31,18 @@ export default function seed(userDataDir: string, { origin, asked, filed }: Inpu
       goal: filed,
       why: "The export stops when the disk fills up.",
       prompt: "",
+      shape,
     });
+    for (const id of ["asked", "filed"]) {
+      seedTask(tasks, {
+        id: `${id}-part`,
+        title: `Read the notes for ${id}`,
+        parentId: id,
+        status: "queued",
+        startPolicy: "on-request",
+      });
+      tasks.graph.link("origin", id, "blocks", "firstmate");
+    }
   } finally {
     db.close();
   }

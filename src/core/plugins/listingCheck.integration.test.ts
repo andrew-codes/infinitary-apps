@@ -13,7 +13,9 @@ import { checkListing, type ListingSource } from "./listingCheck";
 /**
  * The registry's check and the app give one verdict on the same files, for the same reason (the approved registry
  * plan: "the registry's workflow and the app judge a submission with the same code"). Each tree here goes through the
- * real installer and the real check; what each should answer is written by hand beside the tree.
+ * real installer and the real check; what each should answer is written by hand beside the tree. One answer differs on
+ * purpose: a folder a person adds from may name no maker or version, which a listing always names
+ * (docs/personal-panels.md, "Shipping it"; `folderMaker.bounded.test.ts` holds that rule for every place an add comes from).
  */
 
 vi.mock("../utilityQos", async (importOriginal) =>
@@ -73,7 +75,14 @@ describe("the listing check and the installer", () => {
 });
 
 /** One thing a tree may have wrong, and a part of the reason both must then give; none where both take it. */
-type Variant = { name: string; reason?: string; files?: Record<string, string>; link?: string };
+type Variant = {
+  name: string;
+  reason?: string;
+  /** The app takes it from a person's own folder; only a listing is refused for it. */
+  folderTakes?: true;
+  files?: Record<string, string>;
+  link?: string;
+};
 const SERVER = "export default {};\n";
 
 const PANEL_NAMES: Variant[] = [
@@ -87,6 +96,7 @@ const PANEL_MANIFESTS: Variant[] = [
   {
     name: "no version",
     reason: "names no author name and version",
+    folderTakes: true,
     files: { "manifest.json": manifest({ version: undefined }) },
   },
   {
@@ -176,6 +186,20 @@ async function agreeOn(trees: { folder: string; parts: Variant[] }[]) {
     const { installer, listing } = await bothOn(folder);
     if (reasons.length === 0) {
       expect({ installer, listing }, label).toEqual({ installer: undefined, listing: undefined });
+      continue;
+    }
+    if (parts.some((part) => part.folderTakes)) {
+      const others = parts.flatMap((part) => (part.folderTakes ? [] : (part.reason ?? [])));
+      const said = (reason: string) => installer?.includes(reason);
+      expect(
+        others.length ? others.some(said) : installer === undefined,
+        `${label}: ${installer}`,
+      ).toBe(true);
+      expect(listing, label).toHaveLength(1);
+      expect(
+        reasons.some((reason) => listing?.[0]?.includes(reason)),
+        `${label}: ${listing}`,
+      ).toBe(true);
       continue;
     }
     expect(listing, label).toEqual([installer]);

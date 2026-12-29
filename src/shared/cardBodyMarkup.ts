@@ -1,5 +1,5 @@
 import { withAppParts } from "./appParts";
-import { cardNavigationParts } from "./cardParts";
+import { cardNavigationParts, cardWordParts } from "./cardParts";
 import { REVISION_TARGETS_MAX } from "./cards";
 import { FRAME_LINK_HREF_MAX, splitCardBodyUrls } from "./linkify";
 import { withTradeoffCharts } from "./tradeoffChart";
@@ -52,6 +52,7 @@ function plainTextBody(text: string): string {
  * list item, a table row, a figure and a question are marked alike and
  * nothing inside a part changes. `marked` is false when no offset named a
  * tag, and the markup is then the body's own but for its parts (below).
+ * Each block of words outside every part carries `data-inf-words`, where a note on its words sits.
  * The internal marker is separate from the author's `data-inf-new` picture tag.
  * Last, each app part the body names takes this build's own code in its place
  * (`withAppParts`; docs/card-authoring.md, "Parts by reference"), after every
@@ -70,7 +71,10 @@ export function cardBodyMarkup(
   if (html !== body) return { html, marked: false };
   const parts = cardNavigationParts(body);
   const targets = parts.length <= REVISION_TARGETS_MAX ? parts.map((p) => p.start) : [];
-  const starts = [...new Set([...marks, ...targets])].sort((a, b) => b - a);
+  // Words in more blocks than this are still a note's, on the body itself.
+  const blocks = cardWordParts(body);
+  const words = blocks.length <= REVISION_TARGETS_MAX ? blocks.map((p) => p.start) : [];
+  const starts = [...new Set([...marks, ...targets, ...words])].sort((a, b) => b - a);
   let marked = html;
   const bars: number[] = [];
   for (const start of starts) {
@@ -79,7 +83,7 @@ export function cardBodyMarkup(
     const at = start + tag[0].length;
     const n = bars.length;
     const changed = marks.includes(start);
-    marked = `${marked.slice(0, at)}${targets.includes(start) ? ` data-inf-target="${start}"` : ""}${changed ? ` data-inf-changed="${n}"` : ""}${marked.slice(at)}`;
+    marked = `${marked.slice(0, at)}${targets.includes(start) ? ` data-inf-target="${start}"` : words.includes(start) ? ` data-inf-words="${start}"` : ""}${changed ? ` data-inf-changed="${n}"` : ""}${marked.slice(at)}`;
     if (changed) bars.push(n);
   }
   if (bars.length === 0) return { html: drawnParts(marked), marked: false };

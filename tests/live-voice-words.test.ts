@@ -50,7 +50,13 @@ function ownedBy(earlier: string[], asked: OwnerItem[] = []): Judge {
 
 /** No words here claim, promise or hand off; these tests score when the voice was heard. */
 const judged: Judged = {
-  words: () => ({ claimsDone: false, promisesWork: false, handsOff: false, answersQuestion: true }),
+  words: () => ({
+    claimsDone: false,
+    promisesWork: false,
+    handsOff: false,
+    claimsPress: false,
+    answersQuestion: true,
+  }),
   names: () => false,
 };
 const scoreReplay = (records: Spoken[]) => scoreWith(records, judged);

@@ -1,9 +1,10 @@
+import type { LineLevel } from "./loadOrder";
 import type { Held } from "./loadRunCalls";
 
 /**
  * How long a run that fits may start ahead of a bigger run first in line,
  * counted from when that run became first (INF-9271, the captain's 5 minutes).
- * After it nothing passes. Only a run of the first run's own priority whose
+ * After it nothing passes. Only a run of the first run's own rank whose
  * task holds no more passes it (INF-10591, the captain's "only runs of its own
  * priority pass it"; INF-11418); a first run that a run ranking before it put
  * back, more urgent or of a task holding less, keeps the window time it used.
@@ -17,9 +18,9 @@ type FrontLine = {
   held: () => readonly Held[];
   /** The line's own map (`LoadLine.used`), which its claims write too. */
   used: Map<string, number>;
-  priorityOf: (taskId: string) => number;
-  priorities: () => Map<string, number>;
-  ordered: (priorities: Map<string, number>) => Held[];
+  levelOf: (taskId: string) => LineLevel;
+  levels: () => Map<string, LineLevel>;
+  ordered: (levels: Map<string, LineLevel>) => Held[];
 };
 
 /** The run first in line and its passing window, for the one `LoadLine` that builds it. */
@@ -30,7 +31,7 @@ export class LoadFront {
    * used before a more urgent run put it back.
    */
   private first: { id: string; since: number } | undefined;
-  /** The restored waiting runs until priorities are known; idle: its task ran nothing then. */
+  /** The restored waiting runs until their levels are known; idle: its task ran nothing then. */
   private restored: readonly { id: string; taskId: string; idle: boolean }[] | undefined;
 
   constructor(private readonly line: FrontLine) {}
@@ -47,11 +48,11 @@ export class LoadFront {
   }
 
   /**
-   * The priorities this line reads are now its home's: a computer that runs work
+   * The levels this line reads are now its home's: a computer that runs work
    * ranks every run as normal until its home's first order names them, so the
-   * restart rule runs again with the priorities it names, once.
+   * restart rule runs again with the levels it names, once.
    */
-  prioritiesArrived(): void {
+  levelsArrived(): void {
     if (!this.restored) return;
     this.spendRestoredWindows();
     this.restored = undefined;
@@ -60,7 +61,7 @@ export class LoadFront {
   /**
    * Any run that could have been first in line before the restart keeps no
    * window. Measured memory and exited programs are not saved, so within a
-   * priority that is each task's first waiting run, up to the first of a task
+   * rank that is each task's first waiting run, up to the first of a task
    * that ran nothing, which held nothing and ranked ahead of every later run.
    * Picked among every restored run, even one that started or left since, so a
    * run that only became first after the restart keeps its window.
@@ -69,10 +70,10 @@ export class LoadFront {
     const settled = new Set<number>();
     const tasks = new Set<string>();
     for (const { id, taskId, idle } of this.restored ?? []) {
-      const level = this.line.priorityOf(taskId);
-      if (settled.has(level) || tasks.has(taskId)) continue;
+      const { rank } = this.line.levelOf(taskId);
+      if (settled.has(rank) || tasks.has(taskId)) continue;
       tasks.add(taskId);
-      if (idle) settled.add(level);
+      if (idle) settled.add(rank);
       const held = this.line.held().find((other) => other.id === id);
       if (held?.state !== "waiting") continue;
       // mark keeps the front's window as now less its start, so the front's start moves instead.
@@ -111,8 +112,8 @@ export class LoadFront {
    * window time it used before a more urgent run put it back; a first run put
    * back keeps the time it used until it is first again, starts or leaves.
    */
-  mark(priorities = this.line.priorities()): void {
-    const order = this.line.ordered(priorities);
+  mark(levels = this.line.levels()): void {
+    const order = this.line.ordered(levels);
     const waiting = new Set(order.map((held) => held.id));
     for (const id of this.line.used.keys()) if (!waiting.has(id)) this.line.used.delete(id);
     const first = order[0];

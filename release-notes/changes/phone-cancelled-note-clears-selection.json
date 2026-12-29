@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "phone-cancelled-note-clears-selection",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Cancelling a note on iPhone and iPad lets its words go",
+      "body": "On an iPhone or iPad, pressing Cancel on a note now leaves none of its words selected in the card. Before, the words stayed highlighted, even while you wrote a note on other words, and a long press right beside them opened no menu until you tapped elsewhere.",
+      "noPicture": "Once it is fixed the card simply shows no highlight; the picture would be an ordinary card.",
+      "noDocsSite": "The Cards and decisions page describes notes without this fault, so this fix needs no new words there.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -356,7 +356,7 @@ describe("Careful's accepted live-validation contract", () => {
       const allowed = { ...ctx, allowances: [yes] };
       const proposedInput = { kind: "request" as const, request: { ...request, allowance } };
       expect(() => recordValidation(plan(), proposedInput, ctx)).toThrow(
-        "emit_card.validation_request",
+        "infinitary-card-axi emit.validation_request",
       );
       const publication = { ...proposedInput.request, prerequisitePublication: true };
       expect(() =>
@@ -380,14 +380,16 @@ describe("Careful's accepted live-validation contract", () => {
       };
       expect(() => recordValidation(proposed, start, allowed)).toThrow("clear this exact action");
       const cleared = review(proposed);
-      expect(() => recordValidation(cleared, start, ctx)).toThrow("emit_card.validation_request");
+      expect(() => recordValidation(cleared, start, ctx)).toThrow(
+        "infinitary-card-axi emit.validation_request",
+      );
       const changed = {
         ...yes,
         at: yes.revision ? yes.at : yes.at + 1,
         ...(yes.revision ? { revision: 2 } : {}),
       };
       expect(() => recordValidation(cleared, start, { ...ctx, allowances: [changed] })).toThrow(
-        "emit_card.validation_request",
+        "infinitary-card-axi emit.validation_request",
       );
       const card = {
         kind: "decision" as const,

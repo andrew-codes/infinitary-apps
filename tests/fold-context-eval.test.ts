@@ -11,6 +11,7 @@ import {
   WAITING_CARD,
 } from "../scripts/evals/foldContext";
 import { normalizedTurn } from "../scripts/evals/runner";
+import { inSeatCommands } from "../src/core/axi/appToolWords";
 import { DELIVERY_COMPACT } from "../src/core/orchestrator/contextDelivery";
 import { readDirections } from "./helpers/contextReader";
 import { decodeContext } from "./helpers/firstmateHarness";
@@ -41,7 +42,7 @@ describe("fold context evaluation", () => {
     const host = await foldHost(test, scratchDir("fold-context-"), model, []);
     try {
       const context = decodeContext(host.prompt);
-      expect(context.delivery).toBe(DELIVERY_COMPACT);
+      expect(context.delivery).toBe(inSeatCommands(DELIVERY_COMPACT));
       expect((context.crew as Row[]).map((row) => row.title)).toEqual([RUNNING_TASK]);
       expect(context.backlog).toEqual([expect.objectContaining({ waiting_on_you: 1 })]);
       // Counted, never named: only the read the note asks for finds it.

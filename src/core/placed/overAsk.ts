@@ -2,7 +2,7 @@ import type { LoadDemand, LoadOverAsk } from "@shared/load";
 import { memoryHeld, RESOURCE_MAX_AGE_MS } from "@shared/resources";
 import type { MemorySize } from "./heldMemory";
 import type { ProcessReading } from "./processResources";
-import { groupCpu, spentSince } from "./quietStretch";
+import { groupTimes, spentSince } from "./quietStretch";
 
 /**
  * How far past its ask a running run goes before its crewmate hears (INF-17878,
@@ -90,7 +90,7 @@ export function nextProcessorWindow(
   rows: readonly ProcessReading[],
   at: number,
 ): ProcessorWindow | undefined {
-  const cpu = groupCpu(rows);
+  const cpu = groupTimes(rows, "cpuMs");
   if (!cpu) return last;
   if (!last) return { cpu, sums: [{ at, spentMs: 0 }] };
   const spentMs = (last.sums.at(-1)?.spentMs ?? 0) + spentSince(cpu, last.cpu);

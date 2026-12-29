@@ -14,7 +14,8 @@ import { openSize, openWindow } from "./window";
  * could answer the first mate is removed - over a conversation, whose last
  * turn hangs above the input. The gate's band, its words and its provider
  * chips, ends above that last turn, at the smallest window and at a common
- * one, so the caption never draws under those words.
+ * one, so the caption never draws under those words. The input waits hidden
+ * meanwhile (INF-17677), and the last turn stays in view without it.
  */
 
 const ASK = "Please pause the work for now";
@@ -77,6 +78,12 @@ test("a gate that reopens over a conversation keeps its words and chips clear of
     .poll(() => gate.querySelectorAll("[data-connect-provider]").length)
     .toBeGreaterThan(0);
   expect(document.querySelector(LAST_TURN)).toBe(lane);
+
+  // Section: the input is out of sight, and the last turn is not.
+  const seen = (part: Element | null | undefined) =>
+    part?.checkVisibility({ visibilityProperty: true });
+  expect(seen(document.querySelector("[data-prompt-dock] textarea"))).toBe(false);
+  expect(seen(lane)).toBe(true);
 
   // Section: the band stays clear of the last turn at each window size.
   for (const size of [SMALLEST_WINDOW, { width: 1280, height: 800 }]) {

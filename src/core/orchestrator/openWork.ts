@@ -5,16 +5,18 @@ import {
   type CardMessage,
   type CardThread,
   cardPresentation,
-  type PastCard,
   type TurnImage,
 } from "@shared/cards";
 import { characterBoundary, cutText } from "@shared/textCut";
 import { AttachmentUnavailableError, loadImages } from "../attachments";
 import { seatTool } from "../axi/appToolWords";
+import { fieldLines } from "../pi/shortOverview";
 import type { AskRecord } from "../storage/askStore";
 import type { CardSearchInput, CardSearchRow } from "../storage/cardSearch";
+import type { AgentPastCard } from "../storage/cardStore";
 import { TaskService } from "../tasks/taskService";
 import type { AskEnding, AskState, AskThread } from "./askEnding";
+import { servedCardParts, servedChoice } from "./cardReadParts";
 import type { ThreadOwed } from "./cardThreads";
 import type { CrewSupervisor } from "./crewSupervisor";
 import { answersWithAuthorWordsMarked } from "./readerData";
@@ -35,8 +37,8 @@ export type OpenWorkHost = {
   openCards: () => Card[];
   /** A card's row, open or closed. */
   storedCard: (cardId: string) => Card | undefined;
-  /** A closed card as the captain last saw it. */
-  pastCard: (cardId: string) => PastCard | undefined;
+  /** A closed card as the captain last saw it, its choices with their effects. */
+  pastCard: (cardId: string) => AgentPastCard | undefined;
   owed: (cardId: string) => ThreadOwed;
   /** Where a card stands for the captain (`CardService.place`). */
   place: (cardId: string) => CardPlace | undefined;
@@ -67,7 +69,7 @@ export function openWorkHost(
     ending: supervisor.askEnding,
     openCards: () => cards.snapshot(),
     storedCard: (id) => cards.get(id) ?? cards.stored(id),
-    pastCard: (id) => cards.past(id),
+    pastCard: (id) => cards.pastForAgent(id),
     owed: (id) => cards.owed(id),
     place: (id) => cards.place(id),
     thread: (id) => cards.thread(id),
@@ -99,6 +101,8 @@ const SEARCH_WORDS = 8;
 export type OpenWorkInput = {
   ask?: string;
   card?: string;
+  /** With `card`: its body as saved, in place of the read of its words. */
+  markup?: boolean;
   index?: boolean;
   search?: string;
   next?: string;
@@ -141,18 +145,23 @@ export async function readOpenWork(
   if ([target.ask, target.card, target.index, input.search].filter(Boolean).length > 1)
     // i18n-exempt: served to the first mate model, not shown to a person
     return { text: "Read one: ask, card, index or search." };
+  if (input.markup && !target.card)
+    // i18n-exempt: served to the first mate model, not shown to a person
+    return { text: "markup reads one card's body: pass card with it." };
   if (input.search && !input.next)
     return inParts({ text: await searchCards(host, input.search) }, {}, 0, undefined);
   const read: Read = target.ask
     ? readAsk(host, target.ask)
     : target.card
-      ? { text: readCard(host, target.card) }
+      ? {
+          text: target.markup ? readCardMarkup(host, target.card) : readCard(host, target.card),
+        }
       : { text: target.index ? index(host) : overview(host) };
   return inParts(read, target, at, revision);
 }
 
 type Read = { text: string; images?: TurnImage[] };
-type Target = { ask?: string; card?: string; index?: boolean };
+type Target = { ask?: string; card?: string; markup?: boolean; index?: boolean };
 type Cursor = Target & { at: number; rev: string };
 
 /**
@@ -203,6 +212,7 @@ function parseCursor(text: string): Cursor | undefined {
     return {
       ...(typeof value.ask === "string" ? { ask: value.ask } : {}),
       ...(typeof value.card === "string" ? { card: value.card } : {}),
+      ...(value.markup === true ? { markup: true } : {}),
       ...(value.index === true ? { index: true } : {}),
       at: value.at,
       rev: value.rev,
@@ -571,57 +581,70 @@ function picture(ref: AskRecord["attachments"][number], images: TurnImage[]) {
   }
 }
 
+/**
+ * One card with each fact said once: its body as words (`servedCardParts`),
+ * and what each choice does. An open card's thread is whole in `messages`,
+ * so the list row's count of it and its newest unanswered words are not said again.
+ */
 function readCard(host: OpenWorkHost, cardId: string): string {
   const open = host.openCards().find((card) => card.id === cardId);
   if (open) {
-    return JSON.stringify(
-      {
-        ...cardSummary(host, open),
-        ...placeOf(host, open.id, true),
-        state: "open",
-        body: host.served.servedCardWords(open, open.body),
-        messages: host.thread(cardId).messages.map((message) => threadLine(host, open, message)),
-      },
-      null,
-      1,
-    );
+    const { thread: _count, unanswered: _newest, ...summary } = cardSummary(host, open);
+    const words = (text: string) => host.served.servedCardWords(open, text);
+    return fieldLines({
+      ...summary,
+      actions: open.actions.map((action) => servedChoice(action, words)),
+      ...placeOf(host, open.id, true),
+      state: "open",
+      ...servedCardParts(open.body, words),
+      ...threadLines(host, open, host.thread(cardId).messages),
+    });
   }
   const past = host.pastCard(cardId);
-  if (!past)
-    return host.storedCard(cardId) ? `Card ${cardId} has no saved ending.` : `No card ${cardId}.`;
-  return JSON.stringify(
-    {
-      card_id: past.id,
-      state: "closed",
-      ...placeOf(host, past.id),
-      from: past.author,
-      ...(past.taskId ? { task_id: past.taskId } : {}),
-      title: host.served.servedCardWords(past, past.title),
-      body: host.served.servedCardWords(past, past.body),
-      actions: past.actions.map((action) => ({
-        id: action.id,
-        label: host.served.servedCardWords(past, action.label),
-      })),
-      ending: {
-        how: past.ending.how,
-        at: iso(past.ending.at),
-        ...(past.ending.label
-          ? { chose: host.served.servedCardWords(past, past.ending.label) }
-          : {}),
-        ...(past.ending.by ? { by: past.ending.by } : {}),
-      },
-      ...(past.answers.length > 0
-        ? {
-            answers: answersWithAuthorWordsMarked(past.answers, (words) =>
-              host.served.servedCardWords(past, words),
-            ),
-          }
-        : {}),
-      messages: past.messages.map((message) => threadLine(host, past, message)),
+  if (!past) return noCard(host, cardId);
+  const words = (text: string) => host.served.servedCardWords(past, text);
+  return fieldLines({
+    card_id: past.id,
+    state: "closed",
+    ...placeOf(host, past.id),
+    from: past.author,
+    ...(past.taskId ? { task_id: past.taskId } : {}),
+    title: words(past.title),
+    ...servedCardParts(past.body, words),
+    ...(past.actions.length > 0
+      ? { actions: past.actions.map((action) => servedChoice(action, words)) }
+      : {}),
+    ending: {
+      how: past.ending.how,
+      at: iso(past.ending.at),
+      ...(past.ending.label ? { chose: words(past.ending.label) } : {}),
+      ...(past.ending.by ? { by: past.ending.by } : {}),
     },
-    null,
-    1,
-  );
+    ...(past.answers.length > 0
+      ? { answers: answersWithAuthorWordsMarked(past.answers, words) }
+      : {}),
+    ...threadLines(host, past, past.messages),
+  });
+}
+
+/** A card's body exactly as saved, a reader's between its marks. */
+function readCardMarkup(host: OpenWorkHost, cardId: string): string {
+  const card = host.openCards().find((open) => open.id === cardId) ?? host.pastCard(cardId);
+  return card ? host.served.servedCardWords(card, card.body) : noCard(host, cardId);
+}
+
+function noCard(host: OpenWorkHost, cardId: string): string {
+  return host.storedCard(cardId) ? `Card ${cardId} has no saved ending.` : `No card ${cardId}.`;
+}
+
+function threadLines(
+  host: OpenWorkHost,
+  card: Pick<Card, "id" | "author" | "taskId">,
+  messages: readonly CardMessage[],
+) {
+  return messages.length > 0
+    ? { messages: messages.map((message) => threadLine(host, card, message)) }
+    : {};
 }
 
 /** A thread message as its author reads it: the captain's words with the settings they sent. */

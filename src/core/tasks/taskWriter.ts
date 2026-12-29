@@ -299,6 +299,10 @@ export class TaskWriter {
     return this.store.get(trimmed) ?? this.store.byKey(trimmed);
   }
 
+  repoOf(record: Pick<TaskRecord, "repoId">) {
+    return record.repoId ? this.options.repos?.get(record.repoId) : undefined;
+  }
+
   mergeWrites(
     record: TaskRecord,
     delivery: TaskDelivery | null,
@@ -306,6 +310,12 @@ export class TaskWriter {
     close?: { reason: string; at: number },
   ) {
     const merges = mergeEvents(record, delivery, patch, close);
+    if (
+      merges.length &&
+      record.repoId != null &&
+      this.options.repos?.get(record.repoId)?.mergeNotes === false
+    )
+      for (const event of merges) event.quiet = true;
     if (delivery && merges.length) {
       delete delivery.mergeResult;
       if (!this.store.changes.hasOwnChange(record.id)) {

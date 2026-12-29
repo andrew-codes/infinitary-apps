@@ -17,6 +17,11 @@ export type Holding = {
   scripts: Map<string, string>;
   /** The sessions whose guard is in, which a change reaches. */
   ready: Set<string>;
+  /**
+   * The sessions with a document let use the camera or microphone since the
+   * last release, which a release reaches even where nothing was held.
+   */
+  capturing: Set<string>;
   queue: Promise<void>;
 };
 
@@ -26,6 +31,7 @@ export function newHolding(): Holding {
     held: false,
     scripts: new Map(),
     ready: new Set(),
+    capturing: new Set(),
     queue: Promise.resolve(),
   };
 }
@@ -54,8 +60,10 @@ export function answerScript(
 }
 
 /**
- * Hold or release every document of the page's clipboard: held while the
- * captain holds the browser, released at Return control.
+ * Hold or release every document of the page: held while the captain holds
+ * the browser, so its clipboard may be written, and released at Return
+ * control, which also ends every camera and microphone track its documents
+ * keep (`pickerGuard`).
  */
 export function holdPage(page: ProtocolPage, state: ProtocolState, held: boolean): Promise<void> {
   const holding = state.holding;
@@ -65,6 +73,7 @@ export function holdPage(page: ProtocolPage, state: ProtocolState, held: boolean
     if (key && !frames.has(key)) {
       holding.ready.delete(key);
       holding.scripts.delete(key);
+      holding.capturing.delete(key);
     }
   }
   return holdSessions(
@@ -117,9 +126,16 @@ function holdSessions(
             sessionId,
           );
           holding.scripts.set(key, made.identifier);
-        } else if (!holding.held && identifier !== undefined) {
+        } else if (!holding.held && (identifier !== undefined || holding.capturing.has(key))) {
           holding.scripts.delete(key);
-          await page.sendTo("Page.removeScriptToEvaluateOnNewDocument", { identifier }, sessionId);
+          holding.capturing.delete(key);
+          if (identifier !== undefined) {
+            await page.sendTo(
+              "Page.removeScriptToEvaluateOnNewDocument",
+              { identifier },
+              sessionId,
+            );
+          }
           const once = await page.sendTo<{ identifier: string }>(
             "Page.addScriptToEvaluateOnNewDocument",
             script(false),

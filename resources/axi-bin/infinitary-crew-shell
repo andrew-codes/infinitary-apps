@@ -43,6 +43,10 @@ if [ -r "/proc/$$/winpid" ]; then
   windows=1
 fi
 
+# The person's token command is for the client, not for what a crewmate runs
+# (CLAUDE_TOKEN_COMMAND_ENV, src/core/claude/claudeAccess.ts).
+unset INFINITARY_CLAUDE_TOKEN_COMMAND
+
 address=${INFINITARY_AXI_ADDRESS:-}
 key=${INFINITARY_AXI_KEY:-}
 # Only this Mac's loopback and a port number.
@@ -79,9 +83,25 @@ if [ -n "$exec_mode" ]; then
   fi
   exec "$shell" "$@"
 fi
+# When a command holds a heredoc, the client leaves the shell's input open
+# and never writes to it, so a program that reads that input, such as a bare
+# cat, would never end. So a shell command gets an empty input; a heredoc
+# still feeds its own program. The client starts its command hooks and stdio
+# tool servers through this program too, and those read what it writes. It
+# sets CLAUDE_PROJECT_DIR on each of them and on no shell command, so a start
+# that carries it, even empty, keeps its input.
+if [ -z "${CLAUDE_PROJECT_DIR+set}" ]; then
+  exec </dev/null
+fi
 if [ -n "$windows" ]; then
   "$shell" -c "$command"
   exit $?
+fi
+# A task in a container: the command runs there and never in a shell here. The
+# client's own line around it still works, since the folder the client keeps
+# its working folder's file in is shared with the container.
+if [ -n "${INFINITARY_CREW_ENTER:-}" ]; then
+  exec "$INFINITARY_CREW_ENTER" -c "$command"
 fi
 # The shell runs the person's start-up files before the command, and they may
 # set another search path (nix-darwin's /etc/zshenv does). The client's

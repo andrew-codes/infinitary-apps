@@ -19,6 +19,21 @@ describe("isAllowedPermission", () => {
     ).toBe(true);
   });
 
+  // The approved plan for a card's camera and microphone: video only for the
+  // app's own page during an allowed capture, checked by the device asked for.
+  it("opens a camera only during a card's capture, and never on an ask that names no device", () => {
+    const own = "http://localhost:5573/";
+    const media = (camera: boolean, asked: ("audio" | "video" | "unknown")[], source = own) =>
+      isAllowedPermission("media", source, options, true, camera, asked);
+    expect(media(false, ["video"])).toBe(false);
+    expect(media(false, ["audio", "video"])).toBe(false);
+    expect(media(true, ["video"])).toBe(true);
+    expect(media(true, ["audio", "video"])).toBe(true);
+    expect(media(true, [])).toBe(false);
+    for (const source of ["app-frame://card/body", "about:srcdoc", "https://example.com/"])
+      expect(media(true, ["video"], source)).toBe(false);
+  });
+
   it("denies media for foreign sources", () => {
     expect(isAllowedPermission("media", "https://example.com/", options)).toBe(false);
     expect(isAllowedPermission("media", undefined, options)).toBe(false);

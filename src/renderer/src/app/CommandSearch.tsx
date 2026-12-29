@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { usePresence } from "../ambient/presence";
+import { showCardSection } from "../cards/cardSection";
 import { cardTaskOf } from "../cards/cardTask";
 import { taskKeyIndex } from "../cards/taskLinks";
 import { crewOrbit } from "../character/crew/crewSignal";
@@ -34,6 +35,7 @@ import { type CommandRow, commandRows, selectedSearchIndex, stepSelection } from
 import { useCrewGroupingShown } from "./crewGroupingShown";
 import { type FirstMateSearchRow, firstMateSearchRows } from "./firstMateSearchRows";
 import { useProjectFocus } from "./projectFocus";
+import { type SectionSearchRow, sectionIdentity, sectionSearchRows } from "./sectionSearchRows";
 import { type SettingSearchRow, settingSearchRows } from "./settingSearchRows";
 import { closeCommandSearch, runWindowCommand, windowCommandRefusal } from "./shellCommands";
 import { useShellStore } from "./store";
@@ -69,10 +71,16 @@ export function CommandSearch() {
 
 const NO_TRIGGER = { current: null };
 
-type SearchRow = CommandRow | FirstMateSearchRow | CardSearchRow | SettingSearchRow;
+type SearchRow =
+  | CommandRow
+  | FirstMateSearchRow
+  | CardSearchRow
+  | SectionSearchRow
+  | SettingSearchRow;
 
 function rowIdentity(row: SearchRow): string {
   if ("cardId" in row) return `card:${row.cardId}`;
+  if ("section" in row) return sectionIdentity(row);
   if ("setting" in row) return `setting:${row.setting.section}:${row.setting.item}`;
   if ("firstMateId" in row) return `first-mate:${row.firstMateId}`;
   return `command:${row.id}`;
@@ -90,6 +98,8 @@ function SearchPanel({
   const startWords = useShellStore((s) => s.commandSearchWords);
   const [query, setQuery] = useState(startWords);
   const [selected, setSelected] = useState<string | null>(null);
+  /** The section chosen last that the card did not show, which its row says. */
+  const [notShown, setNotShown] = useState<string | null>(null);
   // The window as it would stand once search closes: every row is read
   // again whenever the shell changes, so a reason never goes stale.
   const shell = useShellStore();
@@ -105,6 +115,7 @@ function SearchPanel({
     if (opening !== null) {
       setQuery(startWords);
       setSelected(null);
+      setNotShown(null);
     }
   }
   // Words typed into Settings' own field after it opened the search, before this field took focus.
@@ -122,41 +133,48 @@ function SearchPanel({
   useSyncExternalStore(taskKeyIndex.subscribe, taskKeyIndex.version, taskKeyIndex.version);
   const placed = useCardPlaces(open && includeCards, shell.cards);
 
+  // Before any words it opens on what can run now; typing finds the rest, each with its reason.
+  const offered = <Row extends { refusal: string | null }>(found: Row[]) =>
+    typed ? found : found.filter((row) => row.refusal === null);
   const commands = only
     ? []
-    : commandRows(
-        query,
-        (id) => windowCommandRefusal(id, { ...shell, commandSearchOpen: false }),
-        bindings,
-        {
-          devices: shell.devicesShown,
-          secrets: shell.secretsShown,
-          secretsTab: shell.secretsShown || shell.secretsSitesOnly,
-          calls: shell.callsShown,
-          browserDisabled: shell.browserDisabled,
-        },
-        panels,
-        thisDesktop().keys,
-        // The crew's pages are project groups while the crew animation is grouped by project.
-        crewOrbit().byProject
-          ? {
-              "computers.previous": m.crewPreviousProjects(),
-              "computers.next": m.crewNextProjects(),
-            }
-          : {},
+    : offered(
+        commandRows(
+          query,
+          (id) => windowCommandRefusal(id, { ...shell, commandSearchOpen: false }),
+          bindings,
+          {
+            devices: shell.devicesShown,
+            secrets: shell.secretsShown,
+            secretsTab: shell.secretsShown || shell.secretsSitesOnly,
+            calls: shell.callsShown,
+            browserDisabled: shell.browserDisabled,
+          },
+          panels,
+          thisDesktop().keys,
+          // The crew's pages are project groups while the crew animation is grouped by project.
+          crewOrbit().byProject
+            ? {
+                "computers.previous": m.crewPreviousProjects(),
+                "computers.next": m.crewNextProjects(),
+              }
+            : {},
+        ),
       );
   const cards = includeCards
     ? cardSearchRows(
         shell,
         query,
         (card) => {
-          const task = cardTaskOf(card);
+          const away = taskKeyIndex.awayFrom(card.id);
+          // A closed reviewer's finding card finds its task through the builder it is away from.
+          const task = cardTaskOf(card) ?? away;
           return task
             ? {
                 project: projectNames.get(task.projectId),
                 key: task.key,
                 taskTitle: task.title,
-                away: task.awayCardId === card.id,
+                away: away !== undefined,
               }
             : {};
         },
@@ -164,7 +182,7 @@ function SearchPanel({
       )
     : [];
   // Each kept first mate by its computer's name, after the window's commands.
-  const firstMates = only ? [] : firstMateSearchRows(shell.firstMates, query);
+  const firstMates = only ? [] : offered(firstMateSearchRows(shell.firstMates, query));
   const settings = includeSettings
     ? settingSearchRows(query, {
         thisMac: shell.thisMac,
@@ -174,6 +192,7 @@ function SearchPanel({
         grouping: groupingShown,
         presence: presenceWatched,
         severalProjects,
+        dictation: !thisDesktop().inBrowser,
         sectionLabel: (id) => {
           const section = pluginHost.settingsSections.get(id);
           // A section behind a gate (Secrets, Devices) is known only once read; none holds a listed row.
@@ -186,16 +205,24 @@ function SearchPanel({
         },
       })
     : [];
-  const rows: SearchRow[] = [...commands, ...firstMates, ...cards, ...settings];
+  const sections = only === "sections" ? sectionSearchRows(shell, query) : [];
+  const rows: SearchRow[] = [...commands, ...firstMates, ...cards, ...sections, ...settings];
   const label =
     only === "cards"
       ? m.shellCardSearchLabel()
-      : only === "settings"
-        ? m.shellSettingSearchLabel()
-        : m.shellCommandSearchLabel();
+      : only === "sections"
+        ? m.shellSectionSearchLabel()
+        : only === "settings"
+          ? m.shellSettingSearchLabel()
+          : m.shellCommandSearchLabel();
   const first = rows[0] ? rowIdentity(rows[0]) : null;
   const at = selectedSearchIndex(rows.map(rowIdentity), selected);
   const chosen = at >= 0 ? rows[at] : undefined;
+  const refusalOf = (row: (typeof rows)[number]) =>
+    "section" in row && notShown === rowIdentity(row)
+      ? m.refuseTheCardDoesNotShowSection()
+      : row.refusal;
+  const chosenRefusal = chosen && refusalOf(chosen);
   const listId = useId();
   const optionId = (index: number) => `${listId}-${index}`;
   const field = useRef<HTMLDivElement>(null);
@@ -238,6 +265,18 @@ function SearchPanel({
       if (row.refusal !== null) return;
       closeCommandSearch();
       void showFirstMate(row.firstMateId, { menu: true });
+    } else if ("section" in row) {
+      // Search closes once the card is there, so a section it no longer draws is said here.
+      const { section, sectionCard } = row;
+      void showCardSection({
+        cardId: sectionCard.id,
+        version: sectionCard.version,
+        section,
+      }).then((shown) => {
+        if (useShellStore.getState().commandSearchOnly !== "sections") return;
+        if (shown.shown) closeCommandSearch();
+        else setNotShown(sectionIdentity(row));
+      });
     } else if ("setting" in row) {
       closeCommandSearch();
       beginPointing();
@@ -362,9 +401,11 @@ function SearchPanel({
         aria-label={
           only === "cards"
             ? m.shellCardSearchGroup()
-            : only === "settings"
-              ? m.shellSettingSearchGroup()
-              : m.shellCommandSearchList()
+            : only === "sections"
+              ? m.shellSectionSearchGroup()
+              : only === "settings"
+                ? m.shellSettingSearchGroup()
+                : m.shellCommandSearchList()
         }
         style={{
           display: "flex",
@@ -378,6 +419,9 @@ function SearchPanel({
           const card = "cardId" in row ? row : undefined;
           const setting = "setting" in row ? row : undefined;
           const firstMate = "firstMateId" in row ? row : undefined;
+          const section = "section" in row ? row : undefined;
+          const context = (card ?? section ?? setting ?? firstMate)?.context;
+          const refusal = refusalOf(row);
           const command = "id" in row ? row : undefined;
           const previous = rows[index - 1];
           const previousPanel = previous && "panel" in previous ? previous.panel : undefined;
@@ -429,6 +473,7 @@ function SearchPanel({
                 }
                 data-command={command?.id}
                 data-command-card={card?.cardId}
+                data-command-section={section?.section.kind}
                 data-command-setting={setting ? setting.setting.item : undefined}
                 data-command-setting-section={setting?.setting.section}
                 data-command-first-mate={firstMate?.firstMateId}
@@ -466,7 +511,7 @@ function SearchPanel({
                   >
                     {row.label}
                   </span>
-                  {(card ?? setting ?? firstMate) && (
+                  {context !== undefined && (
                     <span
                       style={{
                         fontSize: "var(--text-sm)",
@@ -474,15 +519,15 @@ function SearchPanel({
                         overflowWrap: "anywhere",
                       }}
                     >
-                      {(card ?? setting ?? firstMate)?.context}
+                      {context}
                     </span>
                   )}
-                  {row.refusal !== null && (
+                  {refusal !== null && (
                     <span
                       data-command-refusal=""
                       style={{ fontSize: "var(--text-sm)", color: "var(--fg-3)" }}
                     >
-                      {row.refusal}
+                      {refusal}
                     </span>
                   )}
                 </span>
@@ -514,11 +559,15 @@ function SearchPanel({
           color: "var(--fg-3)",
         }}
       >
-        {only === "settings" ? m.shellSettingSearchHint() : m.shellCommandSearchHint()}
+        {only === "settings"
+          ? m.shellSettingSearchHint()
+          : only === "sections"
+            ? m.shellSectionSearchHint()
+            : m.shellCommandSearchHint()}
       </p>
-      {chosen?.refusal && (
+      {chosen && chosenRefusal && (
         <span role="status" style={VISUALLY_HIDDEN}>
-          {`${chosen.label}: ${chosen.refusal}`}
+          {`${chosen.label}: ${chosenRefusal}`}
         </span>
       )}
     </div>

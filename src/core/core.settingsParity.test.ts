@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getBuiltinModelDataGeneratedAt } from "@earendil-works/pi-ai/providers/all";
-import { ACTIONS, type ActionName } from "@shared/actions";
+import { ACTION_NAMES, ACTIONS, type ActionName } from "@shared/actions";
 import { type OwnStyle, ownStyleId, type SavedOwnStyle } from "@shared/ambientOwn";
 import type { DeviceView } from "@shared/devices";
 import type { FmEvent } from "@shared/events";
@@ -260,10 +260,8 @@ describe("the first mate's Settings actions, driven through the whole core", () 
       const ownLines = () =>
         said.filter((text) => text === ACTIONS["ambient-own-style"].done(named)).length;
       expect(ownLines()).toBe(1);
-      const look = JSON.parse((await tool("app_state").run({ area: "appearance" })).text);
-      expect(
-        look.find((line: { action: string }) => line.action === "ambient-own-style").current,
-      ).toEqual(named);
+      const look = JSON.parse((await tool("app_state").run({ action: "ambient-own-style" })).text);
+      expect(look.current).toEqual(named);
       // One style reads whole by its name in any case, as Settings reads it.
       const lateShift = (await appearance()).ambientOwnStyles?.find(
         (own) => own.name === "Late shift 1",
@@ -723,19 +721,21 @@ describe("the first mate's Settings actions, driven through the whole core", () 
       const index = JSON.parse((await tool("app_state").run({})).text) as {
         areas: { area: string }[];
       };
-      const reads = await Promise.all(
-        index.areas.map(({ area }) => tool("app_state").run({ area })),
-      );
-      const state = JSON.stringify(reads.flatMap((read) => JSON.parse(read.text)));
+      // Each area's lines, and each action's own page, which holds what its line leaves out.
+      const reads = await Promise.all([
+        ...index.areas.map(({ area }) => tool("app_state").run({ area })),
+        ...ACTION_NAMES.map((action) => tool("app_state").run({ action })),
+      ]);
+      const lines = reads.flatMap((read) => read.text.split("\n"));
+      const state = lines.join("\n");
       // Each sentinel reached the reads app_state makes: the device and the integration are there.
       expect(forgesView).toHaveBeenCalled();
       expect(devices).toHaveBeenCalled();
       expect(state).toContain("Mac mini");
       expect(state).toContain("Notes");
-      const lines = JSON.parse(state) as { action: string }[];
       for (const secret of [installId as string, userCode, login, runs])
         for (const line of lines)
-          expect(JSON.stringify(line), `${line.action} reads ${secret}`).not.toContain(secret);
+          expect(line, `${line.slice(0, 60)} reads ${secret}`).not.toContain(secret);
     } finally {
       forgesView.mockRestore();
       devices.mockRestore();
@@ -1310,10 +1310,10 @@ describe("the first mate's Settings actions, driven through the whole core", () 
       expect(JSON.parse(answer.text).current).toEqual({ view: "list" });
       expect(theirs.appearance).toEqual({ ...original, cardView: "list" });
       expect(await appearance()).toEqual(home);
-      const lines: { action: string; current: unknown }[] = JSON.parse(
-        (await tool("app_state").run({ area: "appearance", computer: "Studio" })).text,
-      );
-      expect(lines.find((line) => line.action === "card-view")?.current).toEqual({ view: "list" });
+      const theirView = JSON.parse(
+        (await tool("app_state").run({ action: "card-view", computer: "Studio" })).text,
+      ) as { current: unknown };
+      expect(theirView.current).toEqual({ view: "list" });
       await core.dispatch("inf:settings:appearance:set", [
         { ...home, cardView: home.cardView === "list" ? "stack" : "list" },
       ]);
@@ -1392,21 +1392,17 @@ describe("the first mate's Settings actions, driven through the whole core", () 
           expect(await core.dispatch("inf:settings:dictation:get", [])).toEqual(here);
         }
       }
-      const state = await tool("app_state").run({ area: "general", computer: "Studio" });
-      expect(JSON.parse(state.text)).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            action: "dictation",
-            window: true,
-            current: { enabled: false, key: "ControlRight" },
-          }),
-          expect.objectContaining({
-            action: "voice-model",
-            window: true,
-            current: { ready: false },
-          }),
-        ]),
-      );
+      const area = await tool("app_state").run({ area: "general", computer: "Studio" });
+      for (const [action, current] of [
+        ["dictation", { enabled: false, key: "ControlRight" }],
+        ["voice-model", { ready: false }],
+      ] as const) {
+        const page = await tool("app_state").run({ action, computer: "Studio" });
+        expect(JSON.parse(page.text)).toMatchObject({ action, window: true, current });
+        const line = area.text.split("\n").find((text) => text.startsWith(`- ${action} (`));
+        expect(line).toContain("a window's own");
+        expect(line).toContain(` Now: ${JSON.stringify(current)}`);
+      }
       const download = await tool("app_change").run({
         action: "voice-model",
         computer: "Studio",
@@ -1657,30 +1653,18 @@ describe("the first mate's Settings actions, driven through the whole core", () 
     };
     try {
       // app_state with computer reads Studio's window values, and the one list for its lines.
-      const studioLook = JSON.parse(
-        (await tool("app_state").run({ area: "appearance", computer: "Studio" })).text,
-      ) as Array<{ action: string; current: unknown }>;
-      expect(studioLook.find((line) => line.action === "usage-unit")?.current).toEqual({
-        unit: "usd",
-      });
-      expect(studioLook.find((line) => line.action === "ambient-music")?.current).toMatchObject({
-        style: studioStyle.id,
-      });
-      expect(studioLook.find((line) => line.action === "ambient-own-style")?.current).toEqual(
-        list.style,
-      );
-      expect(studioLook.find((line) => line.action === "own-theme")?.current).toEqual(list.theme);
+      const current = async (action: string, computer?: string) =>
+        JSON.parse(
+          (await tool("app_state").run({ action, ...(computer ? { computer } : {}) })).text,
+        ).current;
+      expect(await current("usage-unit", "Studio")).toEqual({ unit: "usd" });
+      expect(await current("ambient-music", "Studio")).toMatchObject({ style: studioStyle.id });
+      expect(await current("ambient-own-style", "Studio")).toEqual(list.style);
+      expect(await current("own-theme", "Studio")).toEqual(list.theme);
 
       // Omitting computer reads this computer's window values and the same list.
-      const homeLook = JSON.parse(
-        (await tool("app_state").run({ area: "appearance" })).text,
-      ) as Array<{ action: string; current: unknown }>;
-      expect(homeLook.find((line) => line.action === "usage-unit")?.current).not.toEqual({
-        unit: "usd",
-      });
-      expect(homeLook.find((line) => line.action === "ambient-own-style")?.current).toEqual(
-        list.style,
-      );
+      expect(await current("usage-unit")).not.toEqual({ unit: "usd" });
+      expect(await current("ambient-own-style")).toEqual(list.style);
 
       // ambient.own-style and theme.own-theme read the one list, and refuse a computer.
       const readStyle = JSON.parse(

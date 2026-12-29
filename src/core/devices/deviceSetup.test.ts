@@ -368,6 +368,22 @@ describe("finishing a computer's setup", () => {
     });
   });
 
+  // Signed in to one GitHub account, a computer may still wait for a second (#2834).
+  it("leaves a further account's GitHub card up once the computer is signed in to GitHub", () => {
+    const at = world();
+    at.stack.set(FORGE_CARD, {
+      id: FORGE_CARD,
+      title: "Sign in to GitHub (octo-work) on Mac mini",
+      meta: "",
+      body: "",
+      actions: [],
+    });
+    at.said.set("d1", { providers, accounts: [], quota: null, forges: GITHUB_SIGNED_IN });
+    at.setup.joined(MINI, undefined, false);
+    expect(at.rows()).toContain("github:true");
+    expect(at.stack.has(FORGE_CARD)).toBe(true);
+  });
+
   it("takes a removed computer's cards with it", () => {
     const at = world();
     at.setup.joined(MINI, undefined, false);

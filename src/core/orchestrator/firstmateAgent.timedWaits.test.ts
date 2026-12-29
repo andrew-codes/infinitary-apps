@@ -114,7 +114,7 @@ describe("a time the first mate set reads in the captain's zone with its reason 
       hold?: string;
     }[];
     const entry = crew.find((row) => row.taskId === queued?.id);
-    expect(entry?.gate).toBe("Waiting for its start time · since Dec 11, 8:00 PM");
+    expect(entry?.gate).toBe("Starts Dec 12, 3:30 AM");
     expect(entry?.hold).toBe(words);
     const byKey = readTaskQueryText(
       text(await tools.get("tasks")?.execute("read", { key: queued?.key })),

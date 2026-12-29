@@ -2,12 +2,15 @@ import InfinitaryKit
 import SwiftUI
 
 /// Settings → Runbooks on the phone: the crew's guidance, built in, the person's own and each project's own, each with
-/// the computer's own switch, and Apply beside a project runbook's waiting change. Writing a runbook and opening its
-/// folder need the computer and stay there.
+/// the computer's own switch, Apply beside a project runbook's waiting change, and Update, Turn back on and Remove on an
+/// added one. Writing a runbook and opening its folder need the computer and stay there.
 struct PhoneRunbooksView: View {
     let page: PhoneRunbooksPage
     let settings: PhoneSettings
     let back: () -> Void
+    @State private var asking: Asked?
+
+    private struct Asked { let book: String; let press: PhoneRunbooksPage.Press; let ask: PhoneRunbooksPage.Press.Ask }
 
     private var stops: [PhoneStop] {
         page.groups.flatMap { group in
@@ -16,6 +19,9 @@ struct PhoneRunbooksView: View {
                     + (book.apply.map { apply in
                         [PhoneStop(id: "runbook-apply-\(book.id)", press: { applyChange(book, apply) })]
                     } ?? [])
+                    + (book.presses ?? []).map { press in
+                        PhoneStop(id: stop(book, press), press: { pressAdded(book, press) })
+                    }
             }
         }
     }
@@ -39,6 +45,11 @@ struct PhoneRunbooksView: View {
             }
             PhoneProblemLine(problem: settings.problem)
             PhoneNoteLine(page.foot).accessibilityIdentifier("runbooks-foot")
+        }
+        .alert(asking?.ask.question ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+               presenting: asking) { asked in
+            Button(asked.ask.confirm, role: .destructive) { Task { await settings.pressAdded(asked.book, asked.press) } }
+            Button(asked.ask.keep, role: .cancel) {}
         }
     }
 
@@ -69,6 +80,17 @@ struct PhoneRunbooksView: View {
                         .accessibilityIdentifier("runbook-apply-\(book.id)")
                         .phoneStop("runbook-apply-\(book.id)", ring)
                 }
+                if let presses = book.presses {
+                    HStack(spacing: PhoneTheme.space4) {
+                        ForEach(presses, id: \.kind) { press in
+                            Button(press.label) { pressAdded(book, press) }
+                                .font(PhoneFont.caption).tint(press.kind == .remove ? PhoneTheme.danger : PhoneTheme.accent)
+                                .disabled(!settings.canChange || settings.changing.contains(book.id))
+                                .accessibilityIdentifier(stop(book, press))
+                                .phoneStop(stop(book, press), ring)
+                        }
+                    }
+                }
             }
             Spacer(minLength: 0)
             Toggle(book.name, isOn: Binding(get: { book.enabled }, set: { set(book, $0) }))
@@ -83,6 +105,19 @@ struct PhoneRunbooksView: View {
     private func applyChange(_ book: PhoneRunbooksPage.Book, _ apply: PhoneRunbooksPage.Apply) {
         guard settings.canChange, !settings.changing.contains(book.id) else { return }
         Task { await settings.applyRunbook(book.id, commit: apply.commit) }
+    }
+
+    private func stop(_ book: PhoneRunbooksPage.Book, _ press: PhoneRunbooksPage.Press) -> String {
+        "runbook-\(press.kind.rawValue)-\(book.id)"
+    }
+
+    private func pressAdded(_ book: PhoneRunbooksPage.Book, _ press: PhoneRunbooksPage.Press) {
+        guard settings.canChange, !settings.changing.contains(book.id) else { return }
+        if let ask = press.ask {
+            asking = Asked(book: book.id, press: press, ask: ask)
+            return
+        }
+        Task { await settings.pressAdded(book.id, press) }
     }
 
     private func set(_ book: PhoneRunbooksPage.Book, _ on: Bool) {

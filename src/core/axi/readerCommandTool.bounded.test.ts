@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { decode } from "@toon-format/toon";
 import { describe, expect, it } from "vitest";
 import {
   bashQuote,
@@ -77,6 +78,27 @@ const spec = (tool: BoundTool): BridgeToolSpec => ({
 });
 
 describe("an unsafe data reader's command tool", () => {
+  // Intent: INF-19696's approved plan, part `short-help`: "crewmates' own help unchanged". Only the
+  // first mate's help answers one option, so a reader is told of `--full` alone.
+  it("points a reader's shortened help at its whole page alone, and answers that help whatever option is named", async () => {
+    const tool = readerTool([]);
+    let shortened = 0;
+    for (const name of READER_HOLDS) {
+      const mapping = appCommandForTool(name);
+      if (!mapping) throw new Error(`no command for ${name}`);
+      const words = `${mapping.command} ${mapping.verb}`;
+      const help = await run(tool, `${words} --help`);
+      const page = decode(help) as { required?: { flag: string }[]; help?: string[] };
+      if (page.help) {
+        shortened += 1;
+        expect(page.help, words).toEqual([`Run \`${words} --help --full\` for every word`]);
+      }
+      const flag = page.required?.[0]?.flag;
+      if (flag) expect(await run(tool, `${words} --help ${flag}`), words).toBe(help);
+    }
+    expect(shortened).toBeGreaterThan(0);
+  });
+
   it("runs exactly the reader's typed call for every form of every verb it holds", async () => {
     const calls: Call[] = [];
     const tool = readerTool(calls);
@@ -129,7 +151,7 @@ describe("an unsafe data reader's command tool", () => {
         .map((verb) => `${def.command} ${verb.verb} --text 'x' --id 'x' --name 'x'`),
     );
     // Every bridged verb outside the reader's holds, the record query (sql) among them.
-    expect(others).toHaveLength(17);
+    expect(others).toHaveLength(18);
     expect(others.some((line) => line.startsWith("infinitary-task-axi sql "))).toBe(true);
     for (const line of others) {
       const answer = await run(tool, line);

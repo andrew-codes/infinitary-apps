@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "koffi-signal-arguments",
+      "kind": "fix",
+      "area": "other",
+      "title": "Infinitary no longer stops suddenly while it asks macOS for something",
+      "body": "On a Mac with an Apple chip, a program ending at the same instant could change what Infinitary was asking macOS for, and Infinitary could stop. Every request it makes to macOS now goes through unchanged, on your own Mac and on a Mac that runs work for it.",
+      "noPicture": "This fixes a sudden stop; no view changes how it looks.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

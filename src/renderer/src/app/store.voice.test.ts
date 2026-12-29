@@ -175,6 +175,23 @@ describe('a recording that ends (docs/composer.md, "Voice")', () => {
     expect(m.shellTranscribeGraphicsMemory()).not.toBe(TRANSCRIBE_FAILED);
   });
 
+  // #1366, #1545: a card that cannot run the speech model at all showed the same bare line.
+  it("says the graphics card cannot run dictation when that is why a recording has no words", async () => {
+    await record();
+
+    state().acceptRecording();
+    transcribed.reject(new RecognizerError("graphics-f16", "graphics-f16"));
+    await settle();
+
+    expect(state()).toMatchObject({
+      transcribing: false,
+      voiceNotice: {
+        kind: "error",
+        message: "Dictation cannot run on this computer's graphics card. You can still type.",
+      },
+    });
+  });
+
   it("drops the words of a recording that a newer one replaced", async () => {
     await record();
     state().acceptRecording();

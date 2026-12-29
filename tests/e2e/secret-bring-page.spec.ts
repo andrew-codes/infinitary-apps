@@ -74,18 +74,19 @@ async function signedInConsole(launched: LaunchedApp, id: string, html = CONSOLE
   await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`;
   const shell = await app.evaluate(
-    (_electron, task) => {
-      const { services } = (globalThis as SecretsJourneyGlobal).secretsJourney.core;
-      if (!services.taskCommands || !services.browsers) throw new Error("No task browser here.");
-      services.tasks.create({ ...task, prompt: task.title, repoId: null });
-      return services.taskCommands.grant(`proof-${task.id}`, {
-        browser: services.browsers.forTask(task.id),
-        secrets: {
-          ...services.secrets.commandFor({ task: task.id }),
-          ...services.secretBrings.commandFor(task.id),
-        },
-      });
-    },
+    (_electron, task) =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn((core) => {
+        const { services } = core;
+        if (!services.taskCommands || !services.browsers) throw new Error("No task browser here.");
+        services.tasks.create({ ...task, prompt: task.title, repoId: null });
+        return services.taskCommands.grant(`proof-${task.id}`, {
+          browser: services.browsers.forTask(task.id),
+          secrets: {
+            ...services.secrets.commandFor({ task: task.id }),
+            ...services.secretBrings.commandFor(task.id),
+          },
+        });
+      }),
     { id, title: "Set up the production app's key" },
   );
   const said: string[] = [];
@@ -148,11 +149,13 @@ const showKey = (app: ElectronApplication, url: string, key: string) =>
   );
 
 const keptLabels = (app: ElectronApplication) =>
-  app.evaluate(async () => {
-    const { services } = (globalThis as SecretsJourneyGlobal).secretsJourney.core;
-    const view = await services.secrets.view();
-    return { labels: view.entries.map((one) => one.label), brought: view.history[0]?.brought };
-  });
+  app.evaluate(() =>
+    (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+      const { services } = core;
+      const view = await services.secrets.view();
+      return { labels: view.entries.map((one) => one.label), brought: view.history[0]?.brought };
+    }),
+  );
 
 /** Ticked already, so Enter on the row brings it, as the captain's keys do. */
 async function pressBring(page: Page, title: string) {

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "approvals-asked-again-when-unread",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Your merge directions are read right, and approved changes stay in line more often",
+      "body": "A direction such as \"tests merge on their own, everything else asks first\" could be read as forbidding merges, or not be read at all, and approved changes then dropped out of the merge line. Asking first no longer counts as forbidding. When your decision model could not read a direction, or an update changed the question it is asked, the app asks again, up to three times, before an approval ends. Asks first, holds and directions that forbid a merge still stop it.",
+      "noPicture": "No screen looks different: an approved change stays in line instead of leaving it.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

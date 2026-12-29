@@ -183,5 +183,8 @@ Sobald sich die Geheimnisse öffnen, verschwindet die Karte aus allen Fenstern.
   Prüf, ob beide Computer im selben privaten Netzwerk sind und ob Port 47623 hereingelassen wird, wie in Schritt 3.
 - **Infinitary hat gestoppt und du weißt nicht, warum.**
   `infinitary status` sagt, warum es zuletzt gestoppt hat, und das Log, das `infinitary start-at-boot` genannt hat, sagt den Rest.
+- **Eine Aufgabe wartet auf macOS, auf einem Mac, an dem niemand sitzt.**
+  macOS fragt auf dem Bildschirm dieses Mac, und die Aufgabe nennt die Frage.
+  Siehe [macOS fragt nach Dateien oder Ordnern](/de/troubleshooting/#macos-asks-about-files-or-folders).
 
 Siehe auch [Deine anderen Computer](/de/your-other-computers/) und [Fehlerbehebung](/de/troubleshooting/).

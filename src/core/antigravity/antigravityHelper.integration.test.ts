@@ -97,6 +97,7 @@ it("admits a new Antigravity session only with a compatible home and serving own
     thinking: { level: "medium" },
     instructions: "Check the print alignment.",
     tools: [],
+    appCommandTool: true,
   };
   const open = (orderId: string, reattach = false) =>
     host.answer("inf:session:open", [

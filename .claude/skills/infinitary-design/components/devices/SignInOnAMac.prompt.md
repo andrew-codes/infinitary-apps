@@ -36,8 +36,16 @@ A group is one component wherever its computer is (`AccountGroup`): the same row
 - a code to paste back, for Claude, whose page shows one: "Open the link in your browser here and sign in.
   Then paste the code it shows.", a secondary "Open the link", a mono password `Input` "paste the code", and a primary "Send to Mac mini", disabled while the box is empty.
 - a key, for OpenRouter: "Paste an OpenRouter API key for Mac mini.", a mono password `Input` "paste your key", and "Send to Mac mini".
+- a typed question, for Amazon Bedrock's AWS region, profile name and organization's address: the question in its own words, "Which AWS region should this account use?", a mono readable `Input` with its example as the placeholder ("us-west-2") and any starting value filled in, a primary "Submit" and a ghost "Cancel", as on this computer.
+  It is never worded as a key and never masked, and it carries no "keeps no copy" line, since its answer is no secret.
 
-Under a box that takes typing, the mono `--text-xs --fg-3` line "It goes to Mac mini once.
+A question, a choice or a refusal that computer words as this computer names it instead, in every language: "AWS profile on Mac mini", "Requests will go to 127.0.0.1:8080, on Mac mini."
+Running as Builder, it stays this computer.
+
+Wherever the step offers "Open the link", the link's full address stands above it in the mono `--bg-3` box this computer's own sign-in uses, with a secondary "Copy address" beside "Open the link", before any press and after the box is sent.
+When the browser here opens nothing, the no-browser alert joins above the address, naming "Sign in with a device code" where the sign-in offered it; a later open that works takes the alert away.
+
+Under a box that takes a code, an address or a key, the mono `--text-xs --fg-3` line "It goes to Mac mini once.
 This computer keeps no copy."
 What the person types goes to that device once and is kept nowhere on this computer: not in Settings, a card, a thread, a feed line or a conversation.
 When it is done the row joins the group, and the feed says "Mac mini is signed in to Codex."
@@ -87,13 +95,17 @@ Settings → Projects holds no sign-in, this computer's or a device's (the capta
 Where that device has GitHub CLI installed, the aside closes as GitHub's own does on this computer (`components/integrations/IntegrationRow.prompt.md`): below a `--line-1` hairline, one `--text-sm --fg-3` line, "If your organization blocks apps like Infinitary, use the GitHub sign-in that GitHub CLI already holds on Mac mini.", and a small "Use GitHub CLI" that asks that device's own GitHub CLI; its row then reads "clones and pushes · through GitHub CLI", and when that sign-in lapses the row says so with a "Check now" that asks Mac mini's GitHub CLI again, in place of "Sign in again".
 The first mate's computer's own GitHub connection, in the group above, is the one pull requests are still opened, checked and merged with.
 The group's foot holds a `HostChip` per kind of server that device signs in to, "+ GitHub Enterprise" and "+ GitLab", whose spoken names add "on Mac mini".
-A chip opens the same key form, or GitLab's browser setup, as this computer's own (`components/integrations/IntegrationRow.prompt.md`), its words naming that device ("It stays on Mac mini."); the signed-in host then joins the device's rows as "github.example.com · mona" over "clones and pushes".
+Once that device is signed in to GitHub, "+ GitHub" comes first there and adds another account, whose code opens under the chips.
+Each account has its own row, and an open sign-in is drawn once: under the row it signs in, or at the foot when it adds an account.
+A refused sign-out says why in one `--text-sm --danger` line under its row.
+A server's chip opens the same key form, or GitLab's browser setup, as this computer's own (`components/integrations/IntegrationRow.prompt.md`), its words naming that device ("It stays on Mac mini."); the signed-in host then joins the device's rows as "github.example.com · mona" over "clones and pushes".
 When a project is set to run on a device with no GitHub sign-in, the app raises its own card (chip "Attention"), "Sign in to GitHub on Mac mini": "website runs on Mac mini now.
 Mac mini needs its own GitHub sign-in to clone it and push." and "Its next task waits for it.
 This computer's GitHub sign-in is not sent there.", with one primary "Sign in to GitHub on Mac mini" that opens Integrations with that sign-in started.
 The feed says "website's next task waits for Mac mini's own GitHub sign-in."
-The same card is raised when a task is about to start there, and when that device's clone is refused for want of the sign-in; while the device's setup card is up (`FinishSetup.prompt.md`), its own GitHub row asks instead and no second card goes up.
+The same card is raised when a task is about to start there, and when that device's clone is refused for want of the sign-in; while the device's setup card is up (`FinishSetup.prompt.md`), its own GitHub row asks instead and no second card goes up, unless the project uses an account beside the one already signed in there.
 The card comes down, and the task starts, the moment the device reports its GitHub sign-in.
+A project that uses one account waits for that account: the card stays while the device reports only another.
 It also comes down once no task waits for that sign-in there and no project on GitHub runs there, and goes up again the next time a task is held there.
 Never the words credential, token, secret or keychain for what the person types (`copy/Vocabulary.prompt.md`).
 

@@ -12,7 +12,7 @@
 
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { HERE } from "@shared/deviceNames";
+import { HERE, PLACE_SAID } from "@shared/deviceNames";
 import * as m from "@shared/i18n/messages.generated";
 import type { ComputerMove } from "@shared/placement";
 import { CLAUDE_PROVIDER_ID, COPILOT_PROVIDER_ID } from "@shared/providers";
@@ -124,6 +124,11 @@ function handle(record: TaskRecord | undefined): string {
   return `${record?.key || record?.id} "${record?.title}"`;
 }
 
+/** Another computer as a move's two ends fill a fact with it. */
+function named(computer: string) {
+  return { m: "recordMoveNamedComputer", a: { computer } };
+}
+
 function move(fields: Partial<ComputerMove>): ComputerMove {
   return { from: RUNS_ON_THIS_MAC, to: MINI, by: "captain", at: 1, phase: "waiting", ...fields };
 }
@@ -142,11 +147,16 @@ describe("a started task's move", () => {
           id: AIR,
           name: "Travel MacBook Air",
           unavailable: "Travel MacBook Air has no signed-in account that serves gpt-6.1-sol.",
+          unavailableSaid: {
+            m: "crewmateMoveNoAccountThere",
+            a: { computer: "Travel MacBook Air", model: "gpt-6.1-sol" },
+          },
         },
         {
           id: OLD,
           name: "Office iMac",
           unavailable: "Infinitary on Office iMac cannot take a started task yet. Update it first.",
+          unavailableSaid: { m: "crewmateMoveNeedsUpdate", a: { computer: "Office iMac" } },
         },
         {
           id: AWAY,
@@ -193,6 +203,7 @@ describe("a started task's move", () => {
       name: "Studio Mac mini",
       unavailable:
         "Studio Mac mini takes no new work: its Can take work is off in Settings → Devices. Only the captain turns it on there.",
+      unavailableSaid: { m: "crewmateMoveTakesNoNewWork", a: { computer: "Studio Mac mini" } },
     });
   });
 
@@ -240,11 +251,16 @@ describe("a started task's move", () => {
     };
 
     for (const [id, text] of Object.entries(refusals)) {
-      expect(await h.supervisor.moves.moveOptions(id)).toEqual({ ok: false, text });
-      expect(await h.supervisor.moves.requestComputerMove(id, MINI, "captain")).toEqual({
+      // Only a task that stopped under its open picker is refused where a window shows it.
+      const refused = {
         ok: false,
         text,
-      });
+        ...(id === "dropped"
+          ? { said: { m: "crewmateMoveNotUnderWay", a: { task: handle(dropped) } } }
+          : {}),
+      };
+      expect(await h.supervisor.moves.moveOptions(id)).toEqual(refused);
+      expect(await h.supervisor.moves.requestComputerMove(id, MINI, "captain")).toEqual(refused);
     }
     expect(h.tasks.list().some((record) => record.shape?.computer_move)).toBe(false);
     expect(h.moveIn).not.toHaveBeenCalled();
@@ -268,10 +284,15 @@ describe("a started task's move", () => {
     expect(await h.supervisor.moves.moveOptions("waiting")).toEqual({
       ok: false,
       text: `${handle(waiting)} is already moving to Studio Mac mini.`,
+      said: {
+        m: "crewmateMoveUnderWay",
+        a: { task: handle(waiting), to: named("Studio Mac mini") },
+      },
     });
     expect(await h.supervisor.moves.moveOptions("finishing")).toEqual({
       ok: false,
       text: `${handle(finishing)} is still finishing its last move; try again once it has.`,
+      said: { m: "crewmateMoveStillFinishing", a: { task: handle(finishing) } },
     });
     expect(await h.supervisor.moves.moveOptions("on-old")).toEqual({
       ok: false,
@@ -282,6 +303,10 @@ describe("a started task's move", () => {
     expect(await h.supervisor.moves.moveOptions("on-away")).toEqual({
       ok: false,
       text: `${handle(onAway)} stays on Spare MacBook Pro: ${moveOutOfReach("Spare MacBook Pro")} ${HERE.This} holds none of its commits, so nothing could continue elsewhere. Wait for Spare MacBook Pro to be back, or drop the task.`,
+      said: {
+        m: "crewmateMoveNoCommits",
+        a: { task: handle(onAway), computer: "Spare MacBook Pro" },
+      },
     });
     expect(h.supervisor.moves.computerMoveFacts(h.tasks.get("waiting") as TaskRecord)).toEqual({
       computerMove: {
@@ -310,6 +335,10 @@ describe("a started task's move", () => {
     expect(await ask(RUNS_ON_THIS_MAC)).toEqual({
       ok: false,
       text: `${handle(record)} already runs on ${HERE.this}.`,
+      said: {
+        m: "crewmateMoveAlreadyThere",
+        a: { task: handle(record), computer: PLACE_SAID.this },
+      },
     });
     for (const outside of ["/etc/hosts", "..", "../elsewhere/.env"])
       expect(await ask(MINI, [outside])).toEqual({
@@ -319,10 +348,27 @@ describe("a started task's move", () => {
     expect(await ask(AIR)).toEqual({
       ok: false,
       text: `${handle(record)} cannot move: Travel MacBook Air has no signed-in account that serves gpt-6.1-sol.`,
+      said: {
+        m: "crewmateMoveCannot",
+        a: {
+          task: handle(record),
+          reason: {
+            m: "crewmateMoveNoAccountThere",
+            a: { computer: "Travel MacBook Air", model: "gpt-6.1-sol" },
+          },
+        },
+      },
     });
     expect(await ask(AWAY)).toEqual({
       ok: false,
       text: `${handle(record)} cannot move: ${moveOutOfReach("Spare MacBook Pro")}`,
+      said: {
+        m: "crewmateMoveCannot",
+        a: {
+          task: handle(record),
+          reason: { m: "recordMoveOutOfReach", a: { computer: "Spare MacBook Pro" } },
+        },
+      },
     });
     expect(await h.supervisor.moves.requestComputerMove("nope", MINI, "captain")).toEqual({
       ok: false,
@@ -341,6 +387,7 @@ describe("a started task's move", () => {
     expect(await h.supervisor.moves.cancelComputerMove("t1", "captain")).toEqual({
       ok: false,
       text: `${handle(record)} is not moving to another computer.`,
+      said: { m: "crewmateMoveNone", a: { task: handle(record) } },
     });
     h.tasks.placement.setComputerMove("t1", move({ phase: "undoing" }), {
       text: "its move did not finish",
@@ -349,6 +396,7 @@ describe("a started task's move", () => {
     expect(await h.supervisor.moves.cancelComputerMove("t1", "captain")).toEqual({
       ok: false,
       text: `${handle(record)} is not moving to another computer.`,
+      said: { m: "crewmateMoveNone", a: { task: handle(record) } },
     });
     // A move that did not finish shows nothing on the record while its copy goes.
     expect(h.supervisor.moves.computerMoveFacts(h.tasks.get("t1") as TaskRecord)).toEqual({});
@@ -365,6 +413,10 @@ describe("a started task's move", () => {
     expect(await h.supervisor.moves.cancelComputerMove("t1", "firstmate")).toEqual({
       ok: false,
       text: `${handle(record)} is already moving to Studio Mac mini, so the move can no longer be cancelled.`,
+      said: {
+        m: "crewmateMoveTooLateToCancel",
+        a: { task: handle(record), to: named("Studio Mac mini") },
+      },
     });
     expect(h.supervisor.moves.computerMoveFacts(h.tasks.get("t1") as TaskRecord)).toEqual({
       computerMove: {

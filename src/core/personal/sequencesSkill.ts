@@ -176,8 +176,8 @@ operation. Add no limit narrower than the kind's own unless I asked.
 ## programs
 "Use a workflow", "loop/iterate/keep at it until <stop condition>", "audit", "deep
 research" (not a research step), "migrate each / one at a time": spawn one crewmate in
-the project with a constraint like "use start_program to do this"; it reads the code,
-writes the script and sizes its bound. Never write the script yourself.
+the project with a constraint like "use infinitary-task-axi program to do this"; it
+reads the code, writes the script and sizes its bound. Never write the script yourself.
 
 ## personal projects and panels
 A game or anything else to play or use on its own belongs in its own project.

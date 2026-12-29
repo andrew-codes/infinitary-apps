@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// INF-5445 piece 2: each open card's unsent draft on the phone - the body's answers as it last read them, the words in
-/// the card's field and its queued notes - kept in memory while the app runs and shared with every other screen through
+/// the card's field, its queued notes and the model picked on its review button - kept in memory while the app runs and shared with every other screen through
 /// the first mate's computer (docs/ios.md, "Unsent picks on the phone"; `PhoneDraftSync` holds the rules). Nothing here
 /// is written to the phone's saved connection file, and nothing is sent to anyone until the captain presses a button or
 /// sends a reply.
@@ -13,6 +13,11 @@ import Observation
     public private(set) var words: [String: String] = [:]
     /// The notes waiting to go with each card's reply.
     public private(set) var notes: [String: [PhoneJSON]] = [:]
+    /// The model picked on each card's review button, as the draft keeps it (`PhoneReviewPick`); none is Auto.
+    public private(set) var reviewModels: [String: PhoneJSON] = [:]
+    /// Whether the computer reads a model pick (`review-model-menu`), as its welcome said: a draft or a press carrying one
+    /// is refused whole by a computer that does not.
+    public internal(set) var takesReviewModels = false
     /// The bodies on screen for each card, which take another screen's answers at once (the bridge's `fill`).
     @ObservationIgnored private var bodies: [String: [UUID: @MainActor (PhoneJSON) -> Bool]] = [:]
     /// The cards whose field holds the keyboard: another screen's words wait until it lets go.
@@ -67,6 +72,15 @@ import Observation
         sync.changed(cardID, before: before, after: local(cardID))
     }
 
+    /// The captain picked a model on the card's review button, or Auto (nil).
+    public func pick(_ cardID: String, reviewModel picked: PhoneReviewPick?) {
+        let picked = picked?.stored
+        guard takesReviewModels, reviewModels[cardID] != picked else { return }
+        let before = local(cardID)
+        reviewModels[cardID] = picked
+        sync.changed(cardID, before: before, after: local(cardID))
+    }
+
     /// The card's field holds the keyboard, or lets it go; words that waited on it show once it lets go, unless the
     /// captain typed there since they arrived.
     public func typing(_ cardID: String, _ holds: Bool) {
@@ -103,7 +117,7 @@ import Observation
 
     /// Every open card's draft, as the phone read them at a welcome.
     public func welcome(_ drafts: [PhoneCardDraft]) {
-        let held = Set(openings.keys).union(answers.keys).union(words.keys).union(notes.keys)
+        let held = Set(openings.keys).union(answers.keys).union(words.keys).union(notes.keys).union(reviewModels.keys)
         sync.welcome(drafts, cardIDs: held.sorted())
     }
 
@@ -113,12 +127,13 @@ import Observation
     private func drop(_ cardID: String) {
         sync.forget(cardID)
         openings[cardID] = nil
-        answers[cardID] = nil; words[cardID] = nil; notes[cardID] = nil
+        answers[cardID] = nil; words[cardID] = nil; notes[cardID] = nil; reviewModels[cardID] = nil
         waitingWords[cardID] = nil; typing.remove(cardID)
     }
 
     private func local(_ cardID: String) -> PhoneDraftLocal {
-        PhoneDraftLocal(answers: answers[cardID].map(\.list), words: words[cardID], notes: notes[cardID])
+        PhoneDraftLocal(answers: answers[cardID].map(\.list), words: words[cardID], notes: notes[cardID],
+                        reviewModel: takesReviewModels ? reviewModels[cardID] ?? .null : nil)
     }
 
     private func apply(_ cardID: String, _ parts: PhoneDraftParts) {
@@ -138,6 +153,7 @@ import Observation
             else { waitingWords[cardID] = nil; set(\.words, cardID, given.isEmpty ? nil : given) }
         }
         if let given = parts.notes { set(\.notes, cardID, given.isEmpty ? nil : given) }
+        if let given = parts.reviewModel { set(\.reviewModels, cardID, given == .null ? nil : given) }
     }
 
     /// Writes one card's part only when it changes: every write redraws each screen that reads the drafts.

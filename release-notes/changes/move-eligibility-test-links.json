@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "move-eligibility-test-links",
+      "reason": "Test selection only: a branch that changes what a task's move offers or waits for now runs the move tests that read it, and a change to the Settings places runs the card tool test that pins their refusal. Nothing in the app changes."
+    }
+  ]
+}

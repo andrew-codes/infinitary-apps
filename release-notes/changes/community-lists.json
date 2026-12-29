@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "community-lists",
+      "kind": "feature",
+      "area": "settings",
+      "title": "Find and add runbooks and panels people share in Community",
+      "body": "Community, in Settings, lists the runbooks and panels people share, with one field to search them. Open one to read a runbook's files or see what a panel reads, with its license, its repository and a way to report it. Add opens the same card as asking your first mate, and nothing is added until you press Add it there. Settings' Runbooks and Panels each have a row that takes you to the lists.",
+      "picture": {
+        "dark": "community-lists-dark.webp",
+        "light": "community-lists-light.webp",
+        "alt": "Settings open on Community: a field to find a runbook or panel above a list of shared runbooks and a list of shared panels, each row with its name, author, version, one line about it and an Add button."
+      },
+      "docsSite": ["settings", "panels", "runbooks", "what-leaves-your-computer"],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

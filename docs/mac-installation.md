@@ -48,7 +48,19 @@ A copy running from the disk image, a translocated copy, or an installation that
 A try at a direct copy's own update, or at the version of the computer it controls (`docs/view.md`, "Following the home's version"), that fails says what its error's own typed facts name, never its prose, in the words an AppImage's download says for the same failure (`macUpdateFailure`, `src/core/update/macUpdateFailures.ts`).
 A Chromium network error (`net::ERR_…`) or one of Node's network codes says Infinitary could not reach the download when none of it had arrived, and that the download stopped before it finished once some had.
 An HTTP error from the release server says the status it answered, a checksum mismatch says the download did not match its published checksum, and a failure of Squirrel's staging, which the driver throws as `MacUpdateNotStaged` since Squirrel's errors carry no code, says the update could not be prepared to replace this copy.
+Squirrel can also give no answer at all,
+as seen in an app whose bundle was moved away while it opened,
+so the driver waits for one 5 minutes at most (`STAGING_ANSWER_MS`,
+`src/main/host/macStagingLimit.ts`),
+then throws `MacUpdateNoAnswer`,
+and the words say to quit Infinitary on the computer that was updating and open it again.
+Until a try of that same version is answered or the app opens again, no other version is staged, since a late answer names no version and would read as another one's.
 Anything else says the update could not be installed, with the disk image as the way on.
+A download that fails at the download host goes on from GitHub's copy first (`docs/alpha.md`,
+"An update that crawls");
+when both fail,
+the words and the record are about the download host's failure,
+or about the checksum when GitHub's file did not match it.
 The words never carry the error's own text, which can hold addresses, response headers and the key of the updater's loopback server for Squirrel, so the update library's own logger stays off (`src/main/host/macUpdates.ts`).
 They show on the Version row and the update notice, and a followed version's report carries them to its home's Devices row and card (`docs/devices.md`, "Updating the app open there").
 
@@ -56,6 +68,28 @@ Each try that failed for a reason Infinitary did not write itself leaves one lin
 Those words leave out the loopback server's address, any address's sign-in and query, where a download's signed address keeps its signature, and the home folder, then pass the redaction, one line and cap of every kept record, here 1,000 characters (`cleanUpdateError`, `keptText` in `src/core/keptRecord.ts`).
 A cancelled try, and one whose words Infinitary wrote itself, such as a copy outside Applications, leave no line, since their words already say all there is.
 A person or crewmate on that computer reads the file to learn why a try failed, and a crewmate on another of the person's computers copies it from a computer that runs work with the files command (`docs/files.md`).
+
+## Opened during an install
+
+macOS's installer checks the new app for several seconds, and cancels when it then finds the app open.
+Otherwise it moves the old one into a temporary folder, puts the new one in its place and deletes the old one.
+A window opened in the last moments before the move,
+such as by a click in the Dock,
+is too new for the installer to find, and would go on as the old program with the new app's files,
+since its own path already names the new app;
+macOS's updater takes no feed from a program whose files are deleted, an error that comes at the download and is not shown,
+and then answers no request to install, so its next update would never begin.
+So the window asks macOS which file it really runs and compares it with the one installed (`runsReplacedCopy`, `src/main/installedCopy.ts`), and starts the installed copy in its place:
+
+- as it opens, before it takes a lock or opens the data folder (`leftForInstalledCopy`), waiting up to 10 seconds while no app is in place;
+- once a second for 2 minutes once its start is done and a quit stops its first mate in order, for an install that moves the app away only after that first look (`followInstall`);
+- when it installs an update, in place of asking macOS's updater, once the crew's work is saved (`src/main/host/macUpdates.ts`).
+  The copy it starts offers the update again.
+
+An app replaced by hand after those 2 minutes keeps running until its next update.
+A copy started this way carries `--from-installed-copy` and never does it again, so a Mac that misreads its files cannot start the app in a loop.
+A command with no window compares the same file on its own clock (`docs/run.md`, "After an update").
+The work a computer does for another runs from a kept copy or is started again by its home, and has no such check.
 
 ## Move from a Homebrew installation
 

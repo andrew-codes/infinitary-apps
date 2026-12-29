@@ -480,43 +480,6 @@ button.fm-subs-stop:hover {
   animation: fm-subs-reveal var(--dur-med) var(--ease-out);
 }
 
-/* The slot, picker, and Off lists scroll inside their cards. The same thin
-   classic scrollbar the feed and Now scrollers get - it consumes layout
-   width, so a long list's scroll strip never lands on a row's kebab. */
-.fm-subs-scroll {
-  --subs-thumb: 3px;
-}
-
-.fm-subs-scroll::-webkit-scrollbar {
-  width: var(--subs-thumb);
-  height: var(--subs-thumb);
-}
-
-.fm-subs-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.fm-subs-scroll::-webkit-scrollbar-thumb {
-  background: var(--fg-3);
-}
-
-.fm-subs-scroll::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.fm-subs-scroll::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-@supports not selector(::-webkit-scrollbar) {
-  .fm-subs-scroll {
-    scrollbar-width: thin;
-    scrollbar-color: var(--fg-3) transparent;
-  }
-}
-
 @keyframes fm-subs-reveal {
   from {
     opacity: 0;

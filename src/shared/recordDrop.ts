@@ -45,6 +45,14 @@ export function dropConfirmLead(key: string, started = false): string {
     : `Drop ${key}? It won't start, and there is no unfinished work to keep. Its record stays.`;
 }
 
+/** The cards a drop takes down before the captain answered them, one sentence each. */
+export function dropOpenCardsLine(
+  questions: readonly { title: string }[] | null | undefined,
+): string | null {
+  if (!questions?.length) return null;
+  return questions.map(({ title }) => m.recordDropOpenCard({ title })).join(" ");
+}
+
 export function dropWaitingLine(waiting: readonly { key: string }[]): string | null {
   if (waiting.length === 0) return null;
   if (waiting.length === 1) {
@@ -96,7 +104,8 @@ export function dropRefusalOf(
 }
 
 /**
- * Drop task's question on the record: its lead, then, for never-started
+ * Drop task's question on the record: its lead, then the cards it takes
+ * down unanswered (`TaskDetail.openQuestions`), then, for never-started
  * work, what happens to its parts and to the tasks waiting on it or already
  * working.
  */
@@ -104,6 +113,7 @@ export function dropQuestionOf(
   key: string,
   end: RecordBarEnd,
   effects: DropEffects | null | undefined,
+  questions?: readonly { title: string }[],
 ): string {
   const consequences =
     end === "drop-task" && effects
@@ -113,7 +123,9 @@ export function dropQuestionOf(
           dropUnderwayLine(effects.underway),
         ]
       : [];
-  return [dropConfirmLead(key, end === "stop-task"), ...consequences].filter(Boolean).join(" ");
+  return [dropConfirmLead(key, end === "stop-task"), dropOpenCardsLine(questions), ...consequences]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export function dropStartedRefusal(taskKey: string): string {

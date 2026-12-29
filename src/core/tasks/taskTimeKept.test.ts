@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { type AppDatabase, openInMemoryDatabase } from "../storage/db";
 import type { TaskRecord } from "../storage/taskRecords";
 import { seedTask } from "./seedTask";
+import { startHoldsOf } from "./startWaits";
 import { TaskService } from "./taskService";
 import { taskTimeFrom } from "./taskTimeRead";
 
@@ -55,10 +56,12 @@ const minutesOf = (kept: Map<TaskTimeLane, Row>) =>
 /** Part 1's own read over the task's own timeline, with one crewmate turn from 5 to 30 minutes. */
 const readWithTurn =
   (tasks: TaskService) =>
-  (record: TaskRecord): TaskTime =>
-    taskTimeFrom({
+  (record: TaskRecord): TaskTime => {
+    const events = tasks.timeline(record.id);
+    return taskTimeFrom({
       record,
-      events: tasks.timeline(record.id),
+      events,
+      startHolds: startHoldsOf(tasks, record, events),
       children: tasks.graph.children(record.id),
       observations: [],
       turns: [{ from: at(5), to: at(30) }],
@@ -66,6 +69,7 @@ const readWithTurn =
       runningTurnFrom: null,
       now: at(1_000),
     });
+  };
 
 describe("a finished task's time, kept", () => {
   it("keeps the whole and every lane's minutes at the close, one row per lane", () => {
@@ -95,6 +99,8 @@ describe("a finished task's time, kept", () => {
       checks: 0,
       review: 0,
       "waiting-on-you": 0,
+      "waiting-on-work": 0,
+      "waiting-for-start": 0,
       "waiting-in-line": 5,
       merging: 0,
       "nothing-recorded": 65,
@@ -147,7 +153,9 @@ describe("a finished task's time, kept", () => {
 
     const kept = keptOf(db, stream.id);
     expect(kept.size).toBe(TASK_TIME_LANES.length);
-    expect(kept.get("waiting-in-line")).toMatchObject({ minutes: 80, whole_minutes: 80 });
+    // It waited on that part while it was open, and in line before it.
+    expect(kept.get("waiting-on-work")).toMatchObject({ minutes: 30, whole_minutes: 80 });
+    expect(kept.get("waiting-in-line")).toMatchObject({ minutes: 50, whole_minutes: 80 });
   });
 
   it("closes the task and keeps nothing when the read fails", () => {

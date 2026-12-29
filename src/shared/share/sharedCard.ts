@@ -8,9 +8,13 @@ import { type ShareKeys, voteDigest } from "./sealing";
  * The page reads every one of them as a stranger's input: a link can be made by any copy of the app, edited or not.
  */
 
-/** Where a link opens: `/c/<id>`, the id the share service made (16 random bytes, base64url). */
+/**
+ * Where a link opens: `/c/<id>`, the id the share service made (16 random bytes, base64url), or `/c/<id>/<code>` for a
+ * link with its own preview, whose code opens that preview at the service and means nothing to the page
+ * (docs/card-links.md, "Preview in posts and chats").
+ */
 export const SHARE_LINK_PATH = "/c/";
-const LINK_ID = /^[A-Za-z0-9_-]{22}$/;
+const LINK_ADDRESS = /^([A-Za-z0-9_-]{22})(?:\/[A-Za-z0-9_-]{22})?\/?$/;
 const LINK_KEY = /^[A-Za-z0-9_-]{43}$/;
 
 /** The most a shared card's sealed bytes may be; the share service refuses more (docs/share-service.md, "Limits"). */
@@ -29,10 +33,10 @@ export function readShareLink(
   hash: string,
 ): { id: string; key: string } | { incomplete: true } {
   const id = path.startsWith(SHARE_LINK_PATH)
-    ? path.slice(SHARE_LINK_PATH.length).replace(/\/$/, "")
-    : "";
+    ? LINK_ADDRESS.exec(path.slice(SHARE_LINK_PATH.length))?.[1]
+    : undefined;
   const key = hash.replace(/^#/, "");
-  return LINK_ID.test(id) && LINK_KEY.test(key) ? { id, key } : { incomplete: true };
+  return id && LINK_KEY.test(key) ? { id, key } : { incomplete: true };
 }
 
 /**

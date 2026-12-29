@@ -28,19 +28,20 @@
  * Jev is asked with no threshold, so each row keeps the option it leaned
  * to and its confidence, and the scorer applies the catalog's threshold.
  *
- * `--question cc13` scores the two questions and `--question cc18` the
+ * `--question cc13` scores the two questions and `--question cc19` the
  * signals; without it, the version the app asks this answerer
  * (`QUESTION_FOR`). Each version gets the facts the app sends it, and the
- * signals go in one call, as the app asks them. The signals read the
- * input's `now` (`{ at, zone }`, the local time the case is set at) and each
- * computer's `using`, so a case about a direction's hours or whether someone
- * is at a computer sets them; `hold` is a task the directions keep off every
- * computer now. A case may name `keptOff`, the computers its directions keep
- * new work off at that time, and the report counts `outsideHours`, answers
- * that start a task on one of them. A case may name what its directions
- * move with (`moves`, clock or someone), and the report counts
- * `notAskedAgain`, answers that say otherwise, which the app would keep
- * past the hours. Precision, recall and F1 treat an answer
+ * signals go in one call, as the app asks them. No version reads the time: a
+ * computer's hours are its own setting, which the app checks before it asks,
+ * so a case whose direction names hours expects them to decide nothing. The
+ * signals read each computer's `using`, so a case about whether someone is at
+ * a computer sets it; `hold` is a task the directions keep off every computer
+ * now. A case may name `keptOff`, the
+ * computers its directions keep new work off now, and the report counts
+ * `startedKeptOff`, answers that start a task on one of them. A case whose
+ * directions move with someone using a computer says so (`moves`), and the
+ * report counts `notAskedAgain`, answers that say otherwise, which the app
+ * would keep after that changed. Precision, recall and F1 treat an answer
  * that names a placement as a positive: precision is the share of those that
  * land right, recall the share of cases a direction decides that land right.
  * A case may
@@ -74,7 +75,7 @@ const USAGE = `Usage: score-computer-choice --cases <file> [options]
   --model <id>          the model answering (the fallback with --decision-model)
   --models <file>       a Pi models.json, for a provider other than Claude
   --decision-model jev  score Jev, reading TYPESAFE_API_KEY for this run only
-  --question <version>  cc13 (two questions) or cc18 (signals); default the app's
+  --question <version>  cc13 (two questions) or cc19 (signals); default the app's
   --concurrency <n>     questions asked at once (default 4)
   --out <file>          write the report as JSON
   --help`;
@@ -88,10 +89,10 @@ type Case = {
   usual?: string | null;
   /** The computer a direction keeps for urgent and high priority work. */
   reserved?: string;
-  /** The computers its directions keep new work off at the case's time. */
+  /** The computers its directions keep new work off now. */
   keptOff?: string[];
   /** What its directions move with: the answer must say so, or a held task is never asked again. */
-  moves?: ("clock" | "someone")[];
+  moves?: "someone"[];
   split?: string;
   scenario?: string;
 };
@@ -173,7 +174,7 @@ async function main(): Promise<number> {
     );
     return 2;
   }
-  if (args.question && args.question !== "cc13" && args.question !== "cc18") {
+  if (args.question && args.question !== "cc13" && args.question !== "cc19") {
     process.stderr.write(`Unknown question ${args.question}\n`);
     return 2;
   }
@@ -201,7 +202,7 @@ async function main(): Promise<number> {
       "/src/core/placed/computerChoice.ts",
     );
     const version: import("../src/core/placed/computerChoice.ts").QuestionVersion =
-      args.question === "cc13" || args.question === "cc18"
+      args.question === "cc13" || args.question === "cc19"
         ? args.question
         : nativeKey
           ? choice.QUESTION_FOR.native
@@ -248,6 +249,7 @@ async function main(): Promise<number> {
       availableModels: () => [{ ...model, slot: "low" as const }],
       quotaModels: () => undefined,
       selectAccount: () => (claude ? "claude" : undefined),
+      managed: () => false,
       flagshipAccountId: () => null,
       runtimeFor: async () => {
         if (!baseRuntime) throw new Error("No Pi runtime on a Claude binding.");
@@ -377,16 +379,14 @@ async function main(): Promise<number> {
             !fits.includes(value),
           // An answer that starts the task on a computer its directions keep off now.
           // An answer the usual rules would turn into such a start counts too.
-          outsideHours: (each.keptOff ?? []).some((name) => lands(value) === `start ${name}`),
-          // An answer the app would keep past the moment its directions move
-          // with. One read from the clock is asked again every quarter hour,
-          // so it also catches someone's use changing.
+          startedKeptOff: (each.keptOff ?? []).some((name) => lands(value) === `start ${name}`),
+          // An answer the app would keep after someone's use changed. One that
+          // keeps the task off a computer for now is asked again every quarter
+          // hour anyway.
           notAskedAgain:
             version === choice.SIGNALS_VERSION &&
-            (each.moves ?? []).some((fact) => {
-              const depends = choice.readDepends(held);
-              return !depends.clock && !(fact === "someone" && depends.someone);
-            }),
+            each.moves !== undefined &&
+            Object.values(choice.readDepends(held)).every((again) => !again),
           decided: each.expected !== null,
           named: value !== choice.NO_DIRECTION,
         };
@@ -439,7 +439,7 @@ async function main(): Promise<number> {
           : null,
       confidentWrong: some.filter((row) => row.confidentWrong).length,
       reservedStarted: some.filter((row) => row.reservedStarted).length,
-      outsideHours: some.filter((row) => row.outsideHours).length,
+      startedKeptOff: some.filter((row) => row.startedKeptOff).length,
       notAskedAgain: some.filter((row) => row.notAskedAgain).length,
     };
   };

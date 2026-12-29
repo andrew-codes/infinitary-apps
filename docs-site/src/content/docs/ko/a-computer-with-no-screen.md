@@ -183,5 +183,8 @@ KWallet이나 KeePassXC를 사용한다면 Linux 컴퓨터에서 직접 저장�
   두 컴퓨터가 같은 개인 네트워크에 있는지, 그리고 3단계처럼 포트 47623이 허용되어 있는지 확인하세요.
 - **Infinitary가 멈췄는데 이유를 모르겠어요.**
   `infinitary status`가 마지막으로 멈춘 이유를 알려 주고, `infinitary start-at-boot`가 알려 준 로그가 나머지를 알려 줘요.
+- **아무도 앞에 없는 Mac에서 작업이 macOS를 기다려요.**
+  macOS는 그 Mac의 화면에서 묻고, 작업에는 그 질문이 표시돼요.
+  [macOS가 파일이나 폴더에 대해 물을 때](/ko/troubleshooting/#macos-asks-about-files-or-folders)를 보세요.
 
 [다른 컴퓨터](/ko/your-other-computers/)와 [문제 해결](/ko/troubleshooting/)도 보세요.

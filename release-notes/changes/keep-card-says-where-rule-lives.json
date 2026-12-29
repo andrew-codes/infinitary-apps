@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "keep-card-says-where-rule-lives",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Keeping a correction now says where the rule lives and who follows it",
+      "body": "When your first mate offers to keep a correction for future work, the card now says the app keeps it as a standing direction, not in your project's own documents, and who follows it for each Keep button. If a task is already writing the same rule into those documents, the card names that task and says whether the direction stays or retires once it merges. Your first mate is also told to leave out what only one task does once, such as its next step.",
+      "picture": {
+        "dark": "keep-card-says-where-rule-lives-dark.webp",
+        "light": "keep-card-says-where-rule-lives-light.webp",
+        "alt": "A Keep this for future work card saying the app keeps the rule as a standing direction, not in the project's own documents, and who follows it for Keep for Harbor and Keep everywhere"
+      },
+      "docsSite": [
+        "knowledge"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

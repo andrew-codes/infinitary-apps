@@ -8,6 +8,8 @@ import { failureOf } from "./failures";
 
 const API_VERSION = "2022-11-28";
 const REQUEST_TIMEOUT_MS = 30_000;
+/** The bucket github.com's attachment addresses redirect to; any other S3 host is refused. */
+const ATTACHMENT_STORAGE = /^github-production-user-asset-[0-9a-z]+\.s3\.amazonaws\.com$/;
 
 export type GitHubDownloadEnv = {
   base: string;
@@ -40,6 +42,31 @@ export class GitHubDownloads {
   }
 
   /**
+   * An attachment's bytes (`githubAttachmentUrl`), read with the sign-in at
+   * its own address, or at the same path on a stand-in. Its storage takes no
+   * sign-in: the address it redirects to is signed already.
+   */
+  async attachmentBytes(address: string, maxBytes: number, standIn?: string): Promise<Uint8Array> {
+    const token = await this.env.token();
+    if (!token)
+      throw new ForgeError("sign-in", notSignedInText(this.env.place, this.env.host ?? GITHUB_COM));
+    const { pathname } = new URL(address);
+    const url = new URL(standIn ? `${standIn.replace(/\/+$/, "")}${pathname}` : address);
+    const signal = requestSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+    return downloadAnswer(async () => {
+      const { response } = await this.signedGet(
+        { url, authenticated: true },
+        token,
+        pathname,
+        signal,
+        { attachment: true },
+      );
+      // i18n-exempt: names what a refusal is about, read by no person: the picture shows as its words
+      return await boundedBytes(response, maxBytes, "The attachment");
+    });
+  }
+
+  /**
    * The archive behind `path` read in parts (`ArchiveRanges`): the first
    * part follows the redirects as a whole download does, later parts go
    * straight to the storage it reached, and each part has its own request
@@ -60,7 +87,7 @@ export class GitHubDownloads {
           token,
           path,
           requestSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS)),
-          `bytes=${start}-${end - 1}`,
+          { range: `bytes=${start}-${end - 1}` },
         );
         at = { url: reached.url, authenticated: reached.authenticated };
         const { response } = reached;
@@ -86,20 +113,21 @@ export class GitHubDownloads {
   }
 
   /**
-   * One GET of a workflow download through GitHub's signed redirects: the
-   * sign-in goes only with the request to the API, and a next address must
-   * be GitHub's HTTPS storage. Answers the final response and where it came
-   * from, so a later part can go straight there.
+   * One GET of a workflow download, or of an attachment, through GitHub's
+   * signed redirects: the sign-in goes only with the first request, and a
+   * next address must be GitHub's HTTPS storage for that kind of file.
+   * Answers the final response and where it came from, so a later part can
+   * go straight there.
    */
   private async signedGet(
     from: { url: URL; authenticated: boolean },
     token: string,
     path: string,
     signal: AbortSignal,
-    range?: string,
+    { range, attachment }: { range?: string; attachment?: true } = {},
   ): Promise<{ response: Response; url: URL; authenticated: boolean }> {
     let { url, authenticated } = from;
-    const apiOrigin = new URL(this.env.base).origin;
+    const firstOrigin = attachment ? url.origin : new URL(this.env.base).origin;
     for (let hops = 0; hops <= 3; hops++) {
       const response = await fetchWithin(this.env.fetch, REQUEST_TIMEOUT_MS, this.env.place, url, {
         method: "GET",
@@ -109,8 +137,12 @@ export class GitHubDownloads {
           ...(authenticated
             ? {
                 Authorization: `Bearer ${token}`,
-                Accept: "application/vnd.github+json",
-                "X-GitHub-Api-Version": API_VERSION,
+                ...(attachment
+                  ? {}
+                  : {
+                      Accept: "application/vnd.github+json",
+                      "X-GitHub-Api-Version": API_VERSION,
+                    }),
               }
             : {}),
           ...(range ? { Range: range } : {}),
@@ -126,8 +158,10 @@ export class GitHubDownloads {
         const storage =
           next.protocol === "https:" &&
           (next.hostname.endsWith(".githubusercontent.com") ||
-            next.hostname.endsWith(".blob.core.windows.net"));
-        if (next.username || next.password || (next.origin !== apiOrigin && !storage)) {
+            (attachment
+              ? ATTACHMENT_STORAGE.test(next.hostname)
+              : next.hostname.endsWith(".blob.core.windows.net")));
+        if (next.username || next.password || (next.origin !== firstOrigin && !storage)) {
           throw new ForgeError("refused", "GitHub supplied an unsafe download address.");
         }
         url = next;
@@ -136,6 +170,9 @@ export class GitHubDownloads {
       }
       if (!response.ok) {
         await response.body?.cancel();
+        // An attachment's 401 or 404 speaks for that file alone, not for the sign-in.
+        if (attachment)
+          throw new ForgeError("refused", `GitHub answered ${response.status} for the attachment.`);
         if (authenticated && response.status === 401) this.env.onSignInRejected?.();
         if (response.status === 410)
           throw new ForgeError("not-found", "The workflow evidence has expired on GitHub.");
@@ -160,7 +197,7 @@ async function downloadAnswer<T>(run: () => Promise<T>): Promise<T> {
     if (caught instanceof ForgeError) throw caught;
     throw new ForgeError(
       "transient",
-      "Could not finish the workflow download from GitHub; try a fresh read.",
+      "Could not finish the download from GitHub; try a fresh read.",
     );
   }
 }

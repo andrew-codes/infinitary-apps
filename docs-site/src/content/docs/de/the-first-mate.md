@@ -92,7 +92,11 @@ Einige Schaltflächen bleiben auch dann dein eigener Klick: immer erlauben oder 
 Mit den Live-Modellen von Gemini und Nova Sonic, die nicht markieren, wo deine Redebeiträge beginnen, bleibt eine Schaltfläche, die auf deinen Klick wartet, dein Klick.
 Bei einem Anruf vom Telefon warten Schaltflächen, die die Einstellungen öffnen, dir den Browser einer Aufgabe übergeben oder über eine Anfrage zu Geheimnissen entscheiden, auf deinen Klick am Computer.
 Eine Karte, die du nach ihrem Titel nennst, kommt nach vorn, wo immer sie ist, auch wenn du sie beiseitegelegt hast oder sie in der Karte einer Automatisierung gezeigt wird.
+Du musst den Titel nicht genau sagen: Nenn die Karte mit deinen eigenen Worten, nach ihrer Aufgabe, dem Kürzel ihrer Aufgabe oder danach, wo sie liegt.
+Passen deine Worte zu mehr als einer Karte, fragt er, welche du meinst, und passt keine, sagt er das und nennt die nächstliegende.
 Bei einem Anruf vom Computer kannst du dir die Karten als Liste oder Stapel anzeigen lassen oder das Gespräch öffnen. Stehen die Ansichten nebeneinander, wechselt der Tastaturfokus in die gewünschte Spalte.
+Bei einem Anruf vom Computer kannst du auch einen Teil der Karte vor dir verlangen, etwa eine Überschrift, einen eingeklappten Abschnitt, eine Frage oder eine Abbildung: Dieser Teil rückt an den oberen Rand der Karte und klappt auf, falls er eingeklappt war.
+Nenn auch Worte daraus, und dein erster Offizier markiert sie. Er bewegt die Karte nur, wenn du etwas sehen möchtest, und fragt, welchen Teil du meinst, wenn zwei passen.
 Das klappt mit jedem Live-Sprachmodell außer GPT-Live, das nur spricht.
 
 Wähl zuerst ein Live-Sprachmodell unter Einstellungen → **Intelligenz** → **Live-Sprache**.
@@ -110,6 +114,21 @@ Seine Stimmen erscheinen, sobald dieser Schritt erledigt ist.
 Deine erste Wahl bei jedem Anbieter zeigt, was an ihn geht und wer den Anruf abrechnet.
 Danach folgt auf jede Wahl ein kurzer Testanruf, und das Modell bleibt nur gewählt, wenn dieser Anruf klappt; bleibt es nicht gewählt, sagt die Zeile darunter, warum.
 **Anrufe aus** oben in der Liste vergisst die Wahl.
+
+Unter der gewählten Stimme legt **So klingt es** fest, wie Anrufe klingen:
+
+- **Stimme**: eine der eigenen Stimmen dieses Modells. Die erste ist die, die Anrufe bisher verwendet haben.
+- **Tempo**: Langsamer, Standard oder Schneller.
+- **Warten vor der Antwort**: Standard, oder Länger, wenn du mitten im Gedanken innehältst.
+
+**Anhören** neben **Stimme** spielt ein paar Sekunden dieser Stimme im gewählten Tempo ab.
+Beim ersten Mal verbraucht jede Stimme und jedes Tempo ein paar Sekunden eines Anrufs; die Hörprobe bleibt auf dem Computer, auf dem dein erster Offizier lebt, erneutes Anhören kostet also nichts.
+
+Bei Standard klingen Anrufe wie bisher.
+Eine Stimme ohne Einstellung für ihr Tempo wird in ihren Anweisungen gebeten, das Tempo zu halten, und eine Stimme ohne Einstellung dafür, wie lange sie wartet, sagt das unter ihrer Zeile.
+Eine Änderung erreicht einen laufenden Anruf bei seiner nächsten Pause, und du kannst auch deinen ersten Offizier darum bitten, zum Beispiel „sprich bei Anrufen ab jetzt etwas langsamer“.
+Wenn du im Anruf darum bittest, sagt Gemini 4 Live manchmal zu und ändert nichts; stell bei dieser Stimme **Tempo** in den Einstellungen ein oder schreib deinem ersten Offizier die Bitte.
+Lehnt ein Anbieter eine Einstellung ab, läuft der Anruf mit Standard weiter, und die Zeile unter der Stimme sagt, welche Einstellung er abgelehnt hat.
 
 Zum Anrufen drück auf das Telefonsymbol am Ende des leeren Nachrichtenfelds oder drück ⌥⌘C (Ctrl+Alt+C unter Linux und Windows).
 Während der Anruf läuft:

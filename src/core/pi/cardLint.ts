@@ -14,6 +14,7 @@ import {
   cardQuestions,
   openingOptions,
   optionValue,
+  questionForms,
   selectOptions,
 } from "@shared/cardQuestions";
 import {
@@ -23,10 +24,11 @@ import {
   settleEffectOf,
 } from "@shared/cards";
 import { hasHook } from "@shared/codeNames";
+import { asksSecondRead } from "@shared/reviewAdvice";
 import type { Rigor } from "@shared/rigor";
 import { tradeoffProblem } from "@shared/tradeoffChart";
 import { ElementType, parseDocument } from "htmlparser2";
-import { seatTool, seatWords } from "../axi/appToolWords";
+import { inSeatCommands, seatTool } from "../axi/appToolWords";
 import { languageCompletionHeadings } from "../prompts/captainLanguage";
 import type { EmittedCard } from "./cardTool";
 
@@ -55,6 +57,8 @@ import type { EmittedCard } from "./cardTool";
  *   and rewrote correct content four times (contract v2.0);
  * - consent: an action never carries the host's own effect, and one that
  *   reads like a merge declares the settle it claims;
+ * - consent: a discard sits on one button that cannot be meant as an answer
+ *   or a no (#3161, `discardRefusal`);
  * - consent: a decision that is not a preview asks a required radio,
  *   checkbox or select question unpicked, its recommendation only marked
  *   (contract 4.56), and ends each question with options with a Something
@@ -122,6 +126,38 @@ function fakeSettleRefusal(actions: EmittedCard["actions"]): string | undefined 
 }
 
 /**
+ * Consent (#3161): a card sent both the captain's answers and their Not now
+ * into a discard, so either press ended the task. Read from the declared
+ * effects and the body's named fields alone, never from a label: a discard on
+ * two buttons leaves no way past it, one on the button marked `declines` runs
+ * on a no, and one on the default of a card that asks questions takes the
+ * answers with it.
+ */
+export function discardRefusal(card: Pick<ShapedCard, "body" | "actions">): string | undefined {
+  const discards = card.actions.filter((action) => settleEffectOf(action));
+  const discard = discards[0];
+  if (!discard) return undefined;
+  // i18n-exempt: a refusal served to the authoring model alone, which stays English
+  const passes =
+    "Give the buttons that send answers or say no no effect, so the click returns to you, and put settle discard on one button of its own that is neither, only when you are asking the captain to drop the task's work; the app asks them once more before it runs.";
+  if (discards.length > 1) {
+    // i18n-exempt: a refusal served to the authoring model alone, which stays English
+    return `${discards.length} actions carry settle discard (${discards
+      .map((action) => action.id)
+      .join(", ")}), and each would end the task and drop its work. ${passes}`;
+  }
+  if (discard.declines) {
+    // i18n-exempt: a refusal served to the authoring model alone, which stays English
+    return `action "${discard.id}" is marked declines and carries settle discard, so saying no to the card would end the task and drop its work. ${passes}`;
+  }
+  if (discard.default && questionForms(card.body).length > 0) {
+    // i18n-exempt: a refusal served to the authoring model alone, which stays English
+    return `action "${discard.id}" is the default of a card that asks questions and carries settle discard, so sending the answers would end the task and nobody would act on them. ${passes}`;
+  }
+  return undefined;
+}
+
+/**
  * A product fact (D-9): how many actions a decision gives (CARD_MECHANICS:
  * "A decision gives 2 or 3 actions"). One is no choice - the app's Decline
  * (`withAppDecline`) is a way to say no, not an alternative, and it is
@@ -135,9 +171,9 @@ const DECISION_ACTIONS_MAX = 3;
 
 function decisionActionsRefusal(all: EmittedCard["actions"]): string | undefined {
   // The host's Review carefully rides beside its merge and discard
-  // (INF-562), and its Critique beside a ready plan's choices (#426): each
-  // is the app's offer, never a choice the author counts.
-  const actions = all.filter((action) => !action.care && !action.critique);
+  // (INF-562), its Critique beside a ready plan's choices (#426) and its
+  // Advise beside a review finding's: each is the app's offer, never a choice the author counts.
+  const actions = all.filter((action) => !action.care && !asksSecondRead(action));
   const count = actions.length;
   if (count >= DECISION_ACTIONS_MIN && count <= DECISION_ACTIONS_MAX) return undefined;
   const given = `a decision gives ${DECISION_ACTIONS_MIN} or ${DECISION_ACTIONS_MAX} actions, and this one gives ${count} (${actions
@@ -196,7 +232,7 @@ function passwordFieldRefusal(body: string): string | undefined {
       return walk(node.children ?? []);
     });
   return walk(parseDocument(body).children as DomNode[])
-    ? seatWords(PASSWORD_FIELD_REFUSAL)
+    ? inSeatCommands(PASSWORD_FIELD_REFUSAL)
     : undefined;
 }
 
@@ -794,6 +830,8 @@ export function lintCardShape(card: ShapedCard): string | undefined {
         .map((action) => action.id)
         .join(", ")}); keep default only on the step you would take.`;
     }
+    const discard = discardRefusal(card);
+    if (discard) return discard;
   }
 
   // A product fact: the app's own box owns its answer's name, in a preview too.
@@ -892,7 +930,7 @@ export const NOTE_NAMES_TASK_REFUSAL =
 /** A typed fact: a related task must name a record. */
 export function unknownRelatedRefusal(ref: string): string {
   // i18n-exempt: served to the first mate in English
-  return `unknown related task "${ref}"; use a task id or key from the about line, the context's crew or open cards, ${seatTool("crew_status")}, or ${seatWords("the tasks tool")}.`;
+  return `unknown related task "${ref}"; use a task id or key from the about line, the context's crew or open cards, ${seatTool("crew_status")}, or ${inSeatCommands("the tasks tool")}.`;
 }
 
 /**
@@ -977,7 +1015,7 @@ export function lintFirstmateCard(card: EmittedCard, context: CardLintContext): 
   // (INF-2714); its tasks ride `related`, each of which must name a record.
   if (card.taskId && context.taskExists && !context.taskExists(card.taskId)) {
     // i18n-exempt: served to the first mate in English
-    return `unknown task_id "${card.taskId}"; use a task id from the about line, the context's crew or open cards, ${seatTool("crew_status")}, or ${seatWords("the tasks tool")}.`;
+    return `unknown task_id "${card.taskId}"; use a task id from the about line, the context's crew or open cards, ${seatTool("crew_status")}, or ${inSeatCommands("the tasks tool")}.`;
   }
   if (
     card.actions.length === 0 &&

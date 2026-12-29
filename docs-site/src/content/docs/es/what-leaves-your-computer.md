@@ -33,6 +33,13 @@ Nada más de tu proyecto va con ellas.
 Desactiva **Generación de imágenes** en Ajustes → **Inteligencia** y no sale nada.
 Consulta [Generación de imágenes](/es/subscriptions-and-quota/#image-generation).
 
+## Vídeos que crea tu tripulación {#videos-your-crew-makes}
+
+Cuando un tripulante crea un vídeo, su indicación y la imagen inicial que nombra, si la hay, salen hacia xAI a través de tu suscripción de Grok, y el vídeo vuelve.
+Nada más de tu proyecto va con ellas.
+Desactiva **Generación de vídeos** en Ajustes → **Inteligencia** y no sale nada.
+Consulta [Generación de vídeos](/es/subscriptions-and-quota/#video-generation).
+
 ## Tus proyectos van donde se alojan {#your-projects-go-where-they-live}
 
 Un tripulante trabaja en una copia de trabajo de tu proyecto en tu computadora.
@@ -47,6 +54,9 @@ Las computadoras y los teléfonos que agregas hablan con la computadora donde vi
 Configuración → **Dispositivos** dice cómo la encuentran.
 **Por internet** dice «Nunca. Infinitary no abre esta computadora a internet».
 
+Cuando activas las notificaciones en un navegador que vinculaste, tu computadora envía el título y las primeras palabras de cada tarjeta nueva al servicio de notificaciones de ese navegador, operado por Google, Mozilla, Microsoft o Apple.
+Van cifradas de extremo a extremo, así que solo ese navegador puede leerlas: el servicio sabe que llegó una, pero nunca lo que dice.
+
 Un inicio de sesión que escribes para otra computadora va a esa computadora una vez.
 La computadora donde vive tu primer oficial no guarda ninguna copia.
 Consulta [Tus otras computadoras](/es/your-other-computers/).
@@ -56,6 +66,7 @@ Consulta [Tus otras computadoras](/es/your-other-computers/).
 Cuando presionas **Crear enlace** o **Actualizar enlace** en el panel para compartir de una tarjeta, esa tarjeta sale hacia nuestro servicio para compartir, sellada en tu computadora con una clave que forma parte del enlace, así que no podemos leerla.
 Solo lleva lo que el panel te mostró: lo que ocultaste sigue oculto, y el hilo, la tarea y los archivos adjuntos se quedan en tu computadora.
 Los votos y las notas de la página se sellan de la misma forma, y tu computadora los vuelve a leer para mostrarlos en la tarjeta.
+La excepción son la imagen y el título que el panel muestra en **Vista previa en publicaciones y chats**: quien vea el enlace los ve, y nuestro servicio para compartir puede leerlos mientras responde a una solicitud del enlace.
 **Terminar enlace** lo borra todo.
 Consulta [Compartir una tarjeta como enlace](/es/share-a-card/).
 
@@ -130,15 +141,17 @@ Esa búsqueda no envía ningún contenido tuyo ni ningún identificador.
 La primera búsqueda de cada día, y la primera de cada mes, también dicen que son la primera, para que Infinitary Labs pueda contar cuántas computadoras usan Infinitary.
 Esto ocurre diga lo que diga el interruptor **Diagnósticos**, y una copia instalada con Homebrew no lo envía.
 Solo descarga una versión nueva cuando eliges actualizar.
+Si esa descarga va lenta o se corta, Infinitary puede obtener el mismo archivo de GitHub, que entonces ve la dirección de internet de la que proviene la solicitud, como cualquier sitio web.
 También puedes presionar **Buscar actualizaciones** tú mismo.
 Consulta [Actualizar y quitar Infinitary](/es/update-and-remove/).
 
 ## Paneles y manuales compartidos {#shared-panels-and-runbooks}
 
-Infinitary lee una vez al día la lista pública de paneles y manuales que la gente comparte, un solo archivo en GitHub, y otra vez cuando pides agregar uno.
-La solicitud es igual desde todas las computadoras: no lleva cuenta, ID ni recuento, ni nada sobre ti o tu trabajo.
+Infinitary lee una vez al día la lista pública de paneles y manuales que la gente comparte, un solo archivo en GitHub, y otra vez cuando abres **Comunidad** en Configuración o pides agregar uno.
+La solicitud indica la versión de la lista que ya tiene, así que una lista sin cambios no se envía de nuevo.
+No lleva cuenta, ID ni recuento, ni nada sobre ti, tu trabajo o lo que buscas.
 GitHub ve la dirección de internet de la que proviene, como cualquier sitio web.
-Cuando pides agregar uno de la lista, sus archivos vienen del repositorio público de su autor en GitHub.
+Cuando abres uno en la lista o pides agregarlo, sus archivos vienen del repositorio público de su autor en GitHub.
 
 ## Dictado {#dictation}
 
@@ -147,11 +160,20 @@ La primera vez que lo usas, pregunta antes de una descarga única de su modelo d
 Aunque tu primer oficial se ejecute en otra computadora, el audio no sale de la computadora en la que dictas.
 Cada computadora tiene su propia tecla de dictado, su propio interruptor y su propio modelo de voz.
 
+## Una tarjeta que usa tu cámara o tu micrófono {#a-card-that-uses-your-camera-or-microphone}
+
+Lo que una tarjeta ve u oye con una cámara o un micrófono que permitiste se queda en esa computadora hasta que presionas algo en la tarjeta.
+Al presionar, puede enviarse un poco de eso como parte de tu respuesta, como una puntuación, un movimiento o un momento de sonido.
+Va a tu primer oficial o al tripulante que escribió la tarjeta, y por tanto al proveedor a través del que piensan.
+Consulta [Una tarjeta que usa tu cámara o tu micrófono](/es/cards-and-decisions/#a-card-that-uses-your-camera-or-microphone).
+
 ## Llamadas con tu primer oficial {#calls-with-your-first-mate}
 
-Una llamada es la única vez que tu voz sale de tu computadora.
-Mientras dura una llamada que iniciaste, lo que dices, el título, el texto y las opciones de la tarjeta que tienes delante, y las respuestas habladas de tu primer oficial van al modelo de voz en vivo que elegiste, con tu propio inicio de sesión o tu clave: a xAI para Grok Voice, a Google para Gemini, a OpenAI para GPT-Live y GPT-Realtime, a Amazon para Nova Sonic, o a OpenRouter, que los pasa a xAI.
+Una llamada envía tu voz mientras hablas.
+Mientras dura una llamada que iniciaste, lo que dices, el título, el texto y las opciones de la tarjeta que tienes delante, el título, el título de la tarea y la clave de la tarea de cada una de tus tarjetas abiertas, y las respuestas habladas de tu primer oficial van al modelo de voz en vivo que elegiste, con tu propio inicio de sesión o tu clave: a xAI para Grok Voice, a Google para Gemini, a OpenAI para GPT-Live y GPT-Realtime, a Amazon para Nova Sonic, o a OpenRouter, que los pasa a xAI.
+GPT-Live, que solo habla, no recibe la lista de tus tarjetas abiertas.
 Elegir un modelo también hace una breve llamada de prueba, que envía palabras fijas, no tu voz.
+**Escuchar**, en los ajustes de la voz, también envía palabras fijas, no tu voz, y solo la primera vez con cada voz y ritmo.
 No se envía nada hasta que aceptas la pantalla de aprobación de ese proveedor en Configuración → **Inteligencia** → **Voz en vivo**.
 Una llamada desde tu teléfono o tableta envía tu voz a tu computadora por la misma conexión que el resto de su trabajo ([Tus otras computadoras y tu teléfono](#your-other-computers-and-your-phone)), y tu computadora la reenvía.
 Infinitary guarda como texto en tu computadora las palabras oídas y dichas, y nunca guarda el sonido.
@@ -198,6 +220,16 @@ Tu clic en **Enviar comentarios** la publica, públicamente, con tu propia cuent
 - Antes de tu clic, una sola cosa va a GitHub: una búsqueda de incidencias parecidas, cuyas palabras pasan la misma comprobación.
 
 Consulta [Obtener ayuda](/es/get-help/#send-feedback-from-the-app).
+
+## Un panel o manual que compartes {#a-panel-or-runbook-you-share}
+
+Compartir es algo que empiezas tú: pulsa **Compartir** en un panel o manual que hiciste, o pídeselo a tu primer oficial.
+Una tarjeta muestra cada archivo, la ficha y la cuenta de GitHub, y tu clic en **Compartir públicamente** los publica para que cualquiera los lea.
+
+- Los archivos van a un repositorio público tuyo en GitHub, y un pull request los incluye en el proyecto público de Infinitary.
+- Tu cuenta de GitHub también recibe una copia de ese proyecto, que GitHub necesita para el pull request.
+- Infinitary detiene lo que contenga una clave, una ruta a tu carpeta personal o un dato personal que conoce, salvo que digas que ese dato debe ser público.
+- Antes de tu clic, Infinitary solo lee de GitHub: tu cuenta, tu repositorio con ese nombre y las fichas que ya están allí.
 
 ## Una denuncia que envías desde tu teléfono {#a-report-you-send-from-your-phone}
 

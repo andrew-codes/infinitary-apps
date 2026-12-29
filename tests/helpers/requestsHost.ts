@@ -38,6 +38,9 @@ export class RequestsHost extends FakeForge {
       upload: async (): Promise<never> => {
         throw new Error("No upload expected");
       },
+      download: async (): Promise<never> => {
+        throw new Error("No download expected");
+      },
     };
   }
 

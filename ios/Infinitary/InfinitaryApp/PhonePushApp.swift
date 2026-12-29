@@ -3,7 +3,6 @@ import InfinitaryKit
 import SwiftUI
 import UIKit
 import UserNotifications
-import WidgetKit
 
 /// INF-4794: the app's side of card pushes (docs/ios.md, "Card pushes"). iOS hands the push address, the relay's
 /// grant and each notification's tap to this delegate, which passes them to `PhonePushes` on the model it owns.
@@ -12,7 +11,7 @@ import WidgetKit
 
     override init() {
         super.init()
-        model.pushes = PhonePushes.live()
+        model.pushes = PhonePushes.live(record: model.glance)
         // INF-7418: the Shortcuts actions reach the one model, so an action run in the background uses the app's session.
         let model = model
         AppDependencyManager.shared.add(dependency: model)
@@ -84,7 +83,7 @@ import WidgetKit
 extension PhonePushes {
     /// The real effects, or nil in an isolated phone check that did not ask for pushes, so no system question
     /// covers its journeys and no check reaches the relay.
-    static func live() -> PhonePushes? {
+    static func live(record: PhoneGlanceWriter) -> PhonePushes? {
         let environment = ProcessInfo.processInfo.environment
         let isolated = environment["INFINITARY_ISOLATED_PHONE_TEST"] == "1"
         if isolated, environment["INFINITARY_TEST_PUSH"] != "1" { return nil }
@@ -136,9 +135,7 @@ extension PhonePushes {
             now: { Date() },
             // INF-7419: a withdrawal arrives here, not in the notification part, so the app writes its facts to the
             // widget's push slot; a write the Keychain refuses, such as before the first unlock, waits for the next push.
-            glance: { glance in
-                if (try? PhoneGlanceStore.keepPushed(glance)) == true { WidgetCenter.shared.reloadAllTimelines() }
-            })
+            glance: { record.pushed($0) })
         let profile = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) }
         let pushes = PhonePushes(effects: effects, environment: PhonePush.environment(profile: profile))
         made.pushes = pushes

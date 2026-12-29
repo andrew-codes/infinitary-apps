@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "local-merges-take-turns",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Two local merges at once both go in",
+      "body": "In a project that lives only on your computer, merging two finished tasks at nearly the same moment now merges both, one after the other. Before, the second could fail or leave half its changes in your project folder, which then blocked every later merge there. A merge that is refused now leaves the folder as it was, or says so when it could not put it back. A folder an earlier version left with half a change still needs cleaning by hand.",
+      "noPicture": "The change is in when and how git runs; no view changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

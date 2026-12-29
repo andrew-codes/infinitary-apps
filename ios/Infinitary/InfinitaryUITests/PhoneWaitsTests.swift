@@ -49,6 +49,19 @@ import XCTest
         print("Missing native completion file: result=\(result), wall=\(elapsed)s, cap=\(phoneRequestBudget(budget))s")
     }
 
+    func testASlowReadWaitEndsNearItsBudget() async throws {
+        // Read once a second, a wait that counted 50 ms of each pause ended at its 20 times cap, 10 s here. Under load
+        // the clock counts the processors' share, so the wait may stretch toward the cap but ends before its last pause.
+        let budget: TimeInterval = 0.5
+        let started = ProcessInfo.processInfo.systemUptime
+        var reads = 0
+        let last = try await readPhoneUntil(budget, interval: 1, read: { reads += 1; return reads }, until: { _ in false })
+        let elapsed = ProcessInfo.processInfo.systemUptime - started
+        XCTAssertEqual(last, reads, "The wait returns its last reading for the journey's failure message")
+        XCTAssertLessThan(elapsed, phoneRequestBudget(budget) - 1, "A wait read once a second must end near its budget, not at its cap")
+        print("Slow read wait: budget=\(budget)s, wall=\(elapsed)s, reads=\(reads)")
+    }
+
     func testFrozenClockStillExpiresAtTheWallCap() {
         let budget: TimeInterval = 0.1
         var clock = PhoneWaitDeadline(budget, graded: false)

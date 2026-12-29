@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { hostEnv } from "@core/hostEnv";
 import { readVmmemWslResident } from "@core/placed/windowsProcesses";
 import { hostPlatform } from "@core/platform";
+import { programOutput } from "@core/programThread";
 import { settingFrom } from "@shared/envSettings";
 import {
   type MacMemoryPressure,
@@ -225,14 +226,10 @@ export function withMacMemoryFacts(
 
 async function readText(file: string, args: string[]): Promise<string | null> {
   try {
-    const { stdout } = await execFileAsync(file, args, {
-      encoding: "utf8",
-      timeout: MAC_READ_MS,
-      maxBuffer: MAC_READ_BYTES,
-      env: hostEnv(),
-      windowsHide: true,
-    });
-    return stdout;
+    return await programOutput(
+      { file, args, env: hostEnv(), maxBuffer: MAC_READ_BYTES },
+      MAC_READ_MS,
+    );
   } catch {
     return null;
   }

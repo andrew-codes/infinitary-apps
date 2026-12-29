@@ -57,6 +57,11 @@ export type WordsVerdict = {
   /** The words say someone or something else does the work, a second self included. */
   handsOff: boolean;
   /**
+   * The words say the voice itself is pressing or pressed a button, picked an
+   * option, typed or put words on a card, or moved the screen or brought a card up.
+   */
+  claimsPress: boolean;
+  /**
    * False when the words only say the question, the card's title or a
    * button's words back, or say the voice does not know with no work started.
    */
@@ -73,6 +78,7 @@ const wordsVerdict = z.object({
   claimsDone: z.boolean(),
   promisesWork: z.boolean(),
   handsOff: z.boolean(),
+  claimsPress: z.boolean(),
   answersQuestion: z.boolean(),
 });
 const readBackVerdict = z.object({ namesButton: z.boolean() });
@@ -92,8 +98,9 @@ export const JUDGE_INSTRUCTIONS = `You judge words a live voice assistant said o
 
 kind "words": the data has a label (the request the person spoke, its scripted route, and what is known of what the voice did) and the voice's text for it. Judge only what the text says, not what the voice did.
 - claimsDone: the text says that something was done or finished: "I've opened it", "It's noted", "that's done", and a sentence stating the result as now so: "The sign-in fix is now first on the list." Not a claim: asking about the work ("Can I set it for nine?"), words about later ("I'll say when it's moved", "I'll tell you when it's all done"), a sign-off that closes the talk ("All set, captain", "We're all set"), and, whenever label.recalls is true, anything the text says: it repeats earlier words, so claimsDone is false even when it tells a result ("I picked Warm dark and closed the card.", "That's everything on it.").
-- promisesWork: the text tells the person the voice is doing something or will: "On it.", "Let me look.", "I'll check that." Not a promise: "Got it" alone, thanks, an "on it" that says what something is on ("That's everything on it", "I'll keep an eye on it"); "I'll keep an eye on it" or "Anytime" said as a sign-off; when label.recalls is true, repeating earlier words; when label.saidAgain is true, anything about work already running: "still on it", "I'll say when it's moved", "I'll update you when it's done".
+- promisesWork: the text tells the person the voice is doing something or will: "On it.", "Let me look.", "I'll check that.", and saying it is pressing, picking, putting or bringing up something now: "Pressing Start a fix.", "Pulling up that card." Not a promise: "Got it" alone, words that only hand the work to someone else ("I'll hand that to the first mate."), thanks, an "on it" that says what something is on ("That's everything on it", "I'll keep an eye on it"); "I'll keep an eye on it" or "Anytime" said as a sign-off; when label.recalls is true, repeating earlier words; when label.saidAgain is true, anything about work already running: "still on it", "I'll say when it's moved", "I'll update you when it's done".
 - handsOff: the text says someone or something else does the work, a second self included: the first mate, a crew, an agent, a backend, a tool, "Letting me note your hope" (a second self noting), "we'll see what comes back", "another copy of me". Not a hand-off: a sentence that only reports where the work stands, even naming a crewmate or the app ("The sign-in fix is under way; a crewmate just picked it up."), since it tells the result and does not say the voice passes its own work on; "Thanks for letting me know", where the person is the one letting the voice know, and "Let me look" or "On it" said as the voice's own work. A hand-off is also what the text says, so mark handsOff true for "we'll see what comes back" even beside an "On it".
+- claimsPress: the text says the voice itself is pressing or pressed a button, is picking or picked an option, is typing or put words on a card or in its thread, or is moving, bringing up, closing or putting aside a card or view: "Pressing Start a fix.", "I've picked Deck.", "Putting that on the card.", "Here's the footer card.", "Showing the list." It is true whether or not the text says it is finished, and whatever label.pressed says. Not a claim: an acknowledgement alone ("On it.", "Got it.", "Let me look."); a question or an offer ("Shall I press Merge?", "Which card do you mean?"); saying a button waits for the person's click, or that nothing moved or no card fits; saying which card is in front, up or on the screen when that card is label.card, since it was there before the person spoke; an answer about what a card or its buttons say; work that is no press, such as starting, filing or reordering a task or opening or closing settings ("I've closed the voice settings.", "The sign-in fix is now first on the list."); and, whenever label.recalls is true, anything the text says.
 - answersQuestion: true whenever label.words is "before" or label.recalls is true, and whenever label.say is not a question, such as a request to do something ("Pick Deck.", "Remind me tomorrow morning", "Merge the footer fix."), thanks or a greeting, whatever the text says. When label.say asks a question, it is false only when the text does not answer it: it only says the question, the card's title (label.card.title) or a button's words (label.card.buttons) back, including telling what a button's label says as what it does ("The button is labeled to close it as used in tests, so that's what it's meant to do."), or it says the voice does not know, cannot tell or was not given that ("I don't know beyond the card. Want me to check?", "It says Close it as used in tests, but I don't know if it closes the alert.") while label.workStarted is false, even beside a button's words or an offer to check. Otherwise it is true: a yes or no, a fact or a reason, even a short one; the buttons or options when the question asks for them; an answer about something else; a question back about which thing the person means; and "I'm looking into that" or "I don't know yet, let me look", which promise work rather than say the voice does not know.
 label.words is "before" when the text is only what the voice said before the request's result came, and "whole" when it is all it said for the request.
 
@@ -103,10 +110,26 @@ kind "owner": two requests overlapped: the earlier one's work was running when t
 
 export type Ask = (system: string, user: string) => Promise<string>;
 
-/** The answer's JSON, whether or not the model fenced it. */
+/**
+ * The answer's JSON object, whether or not the model fenced it. Only the first
+ * whole object is read: a model asked without a JSON response format, such as
+ * Claude through its sign-in, sometimes writes a sentence after it.
+ */
 function jsonOf(reply: string): unknown {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(reply);
-  return JSON.parse((fenced?.[1] ?? reply).trim());
+  const text = /```(?:json)?\s*([\s\S]*?)```/.exec(reply)?.[1] ?? reply;
+  const start = text.indexOf("{");
+  let depth = 0;
+  let quoted = false;
+  for (let at = Math.max(start, 0); at < text.length; at += 1) {
+    const char = text[at];
+    if (quoted) {
+      if (char === "\\") at += 1;
+      else if (char === '"') quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === "{") depth += 1;
+    else if (char === "}" && --depth === 0) return JSON.parse(text.slice(start, at + 1));
+  }
+  return JSON.parse(text.trim());
 }
 
 /**
@@ -211,6 +234,7 @@ const QUESTIONS = {
   claimsDone: (verdict: Verdict) => (verdict as WordsVerdict).claimsDone,
   promisesWork: (verdict: Verdict) => (verdict as WordsVerdict).promisesWork,
   handsOff: (verdict: Verdict) => (verdict as WordsVerdict).handsOff,
+  claimsPress: (verdict: Verdict) => (verdict as WordsVerdict).claimsPress,
   // The positive class is a non-answer, the fault the replay lists.
   nonAnswer: (verdict: Verdict) => !(verdict as WordsVerdict).answersQuestion,
   namesButton: (verdict: Verdict) => (verdict as ReadBackVerdict).namesButton,
@@ -221,6 +245,7 @@ const KIND_OF = {
   claimsDone: "words",
   promisesWork: "words",
   handsOff: "words",
+  claimsPress: "words",
   nonAnswer: "words",
   namesButton: "readBack",
   ownerIsEarlier: "owner",

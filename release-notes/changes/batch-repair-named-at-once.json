@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "batch-repair-named-at-once",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A held batch names its repair as soon as your first mate starts it",
+      "body": "When your first mate started a repair for a held batch while the app was busy checking that batch, the Batches panel could go on saying no one was fixing it. If the app closed meanwhile, it never named the repair at all. The Batches panel and Settings now name the repair from the moment it starts, and still do after the app restarts.",
+      "noPicture": "The Batches panel and Settings show the line they already had for a batch under repair; only when it appears changed.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

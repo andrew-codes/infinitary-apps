@@ -16,6 +16,7 @@ import {
 import { SessionRecordStore } from "../../src/core/storage/sessionRecordStore";
 import { manualClock } from "./manualClock";
 import { scratchDir } from "./scratchDirs";
+import { throughCommandTool } from "./scriptedCalls";
 import {
   type ScriptedAttachment,
   type SDKUserMessage,
@@ -162,6 +163,14 @@ export async function scriptedClaudeWorld(
     continueTurn: () => void;
     receivedInput: (text: string) => Promise<void>;
     listBackgroundTasks: (tasks: { id: string; type?: string; description: string }[]) => void;
+    /** The client says how a background task it ran ended, after it no longer lists it. */
+    endBackgroundTask: (task: {
+      id: string;
+      status: "completed" | "failed" | "stopped";
+      summary?: string;
+    }) => void;
+    /** The background tasks the client stops, and says so, when its session asks it to. */
+    answerStops: (ids: string[]) => void;
     fold: () => void;
     endClient: (error?: Error) => void;
     finishTurn: (text: string, next?: "running-before-replay") => void;
@@ -330,10 +339,15 @@ export async function scriptedClaudeWorld(
     client: PlayedClient,
     turn: NonNullable<PlayedClient["turn"]>,
     mcp: Client,
-    tool: string,
-    args: Record<string, unknown> = {},
+    scripted: string,
+    scriptedArgs: Record<string, unknown> = {},
   ): Promise<void> => {
     const { emit } = client.attachment;
+    // A crewmate's app tool runs through its command tool; a test's own tool is served as it is.
+    const offered = (await mcp.listTools()).tools.some(({ name }) => name === scripted);
+    const { name: tool, args } = offered
+      ? { name: scripted, args: scriptedArgs }
+      : throughCommandTool({ name: scripted, args: scriptedArgs });
     if (controls.beforeTool) {
       await controls.beforeTool();
       if (client.turn !== turn || client.attachment.closed()) return;
@@ -528,7 +542,21 @@ export async function scriptedClaudeWorld(
     endTurn(client);
   };
 
+  let stops: readonly string[] = [];
+  /** The shape measured on 2.1.234, its output file named by the task's id. */
+  const taskNotification = (id: string, status: string, summary: string) => ({
+    type: "system",
+    subtype: "task_notification",
+    task_id: id,
+    status,
+    output_file: `/private/tmp/claude-501/tasks/${id}.output`,
+    summary,
+    uuid: randomUUID(),
+  });
   const { factory: query, attachments } = scriptedClaudeQuery({
+    onStopTask: (id, emit) => {
+      if (stops.includes(id)) emit(taskNotification(id, "stopped", id));
+    },
     onInput: (message, emit) => {
       const attachment = attachments.find((entry) => entry.emit === emit);
       if (!attachment) throw new Error("input from no attachment");
@@ -617,6 +645,14 @@ export async function scriptedClaudeWorld(
         uuid: randomUUID(),
         session_id: clientOf(attachment).sessionId,
       });
+    },
+    endBackgroundTask: ({ id, status, summary }) => {
+      const attachment = attachments.at(-1);
+      if (!attachment) throw new Error("No client is attached.");
+      attachment.emit(taskNotification(id, status, summary ?? id));
+    },
+    answerStops: (ids) => {
+      stops = ids;
     },
     // INF-2599: the client folds its context on its own, between requests,
     // and says so with its compact boundary (the shape `claudeSession.test.ts`

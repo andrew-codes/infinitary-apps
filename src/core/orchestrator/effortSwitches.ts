@@ -23,7 +23,6 @@ export type EffortSwitchesDeps = {
     | "resumeTask"
     | "deliverPendingToTask"
     | "carryOn"
-    | "laneHeld"
     | "stopForSwitch"
     | "disposed"
     | "broadcastCrewCounts"
@@ -332,7 +331,7 @@ export class EffortSwitches {
           feed: true,
           ...(record.model ? { reasoning: { model: record.model, reasoning: served } } : {}),
         });
-        if (carrying.has(taskId) && !host.laneHeld(taskId)) host.carryOn(runtime);
+        if (carrying.has(taskId)) host.carryOn(runtime);
         else host.deliverPendingToTask(runtime);
         return;
       }
@@ -378,7 +377,7 @@ export class EffortSwitches {
         feed: true,
         ...(opened && model ? { reasoning: { model, reasoning: opened } } : {}),
       });
-      if (carrying.has(taskId) && !host.laneHeld(taskId)) host.carryOn(resumed);
+      if (carrying.has(taskId)) host.carryOn(resumed);
       else host.deliverPendingToTask(resumed);
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : String(caught);

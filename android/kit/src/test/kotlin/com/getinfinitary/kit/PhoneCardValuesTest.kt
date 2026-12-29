@@ -116,4 +116,50 @@ class PhoneCardValuesTest {
         assertEquals("Settled by your reply", settled("crewmate"))
         assertEquals("Settled by your reply", settled("firstmate"))
     }
+
+    /** A card list as the computer pushes it, each card under its id with a title and one button its body has the fact of. */
+    private fun pushed(titles: Map<String, String>): String {
+        val mark = escaped("""[{"text":"Apply","said":{"m":"projectsMoveApply"}}]""")
+        val cards = titles.map { (id, title) ->
+            PhoneJson.obj(
+                "id" to JsonPrimitive(id), "title" to JsonPrimitive(title), "author" to JsonPrimitive("firstmate"),
+                "body" to JsonPrimitive("<template ${PhoneContract.cardWordsMark}=\"$mark\"></template>" + "<p>shop-kit moves.</p>".repeat(400)),
+                "actions" to JsonArray(listOf(PhoneJson.obj("id" to JsonPrimitive("apply"), "label" to JsonPrimitive("Apply")))),
+            )
+        }
+        return PhoneJson.write(PhoneJson.obj("t" to JsonPrimitive("push"), "seq" to JsonPrimitive(4), "channel" to JsonPrimitive("inf:cards"), "payload" to JsonArray(cards)))
+    }
+
+    /**
+     * INF-17652's approved plan, as the iPhone's `aPushedCardsWordsAreWorkedOutOnceAndOffTheMainThread`: "work out card
+     * titles, buttons and endings once per card value and language". Finding them searches the card's whole body, so the
+     * frame's own decoding, off the UI thread, does it, and a page only reads them back.
+     */
+    @Test fun aPushedCardsWordsAreWorkedOutOnceWhereItIsRead() {
+        val cards = PhoneFrame.read(pushed(mapOf("a" to "Move shop-kit?", "b" to "Move the pier?")), emptyMap()).cards()
+        assertEquals("the title and the one button", listOf(2, 2), cards.map { it.worded.worked })
+        repeat(5) {
+            assertEquals(listOf("Move shop-kit?", "Move the pier?"), cards.map { it.title })
+            assertEquals(listOf("Apply move", "Apply move"), cards.map { it.label(it.actions[0]) })
+        }
+        assertEquals(listOf(2, 2), cards.map { it.worded.worked })
+    }
+
+    /** The plan: a card on screen is redrawn only when it changes, so one a push carries again unchanged stays the card held. */
+    @Test fun aCardSentAgainUnchangedStaysTheOneHeld() {
+        val held = PhoneFrame.read(pushed(mapOf("a" to "Move shop-kit?", "b" to "Move the pier?")), emptyMap()).cards()
+        val next = PhoneFrame.read(pushed(mapOf("a" to "Move shop-kit?", "b" to "Move the pier now?", "c" to "New")), emptyMap(), held = held).cards()
+        assertEquals(listOf("Move shop-kit?", "Move the pier now?", "New"), next.map { it.title })
+        assertSame(held[0], next[0])
+        assertFalse(held[1] === next[1])
+    }
+
+    /** The plan's same words: a card put aside and brought back is the card as it was, so its page searches no body. */
+    @Test fun aCardBroughtBackKeepsItsWords() {
+        val card = PhoneFrame.read(pushed(mapOf("a" to "Move shop-kit?")), emptyMap()).cards().single()
+        val back = card.minimizing(true).minimizing(false)
+        assertFalse(back.minimized)
+        assertEquals("Move shop-kit?", back.title)
+        assertSame("the words worked out for the card", card.worded, back.worded)
+    }
 }

@@ -1,6 +1,7 @@
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { CrewLine } from "@shared/crewTranscript";
+import { withTail } from "@shared/crewTranscript";
 import type { KnowledgeDirectionRow } from "@shared/knowledge";
 import { fenced } from "@shared/outsideData";
 import { servedTextBlocks } from "@shared/servedFrame";
@@ -254,6 +255,38 @@ describe("the Crewmate tab's transcript", () => {
     expect(kinds(lines)).toEqual(["brief", "said", "tool"]);
     expect(ofKind(lines, "tool")[0]).toMatchObject({ name: "read", target: "a.ts" });
     expect(ofKind(lines, "tool")[0]?.result?.preview).toBe("export const a = 1;");
+  });
+
+  it("gives a window a short id for a call whose gateway signed 100,000 characters into it, with its result (#1781)", () => {
+    const { dir, transcripts } = setup();
+    const signed = `call_1__thought__${"A".repeat(100_000)}`;
+    const message = (seconds: number, body: Line): Line => ({
+      type: "message",
+      id: `e${seconds}`,
+      timestamp: iso(seconds),
+      message: body,
+    });
+    writeFileSync(
+      join(dir, "2026-10-09_pi.jsonl"),
+      jsonl([
+        { type: "session", id: "pi-session", timestamp: iso(0) },
+        message(1, { role: "user", content: [{ type: "text", text: BRIEF }] }),
+        message(2, {
+          role: "assistant",
+          content: [{ type: "toolCall", id: signed, name: "read", arguments: { path: "a.ts" } }],
+        }),
+        message(3, {
+          role: "toolResult",
+          toolCallId: signed,
+          toolName: "read",
+          content: [{ type: "text", text: "export const a = 1;" }],
+          isError: false,
+        }),
+      ]),
+    );
+    const [call] = ofKind(transcripts.of(task(), [], false).lines, "tool");
+    expect(call?.id.length).toBeLessThanOrEqual(256);
+    expect(call?.result?.preview).toBe("export const a = 1;");
   });
 
   it("tells who sent each line from the record, and keeps the captain's typed line queued until the session holds it", () => {
@@ -1446,6 +1479,170 @@ describe("the Crewmate tab's transcript", () => {
     expect("lines" in moved && kinds(moved.lines)).toEqual(["brief", "said"]);
     expect(moved.revision).not.toBe(whole.revision);
     protocol.dispose();
+  });
+
+  // Intent: the Crewmate read repair (a working crewmate's tab rebuilt and re-redacted its whole
+  // session on each read, stalling the main thread): a read of a grown session builds only the
+  // entries that changed, and reads the same as before for the ones that did.
+  it("builds only what a grown session changed: a line read before is the same line", () => {
+    const { dir, transcripts } = setup();
+    const file = join(dir, `${SESSION}.jsonl`);
+    writeFileSync(
+      file,
+      jsonl([
+        claude.prompt(1, BRIEF),
+        claude.block(2, "m1", { type: "text", text: "I'll read the Settings code first." }),
+        claude.block(3, "m1", {
+          type: "tool_use",
+          id: "read1",
+          name: "Read",
+          input: { file_path: `${WORKTREE}/src/settings/Appearance.tsx` },
+        }),
+      ]),
+    );
+    const first = transcripts.of(task(), [], false).lines;
+    expect(kinds(first)).toEqual(["brief", "said", "tool"]);
+    expect(ofKind(first, "tool")[0]?.result).toBeNull();
+    // The call's result arrives, then a new message whose second block the client writes later.
+    appendFileSync(
+      file,
+      jsonl([
+        claude.result(4, "read1", "line one\nline two"),
+        claude.block(5, "m2", { type: "text", text: "The toggle goes in Appearance." }),
+      ]),
+    );
+    const grown = transcripts.of(task(), [], false).lines;
+    expect(kinds(grown)).toEqual(["brief", "said", "tool", "said"]);
+    expect(grown[0]).toBe(first[0]);
+    expect(grown[1]).toBe(first[1]);
+    expect(ofKind(grown, "tool")[0]?.result).toMatchObject({ lines: 2, preview: "line one" });
+    appendFileSync(
+      file,
+      jsonl([
+        claude.block(6, "m2", {
+          type: "tool_use",
+          id: "edit1",
+          name: "Edit",
+          input: {
+            file_path: `${WORKTREE}/src/settings/Appearance.tsx`,
+            old_string: "a",
+            new_string: "b",
+          },
+        }),
+      ]),
+    );
+    const later = transcripts.of(task(), [], false).lines;
+    expect(kinds(later)).toEqual(["brief", "said", "tool", "said", "tool"]);
+    expect(later.slice(0, 3)).toEqual(grown.slice(0, 3));
+    for (const [index, line] of later.slice(0, 3).entries()) expect(line).toBe(grown[index]);
+    // The message that grew in place is read again whole: its words, then its new call.
+    expect(later[3]).toMatchObject({ kind: "said", text: "The toggle goes in Appearance." });
+    expect(later[4]).toMatchObject({
+      kind: "tool",
+      name: "Edit",
+      target: "src/settings/Appearance.tsx",
+    });
+  });
+
+  // Intent: the same repair with a record behind the session: a steer recorded late changes only
+  // the prompt it was noted at, and the tail a reader holding the earlier read gets rebuilds
+  // the transcript.
+  it("builds again only the prompt a late steer was noted at, and the tail still rebuilds the read", () => {
+    const { dir, transcripts } = setup();
+    const db = freshDatabase();
+    seedProject(db, { id: "r1", name: "theme", path: WORKTREE, delivery: "direct-pr", addedAt: 1 });
+    const tasks = new TaskService({ db, repos: { get: () => undefined }, now: () => T0 + 90_000 });
+    tasks.create({ id: "t1", title: "Theme toggle", prompt: "p", repoId: "r1", status: "active" });
+    const file = join(dir, `${SESSION}.jsonl`);
+    const send = (inboxId: number, seconds: number, words: string) => {
+      const prompt = renderWake(typedLine(words));
+      tasks.turns.recordSteer("t1", {
+        text: prompt,
+        actor: "captain",
+        outcome: "mid-turn",
+        via: "crewmate-tab",
+        decision: null,
+        cardId: null,
+        inboxId,
+        words: replyWordsSpan(typedLine(words)),
+      });
+      tasks.turns.notePromptRows("t1", [inboxId], inputNote(prompt, `id:u${seconds}`));
+      return prompt;
+    };
+    writeFileSync(
+      file,
+      jsonl([claude.prompt(1, BRIEF), claude.prompt(31, send(1, 31, "Keep it reachable by Tab"))]),
+    );
+    const read = () =>
+      transcripts.of(
+        task(),
+        tasks.timeline("t1").filter((event) => event.kind === "steered"),
+        false,
+      );
+    const held = read();
+    expect(ofKind(held.lines, "sent").map(({ from, text }) => ({ from, text }))).toEqual([
+      { from: "captain", text: "Keep it reachable by Tab" },
+    ]);
+    appendFileSync(file, jsonl([claude.prompt(61, send(2, 61, "And label it Theme"))]));
+    const grown = read();
+    expect(ofKind(grown.lines, "sent").map(({ from, text }) => ({ from, text }))).toEqual([
+      { from: "captain", text: "Keep it reachable by Tab" },
+      { from: "captain", text: "And label it Theme" },
+    ]);
+    // The first steer's prompt read the same record it read before, so its line is the one held;
+    // the brief alone reads the whole record, so a new steer builds it again to the same words.
+    expect(grown.lines[1]).toBe(held.lines[1]);
+    expect(grown.lines[0]).toEqual(held.lines[0]);
+    const tail = transcripts.tail(grown, held.revision);
+    expect(tail).toMatchObject({ from: 2 });
+    expect(tail && withTail(held, tail)).toEqual(grown);
+    db.close();
+  });
+
+  // Intent: the same repair keeps a retry the transcript shows once: a steer a prompt carried
+  // twice stays delivered by the later prompt after the earlier one's session is gone.
+  it("keeps a retried line delivered by its later prompt after the earlier session is gone", () => {
+    const { dir, transcripts } = setup();
+    const db = freshDatabase();
+    seedProject(db, { id: "r1", name: "theme", path: WORKTREE, delivery: "direct-pr", addedAt: 1 });
+    const tasks = new TaskService({ db, repos: { get: () => undefined }, now: () => T0 + 90_000 });
+    tasks.create({ id: "t1", title: "Theme toggle", prompt: "p", repoId: "r1", status: "active" });
+    const prompt = renderWake(typedLine(TYPED));
+    tasks.turns.recordSteer("t1", {
+      text: prompt,
+      actor: "captain",
+      outcome: "mid-turn",
+      via: "crewmate-tab",
+      decision: null,
+      cardId: null,
+      inboxId: 1,
+      words: replyWordsSpan(typedLine(TYPED)),
+    });
+    const earlier = join(dir, `${SESSION}.jsonl`);
+    const later = join(dir, "7b2e9a10-5c3d-4e8f-9a41-0d6c1f2b3e77.jsonl");
+    writeFileSync(earlier, jsonl([claude.prompt(1, BRIEF), claude.prompt(31, prompt)]));
+    writeFileSync(later, jsonl([claude.prompt(40, "Carry on"), claude.prompt(61, prompt)]));
+    tasks.turns.notePromptRows("t1", [1], inputNote(prompt, "id:u31"));
+    const read = () =>
+      ofKind(
+        transcripts.of(
+          task(),
+          tasks.timeline("t1").filter((event) => event.kind === "steered"),
+          false,
+        ).lines,
+        "sent",
+      )
+        .filter((line) => line.from === "captain")
+        .map(({ id, queued }) => ({ at: id.split("#")[1], queued }));
+    // Both inputs carried the steer: the later one is a retry.
+    tasks.turns.notePromptRows("t1", [1], inputNote(prompt, "id:u61"));
+    expect(read()).toEqual([
+      { at: "u31", queued: false },
+      { at: "u61", queued: false },
+    ]);
+    rmSync(earlier);
+    expect(read()).toEqual([{ at: "u61", queued: false }]);
+    db.close();
   });
 
   // INF-16414: each batch pass read the captain's words for every approved change's merge

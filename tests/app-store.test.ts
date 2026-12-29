@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -838,19 +839,60 @@ describe("the App Store workflows", () => {
     expect(holds(job.if, watchInputs("1.0.0"))).toBe(true);
   });
 
+  // INF-20607: closing needs only the built-in token, and nothing to close starts no job.
+  it("closes the finished records in a job of its own with no release secrets", async () => {
+    const job = jobOf(watch, "close-finished");
+    expect(job.environment).toBeUndefined();
+    expect(job.permissions).toEqual({ issues: "write" });
+    expect(job.steps.flatMap(secrets)).toEqual([]);
+    const found = (finished: string) => ({
+      github: main,
+      needs: { "submitted-version": { outputs: { version: "1.0.0", finished } } },
+    });
+    expect(holds(job.if, found("[]"))).toBe(false);
+    expect(holds(job.if, found("[280,344]"))).toBe(true);
+    const step = job.steps[0];
+    const closed: unknown[] = [];
+    await githubScript(step?.with?.script ?? "", ["github", "context", "core", "process"])(
+      { rest: { issues: { update: async (request: unknown) => closed.push(request) } } },
+      { repo: { owner: "infinitary-labs", repo: "infinitary-apps" } },
+      { info() {} },
+      { env: { FINISHED: workflowString(step?.env?.FINISHED ?? "", found("[280,344]")) } },
+    );
+    expect(closed).toEqual(
+      [280, 344].map((issue_number) => ({
+        owner: "infinitary-labs",
+        repo: "infinitary-apps",
+        issue_number,
+        state: "closed",
+        state_reason: "completed",
+      })),
+    );
+  });
+
   // INF-8006: consume the pipeline's bot-authored v1 issue and event records, including older pages and closed issues.
   describe("submission journal discovery", () => {
     const marker = config.journal.recordMarkerPrefix;
     const bot = { login: "github-actions[bot]", type: "Bot" };
     const contributor = { login: "contributor", type: "User" };
-    const issue = (number: number, user = bot) => ({
+    const issue = (number: number, user = bot, created_at = "2026-12-01T12:00:00Z") => ({
       number,
       user,
+      created_at,
+      state: "open",
       body: `Durable nonsecret recovery record for one captain-approved Infinitary App Review submission.\n\n<!-- ${marker}:v1:${number.toString(16).padStart(64, "0")}:record -->`,
     });
-    const event = (number: number, id: number, version: string, kind: string, user = bot) => ({
+    const event = (
+      number: number,
+      id: number,
+      version: string,
+      kind: string,
+      user = bot,
+      created_at = "2026-12-01T13:00:00Z",
+    ) => ({
       id,
       user,
+      created_at,
       body: [
         `<!-- ${marker}:v1:${number.toString(16).padStart(64, "0")}:event -->`,
         "",
@@ -880,7 +922,7 @@ describe("the App Store workflows", () => {
       const listComments = Symbol("listComments");
       const [owner, repo] = config.github.repository.split("/");
       const outputs: Record<string, string> = {};
-      const execute = githubScript(step.with.script, ["github", "context", "core"]);
+      const execute = githubScript(step.with.script, ["github", "context", "core", "require"]);
       await execute(
         {
           rest: { issues: { listForRepo, listComments } },
@@ -908,14 +950,17 @@ describe("the App Store workflows", () => {
             outputs[name] = value;
           },
         },
+        createRequire(import.meta.url),
       );
-      return workflowString(discovery.outputs?.version ?? "", {
-        steps: { [step.id]: { outputs } },
-      });
+      const passed = (name: string) =>
+        workflowString(discovery.outputs?.[name] ?? "", {
+          steps: { [step.id as string]: { outputs } },
+        });
+      return { version: passed("version"), finished: passed("finished") };
     };
 
     it("passes the newest completed version to the protected job", async () => {
-      const selected = await discover(
+      const { version: selected } = await discover(
         [
           [issue(219), issue(218)],
           [issue(216), issue(215)],
@@ -947,7 +992,7 @@ describe("the App Store workflows", () => {
     });
 
     it("stays unarmed when there is only an unfinished submission or a lookalike", async () => {
-      const selected = await discover([[issue(219), issue(218, contributor)]], {
+      const { version: selected } = await discover([[issue(219), issue(218, contributor)]], {
         219: [
           [
             event(219, 320, "1.10.0", "submission_started"),
@@ -966,6 +1011,179 @@ describe("the App Store workflows", () => {
           219: [[event(219, 320, "1.10.0", "submission_completed")]],
         }),
       ).rejects.toThrow("GitHub refused the comments for issue 218 (403)");
+    });
+
+    // INF-20607: a version's records close once its review ended or a newer version replaced it,
+    // and never while the watch still waits on that version.
+    describe("finished records", () => {
+      // A review issue names its version by the tool's hash; these are the ones on the public issues.
+      const hashes = {
+        "0.25.0": "0785f5ee792d25bddd2352e42b3fb3006c47f9c8207e3569651c949a8e46838e",
+        "0.27.0": "b5a71c6f06c692ae9f50403b71fe444703a29748dcc90f7cd96ea1f4501da4ba",
+        "0.28.0": "5aafa1e1bed3e0eaf48fc19ba4e24178734c478d6896e0276fc67053e04e78a2",
+        "0.29.0": "28944d967ed9b55d022c02897d6cf14c2caa76d9b7336ee96502dd334733f1fb",
+        "0.37.0": "0833655d8d3558d77e182d6f59a193ce5158cdd289bf549139dc75e53a04747d",
+      };
+      const reviewed = (
+        number: number,
+        version: keyof typeof hashes,
+        outcome: string,
+        created_at: string,
+        user = bot,
+      ) => ({
+        number,
+        user,
+        created_at,
+        state: "open",
+        body: `The configured exact Infinitary App Review target resolved.\n\n<!-- ${config.monitor.recordMarkerPrefix}:v1:${hashes[version]}:${outcome} -->`,
+      });
+      const submitted = (number: number, id: number, version: string, at: string) => ({
+        [number]: [[event(number, id, version, "submission_completed", bot, at)]],
+      });
+      // The public journal on Dec 27, 2026: five versions, their submissions and Apple's answers.
+      const journals = [
+        issue(3086, bot, "2026-12-27T16:02:10Z"),
+        issue(1588, bot, "2026-12-15T09:27:46Z"),
+        issue(1138, bot, "2026-12-11T01:22:05Z"),
+        issue(1048, bot, "2026-12-10T01:53:31Z"),
+        issue(701, bot, "2026-12-06T20:48:32Z"),
+        issue(280, bot, "2026-12-02T01:24:43Z"),
+      ];
+      const reviews = [
+        reviewed(1710, "0.29.0", "approved", "2026-12-16T03:42:46Z"),
+        reviewed(1243, "0.28.0", "approved", "2026-12-12T05:50:05Z"),
+        reviewed(1123, "0.28.0", "resolved_other", "2026-12-10T19:37:18Z"),
+        reviewed(812, "0.27.0", "approved", "2026-12-07T21:50:50Z"),
+        reviewed(344, "0.25.0", "approved", "2026-12-02T21:30:17Z"),
+      ];
+      const comments = {
+        ...submitted(280, 7340135656, "0.25.0", "2026-12-02T08:56:20Z"),
+        ...submitted(701, 7465139007, "0.27.0", "2026-12-06T21:19:23Z"),
+        ...submitted(1048, 7573697977, "0.28.0", "2026-12-10T03:14:24Z"),
+        ...submitted(1138, 7614349153, "0.28.0", "2026-12-11T08:15:51Z"),
+        ...submitted(1588, 7730607731, "0.29.0", "2026-12-15T09:49:02Z"),
+        ...submitted(3086, 8125225088, "0.37.0", "2026-12-27T16:38:44Z"),
+      };
+      const finished = async (...args: Parameters<typeof discover>) =>
+        (JSON.parse((await discover(...args)).finished) as number[]).sort((a, b) => a - b);
+
+      it("finishes every replaced version's records and leaves the one in review", async () => {
+        expect(await finished([[...journals, ...reviews]], comments)).toEqual([
+          280, 344, 701, 812, 1048, 1123, 1138, 1243, 1588, 1710,
+        ]);
+      });
+
+      it.each([
+        ["approved", [3086, 3200]],
+        ["resolved_other", [3086, 3200]],
+        ["rejected", []],
+        ["unavailable", []],
+      ])(
+        "closes the watched version's records on %s only when its review ended",
+        async (outcome, closed) => {
+          const answer = reviewed(3200, "0.37.0", outcome, "2026-12-29T00:00:00Z");
+          expect(await finished([[answer, journals[0]!]], comments)).toEqual(closed);
+        },
+      );
+
+      it("keeps a version submitted again after it left review", async () => {
+        const withdrawn = reviewed(3050, "0.37.0", "resolved_other", "2026-12-27T12:00:00Z");
+        expect(await finished([[journals[0]!, withdrawn]], comments)).toEqual([]);
+      });
+
+      it("keeps a newer version that is not submitted yet", async () => {
+        const newer = issue(3300, bot, "2026-12-30T00:00:00Z");
+        expect(
+          await finished([[newer, journals[0]!]], {
+            ...comments,
+            3300: [[event(3300, 8200000000, "0.38.0", "prepared", bot, "2026-12-30T00:00:00Z")]],
+          }),
+        ).toEqual([]);
+      });
+
+      // INF-20607, the whole rule: a record closes exactly when the bot wrote it, it is open, its
+      // version has a bot journal, and that version's review ended or a newer version replaced it.
+      // Every case of two versions, each with one journal and at most one review issue.
+      it("closes exactly the finished records in every case of two versions", async () => {
+        const writers = ["open", "closed", "person"] as const;
+        const outcomes = ["approved", "resolved_other", "rejected", "unavailable"] as const;
+        const submitted = "2026-12-10T00:00:00Z";
+        const reviewCases = [
+          undefined,
+          ...outcomes.flatMap((outcome) =>
+            ["2026-12-09T00:00:00Z", "2026-12-11T00:00:00Z"].flatMap((at) =>
+              writers.map((writer) => ({ outcome, at, writer })),
+            ),
+          ),
+        ];
+        const cases = writers.flatMap((writer) =>
+          ["prepared", "submission_started", "submission_completed", "submission_failed"].flatMap(
+            (kind) => reviewCases.map((answer) => ({ writer, kind, answer })),
+          ),
+        );
+        const written = <T>(record: T, writer: (typeof writers)[number]) => ({
+          ...record,
+          state: writer === "closed" ? "closed" : "open",
+        });
+        const author = (writer: string) => (writer === "person" ? contributor : bot);
+        const wrong: unknown[] = [];
+        for (const older of cases) {
+          for (const newer of cases) {
+            const pair = [
+              { ...older, version: "0.25.0" as const, journal: 1, review: 3 },
+              { ...newer, version: "0.37.0" as const, journal: 2, review: 4 },
+            ];
+            const page = pair.flatMap(({ version, journal, review, writer, answer }) => [
+              written(issue(journal, author(writer)), writer),
+              ...(answer
+                ? [
+                    written(
+                      reviewed(review, version, answer.outcome, answer.at, author(answer.writer)),
+                      answer.writer,
+                    ),
+                  ]
+                : []),
+            ]);
+            const events = Object.fromEntries(
+              pair.map(({ version, journal, kind }) => [
+                journal,
+                [[event(journal, journal, version, kind, bot, submitted)]],
+              ]),
+            );
+            const watched = pair
+              .filter((each) => each.writer !== "person" && each.kind === "submission_completed")
+              .at(-1)?.version;
+            const expected = pair.flatMap((each) => {
+              if (each.writer === "person") return [];
+              const ended =
+                each.kind === "submission_completed" &&
+                (each.answer?.outcome === "approved" ||
+                  each.answer?.outcome === "resolved_other") &&
+                each.answer.writer !== "person" &&
+                each.answer.at > submitted;
+              const replaced = each.version === "0.25.0" && watched === "0.37.0";
+              if (!ended && !replaced) return [];
+              return [
+                ...(each.writer === "open" ? [each.journal] : []),
+                ...(each.answer?.writer === "open" ? [each.review] : []),
+              ];
+            });
+            const closes = await finished([page], events);
+            if (String(closes) !== String(expected.sort((a, b) => a - b))) {
+              wrong.push({ older, newer, closes, expected });
+            }
+          }
+        }
+        expect(cases).toHaveLength(300);
+        expect(wrong.slice(0, 3)).toEqual([]);
+      }, 120_000);
+
+      it("leaves what a person wrote and what is already closed", async () => {
+        const lookalike = reviewed(3201, "0.37.0", "approved", "2026-12-29T00:00:00Z", contributor);
+        const older = reviewed(344, "0.25.0", "approved", "2026-12-02T21:30:17Z", contributor);
+        const done = { ...issue(280, bot, "2026-12-02T01:24:43Z"), state: "closed" };
+        expect(await finished([[journals[0]!, lookalike, older, done]], comments)).toEqual([]);
+      });
     });
   });
 });

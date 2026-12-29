@@ -354,13 +354,17 @@ extension PhoneJourney {
         return problems
     }
 
-    /// Swipes the card's scroller to one end, until the body holds still between swipes.
+    /// Swipes the card's scroller to one end, until the body holds still across two swipes in a row. Now and then a swipe
+    /// reaches the app and scrolls nothing; read as the end, it left the card short of it with the top bar still aside,
+    /// and the minus measured the bar's 54 points too high.
     private func settleCardScroll(_ scroll: XCUIElement, body: XCUIElement, up: Bool) {
+        var stillSwipes = 0
         for _ in 0..<12 {
             let before = body.exists ? body.frame.minY : scroll.frame.minY
             up ? scroll.swipeUp() : scroll.swipeDown()
             waitForSteadyTarget(scroll)
-            if abs((body.exists ? body.frame.minY : scroll.frame.minY) - before) < 1 { return }
+            stillSwipes = abs((body.exists ? body.frame.minY : scroll.frame.minY) - before) < 1 ? stillSwipes + 1 : 0
+            if stillSwipes == 2 { return }
         }
     }
 }

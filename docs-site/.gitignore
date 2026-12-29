@@ -5,3 +5,5 @@ dist/
 # Written from release-notes/ at each build (scripts/docs-site-whats-new.ts).
 src/content/docs/whats-new.md
 src/content/docs/whats-new/
+# Which pages describe a change no stable release holds yet, written the same way.
+src/not-in-stable.json

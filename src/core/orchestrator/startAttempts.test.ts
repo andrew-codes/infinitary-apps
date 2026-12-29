@@ -106,12 +106,12 @@ describe("a failed start's wake", () => {
     });
     await started;
     expect(read(taskId)).toEqual([
-      `[fm-op] task ${taskId} "Redraft", which you started, could not start: The starting ref could not be bundled. It is still open with nothing running, so spawn no replacement: update_task start_now tries it again, or update_task drop removes it.`,
+      `[fm-op] task ${taskId} "Redraft", which you started, could not start: The starting ref could not be bundled. It is still open with nothing running, so spawn no replacement: infinitary-task-axi update start_now tries it again, or infinitary-task-axi update drop removes it.`,
     ]);
     await vi.advanceTimersByTimeAsync(6_000);
     await startNow(taskId);
     expect(read(taskId)).toEqual([
-      `[fm-op] task ${taskId} "Redraft", which you started, could not start again, for the same reason as its last failed start: The starting ref could not be bundled. It is still open with nothing running, so spawn no replacement: change what stopped it before update_task start_now tries it again, or update_task drop removes it.`,
+      `[fm-op] task ${taskId} "Redraft", which you started, could not start again, for the same reason as its last failed start: The starting ref could not be bundled. It is still open with nothing running, so spawn no replacement: change what stopped it before infinitary-task-axi update start_now tries it again, or infinitary-task-axi update drop removes it.`,
     ]);
   });
 

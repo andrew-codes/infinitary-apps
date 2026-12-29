@@ -1,15 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROTOCOL_VERSION } from "@shared/ipc";
@@ -37,6 +27,7 @@ import {
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { attachmentPath, keepImages } from "../attachments";
+import { APP_COMMAND_TOOL_NAME } from "../axi/names";
 import { CONTRACT_CHANGES } from "../connection/contractChanges";
 import { createCrewmateTranscriptResolver } from "../observe/transcriptSource";
 import { initOverflowDir, type MessageFile, withPastedFiles } from "../overflow";
@@ -59,7 +50,8 @@ import { NO_PLACED_TASK } from "./placedWork";
 
 /**
  * A task that runs on a computer that runs work (`tests/helpers/placedWorld.ts`):
- * what its computer asks of this Mac: each callback done once and kept, begun marks, the files a turn sends, a live copy of its record, and closing.
+ * what its computer asks of this Mac: each callback done once and kept, the files a turn sends, a live copy of its record, and closing.
+ * What a restart, a cut line or a slow disk leaves of those answers is in `placedCallbacks.keptAnswers.test.ts`.
  */
 
 // Integration budget (docs/test-cohorts.md): real git on the computer and
@@ -93,126 +85,6 @@ placedWorldHooks({
 });
 
 describe("a task that runs on a computer that runs work", () => {
-  // Intent: the captain's accepted INF-311 plan, window 1: the effect survives but its answer does not.
-  it("does not repeat a begun change after a home restart without its answer (INF-312)", async () => {
-    const at = await world();
-    const slow = gate();
-    model([{ held: slow.held, text: "Finished after recovery." }]);
-    await at.start("t-begun");
-    // The restart cuts a real held turn, not dispatch's initial idle state.
-    await expect.poll(() => api.openRequests()).toBe(1);
-    const request = { task: "t-begun", callId: "progress-cut", text: "Progress before the cut." };
-    const dir = crewmatePlacedDir(at.home().paths, request.task);
-    const progress = at.home().tasks.noteProgress.bind(at.home().tasks);
-    const effect = vi.spyOn(at.home().tasks, "noteProgress").mockImplementation((...args) => {
-      // The persisted mark is already readable at the effect's owner.
-      expect(readFileSync(join(dir, "begun.jsonl"), "utf8")).toContain(
-        JSON.stringify(request.callId),
-      );
-      return progress(...args);
-    });
-    await at.home().placed.answer(at.deviceId, "inf:work:progress", request);
-    expect(effect).toHaveBeenCalledTimes(1);
-    effect.mockRestore();
-    expect(readFileSync(join(dir, "begun.jsonl"), "utf8")).toContain(
-      JSON.stringify(request.callId),
-    );
-    expect(
-      at
-        .home()
-        .tasks.timeline(request.task)
-        .filter((event) => event.kind === "progress"),
-    ).toHaveLength(1);
-    // Model the exact cut: the change happened, but calls.jsonl never kept its answer.
-    await at.restartHome(() => {
-      writeFileSync(join(dir, "calls.jsonl"), "");
-      // A report that began, but never answered, must not enter adoption's replay list.
-      writeFileSync(
-        join(dir, "begun.jsonl"),
-        `${readFileSync(join(dir, "begun.jsonl"), "utf8")}\n${JSON.stringify("report-cut")}\n${JSON.stringify("card-cut")}\n${JSON.stringify("reply-cut")}\n`,
-      );
-    });
-    await at.inReach(request.task);
-    const home = at.home();
-    const before = home.tasks
-      .timeline(request.task)
-      .filter((event) => event.kind === "progress").length;
-    for (let repeat = 0; repeat < 2; repeat++)
-      await expect(home.placed.answer(at.deviceId, "inf:work:progress", request)).rejects.toThrow(
-        "stopped while recording your progress",
-      );
-    expect(
-      home.tasks.timeline(request.task).filter((event) => event.kind === "progress"),
-    ).toHaveLength(before);
-    const kept = readFileSync(join(dir, "calls.jsonl"), "utf8");
-    expect(kept.trim().split("\n")).toHaveLength(1);
-    expect(JSON.parse(kept)).toMatchObject({
-      callId: request.callId,
-      error: expect.stringContaining("Read your task with tasks"),
-    });
-    expect(JSON.parse(kept).report).toBeUndefined();
-    expect(JSON.parse(kept).error).toContain("Read your task with tasks before continuing");
-    expect(JSON.parse(kept).error).not.toContain("timeline with tasks");
-    expect(JSON.parse(kept).error).not.toMatch(/inf:work:|the destination/);
-    await expect(
-      home.placed.answer(at.deviceId, "inf:work:report", {
-        task: request.task,
-        callId: "report-cut",
-        text: "Must not replay this report.",
-      }),
-    ).rejects.toThrow("the report may already be recorded");
-    await expect(
-      home.placed.answer(at.deviceId, "inf:work:card", {
-        task: request.task,
-        callId: "card-cut",
-        card: {
-          title: "Recovery check",
-          body: "<p>Check before showing it again.</p>",
-          actions: [],
-        },
-      }),
-    ).rejects.toThrow("stopped while showing this card, so it may already be up");
-    await expect(
-      home.placed.answer(at.deviceId, "inf:work:reply", {
-        task: request.task,
-        callId: "reply-cut",
-        cardId: "card-t-begun",
-        text: "Already posted?",
-      }),
-    ).rejects.toThrow("cannot confirm whether the reply was posted");
-    // Reads still run on another ask, rather than acquiring a begun mark.
-    const read = { task: request.task, callId: "read-cut", input: {} };
-    await home.placed.answer(at.deviceId, "inf:work:tasks", read);
-    expect(readFileSync(join(dir, "begun.jsonl"), "utf8")).not.toContain("read-cut");
-    expect(home.tasks.get(request.task)?.outcome).toBeNull();
-    slow.open();
-    // Idle can also describe adoption; the saved outcome witnesses this turn's completion.
-    await expect.poll(() => home.tasks.get(request.task)?.outcome).toBe("Finished after recovery.");
-    expect(home.tasks.get(request.task)?.activity).toBe("idle");
-    console.info("Window 1 recovery:", kept.trim(), "progress count unchanged:", before);
-  });
-
-  it("leaves no begun mark when the task conversation is not ready (INF-312)", async () => {
-    const at = await world();
-    const home = at.home();
-    seedTask(home.tasks, {
-      id: "t-not-ready",
-      title: "Not open",
-      status: "running",
-      deviceId: at.deviceId,
-    });
-    await expect(
-      home.placed.answer(at.deviceId, "inf:work:progress", {
-        task: "t-not-ready",
-        callId: "not-ready",
-        text: "Not yet.",
-      }),
-    ).rejects.toThrow("not open");
-    expect(existsSync(join(crewmatePlacedDir(home.paths, "t-not-ready"), "begun.jsonl"))).toBe(
-      false,
-    );
-  });
-
   // INF-40: the captain saw Working beside an empty Crewmate tab on a placed task.
   it("copies completed steps into the Crewmate tab before the placed turn ends", async () => {
     const at = await world();
@@ -385,7 +257,7 @@ describe("a task that runs on a computer that runs work", () => {
   // cards would read a write on someone else's card as its own card shown,
   // so the home refuses it before anything is saved.
   it("refuses a write on someone else's card from a computer before shared cards, saving nothing", async () => {
-    const at = await world(undefined, { changes: [] });
+    const at = await world(undefined, { changes: ["app-command-tool"] });
     const home = at.home();
     // Its hello has arrived; a list with no names is sent as none at all.
     await expect.poll(() => home.devices.version(at.deviceId)?.contract).toBe(PROTOCOL_VERSION);
@@ -459,13 +331,13 @@ describe("a task that runs on a computer that runs work", () => {
       getRunbookStates: () => ({}),
       setRunbookStates: () => {},
     });
-    const at = await world(undefined, { changes: [], runbooks });
+    const at = await world(undefined, { changes: ["app-command-tool"], runbooks });
     model([{ text: "The bundled guidance reached this computer." }]);
     await at.start("t-runbooks-major");
     await expect
       .poll(() => at.home().tasks.get("t-runbooks-major")?.outcome)
       .toBe("The bundled guidance reached this computer.");
-    expect(at.home().devices.version(at.deviceId)?.changes ?? []).toEqual([]);
+    expect(at.home().devices.version(at.deviceId)?.changes).toEqual(["app-command-tool"]);
     const request = JSON.stringify(api.requests);
     expect(request).toContain("Runbook resources:");
     expect(request).toContain("lessons");
@@ -590,7 +462,7 @@ describe("a task that runs on a computer that runs work", () => {
     expect(readFileSync(atHome)).toEqual(readFileSync(found));
     expect(statSync(atHome).mode & 0o777).toBe(0o600);
     expect(home.tasks.get("t-find")?.outcome).toContain(
-      `Files handed on, kept for steer_crewmate files_from ${home.tasks.get("t-find")?.key}: ${kept}`,
+      `Files handed on, kept for infinitary-crew-axi steer files_from ${home.tasks.get("t-find")?.key}: ${kept}`,
     );
     model([{ text: "Using it." }]);
     const words = await home.supervisor.sessions.handFiles("t-find", "t-wait");
@@ -682,7 +554,10 @@ describe("a task that runs on a computer that runs work", () => {
     });
     const brief = api.requests[requests];
     expect(said(brief)).toContain("Fix the footer.");
-    expect(JSON.stringify(brief?.body.system)).toContain(at.folders("t-first").evidence);
+    // The folders there reach it in its first turn, since the prompt is the same for every task.
+    expect(said(brief)).toContain(
+      `Your evidence folder is ${at.folders("t-first").evidence} (create if missing).`,
+    );
     // It is told which computer it is on (INF-567: "hmm this is because we
     // set this up on my macbook?"), so a folder path from the home reads as
     // naming nothing there. It reads them in its first turn, not its stamped
@@ -701,7 +576,11 @@ describe("a task that runs on a computer that runs work", () => {
       expect.objectContaining({ type: "task_started", taskId: "t-first", machineId: at.deviceId }),
     );
     expect(home.events).toContainEqual(
-      expect.objectContaining({ type: "tool_start", taskId: "t-first", toolName: "report" }),
+      expect.objectContaining({
+        type: "tool_start",
+        taskId: "t-first",
+        toolName: APP_COMMAND_TOOL_NAME,
+      }),
     );
     const there = at.folders("t-first").sessions;
     const [file] = readdirSync(there);
@@ -1187,124 +1066,6 @@ describe("a task that runs on a computer that runs work", () => {
     await expect(hand("whole-2", half, bytes.subarray(half))).resolves.toEqual({ ok: true });
     expect(readdirSync(dir)).toEqual([file]);
     expect(readFileSync(join(dir, file))).toEqual(bytes);
-  });
-
-  // Intent: guardrail before the placedSessions.ts split (INF-2625's plan): a
-  // quit can cut the last line of the kept answers and of the begun marks;
-  // after the restart every whole line still holds, and the cut call, never
-  // begun, is done once when asked again. The bug INF-2729 fixed: its answer,
-  // kept after the cut, still holds across the next restart.
-  it("reads past a last line a quit cut short in the kept answers and the begun marks", async () => {
-    const at = await world();
-    const slow = gate();
-    model([{ held: slow.held, text: "Finished after the cut." }]);
-    await at.start("t-torn");
-    await expect.poll(() => api.openRequests()).toBe(1);
-    const dir = crewmatePlacedDir(at.home().paths, "t-torn");
-    const kept = { task: "t-torn", callId: "progress-kept", text: "Kept before the quit." };
-    const cut = { task: "t-torn", callId: "progress-cut", text: "Cut by the quit." };
-    const answered = await at.home().placed.answer(at.deviceId, "inf:work:progress", kept);
-    const progress = () =>
-      at
-        .home()
-        .tasks.timeline("t-torn")
-        .filter((event) => event.kind === "progress");
-    expect(progress()).toHaveLength(1);
-    await at.restartHome(() => {
-      writeFileSync(
-        join(dir, "calls.jsonl"),
-        `${readFileSync(join(dir, "calls.jsonl"), "utf8")}{"callId":"progress-cut","chann`,
-      );
-      writeFileSync(
-        join(dir, "begun.jsonl"),
-        `${readFileSync(join(dir, "begun.jsonl"), "utf8")}"progress-c`,
-      );
-    });
-    await at.inReach("t-torn");
-    const home = at.home();
-    await expect(home.placed.answer(at.deviceId, "inf:work:progress", kept)).resolves.toEqual(
-      answered,
-    );
-    expect(progress()).toHaveLength(1);
-    // The cut one was never begun: done now, once, however often it is asked.
-    for (let repeat = 0; repeat < 2; repeat++)
-      await expect(home.placed.answer(at.deviceId, "inf:work:progress", cut)).resolves.toEqual(
-        answered,
-      );
-    expect(progress()).toHaveLength(2);
-    await at.restartHome();
-    await at.inReach("t-torn");
-    await expect(at.home().placed.answer(at.deviceId, "inf:work:progress", cut)).resolves.toEqual(
-      answered,
-    );
-    expect(progress()).toHaveLength(2);
-    slow.open();
-  });
-
-  // INF-6032: kept answers the home could not read were read as none, so a
-  // change asked again was refused as cut short, and that refusal was kept
-  // over its answer once they could be read again.
-  it("fails a call asked again while its kept answers cannot be read, and answers it once they can", async () => {
-    const at = await world();
-    const slow = gate();
-    model([{ held: slow.held, text: "Finished after the failed read." }]);
-    await at.start("t-unread");
-    await expect.poll(() => api.openRequests()).toBe(1);
-    const calls = join(crewmatePlacedDir(at.home().paths, "t-unread"), "calls.jsonl");
-    const request = { task: "t-unread", callId: "progress-kept", text: "Kept before the quit." };
-    const answered = await at.home().placed.answer(at.deviceId, "inf:work:progress", request);
-    const progress = () =>
-      at
-        .home()
-        .tasks.timeline("t-unread")
-        .filter((event) => event.kind === "progress");
-    expect(progress()).toHaveLength(1);
-    // A folder where the file belongs cannot be read on macOS, Linux or Windows.
-    await at.restartHome(() => {
-      renameSync(calls, `${calls}.aside`);
-      mkdirSync(calls);
-    });
-    await at.inReach("t-unread");
-    const home = at.home();
-    for (let repeat = 0; repeat < 2; repeat++)
-      await expect(home.placed.answer(at.deviceId, "inf:work:progress", request)).rejects.toThrow(
-        "EISDIR: illegal operation on a directory, read",
-      );
-    expect(progress()).toHaveLength(1);
-    rmSync(calls, { recursive: true });
-    renameSync(`${calls}.aside`, calls);
-    await expect(home.placed.answer(at.deviceId, "inf:work:progress", request)).resolves.toEqual(
-      answered,
-    );
-    expect(progress()).toHaveLength(1);
-    expect(readFileSync(calls, "utf8").trim().split("\n")).toHaveLength(1);
-    slow.open();
-  });
-
-  // A kept answer's sync to disk waits off the main thread (docs/helper.md,
-  // "Work requests"): a call asked again meanwhile is answered only once the
-  // first ask's answer is kept, never from the callback before it.
-  it("answers a call asked again while its first answer is kept only after the first ask", async () => {
-    const at = await world();
-    const slow = gate();
-    model([{ held: slow.held, text: "Finished after the repeat." }]);
-    await at.start("t-repeat");
-    await expect.poll(() => api.openRequests()).toBe(1);
-    const home = at.home();
-    const request = { task: "t-repeat", callId: "progress-twice", text: "Asked twice at once." };
-    const settled: string[] = [];
-    const ask = (name: string) =>
-      home.placed.answer(at.deviceId, "inf:work:progress", request).then((answer) => {
-        settled.push(name);
-        return answer;
-      });
-    const [first, again] = await Promise.all([ask("first"), ask("again")]);
-    expect(again).toEqual(first);
-    expect(settled).toEqual(["first", "again"]);
-    expect(
-      home.tasks.timeline("t-repeat").filter((event) => event.kind === "progress"),
-    ).toHaveLength(1);
-    slow.open();
   });
 
   // Intent: INF-15889's approved plan, part wait-owner: a crewmate on a computer that runs work

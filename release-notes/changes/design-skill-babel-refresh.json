@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "design-skill-babel-refresh",
+      "reason": "Routine update to the bundled Babel standalone file for design mockups, with no visible change."
+    }
+  ]
+}

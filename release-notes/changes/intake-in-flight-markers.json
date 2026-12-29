@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-in-flight-markers",
+      "reason": "Repo rule only: this repository's outside intake list step now reads the items in flight from the live tasks marked item:N instead of their titles and goal text; it changes docs/outside-intake.md, scripts/intake, the intake replay and their tests, not the app."
+    }
+  ]
+}

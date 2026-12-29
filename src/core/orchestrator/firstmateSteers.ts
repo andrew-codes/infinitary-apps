@@ -47,6 +47,8 @@ export class FirstmateSteers {
   accepted: AcceptedSteer[] = [];
   /** What each accepted steer went to the session as, whose text it hands back unread. */
   private readonly steerInputs = new WeakMap<AcceptedSteer, ServedInput>();
+  /** The lane rows of steers the session has not answered for yet: each still waits there as its message. */
+  private readonly offered = new Map<AcceptedSteer, number>();
   private heldSteers: HeldSteer[] = [];
   /** The app's own steers into a running turn (a fold's recovery, a take back): never a captain's words to redeliver. */
   private readonly recoverySteers = new Set<string>();
@@ -100,11 +102,15 @@ export class FirstmateSteers {
     // back, and one it does not know as accepted would be lost.
     this.accepted.push(steer);
     this.steerInputs.set(steer, input);
+    this.offered.set(steer, id);
     try {
       await session.steer(input.framed.text, images);
+      // An interrupt closed its turn first: the row is the message, whatever the old session says now.
+      if (!this.offered.delete(steer)) return;
       this.host.options.inbox.ack([id]);
       this.host.decisions.noteSteer(input);
     } catch {
+      if (!this.offered.delete(steer)) return;
       this.accepted = this.accepted.filter((entry) => entry !== steer);
       // The row stays pending; the next drain delivers it as a turn, and that
       // turn reads the message, so this one does not judge it.
@@ -161,6 +167,45 @@ export class FirstmateSteers {
     this.host.handedBack(held);
   }
 
+  /**
+   * The captain interrupted the turn these steers went into, and its session
+   * is let go of. Answers the lane rows of those it had `read`, which wait
+   * with the message it was on, and of the `unread`, due again. A steer whose
+   * message a purge deleted goes nowhere. Runs inside the turn's closing
+   * write, so it forgets nothing: `leftInterrupted` does once that is saved,
+   * and a write that failed leaves them for `leaveFreed`.
+   */
+  parkInterrupted(read: ReadonlySet<string>): { read: number[]; unread: number[] } {
+    const rows = { read: [] as number[], unread: [] as number[] };
+    for (const steer of this.accepted) {
+      const { askId } = steer;
+      if (askId && !this.host.options.tasks.capture.getAsk(askId)) continue;
+      const row = this.offered.get(steer) ?? this.park(steer);
+      (askId && read.has(askId) ? rows.read : rows.unread).push(row);
+    }
+    return rows;
+  }
+
+  /** What `parkInterrupted` wrote is saved: the lane alone holds these steers now. */
+  leftInterrupted(read: ReadonlySet<string>): void {
+    for (const { askId } of this.accepted)
+      if (askId && !read.has(askId)) this.unreadAsks.add(askId);
+    this.leaveFreed();
+  }
+
+  /** A turn whose close failed is freed: answers its steers that no lane row holds. */
+  leaveFreed(): AcceptedSteer[] {
+    const left = this.accepted.filter((steer) => !this.offered.delete(steer));
+    this.accepted = [];
+    this.recoverySteers.clear();
+    return left;
+  }
+
+  /** The session holding these was let go of by an interrupt: each is due again without its answer. */
+  releaseHeld(): void {
+    for (const held of [...this.heldSteers]) this.giveBack(held);
+  }
+
   private textOf(steer: AcceptedSteer): string | undefined {
     return this.steerInputs.get(steer)?.framed.text;
   }
@@ -177,7 +222,7 @@ export class FirstmateSteers {
    * turn did read.
    */
   redeliverUndeliveredSteers(session: ModelSession): AcceptedSteer[] {
-    const accepted = this.accepted;
+    const { accepted } = this;
     this.accepted = [];
     // A fold's recovery steer is the app's own: an unread one leaves the
     // recovery set for the next input instead.
@@ -197,10 +242,15 @@ export class FirstmateSteers {
       const [steer] = left.splice(at >= 0 ? at : left.length - 1, 1);
       if (steer) unread.add(steer);
     }
+    // Each stays accepted until its own row is saved, so a write that fails
+    // leaves the rest for `leaveFreed`.
+    this.accepted = [...accepted];
     for (const steer of accepted) {
-      if (!unread.has(steer)) continue;
-      this.park(steer);
-      if (steer.askId) this.unreadAsks.add(steer.askId);
+      if (unread.has(steer)) {
+        this.park(steer);
+        if (steer.askId) this.unreadAsks.add(steer.askId);
+      }
+      this.accepted = this.accepted.filter((entry) => entry !== steer);
     }
     return accepted.filter((steer) => !unread.has(steer));
   }

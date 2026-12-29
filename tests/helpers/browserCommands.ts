@@ -18,7 +18,7 @@ import { firstmateIdleReadings, layoutReadings } from "./journeyHelperPages";
 import { processorShare } from "./loadClock";
 import { pageGuardCopies } from "./pageGuardCopies";
 import { pageGuardHolds } from "./pageGuardHolds";
-import { pageGuardMedia } from "./pageGuardMedia";
+import { pageGuardCaptures, pageGuardMedia } from "./pageGuardMedia";
 import { pageGuardPasskeys } from "./pageGuardPasskeys";
 import { pageGuardReads } from "./pageGuardReads";
 
@@ -278,12 +278,69 @@ const clickWordsInFrame: BrowserCommand<[title: string, selector: string, words:
 };
 
 /**
+ * Holds the frame's timers from now until the returned release: a timer the
+ * frame sets meanwhile starts counting its whole delay only at the release,
+ * and clearing it works before and after. Each of the test's mouse steps is a
+ * round trip to the browser, so on a busy runner a frame timer, such as a
+ * diagram's wait for a second click, could otherwise end between two steps a
+ * person's hand makes with nothing between them.
+ */
+async function holdFrameTimers(page: Page, title: string): Promise<() => Promise<void>> {
+  const frame = await frameOf(page, { title });
+  await frame.evaluate(() => {
+    type Held = { run: (...rest: unknown[]) => void; delay?: number; rest: unknown[] };
+    const realSet = window.setTimeout.bind(window);
+    const realClear = window.clearTimeout.bind(window);
+    const held = new Map<number, Held>();
+    const started = new Map<number, number>();
+    // Negative, so a held timer's number never meets one the browser gives.
+    let next = -1;
+    let holding = true;
+    window.setTimeout = ((run: TimerHandler, delay?: number, ...rest: unknown[]) => {
+      if (!holding || typeof run !== "function") return realSet(run, delay, ...rest);
+      const id = next--;
+      held.set(id, { run: run as Held["run"], delay, rest });
+      return id;
+    }) as typeof window.setTimeout;
+    window.clearTimeout = ((id?: number) => {
+      if (id !== undefined && held.delete(id)) return;
+      if (id !== undefined && started.has(id)) {
+        realClear(started.get(id));
+        started.delete(id);
+        return;
+      }
+      realClear(id);
+    }) as typeof window.clearTimeout;
+    (window as unknown as { releaseHeldTimers: () => void }).releaseHeldTimers = () => {
+      holding = false;
+      for (const [id, { run, delay, rest }] of held) {
+        started.set(
+          id,
+          realSet(() => {
+            started.delete(id);
+            run(...rest);
+          }, delay),
+        );
+      }
+      held.clear();
+    };
+  });
+  return async () => {
+    await frame.evaluate(() =>
+      (window as unknown as { releaseHeldTimers: () => void }).releaseHeldTimers(),
+    );
+  };
+}
+
+/**
  * The browser's own mouse making `gestures` on words in a frame one after
  * another, as a person's hand does with nothing between them: each clicks the
  * first letter of its words `clicks` times in a row, or drags from that letter
  * to their last one and releases (`wordsOnPage`). Every place is read before
  * the first gesture, twice, since reading one can scroll the frame and leave a
- * place read before it stale.
+ * place read before it stale. The frame's timers are held through the
+ * gestures (`holdFrameTimers`), so however slow the runner, no time passes for
+ * the frame between them.
  */
 const wordGesturesInFrame: BrowserCommand<[title: string, gestures: WordGesture[]]> = async (
   { page },
@@ -298,14 +355,19 @@ const wordGesturesInFrame: BrowserCommand<[title: string, gestures: WordGesture[
   };
   await read();
   const places = await read();
-  for (const [at, gesture] of gestures.entries()) {
-    const { start, end } = places[at] as (typeof places)[number];
-    if ("drag" in gesture) {
-      await page.mouse.move(start.x, start.y);
-      await page.mouse.down();
-      await page.mouse.move(end.x, end.y, { steps: 8 });
-      await page.mouse.up();
-    } else await page.mouse.click(start.x, start.y, { clickCount: gesture.clicks });
+  const release = await holdFrameTimers(page, title);
+  try {
+    for (const [at, gesture] of gestures.entries()) {
+      const { start, end } = places[at] as (typeof places)[number];
+      if ("drag" in gesture) {
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(end.x, end.y, { steps: 8 });
+        await page.mouse.up();
+      } else await page.mouse.click(start.x, start.y, { clickCount: gesture.clicks });
+    }
+  } finally {
+    await release();
   }
 };
 
@@ -401,6 +463,18 @@ const pressMouseOn: BrowserCommand<[selector: string]> = async (context, selecto
 /** The release of the press `pressMouseOn` holds, where the pointer went down. */
 const releaseMouse: BrowserCommand<[]> = async ({ page }) => {
   await page.mouse.up();
+};
+
+/**
+ * The browser's own mouse moved just outside the page, where nothing a test
+ * draws or scrolls can come under it; a card can cover the page's corner. The
+ * mouse otherwise stays where the last test left it, and the browser says it
+ * entered a thing drawn under it only a moment later, which can be after the
+ * test's first key: a pair's line then left the key's place for the mouse's
+ * (INF-18484).
+ */
+const parkMouse: BrowserCommand<[]> = async ({ page }) => {
+  await page.mouse.move(-1, -1);
 };
 
 /**
@@ -560,6 +634,7 @@ export const browserCommands = {
   touchPathInFrame,
   pressMouseOn,
   releaseMouse,
+  parkMouse,
   clearCookies,
   collectGarbage,
   seededHome,
@@ -567,6 +642,7 @@ export const browserCommands = {
   firstmateIdleReadings,
   pageGuardCopies,
   pageGuardHolds,
+  pageGuardCaptures,
   pageGuardMedia,
   pageGuardPasskeys,
   pageGuardReads,

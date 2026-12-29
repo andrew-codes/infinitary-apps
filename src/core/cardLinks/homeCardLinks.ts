@@ -14,6 +14,7 @@ import { CardLinkInput } from "./cardLinkInput";
 import { CardLinkInputStore } from "./cardLinkInputStore";
 import { CardLinkStore } from "./cardLinkStore";
 import { CardLinks } from "./cardLinks";
+import type { LinkPreviewDrawer } from "./linkPreview";
 import { SHARE_SERVICE_ADDRESS, ShareServiceClient } from "./shareService";
 
 /** The account name on this computer, which a card's words may hold outside a path; none when the system has none. */
@@ -59,6 +60,8 @@ export function startHomeCardLinks(options: {
   version: string;
   /** Create link made a new link (`CardLinksDeps.created`). */
   created: () => void;
+  /** The host's drawer of a link's own preview (`HostCapabilities.linkPreview`). */
+  drawer?: LinkPreviewDrawer;
   /** A stand-in share service's address, read only in an unpackaged build (`standIns.ts`). */
   serviceAddress?: string;
 }): { cardLinks: CardLinks; cardLinkInput: CardLinkInput } {
@@ -101,6 +104,7 @@ export function startHomeCardLinks(options: {
         return undefined;
       }
     },
+    ...(options.drawer ? { drawer: options.drawer } : {}),
     now: Date.now,
     emit: (view) => {
       options.emit("inf:card-links", view);

@@ -3,7 +3,7 @@ import {
   GOOGLE_FOLLOW_UP_WAITS_MS,
   NOTICE_ACCEPTED,
 } from "@shared/integrations";
-import { fencedSpans } from "@shared/outsideData";
+import { fencedSpans, GOOGLE_DATA_FENCE } from "@shared/outsideData";
 import { afterEach, describe, expect, it } from "vitest";
 import { APPROVAL_CHOICES, approvalQuestion } from "../../../../../tests/helpers/googleMcpStandIn";
 import { STAND_IN_PROJECT } from "../../../../../tests/helpers/googleStandIn";
@@ -60,6 +60,19 @@ function parsed(text: string) {
   return JSON.parse(span.words) as Record<string, unknown>;
 }
 
+/** Exactly these words of Google's, kept as data from outside. */
+const marked = (words: string) =>
+  expect.toSatisfy((kept: string) => {
+    const [span, ...more] = fencedSpans(kept);
+    return (
+      span?.words === words &&
+      span.label === GOOGLE_DATA_FENCE &&
+      span.closed &&
+      span.end - span.start === kept.length &&
+      more.length === 0
+    );
+  }, `"${words}" between Google's data marks`);
+
 describe("Google's MCP servers", () => {
   const asksOf = (world: Fixture) => world.tasks.get("task-1")?.delivery?.writeAsks ?? [];
   /** The new card's ask a send that Google stopped names in its outcome. */
@@ -99,9 +112,9 @@ describe("Google's MCP servers", () => {
       action: "label_message",
       input: JSON.stringify({ id, add: ["receipts"] }),
       confirm: {
-        message: "Change this message's labels?",
+        message: marked("Change this message's labels?"),
         // Google's question line, and the service the call went to, which the card names as asking.
-        question: approvalQuestion("update_message_labels"),
+        question: marked(approvalQuestion("update_message_labels")),
         options: APPROVAL_CHOICES.map(([value, label]) => ({ value, label })),
         asker: "Gmail",
       },
@@ -170,7 +183,7 @@ describe("Google's MCP servers", () => {
     expect(why).toContain("Google asked the captain to confirm it first, on a new card");
     expect(asksOf(world).find((ask) => ask.id === askNamed(why))).toMatchObject({
       action: "label_message",
-      confirm: { message: "Change this message's labels?" },
+      confirm: { message: marked("Change this message's labels?") },
     });
   });
 
@@ -193,7 +206,7 @@ describe("Google's MCP servers", () => {
     expect(kept).toEqual([
       expect.objectContaining({
         action: "label_message",
-        confirm: expect.objectContaining({ message: "Change this message's labels?" }),
+        confirm: expect.objectContaining({ message: marked("Change this message's labels?") }),
       }),
     ]);
     expect(call.text).toContain(`ask ${kept[0]?.id}`);
@@ -219,7 +232,7 @@ describe("Google's MCP servers", () => {
     expect(ask).toMatchObject({
       action: "read_message",
       input: JSON.stringify({ thread }),
-      confirm: { message: "Read this conversation?" },
+      confirm: { message: marked("Read this conversation?") },
     });
     expect(google.answers).toEqual([]);
 

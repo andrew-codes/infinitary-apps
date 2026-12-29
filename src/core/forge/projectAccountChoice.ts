@@ -3,7 +3,9 @@ import { accountWaitTarget } from "@shared/forgeAccounts";
 import * as m from "@shared/i18n/messages.generated";
 import type { RepoPolicyPatch, RepoSetupSpec, RepoView } from "@shared/repos";
 import type { CoreServices } from "../coreServices";
-import { SignInRequiredError, signInRefusal } from "./signInRefusal";
+import { blockedProjectError, SignInRequiredError, signInRefusal } from "./signInRefusal";
+
+type AccountServices = Pick<CoreServices, "forgeAccountToAdd" | "forges">;
 
 /**
  * The account a project added or moved onto a host with several accounts
@@ -16,7 +18,7 @@ import { SignInRequiredError, signInRefusal } from "./signInRefusal";
  * which serves it unrecorded.
  */
 export async function accountForOrigin(
-  services: Pick<CoreServices, "forgeAccountToAdd" | "forges">,
+  services: AccountServices,
   origin: string,
   chosen?: string,
 ): Promise<string | undefined> {
@@ -34,6 +36,7 @@ export async function accountForOrigin(
   if (found.kind === "unknown")
     throw new Error(m.settingsAddProjectAccountCheckFailed({ host: name }));
   const where = forgeOf(origin, services.forges.knownHosts());
+  if (found.block) throw blockedProjectError(found.block, where.name ?? "This project");
   throw new SignInRequiredError(
     m.settingsAddProjectNoAccountOpens({ host: name }),
     signInRefusal({
@@ -47,7 +50,7 @@ export async function accountForOrigin(
 
 /** A clone that names no account takes the one `accountForOrigin` answers. */
 export async function withForgeAccount(
-  services: Pick<CoreServices, "forgeAccountToAdd" | "forges">,
+  services: AccountServices,
   spec: RepoSetupSpec,
 ): Promise<RepoSetupSpec> {
   if (spec.kind !== "clone" || spec.forgeAccount) return spec;
@@ -91,7 +94,7 @@ export async function setupWithAccount(
  * leaves several. Changes that keep the host pass unchanged.
  */
 export async function withMovedAccount(
-  services: Pick<CoreServices, "forgeAccountToAdd" | "forges">,
+  services: AccountServices,
   before: RepoView | undefined,
   changes: RepoPolicyPatch,
 ): Promise<RepoPolicyPatch> {

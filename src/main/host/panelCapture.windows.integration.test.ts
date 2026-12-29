@@ -75,6 +75,9 @@ describe.runIf(process.platform === "win32")("a docked panel's pictures on Windo
       platform: "node",
       format: "cjs",
       external: ["electron"],
+      // A CommonJS bundle leaves import.meta.url empty, and the app's modules
+      // make their require from it as they load (plainFs.ts).
+      define: { "import.meta.url": JSON.stringify(import.meta.url) },
       // koffi finds its native addon from its own folder, so a copy inside the
       // bundle throws as it loads; the app too leaves it in node_modules.
       plugins: [

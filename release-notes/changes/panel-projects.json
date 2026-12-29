@@ -4,7 +4,7 @@
       "id": "panel-projects",
       "kind": "feature",
       "title": "Show a panel only in the projects it belongs to",
-      "body": "Settings, Panels has a Projects button on each panel's row, and P on a focused row opens it: All projects, the default, or Selected projects, searched by name or key and ticked in a list under the row, with Select all shown for many projects at once. While the project filter at the top of the window is on another project, the panel leaves its rail and comes back in the same place when the filter includes it again. The row shows how many projects the panel is set to and says when it is off for the filter, and your first mate can set a panel's projects when you ask.",
+      "body": "Settings, Panels has Projects in each panel row's ⋯ menu, and P on a focused row opens it: All projects, the default, or Selected projects, searched by name or key and ticked in a list under the row, with Select all shown for many projects at once. While the project filter at the top of the window is on another project, the panel leaves its rail and comes back in the same place when the filter includes it again. The row shows how many projects the panel is set to and says when it is off for the filter, and your first mate can set a panel's projects when you ask.",
       "area": "settings",
       "picture": {
         "dark": "panel-projects-dark.webp",

@@ -2,6 +2,7 @@ import type { MergeWay, MergeWays } from "@shared/batches";
 import { CONTRIBUTION_MERGE_REFUSAL } from "@shared/contributions";
 import { branchComparePage, forgePlace } from "@shared/forge";
 import type { ForgeProject } from "@shared/forges";
+import { pullAuthor, withAuthor } from "@shared/mergeReview";
 import type { PresentationDestination } from "@shared/presentationDestination";
 import type { PullReviewer } from "@shared/pullReview";
 import type { ForgeApi } from "../../api";
@@ -675,6 +676,8 @@ export class DataCenterForge implements Forge {
         ? { headRepo: `${from.project.key}/${from.slug}` }
         : {}),
       ...(typeof from?.id === "number" ? { headRepoId: from.id } : {}),
+      // Its sign-in keeps the user name as the account's number (`bitbucket/signIn.ts`).
+      ...withAuthor(pullAuthor(request.author?.user?.name, request.author?.user?.name)),
       readiness,
       ...(review ? { review } : {}),
       mergeable: null,

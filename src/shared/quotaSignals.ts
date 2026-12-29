@@ -396,8 +396,7 @@ export function compareSpendRank(a: SpendRank, b: SpendRank): number {
 /**
  * The near-floor boundary of crew routing (INF-1714, the captain's choice of
  * 10%): a known allowance at or below it ranks after every allowance above
- * it, whatever its score. It matches the meter's danger boundary; it is not
- * the first mate's 15% reserve.
+ * it, whatever its score. It matches the meter's danger boundary.
  */
 export const CREW_NEAR_FLOOR_PERCENT = 10;
 

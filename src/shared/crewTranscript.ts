@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { sentLineFields, sentPicturesSchema } from "./attachments.ts";
+import { secretMarksSchema } from "./hiddenSecrets";
 import * as m from "./i18n/messages.generated.ts";
 import { planItemStateSchema } from "./taskPlan";
 
@@ -50,6 +51,8 @@ export const crewResultTextSchema = z.object({
   text: z.string(),
   /** How many characters past the cut were left out. */
   cut: z.number().int().nonnegative(),
+  /** The secrets hidden in `text` (docs/private-details.md, "Hidden secrets"). */
+  hidden: secretMarksSchema.optional(),
 });
 export type CrewResultText = z.infer<typeof crewResultTextSchema>;
 
@@ -72,6 +75,8 @@ export const crewResultSchema = z.object({
   lines: z.number().int().nonnegative(),
   /** Its first line, cut at `CREW_CALL_TEXT_MAX`. */
   preview: z.string(),
+  /** The secrets hidden in `preview`. */
+  hidden: secretMarksSchema.optional(),
   error: z.boolean(),
   pictures: z.array(crewPictureRefSchema),
 });
@@ -80,6 +85,7 @@ export type CrewResult = z.infer<typeof crewResultSchema>;
 export const crewDiffLineSchema = z.object({
   kind: z.enum(["context", "removed", "added", "gap"]),
   text: z.string(),
+  hidden: secretMarksSchema.optional(),
 });
 export type CrewDiffLine = z.infer<typeof crewDiffLineSchema>;
 
@@ -96,7 +102,18 @@ export type CrewDiff = z.infer<typeof crewDiffSchema>;
 export const crewSenderSchema = z.enum(["captain", "firstmate", "app"]);
 export type CrewSender = z.infer<typeof crewSenderSchema>;
 
-const line = { id: z.string(), at: z.number() };
+/** The secrets hidden in a line's own texts, by the field that holds each. */
+export const crewLineHiddenSchema = z.object({
+  text: secretMarksSchema.optional(),
+  summary: secretMarksSchema.optional(),
+  title: secretMarksSchema.optional(),
+  target: secretMarksSchema.optional(),
+  reading: secretMarksSchema.optional(),
+  words: secretMarksSchema.optional(),
+});
+export type CrewLineHidden = z.infer<typeof crewLineHiddenSchema>;
+
+const line = { id: z.string(), at: z.number(), hidden: crewLineHiddenSchema.optional() };
 
 export const crewLineSchema = z.discriminatedUnion("kind", [
   /** The brief the crewmate ran from, folded to one line. */
@@ -144,7 +161,13 @@ export const crewLineSchema = z.discriminatedUnion("kind", [
     kind: z.literal("plan"),
     ...line,
     text: z.string(),
-    items: z.array(z.object({ label: z.string(), state: planItemStateSchema })),
+    items: z.array(
+      z.object({
+        label: z.string(),
+        state: planItemStateSchema,
+        hidden: secretMarksSchema.optional(),
+      }),
+    ),
   }),
   z.object({ kind: z.literal("report"), ...line, summary: z.string(), text: z.string() }),
   /** A card it put up; its id when the call named one. */
@@ -278,6 +301,8 @@ export const crewLiveSchema = z.object({
   taskId: z.string(),
   /** What it is writing now. */
   text: z.string(),
+  /** The secrets hidden in `text`. */
+  hidden: secretMarksSchema.optional(),
   /** When its running turn began; null while none runs. */
   since: z.number().nullable(),
 });

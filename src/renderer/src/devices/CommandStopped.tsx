@@ -34,6 +34,7 @@ export function CommandStopped({
   const restarts = notice.ending === "not-answering" && notice.byWindow === true;
   const start = notice.start;
   const diagnostics = notice.ending === "not-answering";
+  const setting = COMMAND_NOTICE_WORDS.setting(notice);
   const [result, setResult] = useState<string>();
   const details = async (action: "copy" | "report") => {
     const ok = await window.infinitary.app.startDetails(action).catch(() => false);
@@ -42,6 +43,7 @@ export function CommandStopped({
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const lineId = useId();
+  const settingId = useId();
   // Focus starts on Quit, so Enter alone never starts a first mate here; Escape closes nothing.
   useModalKeys(root, () => {});
   useLayoutEffect(() => {
@@ -79,7 +81,7 @@ export function CommandStopped({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={lineId}
+        aria-describedby={setting ? `${lineId} ${settingId}` : lineId}
         style={{
           width: "min(calc(5 * var(--space-9)), 100%)",
           maxHeight: "100%",
@@ -140,6 +142,19 @@ export function CommandStopped({
           )}
           {COMMAND_NOTICE_WORDS.line(notice)}
         </p>
+        {setting && (
+          <p
+            id={settingId}
+            style={{
+              margin: 0,
+              color: "var(--fg-2)",
+              fontSize: "var(--text-sm)",
+              lineHeight: "var(--leading-body)",
+            }}
+          >
+            {setting}
+          </p>
+        )}
         {diagnostics && (
           <div
             style={{

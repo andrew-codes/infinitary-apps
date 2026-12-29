@@ -115,6 +115,8 @@ export const modelChoiceSchema = z.object({
    * (INF-9161); the candidate it passed over carries `passedOver`.
    */
   reviewer: reviewerOutcomeSchema.optional(),
+  /** The work is advice on a review's findings, which avoids the reviewer's provider first and the builder's after it. */
+  advice: z.literal(true).optional(),
   /**
    * The models weighed at a level the ladder tried that could not take the
    * work - used up, or unable to serve this turn - each with its outcome
@@ -156,6 +158,30 @@ function lowerBandClause(band: CrewBand, floorPercent: number, onCredits?: boole
 }
 
 /**
+ * What the reviewer placement changed, when it did: the model it passed over
+ * and why, for a review by the builder's provider and for advice on a
+ * review's findings by the reviewer's.
+ */
+export function placementLine(
+  choice: ModelChoice,
+  modelName: (model: string) => string,
+): string | null {
+  const passed = choice.candidates.find((candidate) => candidate.passedOver);
+  if (!choice.reviewer || !passed) return null;
+  const model = modelName(passed.model);
+  if (choice.reviewer === "away")
+    return choice.advice ? m.modelChoiceAdviceAway({ model }) : m.modelChoiceReviewAway({ model });
+  if (passed.onCredits)
+    return choice.advice
+      ? m.modelChoiceAdviceKeptCredits({ model })
+      : m.modelChoiceReviewKeptCredits({ model });
+  const floor = formatNumber(choice.floorPercent);
+  return choice.advice
+    ? m.modelChoiceAdviceKept({ model, floor })
+    : m.modelChoiceReviewKept({ model, floor });
+}
+
+/**
  * The one sentence on how the allowance decided between models; null where
  * the captain's own choice decided (`modelReasonLine` says that) or nothing
  * was compared.
@@ -167,19 +193,10 @@ export function modelChoiceLine(
   const picked = choice.candidates.find((candidate) => candidate.picked);
   const runnerUp = choice.candidates.find((candidate) => !candidate.picked);
   const name = picked ? modelName(picked.model) : "It";
-  const passed = choice.candidates.find((candidate) => candidate.passedOver);
   // The reviewer placement decided, so the ranking inside its pool did not:
   // never "the only model" while the passed-over one was eligible.
-  if (choice.reviewer === "kept" && passed) {
-    return passed.onCredits
-      ? m.modelChoiceReviewKeptCredits({ model: modelName(passed.model) })
-      : m.modelChoiceReviewKept({
-          model: modelName(passed.model),
-          floor: formatNumber(choice.floorPercent),
-        });
-  }
-  if (choice.reviewer === "away" && passed)
-    return m.modelChoiceReviewAway({ model: modelName(passed.model) });
+  const placed = placementLine(choice, modelName);
+  if (placed) return placed;
   // Credits come only after every included allowance at this level.
   if (picked?.onCredits && choice.decidedBy !== "named" && choice.decidedBy !== "pinned")
     return `Every included allowance at this level was used up, so ${name} keeps going on credits.`;

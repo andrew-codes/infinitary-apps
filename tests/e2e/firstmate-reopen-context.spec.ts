@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { inSeatCommands } from "../../src/core/axi/appToolWords";
 import { DELIVERY_CHANGES, DELIVERY_COMPLETE } from "../../src/core/orchestrator/contextDelivery";
 import { scratchDir } from "../helpers/scratchDirs";
 import { askFirstmate } from "./lastTurn";
@@ -78,7 +79,9 @@ test("the first mate's context carries only changes across a reopen of the same 
       ({ provider, id }) => window.infinitary.settings.setFirstmateModel({ provider, id }),
       { provider: MOCK_PROVIDER_ID, id: MOCK_MODEL_ID },
     );
-    expect((await record(page, "first", firstWords)).delivery).toBe(DELIVERY_COMPLETE);
+    expect((await record(page, "first", firstWords)).delivery).toBe(
+      inSeatCommands(DELIVERY_COMPLETE),
+    );
     expect((await record(page, "second", "anything new?")).delivery).toBe(DELIVERY_CHANGES);
 
     await page.evaluate(
@@ -92,13 +95,13 @@ test("the first mate's context carries only changes across a reopen of the same 
     // message, with the complete context it carried, is still in what the model reads.
     const opening = reopened.history.find((text) => text.includes(firstWords));
     expect(opening).toBeDefined();
-    expect(opening).toContain(DELIVERY_COMPLETE);
+    expect(opening).toContain(inSeatCommands(DELIVERY_COMPLETE));
 
     await launched.close();
     launched = undefined;
     launched = await launchApp({ reuseMockProvider: provider, userDataDir, modelsJson });
     const restarted = await record(launched.page, "after the restart", "back after the restart?");
-    expect(restarted.delivery).toBe(DELIVERY_COMPLETE);
+    expect(restarted.delivery).toBe(inSeatCommands(DELIVERY_COMPLETE));
   } finally {
     writeFileSync(test.info().outputPath("served.json"), JSON.stringify(seen, null, 2));
     await launched?.close();

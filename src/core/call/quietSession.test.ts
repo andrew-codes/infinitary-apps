@@ -431,6 +431,65 @@ describe("a session near its provider's limit", () => {
 });
 
 /**
+ * The approved plan for how calls sound: a change applies at the call's next
+ * pause, so the session moves to one that opens with the change at its next
+ * quiet moment, and never while the person speaks or waits for an answer.
+ */
+describe("a change in how the call sounds", () => {
+  async function talk(session: VoiceSession, from: number, ms: number): Promise<number> {
+    let n = from;
+    for (let at = 0; at < ms; at += 100) {
+      session.sendAudio(piece(n++, true));
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    return n;
+  }
+
+  it("moves a session with no limit to a new one at its next quiet moment, carrying the conversation", async () => {
+    const { session, sessions } = await harness();
+    const n = await talk(session, 1, 1_000);
+    session.restyle?.();
+    // The turn waits for its answer until the take stretch passes, so nothing moves yet.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sessions).toHaveLength(1);
+    sessions[0]?.events.audio(Buffer.alloc(4_800));
+    await vi.advanceTimersByTimeAsync(1_200 + TICK);
+    expect(sessions[0]?.closed).toBe(true);
+    expect(sessions).toHaveLength(2);
+    expect(sessions[1]?.carry).toBeDefined();
+    session.sendAudio(piece(n, true));
+    expect(audioOf(sessions[1])).toEqual([n]);
+    // One change moves the call once.
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(sessions).toHaveLength(2);
+  });
+
+  it("never moves while the person is speaking", async () => {
+    const { session, sessions } = await harness();
+    session.restyle?.();
+    await talk(session, 1, 3_000);
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]?.closed).toBe(false);
+  });
+
+  it("opens nothing for a session already closed by the quiet, whose next one opens with the change", async () => {
+    const { session, sessions } = await harness();
+    await vi.advanceTimersByTimeAsync(TIMES.quietMs + TICK);
+    expect(sessions[0]?.closed).toBe(true);
+    session.restyle?.();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(sessions).toHaveLength(1);
+    session.sendAudio(piece(1, true));
+    await vi.advanceTimersByTimeAsync(TICK);
+    expect(sessions).toHaveLength(2);
+    // Past the take stretch and a quiet moment, short of the quiet stretch:
+    // the new session already has the change, so nothing moves it.
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(sessions).toHaveLength(2);
+  });
+});
+
+/**
  * The rules, from the plan the captain approved ("hold the last 0.5 s and
  * everything said during the reconnect, and send it in order", "losing
  * nothing"; "a first mate answer that comes while closed reopens the session

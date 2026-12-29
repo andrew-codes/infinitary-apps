@@ -1,6 +1,8 @@
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
+import { SEAT_COMMAND_TOOL_NAME, seatServing } from "../../src/core/axi/seatCommands";
+import { seatCommandWords } from "../../src/core/axi/seatRegistry";
 import { type ResolveClaudeSettings, resolveSettings } from "../../src/core/claude/claudeAccess";
 import type { ClaudeRateLimit } from "../../src/core/claude/claudeEvents";
 import { locateClaudeTranscriptAsync } from "../../src/core/claude/claudeTranscript";
@@ -19,7 +21,7 @@ import {
 } from "./anthropicDialect";
 import { entriesOf } from "./claudeQueue";
 import { scratchDir } from "./scratchDirs";
-import type { ScriptedArgs, ScriptedCall } from "./scriptedCalls";
+import { appCommandLine, type ScriptedArgs, type ScriptedCall } from "./scriptedCalls";
 import { type SeatTestSpec, seatSpec } from "./seatSession";
 
 /**
@@ -32,17 +34,20 @@ import { type SeatTestSpec, seatSpec } from "./seatSession";
  * sign-in starts, nothing is billed, and nothing reaches the network.
  */
 
+/** One of the first mate's tools called as its command, or a test's own tool the request offers. */
 export function answerTool<N extends ScriptedCall["name"]>(
   request: StubRequest,
   res: ServerResponse,
   name: N,
   args: ScriptedArgs<N>,
 ): void {
+  const offered = request.body.tools?.some((tool) => tool.name === `mcp__infinitary__${name}`);
+  const command = offered ? undefined : appCommandLine({ name, args }, true);
   beginAnthropicStream(res, 42, request.n);
   writeAnthropicToolUse(res, 0, {
     id: `toolu_${request.n}`,
-    name: `mcp__infinitary__${name}`,
-    args,
+    name: `mcp__infinitary__${command ? SEAT_COMMAND_TOOL_NAME : name}`,
+    args: command ? { command } : args,
   });
   finishAnthropicStream(res, "tool_use", 7);
 }
@@ -150,6 +155,14 @@ export type ClaudeSeatBox = {
   /** Drain a raw protocol consumer before the box's directories can be removed. */
   drained: (work: Promise<void>) => void;
 };
+
+/** The seat with its first mate tools behind the command tool, as the agent serves them; a test's own tools stay beside it. */
+export function seatAsCommands(spec: SeatTestSpec): SeatTestSpec {
+  if (!spec.tools.some((tool) => seatCommandWords(tool.name) !== undefined)) return spec;
+  const own = spec.tools.filter((tool) => seatCommandWords(tool.name) === undefined);
+  const served = seatServing(spec.tools, undefined);
+  return { ...spec, tools: [...own, ...served.tools], commands: served.commands };
+}
 
 /** Every box's writers, until `seatBoxesFlushed` stops them and sees their stamps land. */
 const boxedCleanups: (() => Promise<void>)[] = [];
@@ -312,7 +325,8 @@ export function claudeSeatBox(api: StubApi, client?: string, policy?: Settings):
       return session;
     },
   };
-  const factory = (spec: SeatTestSpec) => sessions.open(seatSpec({ ...spec, claudeDir }));
+  const factory = (spec: SeatTestSpec) =>
+    sessions.open(seatSpec({ ...seatAsCommands(spec), claudeDir }));
   return {
     home,
     cwd,

@@ -44,7 +44,12 @@ export type Outcome =
   /** The destination makes its own; the words say how. */
   | { readonly madeAgain: string }
   /** It stays on the computer the task left, for the reason given. */
-  | { readonly staysBehind: string; readonly told?: string }
+  | {
+      readonly staysBehind: string;
+      readonly told?: string;
+      /** Told in place of `told` to a task whose commands run in a container. */
+      readonly toldInContainer?: string;
+    }
   /** It ends on the computer the task left; the crewmate is told what ended. */
   | { readonly ends: string; readonly told: string };
 
@@ -187,6 +192,22 @@ export const MOVE_CROSSING = {
       told: "the files in your temporary folder there",
     },
   },
+  share: {
+    store: "A panel or runbook drafted to share",
+    where: { taskFolder: ["share"] },
+    computer: {
+      madeAgain:
+        "only the first mate's computer drafts one, so a task leaving another computer holds none there",
+    },
+    home: {
+      staysBehind:
+        "its files, its card and what its click sends stay with the first mate's computer (docs/listing-share.md)",
+      told: "the files of a share you drafted, which stay on the first mate's computer, where its card's click still publishes them, though following or drafting one needs this task there",
+    },
+    away: {
+      madeAgain: "only the first mate's computer drafts one, so a computer out of reach holds none",
+    },
+  },
   conversation: {
     store: "Conversation",
     where: {
@@ -311,12 +332,30 @@ export const MOVE_CROSSING = {
     },
     home: {
       staysBehind:
-        "they stay in the task's folder on the first mate's computer and run at the task's close",
+        "they stay in the task's folder on the first mate's computer and run at the task's close, but for those registered in a container, which run in it before the old copy's retire destroys it",
       told: "the stops you registered there, which run at your task's close",
+      toldInContainer:
+        "the stops you registered there, which run at your task's close, or in your container there before it goes",
     },
     away: {
       ends: "the close of the kept copy runs them once that computer is back",
       told: "the stops you registered there, which run once that computer is back",
+    },
+  },
+  container: {
+    store: "The container its commands run in",
+    where: { taskFolder: ["environment.json"] },
+    computer: {
+      madeAgain:
+        "a new one is opened where it lands; the close of the old copy there destroys the old one, and what a command installed outside the task's folders goes with it",
+    },
+    home: {
+      madeAgain:
+        "a new one is opened where it lands; the old copy's retire on the first mate's computer destroys the old one, and what a command installed outside the task's folders goes with it",
+    },
+    away: {
+      madeAgain:
+        "a new one is opened where it lands; the close of the kept copy destroys the old one once that computer is back, and what a command installed outside the task's folders goes with it",
     },
   },
   keptJobs: {
@@ -489,7 +528,7 @@ export const MOVE_CROSSING = {
     },
   },
   computerChoice: {
-    store: "The captain's keep in line, and the hours a direction gives the computer",
+    store: "The captain's keep in line, and what the app keeps for the computer's work hours",
     where: { record: ["line_kept", "hours_watch"] },
     computer: {
       staysBehind:
@@ -547,6 +586,8 @@ export const NOT_ABOUT_A_STAY = {
   recoveryAt: "the task's recovery ladder, which a new conversation reads again",
   startNotice: "the words its start said",
   backlogSince: "whether it waits in the backlog, wherever it runs",
+  runsIn:
+    "what its commands run in, on whichever computer it is: a move opens a new container there",
 } as const satisfies Partial<Record<StayField, string>>;
 
 /** Fails the build when `T` names anything: each name is a record field with no row. */
@@ -594,13 +635,19 @@ export function waitsFor(store: CrossingStore, path: MovePath): Said | undefined
  * What the new conversation is told stayed on the computer it left and what
  * ended there, from each row's `told` on this path, in the map's order.
  */
-export function crossingTold(path: MovePath): { stayed: string[]; ended: string[] } {
+export function crossingTold(
+  path: MovePath,
+  inContainer = false,
+): { stayed: string[]; ended: string[] } {
   const stayed: string[] = [];
   const ended: string[] = [];
   for (const store of Object.keys(MOVE_CROSSING) as CrossingStore[]) {
     const outcome: Outcome = MOVE_CROSSING[store][path];
     if ("ends" in outcome) ended.push(outcome.told);
-    else if ("staysBehind" in outcome && outcome.told) stayed.push(outcome.told);
+    else if ("staysBehind" in outcome) {
+      const told = (inContainer && outcome.toldInContainer) || outcome.told;
+      if (told) stayed.push(told);
+    }
   }
   return { stayed, ended };
 }

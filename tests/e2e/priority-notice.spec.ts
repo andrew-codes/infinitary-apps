@@ -3,11 +3,13 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { PRIORITY_NOTICE_LEAD } from "../../src/core/orchestrator/priorityNotice";
 import { FIRSTMATE_PERSONA } from "../../src/core/pi/piResources";
+import { openDatabase } from "../../src/core/storage/db";
+import { TaskService } from "../../src/core/tasks/taskService";
 import type { TaskView } from "../../src/shared/tasks";
 import { scratchDir } from "../helpers/scratchDirs";
 import { waitForFirstmateIdle } from "./crew";
-import { type LaunchedApp, launchApp } from "./launch";
-import { SPAWN_PROMPT_MARKER } from "./mockProvider";
+import { type LaunchedApp, launchApp, SHORT_TICK } from "./launch";
+import { type MockProviderServer, SPAWN_PROMPT_MARKER, startMockProvider } from "./mockProvider";
 import { promptInput } from "./prompt";
 import { sinceLastUser } from "./providerRequest";
 import { readSavedData } from "./savedData";
@@ -24,7 +26,10 @@ import {
  * INF-17214's goal, end to end through the real app: a crewmate waiting on a
  * check-back is told once of each change of its task's priority, with the
  * old and new level, and keeps its wait; an edit that leaves the priority
- * alone tells it nothing. The models are the stand-in
+ * alone tells it nothing. A notice read in a new conversation keeps the wait
+ * too, from outside report #2004: "a turn that reads only the app's quiet look
+ * or a priority notice leaves the task as it was even when a
+ * conversation-restart row rides it". The models are the stand-in
  * (`scenarios/priorityNotice.ts`); the first mate's update_task, the inbox
  * and the crewmate's turn are the app's own.
  */
@@ -32,18 +37,25 @@ import {
 const NEW_TITLE = "Publish the July meter release";
 
 let launched: LaunchedApp;
+let mockProvider: MockProviderServer;
 let userDataDir: string;
 
 test.beforeAll(async () => {
   userDataDir = scratchDir("infinitary-priority-notice-");
-  launched = await launchApp({ withMockProvider: true, scenarios: [priorityNotice], userDataDir });
+  mockProvider = await startMockProvider({ scenarios: [priorityNotice] });
+  launched = await launchApp({
+    reuseMockProvider: mockProvider,
+    userDataDir,
+    env: SHORT_TICK,
+  });
 });
 
 test.afterAll(async () => {
-  await launched.close();
+  await launched?.close();
+  await mockProvider?.close();
 });
 
-const bodies = () => launched.mockProvider?.requestBodies() ?? [];
+const bodies = () => mockProvider.requestBodies();
 
 async function send(words: string): Promise<void> {
   await waitForFirstmateIdle(launched.page);
@@ -91,8 +103,17 @@ const saved = (taskId: string) =>
     return { activity, wait: { ...wait, checkBack } };
   });
 
+/** While the app is closed: the task's last conversation becomes a Claude one, which this provider cannot reopen. */
+function leaveClaudeConversation(taskId: string): void {
+  const db = openDatabase(userDataDir);
+  try {
+    new TaskService({ db }).turns.setSessionFile(taskId, "5b0c6d1e-2f7a-4c39-9d84-1e6a7b3c8f20");
+  } finally {
+    db.close();
+  }
+}
+
 test("a waiting crewmate hears a raise and a lowering of its task's priority once each, keeps its wait, and hears nothing of other edits", async () => {
-  const { page } = launched;
   await send(`${SPAWN_PROMPT_MARKER} ${PRIORITY_NOTICE_TITLE}`);
   await expect.poll(() => taskNow(), { timeout: 30_000 }).toBeDefined();
   const task = (await taskNow()) as TaskView;
@@ -125,8 +146,26 @@ test("a waiting crewmate hears a raise and a lowering of its task's priority onc
 
   // Only the two notices reached the crewmate, so neither other edit did.
   expect(crewmateTold()).toHaveLength(told + 2);
+
+  // Its last conversation cannot be reopened, so it hears the next change in a new one.
+  await waitForFirstmateIdle(launched.page);
+  await launched.close();
+  leaveClaudeConversation(task.id);
+  launched = await launchApp({
+    reuseMockProvider: mockProvider,
+    userDataDir,
+    env: SHORT_TICK,
+  });
+  expect(saved(task.id)).toEqual({ activity: "idle", wait: waiting });
+  await send(askPriority(task.key, 1));
+  await expect
+    .poll(notices, { timeout: 30_000 })
+    .toEqual(["normal (P2) -> urgent (P0)", "urgent (P0) -> low (P3)", "low (P3) -> high (P1)"]);
+  expect(crewmateTold().at(-1)).toContain("Your conversation has restarted:");
+  await expect.poll(() => saved(task.id)).toEqual({ activity: "idle", wait: waiting });
+
   // Its answers were no report: no first mate request carries them.
-  await waitForFirstmateIdle(page);
+  await waitForFirstmateIdle(launched.page);
   expect(
     bodies().filter(
       (body) => body.includes(FIRSTMATE_PERSONA) && body.includes(PRIORITY_NOTICE_ANSWER),

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.getinfinitary.kit.PhoneChrome
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -76,6 +78,10 @@ class HomeChrome {
     var bottomSafe by mutableFloatStateOf(0f)
     /** The pager pill's width, which the message box starts after. */
     var pillWidth by mutableFloatStateOf(0f)
+    /** The pill's room for the pager with the count and "N new" in it, which the pager keeps while Undo is there. */
+    var restingPager = 0f
+    /** The least width the message box keeps beside the pill now, in dp. */
+    var boxLeast = BOX_LEAST
     /**
      * The message box's capsule at rest, in dp: its top within the bottom row and its height. The pill stands level with
      * it and as tall, never with the lines above or under it, such as a call's words or its notice.
@@ -263,6 +269,13 @@ class RisenCardShape(private val radius: Dp, private val rise: Float) : Shape {
 private const val PILL_PADDING = 4f
 
 /**
+ * How far "N new" moves in the pill over the next chevron's touch area, in dp. The arrow is drawn in the middle of 48 dp, so
+ * unmoved the badge has 29 empty dp before it and 12 after; moved, it has the 14 or so it has above and below, with the
+ * end padding [NewCards] keeps.
+ */
+private const val PILL_NEW_OVERLAP = 14f
+
+/**
  * The least width the message box keeps beside the pill, in dp: the send button and a few letters of the short hint. Where the pill
  * leaves less, as on a small phone with "N new", the pager stays under the card above a full-width box.
  */
@@ -278,9 +291,12 @@ internal const val CALL_BOX_LEAST = 200f
  * The pager under Home's card: a row under it, or, while the stage runs over the bottom row ([HomeChrome.overRow]), the room the row
  * takes under the card with the pager's pill at its start, beside the message box. That room folds away as the chrome
  * steps aside, which grows the card to the screen's edge, and the pill rides back in with the end of the words.
+ *
+ * While Undo is in the pill ([undoInPill]) the pager keeps at least the width it had and never takes more than the row gives
+ * it, so neither the card nor, as a rule, the message box moves as a choice lands.
  */
 @Composable
-internal fun PagerPlace(shows: Boolean, count: String?, pager: @Composable () -> Unit, new: @Composable () -> Unit) {
+internal fun PagerPlace(shows: Boolean, count: String?, undoInPill: Boolean, pager: @Composable () -> Unit, new: @Composable () -> Unit) {
     val chrome = LocalHomeChrome.current
     SideEffect {
         chrome?.count = count?.takeIf { shows }
@@ -295,7 +311,8 @@ internal fun PagerPlace(shows: Boolean, count: String?, pager: @Composable () ->
         var newWidth by remember { mutableIntStateOf(0) }
         // Both widths are read here, in the composition, so "N new" going away recomposes and shrinks the pill; read only
         // inside the effect, its width stayed and the row went on not fitting.
-        val measured = (pagerWidth + newWidth) / px + 2 * PILL_PADDING
+        // The badge's move in the pill counts here too: a width that changed with the place would flip the pager between them.
+        val measured = (pagerWidth + newWidth) / px - (if (newWidth > 0) PILL_NEW_OVERLAP else 0f) + 2 * PILL_PADDING
         if (chrome != null && shows && pagerWidth > 0) SideEffect { chrome.pillWidth = measured }
         if (shows) Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
@@ -315,18 +332,20 @@ internal fun PagerPlace(shows: Boolean, count: String?, pager: @Composable () ->
         if (shows && haze != null) Row(
             Modifier.align(Alignment.TopStart).wrapContentHeight(Alignment.Top, unbounded = true)
                 .offset { IntOffset(0, ((chrome.boxTop - chrome.ride * span) * density).roundToInt()) }
-                .padding(start = PhoneTheme.space4)
+                .padding(start = PhoneTheme.space4, end = if (undoInPill) PhoneTheme.space4 + PhoneTheme.space2 + chrome.boxLeast.dp else 0.dp)
                 .graphicsLayer { alpha = if (moves) 1f else 1f - fold * (1f - chrome.ride) }
                 // Keyboard focus moving to the pill, hidden or not, brings the chrome back.
                 .onFocusChanged { if (it.hasFocus) chrome.showAll() }
                 .height(chrome.boxHeight.coerceAtLeast(48f).dp)
                 .floating(haze, RoundedCornerShape(24.dp), palette, chrome.frosted)
                 .testTag("card-pager-pill")
-                .onSizeChanged { chrome.pillWidth = it.width / px }
+                .onSizeChanged { chrome.pillWidth = it.width / px; if (!undoInPill) chrome.restingPager = chrome.pillWidth - 2 * PILL_PADDING }
                 .padding(horizontal = PILL_PADDING.dp),
+            horizontalArrangement = Arrangement.spacedBy((-PILL_NEW_OVERLAP).dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            pager()
+            // On top, so the next chevron keeps its whole 48 dp under the badge's edge.
+            Box(Modifier.zIndex(1f)) { pager() }
             new()
         }
     }

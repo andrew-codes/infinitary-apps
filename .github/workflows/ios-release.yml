@@ -159,7 +159,10 @@ jobs:
           mkdir -p "$install_home"
           HOME="$install_home" CFFIXED_USER_HOME="$install_home" \
             INFINITARY_LOCAL_CODESIGN_DIR="$install_home/local-codesign" \
+            INFINITARY_PHONE_FILES=skip \
             pnpm install --frozen-lockfile --store-dir "$store"
+          # Run here, where a generator that fails stops the release; an install only warns.
+          HOME="$install_home" CFFIXED_USER_HOME="$install_home" node scripts/phone-files.ts
       # This host job starts only once this commit's unsigned phone checks passed, here or in an earlier release run.
       - id: upload
         name: Archive and upload Infinitary

@@ -7,10 +7,13 @@ import {
   type TaskTimeSpan,
   type TimeRecordSpan,
   taskTimeOf,
+  UNSPLIT_TIME_LANES,
+  type UnsplitTime,
 } from "@shared/taskTime";
 import type { TaskEvent, TaskEventKind } from "../storage/taskEventStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { keptLoadRunInEvent } from "./keptLoadRuns";
+import { type StartHolds, stepRecords, unstartedRecords } from "./startWaits";
 
 /**
  * Everything a task's time is read from (docs/task-record.md, "Where a
@@ -20,9 +23,23 @@ import { keptLoadRunInEvent } from "./keptLoadRuns";
  * the heavy runs that ended, kept on its timeline (`keptLoadRuns.ts`).
  */
 export type TaskTimeSources = {
-  record: Pick<TaskRecord, "id" | "createdAt" | "startedAt" | "closedAt" | "delivery" | "activity">;
+  record: Pick<
+    TaskRecord,
+    | "id"
+    | "kind"
+    | "status"
+    | "createdAt"
+    | "startedAt"
+    | "closedAt"
+    | "startPolicy"
+    | "shape"
+    | "delivery"
+    | "activity"
+  >;
   events: readonly Pick<TaskEvent, "at" | "kind" | "data" | "ref">[];
   children: readonly Pick<TaskRecord, "createdAt" | "closedAt" | "shape">[];
+  /** What held its first start before `end`: other work, and its own parts (`startWaits.ts`). */
+  startHolds: (end: number) => StartHolds;
   observations: readonly CardObservation[];
   turns: readonly TaskTimeSpan[];
   /** The task's runs in its computer's line from a fresh reading, while the task is open. */
@@ -38,6 +55,10 @@ export type TaskTimeSources = {
  * span read from another kind does not compile until it is named here.
  */
 export const TIME_EVENT_KINDS = [
+  "created",
+  "status",
+  "linked",
+  "unlinked",
   "dispatched",
   "ci",
   "failed",
@@ -213,14 +234,14 @@ function turnSpans(sources: TaskTimeSources): TimeRecordSpan[] {
     : recorded;
 }
 
-/** Each record's span, by the kind of record it is (`RECORD_LANE` gives its lane). */
-export function taskTimeRecords(sources: TaskTimeSources): TimeRecordSpan[] {
+/** Each record's span after the first start, and those that say nothing of a start. */
+function workRecords(
+  sources: TaskTimeSources,
+  events: readonly TimeEvent[],
+  observations: readonly CardObservation[],
+): TimeRecordSpan[] {
   const { record } = sources;
-  const events = sources.events.filter(isTimeEvent);
-  const firstStart = byTime(events).find((event) => event.kind === "dispatched")?.at;
-  const started = firstStart ?? record.startedAt ?? null;
   return [
-    { record: "waiting-to-start", from: record.createdAt, to: started },
     ...turnSpans(sources),
     ...checkSpans(events),
     ...runSpans(record.closedAt === null ? sources.runs : [], sources.now),
@@ -234,19 +255,72 @@ export function taskTimeRecords(sources: TaskTimeSources): TimeRecordSpan[] {
           to: child.closedAt,
         }),
       ),
-    ...cardSpans(sources.observations),
+    ...cardSpans(observations),
     ...planLimitSpans(events, sources.turns),
     ...mergeSpans(events, record),
   ];
 }
 
-/** A task's time, from created to closed or to now. */
+/** When the first crewmate start was, or null for a task that never started. */
+function firstStart(sources: TaskTimeSources, events: readonly TimeEvent[]): number | null {
+  const dispatched = byTime(events).find((event) => event.kind === "dispatched")?.at;
+  return dispatched ?? sources.record.startedAt ?? null;
+}
+
+const wholeOf = ({ record, now }: TaskTimeSources) => ({
+  from: record.createdAt,
+  to: record.closedAt ?? now,
+  open: record.closedAt === null,
+});
+
+/** Each record's span, by the kind of record it is (`RECORD_LANE` gives its lane). */
+export function taskTimeRecords(sources: TaskTimeSources): TimeRecordSpan[] {
+  const { record, observations } = sources;
+  const events = sources.events.filter(isTimeEvent);
+  const end = firstStart(sources, events) ?? wholeOf(sources).to;
+  const holds = sources.startHolds(end);
+  const step = record.delivery?.captainAction;
+  if (!step)
+    return [
+      ...unstartedRecords(record, byTime(events), holds, end),
+      ...workRecords(sources, events, observations),
+    ];
+  return [
+    ...stepRecords(record, observations, holds.work),
+    // Its own card is read above, where a put-off does not end the wait.
+    ...workRecords(
+      sources,
+      events,
+      observations.filter((each) => each.cardId !== step.cardId),
+    ),
+  ];
+}
+
+/** A task's time, from created to closed or to now, its wait before a start told apart by why. */
 export function taskTimeFrom(sources: TaskTimeSources): TaskTime {
-  const closed = sources.record.closedAt;
-  return taskTimeOf({
-    from: sources.record.createdAt,
-    to: closed ?? sources.now,
-    open: closed === null,
-    records: taskTimeRecords(sources),
+  return taskTimeOf({ ...wholeOf(sources), records: taskTimeRecords(sources) });
+}
+
+/**
+ * The same time on the clock from before the wait ahead of a start was
+ * split: all of it reads Waiting in line. A task's detail still carries it
+ * for a view that knows no other (`TaskDetail.time`).
+ */
+export function unsplitTimeFrom(sources: TaskTimeSources): UnsplitTime {
+  const { record, observations } = sources;
+  const events = sources.events.filter(isTimeEvent);
+  const time = taskTimeOf({
+    ...wholeOf(sources),
+    records: [
+      { record: "waiting-to-start", from: record.createdAt, to: firstStart(sources, events) },
+      ...workRecords(sources, events, observations),
+    ],
   });
+  return {
+    ...time,
+    lanes: UNSPLIT_TIME_LANES.flatMap((lane) => {
+      const read = time.lanes.find((each) => each.lane === lane);
+      return read ? [{ ...read, lane }] : [];
+    }),
+  };
 }

@@ -18,9 +18,11 @@ import { TaskService } from "./taskService";
  * by key in odd records and by id in even ones, each carrying item:1 or
  * only other:1, read by the whole marker and by the prefix item:.
  *
- * Every record shares one database: record g's tasks carry, for each of the
- * eight carrying sets c, the marker g<g>c<c>/item:1 or g<g>c<c>/other:1, so
- * a find for one record and set never reaches another's tasks.
+ * The records of one state triple share a database: record g's tasks carry, for
+ * each of the eight carrying sets c, the marker g<g>c<c>/item:1 or
+ * g<g>c<c>/other:1, so a find for one record and set never reaches another's
+ * tasks. Only a database's close frees the statements the app prepared on it,
+ * and one database for every record held 5.8 GB of them.
  */
 
 type State = "open" | "done" | "dropped";
@@ -32,10 +34,11 @@ type Record3 = { states: State[]; links: (number | null)[]; retries: (number | n
 const RETRY_CHOICES = [1, 2, 3];
 const LINK_TRIPLES = 27;
 const RETRY_TRIPLES = RETRY_CHOICES.reduce((a, b) => a * b, 1);
-const RECORDS = 27 * LINK_TRIPLES * RETRY_TRIPLES;
+const RECORDS_PER_DATABASE = LINK_TRIPLES * RETRY_TRIPLES;
+const RECORDS = 27 * RECORDS_PER_DATABASE;
 
 function record(g: number): Record3 {
-  const s = Math.floor(g / (LINK_TRIPLES * RETRY_TRIPLES));
+  const s = Math.floor(g / RECORDS_PER_DATABASE);
   const l = Math.floor(g / RETRY_TRIPLES) % LINK_TRIPLES;
   let rest = g % RETRY_TRIPLES;
   const states = [0, 1, 2].map((i) => STATES[Math.floor(s / 3 ** i) % 3] as State);
@@ -80,11 +83,12 @@ function byOrigin(a: { from?: string }, b: { from?: string }): number {
   return (a.from ?? "").localeCompare(b.from ?? "");
 }
 
-function build() {
+/** The records from `start` to before `end`, on a database of their own. */
+function build(start: number, end: number) {
   const db = freshDatabase();
   seedProject(db, { id: "infinitary", name: "Infinitary", path: "/fleet/infinitary", key: "INF" });
   const tasks = new TaskService({ db, strict: true });
-  for (let g = 0; g < RECORDS; g++) {
+  for (let g = start; g < end; g++) {
     const r = record(g);
     for (let i = 0; i < 3; i++) {
       const retried = r.retries[i];
@@ -119,14 +123,19 @@ function build() {
         });
     });
   }
-  return tasks;
+  return { db, tasks };
 }
 
 describe("a marker finds a task through replaced-by and retry-of chains", () => {
   it("finds exactly the tasks the rule names, with each marker's origin, in every record of three tasks", () => {
-    const tasks = build();
+    let app = build(0, RECORDS_PER_DATABASE);
     let checked = 0;
     for (let g = 0; g < RECORDS; g++) {
+      if (g > 0 && g % RECORDS_PER_DATABASE === 0) {
+        app.db.close();
+        app = build(g, g + RECORDS_PER_DATABASE);
+      }
+      const { tasks } = app;
       const r = record(g);
       const ids = [0, 1, 2].map((i) => idOf(g, i));
       const keys = ids.map((id) => tasks.get(id)?.key as string);
@@ -155,6 +164,7 @@ describe("a marker finds a task through replaced-by and retry-of chains", () => 
         }
       }
     }
+    app.db.close();
     // 27 state triples x 27 link triples x 6 retry triples x 8 carrying sets x 2 finds.
     expect(checked).toBe(27 * 27 * 6 * 8 * 2);
   }, 300_000);

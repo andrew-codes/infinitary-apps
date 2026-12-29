@@ -1,4 +1,6 @@
+import type { ReportSecretPlace, SecretAsk } from "@shared/hiddenSecrets";
 import { type OnScreenDetail, type OnScreenKind, onScreenDetails } from "@shared/privateDetails";
+import { thisDesktop } from "../design/core/desktop";
 import { labelEnter, labelLeave } from "../design/core/iconLabel";
 import { PRIVATE_WORDS } from "./privateWords";
 import "./private.css";
@@ -17,6 +19,11 @@ import "./private.css";
  * drawn here or in a page, hides every one shown again, in the window and
  * every page.
  * A field holding a detail draws dots until it has the focus.
+ *
+ * It also owns which secrets hidden in a crewmate's words a press showed
+ * (`SecretText`): the window never holds one it did not ask for, so each
+ * press asks the home for that one, and the same Esc lets go of them all.
+ * They wait for their own press whatever the switch says.
  */
 
 /** The highlight's name, which `private.css` draws as a bar. */
@@ -25,9 +32,10 @@ export const PRIVATE_HIGHLIGHT = "inf-private";
  * Never read: code a page runs, and the parts a person types in. Text fields
  * draw dots instead (`FIELDS`); a list box and an editable region draw
  * neither, and the window's own lists draw stand-ins (docs/private-details.md,
- * "What it does not cover").
+ * "What it does not cover"). A hidden secret has a bar of its own.
  */
-const SKIP = "script,style,noscript,template,textarea,input,select,[contenteditable]";
+const SKIP =
+  "script,style,noscript,template,textarea,input,select,[contenteditable],[data-inf-secret]";
 /** The fields whose words draw as dots while they hold a detail and have no focus. */
 const FIELDS =
   "textarea,input:not([type]),input[type=text],input[type=email],input[type=search],input[type=url]";
@@ -56,10 +64,21 @@ let anchor: HTMLElement | null = null;
 let pointing: Hidden | null = null;
 let pointerQueued = false;
 let lastPointer = { x: 0, y: 0 };
+/** The detail the last press went down and came up on, which its click shows. */
+let pressedOn: Hidden | null = null;
 /** Who hears each change to what is hidden: a stand-in redraws as its words show or hide (`PrivateText`). */
 const listeners = new Set<() => void>();
 /** Moves with each change to what is hidden, for `useSyncExternalStore`. */
 let version = 0;
+
+/** The secrets a press showed, by the name the home gives each, until Esc lets go of them. */
+const shownSecrets = new Map<string, string>();
+/** The name of the secret at each place in a saved report where a press found one. */
+const reportSecrets = new Map<string, string>();
+/** The bars whose value the home no longer keeps, by `secretKey`. */
+const goneSecrets = new Set<string>();
+/** How many shown secrets the window draws now. */
+let secretsDrawn = 0;
 
 function told(): void {
   version += 1;
@@ -164,7 +183,7 @@ function markFigures(lines: Set<Element>): void {
 }
 
 function noteShown(): void {
-  const now = hiding && (pagesShowing.size > 0 || shownDrawn());
+  const now = secretsDrawn > 0 || (hiding && (pagesShowing.size > 0 || shownDrawn()));
   if (now === anyShown) return;
   anyShown = now;
   told();
@@ -293,13 +312,76 @@ export function privateAnyShown(): boolean {
   return anyShown;
 }
 
-/** Hides every detail a press showed, in the window and, through `privateHiddenCount`, in every page. */
+/** A secret no longer kept goes back to a bar too: its session can come back, so a later press asks again. */
+function forgetSecrets(): void {
+  shownSecrets.clear();
+  goneSecrets.clear();
+}
+
+/** Hides every detail and secret a press showed, in the window and, through `privateHiddenCount`, in every page. */
 export function hideShownPrivate(): void {
   revealed.clear();
+  forgetSecrets();
   pagesShowing.clear();
   hiddenCount += 1;
   paint();
   told();
+}
+
+/**
+ * Whether this window draws bars for hidden secrets. A paired browser asks the home as a phone does, which is never
+ * told one (`askerOf`), so a bar there could not keep its word: it draws the marker words.
+ */
+export const drawsSecretBars = (): boolean => !thisDesktop().inBrowser;
+
+/** Where a hidden secret is drawn: the mark's own ask, or a mark in a crewmate's words with nothing to ask by. */
+export type SecretSpot = { taskId: string; ask: SecretAsk | { unnamed: string } };
+
+const placeKey = (taskId: string, { event, field, start }: ReportSecretPlace) =>
+  `${taskId}:${event}:${field}:${start}`;
+
+/** Names a bar: the secret itself where the home named it, else its place. */
+function secretKey({ taskId, ask }: SecretSpot): string {
+  if ("unnamed" in ask) return `${taskId}:${ask.unnamed}`;
+  return "ref" in ask ? ask.ref : placeKey(taskId, ask);
+}
+
+export type SecretState = { state: "hidden" | "gone" } | { state: "shown"; value: string };
+
+export function secretState(spot: SecretSpot): SecretState {
+  const key = secretKey(spot);
+  const value = shownSecrets.get(reportSecrets.get(key) ?? key);
+  if (value !== undefined) return { state: "shown", value };
+  return { state: goneSecrets.has(key) ? "gone" : "hidden" };
+}
+
+/**
+ * Asks the home for the one secret at `spot` and shows it everywhere the window draws it. An answer that comes after
+ * an Esc is let go of, and a home that cannot be asked now leaves the bar as it was, to press again.
+ */
+export async function showSecret(spot: SecretSpot): Promise<void> {
+  const { taskId, ask } = spot;
+  const asked = hiddenCount;
+  const answer =
+    "unnamed" in ask
+      ? null
+      : await window.infinitary.tasks.secret(taskId, ask).catch(() => undefined);
+  if (answer === undefined || asked !== hiddenCount) return;
+  if (answer) {
+    shownSecrets.set(answer.ref, answer.value);
+    for (const place of answer.places) reportSecrets.set(placeKey(taskId, place), answer.ref);
+  } else goneSecrets.add(secretKey(spot));
+  told();
+}
+
+/** Counts a shown secret as drawn until the answer is called, so Esc is taken only while one is on screen. */
+export function secretDrawn(): () => void {
+  secretsDrawn += 1;
+  noteShown();
+  return () => {
+    secretsDrawn -= 1;
+    noteShown();
+  };
 }
 
 function shownDrawn(): boolean {
@@ -344,8 +426,21 @@ function onPointerMove(event: PointerEvent): void {
   });
 }
 
+function onPointerDown(event: PointerEvent): void {
+  pressedOn = hiddenAt(event.clientX, event.clientY);
+}
+
+/**
+ * Read at the release, before a card held still under the press settles (`cardPresentation.ts`): by its click the card
+ * may have moved a detail under the pointer, and the control that was pressed would lose its click.
+ */
+function onPointerUp(event: PointerEvent): void {
+  if (hiddenAt(event.clientX, event.clientY)?.text !== pressedOn?.text) pressedOn = null;
+}
+
 function onClick(event: MouseEvent): void {
-  const detail = hiddenAt(event.clientX, event.clientY);
+  // A click no pointer made, such as Space on a button, counts no presses.
+  const detail = event.detail > 0 ? pressedOn : hiddenAt(event.clientX, event.clientY);
   if (!detail) return;
   // The press shows the words and does nothing else, as a fact's label takes its Esc.
   event.preventDefault();
@@ -354,19 +449,26 @@ function onClick(event: MouseEvent): void {
 }
 
 function onKeyDown(event: KeyboardEvent): void {
-  if (!hiding || event.isComposing) return;
+  if (event.isComposing || (!hiding && shownSecrets.size === 0 && goneSecrets.size === 0)) return;
   if (event.key === "Escape") {
     // Every Esc hides every shown detail, so a page whose word the window dropped (it did not hold focus) is still
     // hidden; Esc is taken only while a shown detail is still drawn, and otherwise goes on to close the topmost thing
     // (docs/keyboard.md).
-    if (pagesShowing.size > 0 || shownDrawn()) {
+    if (secretsDrawn > 0 || pagesShowing.size > 0 || shownDrawn()) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
     hideShownPrivate();
     return;
   }
-  if (event.key !== "Enter" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+  if (
+    !hiding ||
+    event.key !== "Enter" ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
     return;
   const control = controlOf(document.activeElement);
   if (!control) return;
@@ -417,6 +519,7 @@ export function setPrivateHiding(on: boolean): void {
   if (on === hiding) return;
   hiding = on;
   revealed.clear();
+  if (on) forgetSecrets();
   pagesShowing.clear();
   found.clear();
   if (on) readTree(document.documentElement);
@@ -444,6 +547,8 @@ export function startPrivateOnScreen(
   if (hiding) readTree(document.documentElement);
   paint();
   document.addEventListener("pointermove", onPointerMove, { passive: true });
+  window.addEventListener("pointerdown", onPointerDown, true);
+  window.addEventListener("pointerup", onPointerUp, true);
   window.addEventListener("click", onClick, true);
   window.addEventListener("keydown", onKeyDown, true);
   document.addEventListener("focusin", onFocusIn, true);

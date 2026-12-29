@@ -7,8 +7,17 @@
     "many": "{count} tareas de {project} ahora se hacen en local, sin solicitud de incorporación de cambios.",
     "other": "{count} tareas de {project} ahora se hacen en local, sin solicitud de incorporación de cambios."
   },
+  "projectsFolderCopyStranded": "La copia de trabajo en {copy} pertenece a una carpeta de proyecto que ya no está en {folder}, así que se dejó como está. Si la carpeta se movió, escribe su nueva ubicación en Configuración → Proyectos.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "one": "{project} ya usa su carpeta movida. {count} tarea abierta vino con ella.",
+    "many": "{project} ya usa su carpeta movida. {count} de tareas abiertas vinieron con ella.",
+    "other": "{project} ya usa su carpeta movida. {count} tareas abiertas vinieron con ella."
+  },
   "projectsFolderHoldsSignIns": "{path} contiene inicios de sesión o claves propios de la app, que nunca se copian: indica una carpeta que no los contenga.",
   "projectsFolderIsFile": "{path} es un archivo, no una carpeta: indica la carpeta del proyecto.",
+  "projectsFolderLacksWork": "Esta carpeta no contiene el trabajo de {tasks}, así que nada cambió. Elige la carpeta que se movió, no otra copia del proyecto.",
+  "projectsFolderMoveFirst": "Primero mueve la carpeta del proyecto; cambiar su carpeta aquí nunca mueve archivos.",
   "projectsFolderNotBundled": "No se pudo empaquetar {path}: {reason}.",
   "projectsForgeAccountUpdate": "{name} debe actualizarse antes de poder trabajar en un proyecto que usa una de varias cuentas en el sitio que aloja su código.",
   "projectsHost": "el sitio que aloja el proyecto",

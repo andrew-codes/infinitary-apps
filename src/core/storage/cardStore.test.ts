@@ -500,14 +500,32 @@ describe("CardStore", () => {
       ],
     });
     expect(store.newestForTask("task-1")?.id).toBe("completion");
-    expect(store.newestAnswerForTask("task-1")?.id).toBe("prototype");
+    expect(store.answersForTask("task-1").map(({ id }) => id)).toEqual(["prototype"]);
     store.upsert({
       ...card,
       id: "only-merge",
       taskId: "task-2",
       actions: store.newestForTask("task-1")?.actions ?? [],
     });
-    expect(store.newestAnswerForTask("task-2")?.id).toBe("only-merge");
+    expect(store.answersForTask("task-2").map(({ id }) => id)).toEqual(["only-merge"]);
+  });
+
+  // Outside #1940 keeps an answer task open for its other cards; every other task's basis stays its one newest card.
+  it("hands a basis one card, the newest chosen, unless its caller says which cards answered the task", () => {
+    const store = new CardStore(openInMemoryDatabase());
+    for (const [index, id] of ["asked-first", "plan", "private", "put-off"].entries()) {
+      store.upsert({ ...card, id, createdAt: 1000 * (index + 1) });
+      store.resolve(id, "go");
+    }
+    const ids = (...rule: [((card: { id: string }) => boolean)?, string?]) =>
+      store.answersForTask("task-1", ...rule).map(({ id }) => id);
+    expect(ids()).toEqual(["put-off"]);
+    const answered = ({ id }: { id: string }) => id === "plan" || id === "private";
+    expect(ids(answered)).toEqual(["private", "plan"]);
+    expect(ids(answered, "plan")).toEqual(["plan"]);
+    // An offer on a card that did not answer the task names no plan.
+    expect(ids(answered, "asked-first")).toEqual(["private", "plan"]);
+    expect(ids(() => false)).toEqual(["put-off"]);
   });
 
   it("hands a basis its crewmate's card the captain chose on, past later notes and other authors' cards", () => {
@@ -525,7 +543,7 @@ describe("CardStore", () => {
     store.resolve("closed-note", "close");
     store.upsert({ ...card, id: "retired-note", createdAt: 5000 });
     store.resolve("retired-note", "task-retired");
-    expect(store.newestAnswerForTask("task-1")?.id).toBe("prototype");
+    expect(store.answersForTask("task-1").map(({ id }) => id)).toEqual(["prototype"]);
 
     // With no choice on any of its crewmate's cards, the newest of them is
     // the answer - a replaced proposal or a closed note - and a task with
@@ -536,9 +554,9 @@ describe("CardStore", () => {
     store.upsert({ ...card, id: "final", taskId: "task-2", actions: [], createdAt: 2000 });
     store.resolve("final", "close");
     store.upsert({ ...card, id: "firstmate-2", taskId: "task-2", author: "firstmate" });
-    expect(store.newestAnswerForTask("task-2")?.id).toBe("final");
+    expect(store.answersForTask("task-2").map(({ id }) => id)).toEqual(["final"]);
     store.upsert({ ...card, id: "firstmate-only", taskId: "task-3", author: "firstmate" });
-    expect(store.newestAnswerForTask("task-3")).toBeUndefined();
+    expect(store.answersForTask("task-3")).toEqual([]);
   });
 });
 

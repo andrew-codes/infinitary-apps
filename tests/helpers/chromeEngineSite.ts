@@ -16,9 +16,10 @@ import type {
   HostDownloadOutcome,
   HostPageDialog,
   HostPopup,
+  InstalledBrowser,
 } from "../../src/core/host";
 import { type ChromeEngine, createChromeEngine } from "../../src/main/host/chrome/chromeEngine";
-import { findChrome } from "../../src/main/host/chrome/findChrome";
+import { findInstalledBrowser } from "../../src/main/host/chrome/findChrome";
 import { chromiumTempEnv } from "./browserChromiumTemp";
 import { scratchDir } from "./scratchDirs";
 
@@ -29,15 +30,18 @@ import { scratchDir } from "./scratchDirs";
  * guard, and the core's side of a browser as a case records it.
  */
 
+/** This computer's own copy of an installed browser, if it has one. */
+export const installed = (browser: InstalledBrowser): string | undefined =>
+  findInstalledBrowser(browser, process.platform, process.env, homedir());
+
+/** The Chrome to drive: this computer's. On Linux it needs no display, since it draws to none. */
+export const chrome = installed("chrome");
 /**
- * The Chrome to drive: this computer's, where it can draw. Chrome opens
- * real windows, so a Linux computer with no display has nothing to drive
- * even when Chrome is installed.
+ * A Linux computer with no display, as the checks' machines are: a case that
+ * fails there by chance for a fault of the engine's waits here for its fix.
  */
-export const chrome =
-  process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY
-    ? undefined
-    : findChrome(process.platform, process.env, homedir());
+export const displaylessLinux =
+  process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
 export const site = { server: undefined as Server | undefined, port: 0 };
 /** What the local site saw: each path it was asked for, and the headers it came with. */
 export const seen: { path: string; headers?: IncomingMessage["headers"] }[] = [];
@@ -52,6 +56,8 @@ export const NO_CLIPBOARD = {
   keep: () => undefined,
   clear: () => undefined,
   empty: () => true,
+  read: () => ({ text: "", html: "", png: "" }),
+  write: () => undefined,
 };
 
 /** Each clipboard call a site makes, by where it takes the call from. */
@@ -115,6 +121,9 @@ document.getElementById('facts').textContent = JSON.stringify({
   "/file": `<!doctype html><title>File</title><input type="file" id="f">`,
   "/clipboard": CLIPBOARD_PAGE,
   "/opens": `<!doctype html><title>Opener</title><button id="open" onclick="window.open('/second')">Open</button><button id="other" onclick="window.open('/refused-window')">Other</button>`,
+  "/windows": `<!doctype html><title>Windows</title><style>button{display:block}</style><button onclick="window.open('/second')">Second page</button><button onclick="window.open('/check', 'sized', 'width=600,height=500')">Sized popup</button><button onclick="document.getElementById('said').textContent = 'answered ' + confirm('Go on?')">Confirm</button><p id="said"></p><p id="size"></p><script>document.getElementById("size").textContent = "screen " + screen.width + " by " + screen.height</script>`,
+  "/webgl": `<!doctype html><title>WebGL</title><p id="said"></p><script>document.getElementById("said").textContent = "webgl " + ["webgl", "webgl2"].map((kind) => document.createElement("canvas").getContext(kind) !== null).join(" ")</script>`,
+  "/clip": `<!doctype html><title>Clip</title><style>body{margin:0}button,textarea{display:block;width:300px;height:60px}</style><textarea aria-label="Notes"></textarea><button onclick="navigator.clipboard.writeText('from the button').then(() => { this.textContent = 'Copied' })">Copy the link</button><button onclick="const canvas = document.createElement('canvas'); canvas.width = 7; canvas.height = 5; canvas.toBlob((png) => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]))">Copy the chart</button><button onclick="navigator.clipboard.read().then(async ([item]) => { await new Promise((later) => setTimeout(later, 200)); document.getElementById('read').textContent = 'read ' + (await (await item.getType('text/plain')).text()) }).catch((error) => { document.getElementById('read').textContent = 'read ' + error })">Paste for me</button><button onclick="navigator.clipboard.readText().then((words) => navigator.clipboard.writeText(words.toUpperCase()))">Capitalize my words</button><p id="pasted"></p><p id="read"></p><script>addEventListener("paste", (event) => { const data = event.clipboardData; document.getElementById("pasted").textContent = "pasted " + [...data.types].sort().join(" ") + ": " + data.getData("text/plain") + " " + data.getData("text/html").includes("<b>") })</script>`,
   "/second": `<!doctype html><title>Second</title><p>second page</p>`,
   "/new-tab": `<!doctype html><title>New tab</title><a id="to" href="/sent">Sent</a><button onclick="document.getElementById('to').dispatchEvent(new MouseEvent('click', { metaKey: true, ctrlKey: true, bubbles: true, cancelable: true }))">New tab</button>`,
   "/audit": `<!doctype html><title>Audit</title><iframe src="/second"></iframe>`,
@@ -126,10 +135,16 @@ document.getElementById('facts').textContent = JSON.stringify({
   "/form-popup": `<!doctype html><title>Form popup</title><form method="post" action="/sent" target="_blank"><input name="confirmation" value="draft"><button>Send</button></form>`,
   "/asks": `<!doctype html><title>Asks</title><button id="notify" onclick="Notification.requestPermission().then((a) => { document.getElementById('said').textContent = 'answer ' + a + ', now ' + Notification.permission })">Notify</button><p id="said"></p>`,
   "/rules-frames": `<!doctype html><title>Rules</title><img src="/blocked/logo.png"><iframe src="/blocked/frame"></iframe>`,
+  "/rules-hop": `<!doctype html><title>Hop</title><img src="/hop-elsewhere">`,
   "/cookie": `<!doctype html><title>Cookie</title><script>document.cookie = "club=member; path=/"</script>`,
   "/stored": `<!doctype html><title>Stored</title><script>localStorage.setItem("session", "sam")</script>`,
   "/long": `<!doctype html><title>Long</title><style>body{margin:0} .band{height:1000px;border-bottom:4px solid #000}</style><div class="band" style="background:#e5484d">top</div>${Array.from({ length: 11 }, (_, at) => `<div class="band">band ${at}</div>`).join("")}<div role="button" aria-label="Green" style="width:300px;height:120px;background:#30a46c"></div>`,
   "/ticking": `<!doctype html><title>Ticking</title><p id="tick"></p><script>let n = 0; (function tick() { document.getElementById("tick").textContent = String(n++); requestAnimationFrame(tick); })();</script>`,
+  // A page that rests once drawn and counts every resize it hears.
+  "/rests": `<!doctype html><title>Rests</title><h1>Resting</h1><script>window.resizes = 0; addEventListener("resize", () => { window.resizes += 1; }); window.ratios = [devicePixelRatio]; matchMedia("(resolution: 2dppx)").addEventListener("change", () => window.ratios.push(devicePixelRatio));</script>`,
+  // A field in a closed shadow root, and one in a frame of the page's own site.
+  "/fields": `<!doctype html><title>Fields</title><div id="host"></div><iframe src="/code-field"></iframe><p id="note" contenteditable>note</p><script>window.shut = document.getElementById("host").attachShadow({ mode: "closed" }); window.shut.innerHTML = '<input type="email" name="work-email" value="sam@example.com">';</script>`,
+  "/code-field": `<!doctype html><title>Code</title><input id="code" autocomplete="one-time-code" value="314159">`,
   // How many times this window loaded it, so a page brought back whole is told from a new one.
   "/loads": `<!doctype html><title>Loads</title><p id="n"></p><script>const n = Number(sessionStorage.getItem("n") ?? 0) + 1; sessionStorage.setItem("n", String(n)); document.getElementById("n").textContent = "load " + n</script>`,
   "/show": `<!doctype html><title>Show</title><p id="v"></p><script>document.getElementById("v").textContent = "stored " + localStorage.getItem("session")</script>`,
@@ -204,6 +219,12 @@ function serve(request: IncomingMessage, response: ServerResponse): void {
     response.end();
     return;
   }
+  // A picture of this site that redirects to another one.
+  if (path === "/hop-elsewhere") {
+    response.writeHead(302, { location: `http://localhost:${site.port}/hopped` });
+    response.end();
+    return;
+  }
   if (path === "/sign-in-box") {
     response.writeHead(401, { "www-authenticate": 'Basic realm="club"' });
     response.end("no");
@@ -253,6 +274,9 @@ function serve(request: IncomingMessage, response: ServerResponse): void {
     // A copy button on the page and one in a frame from another site.
     "/copies": `<!doctype html><title>Copies</title><style>body{margin:0}button{display:block;width:300px;height:60px}iframe{border:0;width:400px;height:160px}</style>${copiesNothing("Copy on the page")}<iframe src="http://localhost:${site.port}/copies-frame"></iframe>`,
     "/copies-frame": `<!doctype html><title>Frame</title><style>body{margin:0}button{display:block;width:300px;height:60px}</style>${copiesNothing("Copy in the frame")}`,
+    // A sign-in's password field in a frame from another site, 100 points down the page.
+    "/signs-in": `<!doctype html><title>Sign in</title><style>body{margin:0}iframe{display:block;margin-top:100px;border:0;width:400px;height:200px}</style><iframe src="http://localhost:${site.port}/password-field"></iframe>`,
+    "/password-field": `<!doctype html><title>Password</title><style>body{margin:0}input{display:block;box-sizing:border-box;border:0;padding:0;margin:20px 0 0 30px;width:200px;height:40px}</style><input id="secret" type="password" name="account-secret" aria-label="Your vault password">`,
     "/nest-inner": `<!doctype html><title>Inner</title><script>
 fetch("http://127.0.0.1:${site.port}/refused-nested").catch(() => undefined);
 new Worker(URL.createObjectURL(new Blob(['fetch("http://127.0.0.1:${site.port}/refused-worker").catch(() => undefined)'], { type: "text/javascript" })));

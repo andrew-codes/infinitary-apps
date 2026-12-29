@@ -232,6 +232,8 @@ Funciona igual en una tarjeta anterior, en [toda la conversación](/es/the-first
 Una dirección web en una tarjeta se abre en tu navegador predeterminado cuando haces clic en ella, haces clic en ella con el botón central, la tocas o pulsas Intro sobre ella.
 Eso incluye una dirección que un tripulante escribió como texto normal, como un paso que dice que abras una página de inicio de sesión, en tu computadora y en tu iPhone o iPad.
 Se aplica a las direcciones que empiezan por https:// y a las direcciones http:// de tu propia computadora.
+También se aplica a una dirección http:// de un sitio de tu lista de [Sitios privados](/es/the-crews-browser/#private-sites), como una vista previa que otra de tus computadoras muestra en `http://macbook:8300/` una vez que `macbook` está en la lista.
+Una dirección escrita con números, como `http://192.168.1.20:8300/`, se queda como texto.
 Una dirección larga se ajusta dentro de la tarjeta.
 Una dirección que la app no puede abrir se queda como texto, en la tarjeta y en su hilo, para que nunca parezca un enlace que no hace nada.
 Una dirección en el hilo de una tarjeta, en tus respuestas y en las de la tripulación, se abre de la misma manera.
@@ -243,6 +245,28 @@ Haz clic o toca **Copiar**, o llega a él con Tab y pulsa Intro, y todo el recua
 El botón muestra **Copiado** un momento.
 No se envía nada: pegas el texto donde lo quieras.
 **Copiar** funciona igual en tu computadora, en una ventana de otra computadora, en tu iPhone, iPad y teléfono Android, y en una tarjeta pasada.
+
+## Una tarjeta que usa tu cámara o tu micrófono {#a-card-that-uses-your-camera-or-microphone}
+
+Algunas tarjetas usan tu cámara o tu micrófono, como un pequeño juego que sigue tus movimientos o un juguete sonoro que te oye.
+La tarjeta pide permiso primero: una fila encima de ella dice qué quiere, con **Permitir** y **Ahora no**.
+No se activa nada hasta que eliges **Permitir**, y después de **Ahora no** la tarjeta no puede volver a pedirlo hasta que la abras de nuevo.
+Mientras está en uso, la fila muestra qué está activado y desde hace cuánto, con **Detener** y, si tienes más de uno, una lista para elegir la cámara o el micrófono.
+Cuando la fila no está a la vista, lo muestra la barra superior, con un botón que lo detiene.
+
+Se desactiva cuando eliges **Detener**, cuando cierras la tarjeta, la apartas o pasas a otra, cuando abres Configuración, cuando la ventana se oculta y cuando tu computadora se bloquea o entra en reposo.
+Nunca se vuelve a activar por sí solo: la próxima vez, la tarjeta vuelve a pedirlo.
+Una llamada con tu primer oficial, o el dictado, le quita el micrófono a la tarjeta, y después la fila ofrece activarlo de nuevo.
+
+Infinitary no guarda imágenes ni sonido de una tarjeta.
+Una vez que lo permites, la tarjeta solo envía algo cuando presionas algo en ella.
+
+En una Mac, macOS también pregunta una vez si Infinitary puede usar la cámara, la primera vez que eliges **Permitir** para una tarjeta que la necesita.
+La misma pregunta puede aparecer cuando permites la cámara a un sitio web en el [navegador de la tripulación](/es/the-crews-browser/).
+Ese sí vale para todos los programas que inicia Infinitary, así que Infinitary detiene el programa de un tripulante que abre la cámara o el micrófono y lo nombra en la Actividad de la tarea.
+Actúa justo después de que el programa los abre, no antes, y solo en una cuenta de administrador.
+
+Una tarjeta en tu teléfono, una tarjeta en un navegador, una tarjeta anterior y una tarjeta compartida como enlace no pueden usar ninguno de los dos.
 
 ## Compartir una tarjeta {#sharing-a-card}
 
@@ -278,6 +302,14 @@ Cuando las palabras de la tarjeta necesitan el espacio, dos o más archivos se p
 Un PDF, una grabación, una imagen o un sonido tiene además **Ver**, que lo abre en el visor propio de la app sobre la ventana: pasa páginas o haz zoom en un PDF con las flechas y + o -, reproduce una grabación con Espacio, guárdalo desde ahí y pulsa Esc para cerrar.
 Un archivo del cambio sale de la versión que se ofrece, y la fila indica cuándo un archivo se hizo a partir de una versión anterior.
 
+**La solicitud de incorporación de cambios de otra persona.**
+Una tarjeta de fusión sobre una solicitud de incorporación de cambios que abrió otra persona dice de quién es en su línea superior, como **Solicitud de incorporación de cambios de @octo-crew**.
+Todo lo demás se ve como en las tuyas.
+Si su autor la presentó con la revisión cuidadosa de Infinitary, la línea Revisión muestra su registro, que la app lee de la descripción de la solicitud y no puede confirmar; la revisión de tu propia tripulación siempre va primero.
+Si su propio Infinitary escribió la descripción de la solicitud, también está en la tarjeta, plegada debajo de la de tu tripulación, con el título **La descripción de @octo-crew**.
+Las palabras son suyas y la app no las ha comprobado; los puntos de riesgo y la revisión de la tarjeta siguen siendo los de tu tripulación.
+Si su registro ya cubre la versión ofrecida, **Revisar con cuidado** pregunta otra vez antes de empezar otra revisión.
+
 **Los botones.**
 **Fusionar la solicitud de incorporación de cambios** la fusiona, **Revisar con cuidado** pide primero una revisión independiente, y **Descartar** pide confirmación antes de terminar la tarea sin fusionar los cambios.
 Tu trabajo queda guardado.
@@ -301,9 +333,20 @@ Una línea de crítica al final de la tarjeta, justo encima de sus botones, dice
 Después de que el plan cambie, el botón dice **Criticar de nuevo**.
 Decidir automáticamente y deslizar nunca lo pulsan.
 
-**Criticar** y **Revisar con cuidado** tienen cada uno una pequeña flecha junto a sus palabras que elige el modelo que hace la revisión.
+**Criticar**, **Aconsejar** y **Revisar con cuidado** tienen cada uno una pequeña flecha junto a sus palabras que elige el modelo que hace la revisión.
 **Auto**, el valor por defecto, deja que la app elija como antes; un nivel o un modelo que elijas aparece en el botón, como **Criticar con Grok 5 Heavy**, y no inicia nada hasta que pulses el botón.
 Elige **Auto** otra vez, o pulsa Suprimir sobre la flecha, para borrarlo.
+
+## Pedir consejo sobre los hallazgos de una revisión {#get-advice-on-a-reviews-findings}
+
+Cuando una revisión independiente necesita tu elección, su tarjeta **Hallazgo de la revisión** tiene un botón **Aconsejar** a la izquierda de su botón principal.
+Púlsalo para que otro modelo sopese los hallazgos antes de que respondas: lee el cambio, la tarjeta, tus palabras y los informes, nunca la conversación del revisor ni la de quien construyó el cambio, y dice para cada pregunta si el hallazgo es correcto, qué opción elegiría y si falta una mejor.
+No se responde ni se cierra nada.
+La tarjeta sale de tu pila y vuelve cuando el revisor ha respondido al consejo, o al instante si el consejo no pudo hacerse; puedes abrirla antes de las mismas formas que un plan que está fuera por su crítica.
+El revisor revisa la misma tarjeta: mueve su recomendación, añade una opción o retira un hallazgo donde está de acuerdo, dice por qué donde no lo está y pliega el consejo en la tarjeta.
+Si la revisión ya se cerró, la tarjeta muestra el consejo tal como se dio.
+Después de que la tarjeta cambie, el botón dice **Aconsejar de nuevo**.
+Decidir automáticamente y deslizar nunca lo pulsan.
 
 ## Cosas que solo tú puedes hacer {#things-only-you-can-do}
 

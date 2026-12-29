@@ -8,7 +8,7 @@ import {
   type AuditBody,
   type AuditEvent,
 } from "@shared/auditEvents";
-import { isAuthFailureMessage, isOutOfCreditsRefusal } from "@shared/authFailure";
+import { isAuthFailureMessage, spentRefusalOf } from "@shared/authFailure";
 import type { FmEvent } from "@shared/events";
 import { MANAGED_POLICY_KEYS, type ManagedPolicy, POLICY_KEY_RULES } from "@shared/managedPolicy";
 import { cutText } from "@shared/textCut";
@@ -17,6 +17,7 @@ import { REFUSAL_LASTS_MS, truthy } from "../claude/claudeReporting";
 import type { ProcessGone } from "../host";
 import { redactObserveText } from "../observe/redact";
 import type { ModelSession, SessionFactories, SessionFactory } from "../session/session";
+import { shortCallId } from "../session/shortCallId";
 import { type AuditRecord, orgAuditBodies } from "./auditFormats";
 import { type CollectorAnswer, CollectorConnections, hostOf } from "./collectorConnections";
 import { ManagedSpool, type SpoolAnswer } from "./managedSpool";
@@ -106,17 +107,6 @@ export type OrgTelemetryOptions = {
   now?: () => number;
   log?: (line: string) => void;
 };
-
-/**
- * The audit schema caps a call id at 256 characters, but a LiteLLM proxy in
- * front of Vertex AI signs about 700 into each tool call's id. A longer id
- * becomes its first 128 characters, a colon and the SHA-256 of the whole id,
- * so a command and its job end, cut the same way, still share one id.
- */
-function auditCallId(callId: string): string {
-  if (callId.length <= 256) return callId;
-  return `${callId.slice(0, 128)}:${createHash("sha256").update(callId).digest("hex")}`;
-}
 
 /**
  * What an organization's collector hears from this computer beyond usage
@@ -236,7 +226,7 @@ export class OrgTelemetry {
         ? { description: cutText(body.description, AUDIT_FILE_MAX) }
         : {}),
       ...("folder" in body ? { folder: cutText(body.folder, AUDIT_FILE_MAX) } : {}),
-      ...("callId" in body ? { callId: auditCallId(body.callId) } : {}),
+      ...("callId" in body ? { callId: shortCallId(body.callId) } : {}),
       id: randomUUID(),
       at: this.now(),
       task: this.taskOf(owner),
@@ -625,9 +615,10 @@ export function turnFailureKind(
   if (event.contextOverflow) return "context_overflow";
   if (event.refused) return "refused";
   if (event.bypassWithheld) return "bypass_withheld";
+  if (event.replyRefused) return "reply_refused";
   if (event.cut) return event.unexpected ? "computer_ended" : "computer_stopped";
   if (isAuthFailureMessage(event.error)) return "signed_out";
-  if (isOutOfCreditsRefusal(provider, event.error)) return "no_headroom";
+  if (spentRefusalOf(provider, event.error)) return "no_headroom";
   return "provider_error";
 }
 

@@ -1,5 +1,6 @@
 import type { CrewApproval } from "@shared/approvalMode";
 import type { HookRun } from "@shared/hooks";
+import type { SkippedProjectFile } from "@shared/skippedProjectFiles";
 import type { PlacedSpec } from "@shared/work";
 import type { Following } from "../session/followCompletions";
 import { OpenReads } from "../session/openReads";
@@ -31,6 +32,8 @@ export type Held = OutboxTask & {
   backend: SessionBackend | null;
   /** The version of the home's personal set the open conversation read, when it read one. */
   personal?: PersonalVersion | undefined;
+  /** What the open conversation left out of the working copy's own files, as it last read them. */
+  skippedProjectFiles?: readonly SkippedProjectFile[] | undefined;
   /** Lets the version folder the open conversation reads go once it ends (`PersonalCopy.forHome`). */
   releasePersonal?: (() => void) | undefined;
   /** The last Pi shell count sent, so another task's job does not repeat it. */
@@ -108,7 +111,7 @@ export function heldFrom(tasks: PlacedTasks, task: string, now: () => number): H
     unwritten: [],
     synced: state.seq,
     through: state.kept,
-    sending: false,
+    sending: null,
     refused: false,
     flushes: [],
     chain: Promise.resolve(),

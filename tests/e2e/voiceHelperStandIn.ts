@@ -11,7 +11,8 @@ import { scratchDir } from "../helpers/scratchDirs";
  * through the main process to a helper process; this one answers `text`
  * for any recording that arrived as PCM, and refuses one that did not.
  * Asked what its speech library can do, it lists WebGPU, as the library's
- * builds for Apple silicon and Linux x64 do, so speech runs in the helper on
+ * builds for Apple silicon and Linux x64 do, and its graphics card runs the
+ * model, so speech runs in the helper on
  * every computer the suite runs on. Returns the entry's path.
  *
  * With `stuckOnce`, a folder, each helper process writes its process id
@@ -36,6 +37,8 @@ port.on("message", ({ data }) => {
   }
   if (data.type === "ability") {
     port.postMessage({ id: data.id, type: "ability", providers: ["cpu", "webgpu"] });
+  } else if (data.type === "half-precision") {
+    port.postMessage({ id: data.id, type: "half-precision", runs: true });
   } else if (data.type === "init") {
     port.postMessage({ id: data.id, type: "ready" });
   } else if (data.audio instanceof Float32Array && data.audio.length > 0) {

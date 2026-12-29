@@ -1,9 +1,10 @@
 import type { BatchAsk, BatchAsks } from "@shared/batches";
 
 /**
- * A saved Start now, Pause or Resume (docs/forge.md, "Batch controls"): what the captain or the
- * first mate asked of a project's batches, kept apart from its batch record until a turn at that
- * record carries it out, so a pass saving the record it read cannot lose it.
+ * A saved Start now, Pause or Resume (docs/forge.md, "Batch controls") and the repair filed for a
+ * held batch ("A held batch"): what the captain or the first mate asked of a project's batches,
+ * kept apart from its batch record until a turn at that record carries it out, so a pass saving
+ * the record it read cannot lose it. Neither kind drops the other.
  */
 
 /**
@@ -26,11 +27,33 @@ export function asked(asks: BatchAsks | undefined, ask: BatchAsk): BatchAsks {
   if (ask.control === "start-now" && last?.control === "start-now")
     waiting[waiting.length - 1] = { ...last, ...(ask.wake ? { wake: true as const } : {}) };
   else waiting.push(ask);
-  return { waiting };
+  return { waiting, ...(asks?.repair ? { repair: asks.repair } : {}) };
 }
 
 /** The asks once the first one was carried out, or failed as `failed` says. */
 export function carriedOut(asks: BatchAsks, failed?: BatchAsks["failed"]): BatchAsks {
   const kept = failed ?? asks.failed;
-  return { waiting: asks.waiting.slice(1), ...(kept ? { failed: kept } : {}) };
+  return {
+    waiting: asks.waiting.slice(1),
+    ...(kept ? { failed: kept } : {}),
+    ...(asks.repair ? { repair: asks.repair } : {}),
+  };
+}
+
+/** The asks with no failed start: a batch that opened answers it. */
+export function withoutFailure({ failed: _failed, ...asks }: BatchAsks): BatchAsks {
+  return asks;
+}
+
+/** The asks once a task is filed as the open batch's repair, the last one filed standing. */
+export function repairFiled(
+  asks: BatchAsks | undefined,
+  repair: NonNullable<BatchAsks["repair"]>,
+): BatchAsks {
+  return { waiting: [], ...asks, repair };
+}
+
+/** The asks once the filed repair is in the record, or its batch ended. */
+export function repairSettled({ repair: _repair, ...asks }: BatchAsks): BatchAsks {
+  return asks;
 }

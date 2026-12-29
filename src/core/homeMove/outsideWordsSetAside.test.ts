@@ -41,6 +41,8 @@ const WORDS = "The invoice for the October shoot is attached.";
 const LATER_WORDS = "Payment is due by November 4.";
 const NOTE = outsideDataDeletedNote(GOOGLE_DATA_KEPT.what);
 const TASK = "t-lena";
+/** A computer whose Claude client kept nothing (`setAsideRecords.bounded.test.ts` covers one that did). */
+const NO_CLIENT = { terminalFolder: () => "/no-claude-client/.claude" };
 
 function put(path: string, text: string): string {
   mkdirSync(dirname(path), { recursive: true });
@@ -89,7 +91,7 @@ function computer(id: string) {
   return {
     id,
     homeData,
-    answer: setAsideWordsOnWork(join(homeData, "work"), () => {}),
+    answer: setAsideWordsOnWork(join(homeData, "work"), () => {}, NO_CLIENT),
     inReach: true,
     changes: ["set-aside-words"],
     asked: 0,
@@ -112,7 +114,7 @@ function home(computers: ReturnType<typeof computer>[] = []) {
         legacyCalls: () => [],
       },
       claudeLoginFolders: () => [],
-      settings: { getFirstmateClaudeSession: () => null },
+      settings: { getFirstmateClaudeSession: () => null, getKeptFilesThere: () => ({}) },
       firstmate: {
         conversationBusy: () => false,
         releaseConversation: async () => true,
@@ -124,8 +126,10 @@ function home(computers: ReturnType<typeof computer>[] = []) {
           releaseConversation: async () => true,
           conversationHeld: () => false,
         },
+        cards: { scheduleBroadcast: () => {} },
       },
-      placed: { deleteOutside: async () => "gone" },
+      placed: { deleteOutside: async () => "gone", cleaningOutputs: () => [] },
+      jobs: { runningOutputs: () => [] },
       setAside: homeSetAsideWords(
         paths.userData,
         {
@@ -143,10 +147,12 @@ function home(computers: ReturnType<typeof computer>[] = []) {
             computers.map(({ id }): Pick<DeviceView, "id" | "kind"> => ({ id, kind: "work" })),
         },
         () => clock.now,
+        NO_CLIENT,
+        (taskId) => tasks.get(taskId),
       ),
       scheduleStore: { rewriteRuns: () => 0 },
-      inbox: { rewritePending: () => 0 },
-      panelOutside: { sweep: () => 0, deleteAll: () => 0 },
+      inbox: { rewritePending: () => new Set() },
+      panelOutside: { sweep: async () => {}, deleteAll: async () => {} },
       ticker: {
         now: () => clock.now,
         register: (_name: string, _every: number, run: () => unknown) => {
@@ -233,6 +239,8 @@ describe("Google content in the task folders a move set aside on the first mate'
       "command-output/job-output-0a1b2c3d.txt": text.slice(0, text.indexOf(WORDS) + WORDS.length),
       "temp/answers/use_integration-0a1b2c3d.txt": text,
       "temp/claude-501/-work-shoot/5f0c1f0e/tasks/b1xcagmzo.output": text,
+      // The Claude client's scratch on a Windows PC.
+      "temp/claude/C--work-shoot/5f0c1f0e/tasks/b1xcagmzo.output": text,
       "outbox.jsonl": `${JSON.stringify({ seq: 1, at: READ_AT, event: unread })}\n`,
       "jobs.json": `${JSON.stringify([ended])}\n`,
     };
@@ -280,6 +288,27 @@ describe("Google content in the task folders a move set aside on the first mate'
     at.clock.now = READ_AT + 30 * DAY;
     await at.tick();
     expect(folders.map((folder) => readdirSync(folder))).toEqual(PLACES.map(() => [handedOver]));
+  });
+
+  // INF-19921: the same file saved again keeps its one name, and its days start over.
+  it("leaves a file saved from Google while a newer answer names it too", async () => {
+    const at = home();
+    const named = "0123456789abcdef-invoice-2214.pdf";
+    const said = JSON.stringify({ path: `/tasks/${TASK}/temp/handover/${named}` });
+    const folder = join(at.homeData, "moved-away/joined-1/crewmates", TASK);
+    const copy = join(folder, "sessions/s1.jsonl");
+    put(copy, answer(said, READ_AT) + answer(said, READ_AT + 24 * DAY));
+    const file = put(join(folder, "temp/handover", named), "made-up bytes");
+
+    at.clock.now = READ_AT + 31 * DAY;
+    await at.tick();
+    expect(readFileSync(copy, "utf8").split(NOTE)).toHaveLength(2);
+    expect(existsSync(file)).toBe(true);
+
+    at.clock.now = READ_AT + 55 * DAY;
+    await at.tick();
+    expect(readFileSync(copy, "utf8").split(NOTE)).toHaveLength(3);
+    expect(existsSync(file)).toBe(false);
   });
 
   it("goes from a folder that changed or was set aside since the last pass", async () => {
@@ -351,7 +380,7 @@ describe("Google content in the task folders a move set aside on the first mate'
       put(join(live, "temp/handover", file), "made-up bytes");
       at.outsideReads.saved(TASK, file, GOOGLE_DATA_FENCE, READ_AT);
     }
-    at.outsideReads.note(TASK, READ_AT);
+    at.outsideReads.note(TASK, READ_AT, GOOGLE_DATA_FENCE);
     put(join(aside, other), "made-up bytes");
     // Stands in on every system for a file another program holds open: a folder with something in it is not removed.
     put(join(aside, kept, "held"), "made-up bytes");
@@ -440,35 +469,66 @@ describe("Google content in the task folders set aside on a computer the first m
   });
 });
 
-describe("the Antigravity sign-in in a set-aside task folder", () => {
-  function signIns(homeData: string) {
+/**
+ * INF-17920: Google or X content "no longer stays in the Antigravity
+ * program's own conversation store: in a task's folder, open, closed or set
+ * aside, on every computer that runs work, or in the first mate's old
+ * firstmate/antigravity folder". Nothing opens these copies where they are,
+ * so each goes whole, its sign-in with it (INF-17476).
+ */
+describe("the Antigravity program's folder where nothing opens it", () => {
+  function stores(homeData: string) {
     const programs = PLACES.map((place) =>
       join(homeData, "moved-away/joined-1", place, TASK, "sessions/antigravity/antigravity-cli"),
     );
     for (const program of programs) {
       put(join(program, ANTIGRAVITY_TOKEN_FILE_NAME), "made-up token");
-      put(join(program, "conversations/c1.pb"), "conversation");
+      put(join(program, "conversations/c1.db"), "conversation");
+      put(join(program, "../../session-1.jsonl"), REPLY);
     }
-    return () => programs.map((program) => readdirSync(program));
+    return () => programs.map((program) => readdirSync(join(program, "../..")));
+  }
+  const RECORD_ONLY = PLACES.map(() => ["session-1.jsonl"]);
+
+  /** The first mate's old folder where it stood, and where a move set one aside. */
+  function firstmateStores(homeData: string) {
+    const conversation = "firstmate/antigravity/antigravity-cli/conversations/c1.db";
+    const files = [conversation, `moved-away/joined-1/${conversation}`].map((at) =>
+      put(join(homeData, at), "conversation"),
+    );
+    const beside = put(join(homeData, "firstmate/claude/s1.jsonl"), REPLY);
+    return () => ({ stores: files.map((file) => existsSync(file)), beside: existsSync(beside) });
   }
 
-  it("goes as the first mate's app starts, and the rest of the record stays", async () => {
+  it("goes as the first mate's app starts, and the app's own record stays", async () => {
     const at = home();
-    const left = signIns(at.homeData);
+    const left = stores(at.homeData);
     at.restart();
-    await expect.poll(left).toEqual(PLACES.map(() => ["conversations"]));
+    await expect.poll(left).toEqual(RECORD_ONLY);
+  });
+
+  it("goes from the first mate's old folder on both kinds of computer, and its other conversations stay", async () => {
+    const at = home();
+    const here = firstmateStores(at.homeData);
+    at.restart();
+    await expect.poll(here).toEqual({ stores: [false, false], beside: true });
+
+    const away = join(scratchDir("infinitary-set-aside-computer-"), "userData");
+    const there = firstmateStores(away);
+    setAsideWordsOnWork(join(away, "work"), () => {}, NO_CLIENT);
+    await expect.poll(there).toEqual({ stores: [false, false], beside: true });
   });
 
   it("goes as the work run starts on a computer the first mate left, unless a first mate lives there", async () => {
     const away = join(scratchDir("infinitary-set-aside-computer-"), "userData");
-    const left = signIns(away);
+    const left = stores(away);
     const lived = join(scratchDir("infinitary-set-aside-computer-"), "userData");
-    const stays = signIns(lived);
+    const stays = stores(lived);
     put(join(lived, "firstmate.db"), "");
-    setAsideWordsOnWork(join(lived, "work"), () => {});
-    setAsideWordsOnWork(join(away, "work"), () => {});
-    await expect.poll(left).toEqual(PLACES.map(() => ["conversations"]));
-    expect(stays()).toEqual(PLACES.map(() => [ANTIGRAVITY_TOKEN_FILE_NAME, "conversations"]));
+    setAsideWordsOnWork(join(lived, "work"), () => {}, NO_CLIENT);
+    setAsideWordsOnWork(join(away, "work"), () => {}, NO_CLIENT);
+    await expect.poll(left).toEqual(RECORD_ONLY);
+    expect(stays()).toEqual(PLACES.map(() => ["antigravity", "session-1.jsonl"]));
   });
 
   it("is never reached through a linked folder", async () => {
@@ -478,10 +538,10 @@ describe("the Antigravity sign-in in a set-aside task folder", () => {
       join(account, "sessions/antigravity/antigravity-cli", ANTIGRAVITY_TOKEN_FILE_NAME),
       "made-up token",
     );
-    const left = signIns(at.homeData);
+    const left = stores(at.homeData);
     symlinkSync(account, join(at.homeData, "moved-away/joined-1/crewmates/linked"), "dir");
     at.restart();
-    await expect.poll(left).toEqual(PLACES.map(() => ["conversations"]));
+    await expect.poll(left).toEqual(RECORD_ONLY);
     expect(existsSync(token)).toBe(true);
   });
 });

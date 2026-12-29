@@ -317,6 +317,43 @@ it("keeps a saved connection's network on a same-address edit, and reads a chang
   expect(world.vault.customReplacement(moved.view?.draftId ?? "")).toBeUndefined();
 });
 
+it("keeps a name changed in the edit form in every list and after a restart", async () => {
+  const api = await fixture();
+  const world = vault();
+  const saved = world.vault.customPrepare(input(api.baseUrl));
+  await world.vault.customDiscover(saved.draftId ?? "");
+  await world.vault.customCheck(saved.draftId ?? "", "operator-model");
+  const account = await world.vault.customSave(saved.draftId ?? "", false);
+  const edit = world.vault.customPrepare({
+    ...input(api.baseUrl),
+    label: "Renamed connection",
+    key: "",
+    replaceAccountId: account.id,
+  });
+  expect(edit.models.every((model) => model.checked)).toBe(true);
+  const renamed = await world.vault.customSave(edit.draftId ?? "", false);
+  expect(renamed).toMatchObject({ id: account.id, label: "Renamed connection" });
+  expect(world.vault.get(account.id)?.label).toBe("Renamed connection");
+  expect(world.vault.list().find((entry) => entry.id === account.id)?.label).toBe(
+    "Renamed connection",
+  );
+  expect((await world.vault.views()).find((view) => view.id === account.id)?.label).toBe(
+    "Renamed connection",
+  );
+  expect(world.vault.customViews().find((view) => view.accountId === account.id)?.label).toBe(
+    "Renamed connection",
+  );
+
+  world.vault.customClose(account.id);
+  vaults.splice(vaults.indexOf(world.vault), 1);
+  const restarted = AccountVault.create(world.paths);
+  vaults.push(restarted);
+  expect(restarted.get(account.id)?.label).toBe("Renamed connection");
+  expect(restarted.customViews().find((view) => view.accountId === account.id)?.label).toBe(
+    "Renamed connection",
+  );
+});
+
 it.each(["openai-completions", "openai-responses"] as const)(
   "uses checked %s models through real Pi without fallback or optional cache fields",
   async (protocol) => {
@@ -668,6 +705,7 @@ it.each(["openai-completions", "openai-responses"] as const)(
         availableModels: () => slots.routable(world.vault.availableModels()).models,
         quotaModels: () => undefined,
         selectAccount: () => account.id,
+        managed: () => true,
         flagshipAccountId: () => null,
         runtimeFor: (id) => world.vault.runtimeFor(id),
         sessions: { pi: factory },

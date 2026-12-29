@@ -7,7 +7,7 @@
   "keyboard.description": "Jeder Befehl, den du in Infinitary über die Tastatur ausführen kannst, und seine Tasten in jeder Vorlage auf einem Mac und unter Linux oder Windows.",
   "keyboard.intro": "Alles in Infinitary funktioniert über die Tastatur.\nTab springt zwischen den Bedienelementen, und die Pfeiltasten bewegen sich innerhalb einer Liste.\nIn einer Frage einer Karte sendet <kbd>⌘Enter</kbd> (<kbd>Ctrl+Enter</kbd> unter Linux und Windows) deine Antworten und die Worte im Antwortfeld als Antwort, ohne zu wählen.",
   "keyboard.search.heading": "Befehlssuche",
-  "keyboard.search": "Drück <kbd>⌘K</kbd> auf einem Mac oder <kbd>Ctrl+K</kbd> unter Linux und Windows, um die Befehlssuche zu öffnen.\nSchreib ein paar Wörter, wähl einen Befehl mit den Pfeiltasten und drück Enter.\nJeder Befehl auf dieser Seite ist dort zu finden, mit seiner Taste daneben, auch die Befehle ohne Taste.\nDurch Tippen findest du auch offene Karten nach Wörtern aus Titel, Aufgabentitel, Projekt, Aufgabenschlüssel oder Autor, auch in einer anderen Form des Worts.\nWähle **Zu einer Karte wechseln**, um offene Karten ohne Filter aufzulisten.\nDurch Tippen findest du auch eine Einstellung nach ihrem Namen oder Wörtern wie Posteingang oder Design, und Enter öffnet die Einstellungen bei dieser Einstellung.\nWähle **Eine Einstellung finden**, um nur Einstellungen aufzulisten.",
+  "keyboard.search": "Drück <kbd>⌘K</kbd> auf einem Mac oder <kbd>Ctrl+K</kbd> unter Linux und Windows, um die Befehlssuche zu öffnen.\nSchreib ein paar Wörter, wähl einen Befehl mit den Pfeiltasten und drück Enter.\nJeder Befehl auf dieser Seite ist dort zu finden, mit seiner Taste daneben, auch die Befehle ohne Taste.\nSie öffnet mit den Befehlen, die du jetzt ausführen kannst; ein anderer erscheint, sobald deine Wörter ihn finden, mit dem Grund.\nDurch Tippen findest du auch offene Karten nach Wörtern aus Titel, Aufgabentitel, Projekt, Aufgabenschlüssel oder Autor, auch in einer anderen Form des Worts.\nWähle **Zu einer Karte wechseln**, um offene Karten ohne Filter aufzulisten.\nWähle **Zu einem Abschnitt dieser Karte gehen**, um die Überschriften, eingeklappten Abschnitte, Fragen und Abbildungen der angezeigten Karte aufzulisten; Enter springt zum gewählten.\nDurch Tippen findest du auch eine Einstellung nach ihrem Namen oder Wörtern wie Posteingang oder Design, und Enter öffnet die Einstellungen bei dieser Einstellung.\nWähle **Eine Einstellung finden**, um nur Einstellungen aufzulisten.",
   "keyboard.presets.heading": "Vorlagen",
   "keyboard.presets": "Infinitary bringt Tastensätze mit, die Vorlagen heißen: {presets}.\nEine neue Installation beginnt mit {preset}.\nMit jeder Vorlage öffnet sich Infinitary mit dem Cursor im Nachrichtenfeld, sodass deine ersten Tasten deine Nachricht schreiben.\nLegacy wird nur angeboten, wenn du Infinitary schon verwendet hast, bevor es Vorlagen gab.\nWähl eine Vorlage in den **Einstellungen** unter **Tastatur**.",
   "keyboard.change.heading": "Eine Taste ändern",
@@ -25,5 +25,10 @@
   "keyboard.scope.window": "überall im Fenster",
   "keyboard.scope.message-field": "in der Hauptnachricht und in der Antwort einer Karte",
   "keyboard.scope.main-message": "in der Hauptnachricht",
-  "share.imageAlt": "„Dein eigenes KI-Studio“ neben dem ersten Offizier von Infinitary, einem leuchtenden Würfel mit zwei Augen"
+  "share.imageAlt": "„Dein eigenes KI-Studio“ neben dem ersten Offizier von Infinitary, einem leuchtenden Würfel mit zwei Augen",
+  "notInStable.line": "Noch in keiner stabilen Version: {change}. Siehe {link}.",
+  "notInStable.several": "Noch in keiner stabilen Version (siehe {link}):",
+  "notInStable.alpha": "{change} (in Alpha ab {version})",
+  "notInStable.unreleased": "{change} (in keiner Version, als diese Seite veröffentlicht wurde)",
+  "notInStable.link": "Stabil oder Alpha"
 }

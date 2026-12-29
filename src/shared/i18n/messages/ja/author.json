@@ -1,0 +1,6 @@
+{
+  "authorStoryEarlier": "このカードより前のバージョンについての説明です。",
+  "authorStoryPictureMissing": "読み込めませんでした:",
+  "authorStoryTitle": "@{handle} 本人の説明",
+  "authorStoryUnchecked": "これは @{handle} の言葉です。アプリは確認していません。"
+}

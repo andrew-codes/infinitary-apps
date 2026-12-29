@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "wake-paused-first-mate",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "Your first mate carries on after the system pauses it",
+      "body": "If something still pauses Infinitary while it runs in the background on your Mac or Windows PC, it is now woken after a minute and carries on where it stopped. This works for your first mate and on computers that run work. If nothing in it runs for five minutes and waking it does not help, it restarts once by itself. If it runs but does not answer, it is never restarted without your click. Activity says when either happened and for how long.",
+      "noPicture": "The only thing to see is a line of text in Activity, drawn like every other line there.",
+      "noDocsSite": "There is nothing to set or press; Activity explains it when it happens.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

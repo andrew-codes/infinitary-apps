@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
 import { wordsSha } from "@core/decisions/mergeReadings";
-import { direction, fixtures, model, splits } from "./cases";
+import { direction, fixtures, model, splits, voted } from "./cases";
 import { freshTarget, group, publicSources, through, type Original, type Source } from "./cohorts";
 import {
   agrees,
@@ -25,8 +25,7 @@ async function collect(dir: string, pools: Pools, candidates: Source[]) {
     snapshot,
     through,
     model,
-    merge: "merge14",
-    reading: "reading11",
+    ...voted,
     tokens: 0,
     readings: {},
     votes: {},

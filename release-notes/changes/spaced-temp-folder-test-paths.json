@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "host-key-read-spaced-temp-folder",
+      "kind": "fix",
+      "title": "Adding a computer by its address works when your user folder's name has a space",
+      "body": "On a Windows PC whose user folder's name has a space in it, such as one named after you, adding a computer by its address could say it could not reach that computer, though it was on and reachable. Reading that computer's SSH key now works there.",
+      "area": "devices",
+      "noPicture": "The add now goes on where it used to stop; its screens are the same as before.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "spaced-temp-folder-test-paths",
+      "reason": "The Mac download, join and Remote Login tests now reach their stand-in programs by paths with no space and quote their SSH settings paths, so they pass when the temporary folder's path has a space; the released app always checks downloads with the system's own codesign."
+    }
+  ]
+}

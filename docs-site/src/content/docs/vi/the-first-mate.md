@@ -92,7 +92,11 @@ Một vài nút vẫn phải do chính bạn bấm: luôn cho phép hoặc biế
 Với các mô hình trực tiếp của Gemini và Nova Sonic, vốn không đánh dấu lượt nói của bạn bắt đầu ở đâu, nút chờ bạn bấm vẫn do bạn bấm.
 Trong cuộc gọi từ điện thoại, các nút mở Cài đặt, trao cho bạn trình duyệt của một tác vụ hoặc quyết định một yêu cầu về bí mật sẽ chờ bạn bấm trên máy tính.
 Thẻ bạn gọi theo tiêu đề sẽ ra phía trước dù nó đang ở đâu, kể cả khi bạn đã đặt nó sang một bên hoặc nó hiện bên trong thẻ của một tự động hóa.
+Bạn không cần nói đúng tiêu đề: hãy gọi thẻ bằng lời của bạn, theo tác vụ, mã khóa của tác vụ hoặc nơi thẻ đang ở.
+Khi lời bạn khớp với nhiều thẻ, thuyền phó hỏi bạn muốn thẻ nào, còn khi không thẻ nào khớp, thuyền phó nói vậy và nêu thẻ gần nhất.
 Khi gọi từ máy tính, bạn có thể yêu cầu xem thẻ dưới dạng danh sách hoặc chồng thẻ, hay mở cuộc trò chuyện. Khi các chế độ xem nằm cạnh nhau, tiêu điểm bàn phím sẽ chuyển sang cột bạn yêu cầu.
+Khi gọi từ máy tính, bạn cũng có thể yêu cầu xem một phần của thẻ trước mặt, như một tiêu đề, một phần thu gọn, một câu hỏi hoặc một hình: phần đó được đưa lên đầu thẻ và mở ra nếu đang thu gọn.
+Nói thêm vài từ trong phần đó, và thuyền phó đánh dấu chúng. Thuyền phó chỉ di chuyển thẻ khi bạn yêu cầu xem gì đó, và hỏi bạn muốn phần nào khi có hai phần khớp.
 Điều này hoạt động với mọi mô hình giọng nói trực tiếp trừ GPT-Live, vốn chỉ nói chuyện.
 
 Trước tiên, hãy chọn một mô hình giọng nói trực tiếp trong Cài đặt → **Trí tuệ** → **Giọng nói trực tiếp**.
@@ -110,6 +114,21 @@ Các giọng của nó xuất hiện ngay khi bước đó xong.
 Lần đầu bạn chọn một mô hình của mỗi nhà cung cấp, màn hình cho biết những gì được gửi đến nhà cung cấp đó và ai tính phí cuộc gọi.
 Sau đó, mỗi lần chọn sẽ thực hiện một cuộc gọi thử ngắn, và mô hình chỉ được giữ nếu cuộc gọi đó hoạt động; nếu không được giữ, dòng bên dưới sẽ cho biết lý do.
 **Đã tắt cuộc gọi** ở đầu danh sách sẽ bỏ lựa chọn.
+
+Bên dưới giọng bạn đã chọn, **Âm sắc giọng nói** đặt cách cuộc gọi nghe ra sao:
+
+- **Giọng**: một trong các giọng riêng của mô hình đó. Giọng đầu tiên là giọng mà các cuộc gọi đã dùng trước đây.
+- **Tốc độ nói**: Chậm hơn, Chuẩn hoặc Nhanh hơn.
+- **Chờ trước khi trả lời**: Chuẩn, hoặc Lâu hơn nếu bạn hay ngừng giữa chừng khi đang nghĩ.
+
+**Nghe thử**, bên cạnh **Giọng**, phát vài giây của giọng đó ở tốc độ bạn đã chọn.
+Lần đầu cho mỗi giọng và tốc độ dùng vài giây của một cuộc gọi; mẫu được giữ trên máy tính nơi thuyền phó hoạt động, nên nghe lại không tốn gì.
+
+Ở mức Chuẩn, cuộc gọi nghe như trước giờ vẫn vậy.
+Một giọng không có thiết lập cho tốc độ của nó sẽ được yêu cầu giữ tốc độ trong phần hướng dẫn của nó, còn một giọng không có thiết lập cho thời gian chờ sẽ cho biết điều đó bên dưới hàng của nó.
+Một thay đổi sẽ đến với cuộc gọi đang diễn ra ở lần ngừng tiếp theo, và bạn cũng có thể nhờ thuyền phó của bạn, ví dụ “từ giờ hãy nói chậm hơn một chút trong các cuộc gọi”.
+Khi bạn yêu cầu trong cuộc gọi, Gemini 4 Live đôi khi nói sẽ làm nhưng không thay đổi gì; với giọng đó, hãy đặt **Tốc độ nói** trong Cài đặt hoặc nhập yêu cầu cho thuyền phó của bạn.
+Nếu một nhà cung cấp từ chối một thiết lập, cuộc gọi vẫn tiếp tục ở mức Chuẩn và dòng bên dưới giọng sẽ cho biết thiết lập nào bị từ chối.
 
 Để gọi, hãy nhấn biểu tượng điện thoại ở cuối ô tin nhắn trống, hoặc nhấn ⌥⌘C (Ctrl+Alt+C trên Linux và Windows).
 Trong lúc gọi:

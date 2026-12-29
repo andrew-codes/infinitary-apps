@@ -102,12 +102,12 @@ pnpm bench:attempt --task <harbor-task-dir> --task-id <id> \
   --repo <git-source> --base <sha> --care quick|default|careful \
   [--pin <provider>/<model>] [--mirror <url>] \
   --bridge "<command prefix the crew builds and tests through>" \
-  --verifier <command> --out <new-dir> [--tool-arm tools|commands]
+  --verifier <command> --out <new-dir>
 ```
 
 A live attempt (any run without `--mock`) runs on the Claude login of the Claude crewmate's client whose shell started it, as a live evaluation's Claude role does (`docs/account-evaluation.md`, "The Claude crewmate's client"). It needs no sign-in: the driver gives the attempt's new state one Claude account on that client's own folder (`crewLogin.ts`). On macOS the attempt's core reads that folder's login from the Keychain silently, as the app does.
 
-`--tool-arm` names how the crew reaches the app's tools: `tools` (the default) or `commands`, with the switch's environment setting on for every runtime (`docs/account-evaluation.md`, "Tools or commands"). Both arms give the core its task-command process, so a crewmate's shell holds the task commands as it does in the app. The row records the arm as `tool_arm`.
+The core gets its task-command process, so a crewmate's shell holds the task commands as it does in the app, the app's own tools among them.
 
 `--out` must be a new directory. It holds the following:
 

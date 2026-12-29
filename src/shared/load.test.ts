@@ -40,6 +40,16 @@ describe("a task record's Run value", () => {
     ]);
   });
 
+  // INF-19640's approved plan: "The line's words say why the run goes ahead."
+  it("says a run goes ahead for an approved change's rebuild in place of its task's priority", () => {
+    const rebuild = (tag: string) =>
+      inLanguage(tag, () => loadRunWords({ ...inLine, priority: 3, rebuild: true }, "Mac mini"));
+    expect(rebuild("en")).toBe(
+      `Waiting in line to run on ${name} · goes ahead: rebuilds an approved change · waited 5 minutes · 2 ahead · 1 processor · 1.50 GB declared`,
+    );
+    expect(rebuild("de")).toContain(" · hat Vorrang: baut eine freigegebene Änderung neu · ");
+  });
+
   it("reads whole in German, Russian and Arabic, with the language's decimals and plurals", () => {
     expect(words("de")).toEqual([
       `Läuft auf ${name} · 3 Prozessoren · 4,00 GB angegeben`,

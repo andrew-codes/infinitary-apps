@@ -208,9 +208,9 @@ describe("the import check and the request fields", () => {
   });
 
   it.each([
-    ["longer than 65536 characters", `call_1__thought__${"A".repeat(65537)}`],
-    ["holding a space", "call_1__thought__AAAA BBBB"],
-    ["holding a quote", 'call_1__thought__AAAA"BBBB'],
+    ["longer than 524288 characters", `call_1__thought__${"A".repeat(524_288)}`],
+    ["holding a line break", "call_1__thought__AAAA\nBBBB"],
+    ["holding a letter outside ASCII", "call_1__thought__AAAAéBBBB"],
   ])("still refuses a thought-signed tool call id %s", async (_name, bad) => {
     const { makeTransport } = gateway(bad);
     await expect(checkCustomApiModel(candidate(), undefined, makeTransport)).rejects.toMatchObject({

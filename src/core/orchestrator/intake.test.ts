@@ -85,6 +85,40 @@ const READER_CARD_ANSWERS = [
 ];
 
 describe("new work", () => {
+  // Intent: INF-19750, "a task filed with repairs_batch counts as the held batch's repair from the
+  // moment it is filed, including across an app restart": its row and its mark are one write.
+  it.each([
+    ["starting now", {}],
+    ["waiting for a time", { startAfter: { at: Date.UTC(2100, 0, 1) } }],
+  ])("keeps a task %s and what is written alongside it together, or neither", async (_, wait) => {
+    const h = await withProject();
+    const repair = (taskId: string) => ({
+      waiting: [],
+      repair: { taskId, branch: "infinitary-batch/3fa9c1d2", at: 1_000 },
+    });
+    const file = (alongside: (taskId: string) => void) =>
+      h.supervisor.intake.commission({
+        title: "Repair the held batch",
+        intent: intentOf("repair the held batch"),
+        repoId: h.repo.id,
+        alongside,
+        ...wait,
+      });
+
+    await expect(
+      file((taskId) => {
+        h.repos.recordBatchAsks(h.repo.id, repair(taskId));
+        throw new Error("the app closed");
+      }),
+    ).rejects.toThrow("the app closed");
+    expect(h.tasks.list()).toEqual([]);
+    expect(h.repos.get(h.repo.id)?.batchAsks).toBeUndefined();
+
+    const { taskId } = await file((id) => h.repos.recordBatchAsks(h.repo.id, repair(id)));
+    expect(h.tasks.get(taskId)?.title).toBe("Repair the held batch");
+    expect(h.repos.get(h.repo.id)?.batchAsks).toEqual(repair(taskId));
+  });
+
   it("refuses a commission whose shape cannot be met before any row exists", async () => {
     const h = await withProject();
     const personal = h.repos.ensurePersonal(scratchDir("infinitary-personal-"));
@@ -182,9 +216,10 @@ describe("new work", () => {
     expect(h.sessionSpecs.at(-1)).toMatchObject({ fenced: true, personalResources: false });
     expect(h.sessionSpecs.at(-1)?.runbookSkills).toBeUndefined();
     expect(crewmate.promptCalls.at(-1)).toContain(unsafeDataReaderWords());
-    // It writes no file, so it is told of no folder to write in.
-    const served = h.sessionSpecs.at(-1)?.instructions.base ?? "";
+    // It writes no file, so neither its prompt nor its turn tells it of a folder to write in.
+    const served = `${h.sessionSpecs.at(-1)?.instructions.base ?? ""}\n${crewmate.promptCalls.at(-1)}`;
     for (const folder of [
+      "Your messages name this task's own folders",
       "Your card body folder is",
       "Your evidence folder is",
       "Your temporary folder is",
@@ -514,7 +549,7 @@ describe("new work", () => {
       });
 
     await expect(queue({ afterTask: "NOPE-9" })).rejects.toThrow(
-      'Unknown task "NOPE-9" in start_after. Use a task id from crew_status.',
+      'Unknown task "NOPE-9" in start_after. Use a task id from infinitary-crew-axi status.',
     );
     // The refusal's wording is starts.classify.test.ts's; this case owns that it names the scope.
     await expect(queue({ whenQuotaResets: "openai" })).rejects.toThrow('"openai"');

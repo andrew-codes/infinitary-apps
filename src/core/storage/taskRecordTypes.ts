@@ -276,7 +276,13 @@ export type MergeWait =
   /** The host removed this version from its own merge queue without merging it. */
   | "host-removed"
   /** The review's questions about the task wait on the captain's answers. */
-  | "questions";
+  | "questions"
+  /** The captain's answer holds it at the last look: an open question about the task, or a recorded wait or gate on him. */
+  | "decisions"
+  /** The task's scheduled continuation holds it at the last look; it runs once the task continues. */
+  | "continuation"
+  /** The task waits for the plan's allowance at the last look; it runs once the allowance is back. */
+  | "allowance";
 
 /**
  * The captain's merge approval (FI3-304), version 1: minted by his click on
@@ -497,7 +503,7 @@ export type PlanCritiqueRun = {
   cardId: string;
   version: string;
   state: "running" | "done" | "not-run";
-  /** The critique task, a review child of the planner; absent when none started. */
+  /** The task that reads, a review child of the card's author; absent when none started. */
   reviewId?: string;
   /** The model the critique runs on, by its label. */
   model?: string;
@@ -524,6 +530,28 @@ export type PlanCritiqueRun = {
   at: number;
   /** When the findings went to the planner, so they go once. */
   toldAt?: number;
+};
+
+/** What a second read's run keeps, a critique's or an advice's (`secondReads.ts`). */
+export type SecondReadRun = Omit<PlanCritiqueRun, "cardId" | "counts">;
+
+/**
+ * One Review finding card's advice (docs/delivery-rigor.md, "Advising on
+ * review findings"), kept on the builder its question is about, since the
+ * card outlives its review's passing close. `version` is the digest of what
+ * the reviewer wrote on the card up now; `run` is the newest advice on it.
+ */
+export type ReviewAdvice = { cardId: string; version: string; run?: ReviewAdviceRun };
+
+/** `reviewId` is the advice task, a review child of the reviewer. */
+export type ReviewAdviceRun = SecondReadRun & {
+  /** The reviewer whose card this is, which answers the advice. */
+  reviewerId: string;
+  counts?: import("@shared/reviewAdvice").ReviewAdviceCounts;
+  /** The option each question recommended when the advice was asked for, by control name. */
+  recommended: Record<string, string>;
+  /** What it said, whole, so the card can show it once no reviewer is left to answer it. */
+  questions?: import("@shared/reviewAdvice").AdvisedQuestion[];
 };
 
 /** Delivery facts, as they become known (check_pr_ci, land, merge-pr, review). */
@@ -642,6 +670,8 @@ export type TaskDelivery = {
    * no migration adds it.
    */
   planCritique?: PlanCritique;
+  /** The advice on each open Review finding card about this change; saved with the change evidence, as `planCritique` is. */
+  reviewAdvice?: ReviewAdvice[];
   /** This row is a first-mate step a merge filed; saved with the change evidence, so no migration adds it. */
   firstmateStep?: import("@shared/afterMerge").FirstmateStepRow;
   /** Policies frozen with the closed outcome, never a routing/dispatch stamp. */
@@ -966,7 +996,36 @@ export type TaskDelivery = {
    * next turn starts, with the task's `at-time` gate it places.
    */
   checkBack?: CheckBack;
+  /**
+   * When a turn ended with a background job running and nothing said of when
+   * its crewmate looks again (INF-1244): the question about it counts from
+   * here (`TimedWaits.askAboutJob`). Kept until the next turn starts, so a
+   * restart in between loses no question.
+   */
+  jobLeftAt?: number;
+  /**
+   * The task's report calls and how many of them the first mate has heard
+   * (#2004, docs/report-sort.md "Reports that woke nobody"). Unlike the
+   * declarations above it outlives the next turn: only a report wake the
+   * first mate took moves `heard`.
+   */
+  reportCalls?: ReportCalls;
+  /**
+   * The first mate's hold a turn ended, kept until a report wake naming it
+   * is taken, or until the first mate holds the task again.
+   */
+  endedHold?: EndedHold;
 };
+
+/**
+ * A task's report calls, numbered from 1 as they are made: how many were
+ * `made`, the number of the last one `heard`, and the timeline event ids of
+ * the `newest`, oldest first. The event keeps the words.
+ */
+export type ReportCalls = { made: number; heard: number; newest: number[] };
+
+/** A hold of the first mate's that a turn ended `at`: why it held, and until when. */
+export type EndedHold = { at: number; reason: string; until: number };
 
 /** A crewmate's check-back: when its report named it, when it is due, and what it waits for. */
 export type CheckBack = { at: number; until: number; waitingFor: string };
@@ -1046,6 +1105,7 @@ export type CiWatch = {
   head: string;
   since: number;
   nextAt: number;
+  /** Reads so far. Nothing here reads it: an older app opening this record picks its full reads by it. */
   tries: number;
   failureSeen?: boolean;
   /** The queue's account of this watch (`WatchQueue`); absent on a watch saved before the app kept it. */
@@ -1171,6 +1231,12 @@ export type TaskRecord = {
    * Null while it is not there; only `task_execution` holds it.
    */
   backlogSince?: number | null;
+  /**
+   * The container runtime its commands run in, fixed as it starts; null or
+   * absent in a working copy. Only `task_execution` holds it, and
+   * `savedRunsIn` reads it where a command would run.
+   */
+  runsIn?: string | null;
   /**
    * When the captain pinned this task to the top of Tasks (INF-3127). Null
    * while it is not pinned, and on rows written before the column.

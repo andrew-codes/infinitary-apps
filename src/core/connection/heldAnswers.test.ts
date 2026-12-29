@@ -184,6 +184,25 @@ describe("a read the view already holds", () => {
     f.db.close();
   });
 
+  // docs/private-details.md, "Showing a secret": the window holds a shown value only until Esc.
+  it("keeps no hidden secret's value once the window has it", () => {
+    const answers = new HeldAnswers();
+    // A demo key file, long enough that any other read's answer would be kept.
+    const shown = {
+      ref: "q8Yt",
+      value: `-----BEGIN PRIVATE KEY-----\n${"ZGVtbyBrZXkgb25seQ".repeat(20)}\n-----END PRIVATE KEY-----`,
+      places: [],
+    };
+    const ask = ["harbour", { ref: "q8Yt" }];
+    answers.read("inf:tasks:crewmate:result", ask).answered({ value: { text: shown.value } });
+    expect(answers.texts()).toHaveLength(1);
+
+    expect(answers.read("inf:tasks:secret", ask).answered({ value: shown })).toEqual(shown);
+
+    expect(answers.texts()).toHaveLength(1);
+    expect(answers.read("inf:tasks:secret", ask).digest).toBeUndefined();
+  });
+
   it("names no digest to a home that does not list the change, which answers every read whole", async () => {
     const { detail } = records();
     const dispatch = (async (channel, args) => {
@@ -217,7 +236,8 @@ const READS_PER_CASE = 12;
  * An answer a read may get: shapes real answers take (records, rows, words),
  * widened to JSON's edges - keys that read as numbers, `__proto__`, characters
  * outside the basic plane and a lone surrogate, numbers JSON writes in
- * exponent form, an empty value and absent fields.
+ * exponent form, an empty value and absent fields. A record's own list is now
+ * and then as long as a busy task's timeline, which the home writes in pieces.
  */
 function answerFrom(next: () => number, depth = 0): unknown {
   const pick = Math.floor(next() * (depth > 2 ? 5 : 8));
@@ -226,6 +246,8 @@ function answerFrom(next: () => number, depth = 0): unknown {
   if (pick === 2) return pickFrom(next, [true, false, null]);
   if (pick === 3) return "x".repeat(Math.floor(next() * 2_000));
   if (pick === 4) return undefined;
+  if (pick === 5 && depth === 1 && next() < 0.2)
+    return Array.from({ length: 40 + Math.floor(next() * 80) }, () => answerFrom(next, 3));
   if (pick === 5)
     return Array.from({ length: Math.floor(next() * 6) }, () => answerFrom(next, depth + 1));
   const keys = ["id", "title", "2", "10", "__proto__", "notes", "été"];

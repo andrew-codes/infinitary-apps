@@ -1,7 +1,7 @@
 /**
  * The heartbeat (INF-6664 piece 2; docs/automation.md, "The heartbeat"), as
  * the captain chose its cadence on the plan: a beat only when one of the two
- * reasons holds - a changed or due handoff, or the first mate's cache
+ * reasons holds - a standing row due its look, or the first mate's cache
  * about to end after a quiet spell on a seat whose cache lasts an hour.
  * The gaps come from the plan's measured record of the first mate: quiet
  * gaps of 44.5 minutes kept the cache, the one gap of 61.8 minutes lost it,
@@ -144,11 +144,20 @@ function fixture(seat: string = CLAUDE_PROVIDER_ID) {
             servesTurn: () => false,
           } as unknown as IdleLadderHost),
           repos: { list: () => projects },
+          capacity: { plans: () => [], computers: () => [] },
         },
         at,
         line,
       ),
   });
+  /** A begun task whose crewmate's turn ended at `at`, with nothing since. */
+  const standing = (id: string, at: number) => {
+    const kept = clock.now;
+    clock.now = at;
+    const task = seedTask(tasks, { id, title: `Task ${id}`, status: "idle", createdAt: at });
+    clock.now = kept;
+    return task;
+  };
   /** The Heartbeat runbook's switch, which keeps the rules as a switch does. */
   const keep = (value: boolean) => {
     on = value;
@@ -181,20 +190,32 @@ function fixture(seat: string = CLAUDE_PROVIDER_ID) {
     scheduler.noteDecision(turn(started, clock.now, ids), "Found: nothing needed me.");
   };
   /** Tick once a minute until `until`, handling each beat as it comes; answers when each beat went out. */
-  const run = (until: number, cache?: Cache) => {
+  const run = (until: number, cache?: Cache, answer?: () => void) => {
     const fired: number[] = [];
     while (clock.now < until) {
       clock.now += MINUTE;
       scheduler.tick(clock.now);
       if (beats().length > 0) {
         fired.push(clock.now);
+        answer?.();
         handle(cache);
       }
     }
     return fired;
   };
+  /** The first mate lets a task's row wait, saying what else it weighed. */
+  const letWait = (id: string) =>
+    expect(
+      inbox.looks.noteWait(id, {
+        at: now(),
+        weighed: "Start it now.",
+        why: "Its base lands first.",
+      }),
+    ).toBe(true);
   return {
     keep,
+    letWait,
+    standing,
     db,
     clock,
     tasks,
@@ -312,116 +333,85 @@ describe("when a beat goes out", () => {
     expect(f.run(f.clock.now + 51 * MINUTE)).toHaveLength(1);
   });
 
-  it("sends no quiet beat on a seat whose cache life is not known, but sends a new row", () => {
+  it("sends no quiet beat on a seat whose cache life is not known, but sends a due row", () => {
     const f = fixture("openai-codex");
     f.keep(true);
     f.request();
     expect(f.run(T0 + 3 * 55 * MINUTE)).toEqual([]);
-    seedTask(f.tasks, { id: "plan", title: "Approved plan", status: "queued", createdAt: T0 });
-    seedTask(f.tasks, {
-      id: "p1",
-      title: "Piece 1",
-      parentId: "plan",
-      status: "running",
-      createdAt: T0,
-    });
-    seedTask(f.tasks, {
-      id: "p2",
-      title: "Piece 2",
-      parentId: "plan",
-      status: "queued",
-      startPolicy: "on-request",
-      createdAt: f.clock.now,
-    });
-    expect(f.tasks.starts.declareCaptainStop("p2", "firstmate")).toEqual({
-      ok: true,
-      changed: true,
-    });
+    f.standing("p2", f.clock.now - 2 * 60 * MINUTE);
     const at = f.clock.now;
     expect(f.run(at + 2 * MINUTE)).toEqual([at + MINUTE]);
   });
 
-  it("carries the standing list, marks its new rows told, and does not send them again", () => {
+  it("carries the standing work, saves each look, and sends an answered row again only once its standing time doubles", () => {
     const f = fixture("openai-codex");
     f.keep(true);
-    seedTask(f.tasks, { id: "plan", title: "Approved plan", status: "queued", createdAt: T0 });
-    seedTask(f.tasks, {
-      id: "p1",
-      title: "Piece 1",
-      parentId: "plan",
-      status: "running",
-      createdAt: T0,
-    });
-    const parked = seedTask(f.tasks, {
-      id: "p4",
-      title: "Piece 4",
-      parentId: "plan",
-      status: "queued",
-      startPolicy: "on-request",
-      createdAt: T0,
-    });
-    f.tasks.starts.declareCaptainStop("p4", "firstmate");
-    f.clock.now = T0 + 54 * MINUTE;
-    f.scheduler.tick(f.clock.now);
-    f.clock.now = T0 + 55 * MINUTE;
-    f.scheduler.tick(f.clock.now);
+    const task = f.standing("p4", T0);
+    for (const minute of [55, 119]) {
+      f.clock.now = T0 + minute * MINUTE;
+      f.scheduler.tick(f.clock.now);
+      expect(f.beats()).toEqual([]);
+    }
+    const first = T0 + 120 * MINUTE;
+    f.clock.now = first;
+    f.scheduler.tick(first);
     const [row] = f.beats();
     if (row?.facts?.kind !== "scheduled") throw new Error("No beat went out.");
     expect(row.facts.prompt.startsWith(`${HEARTBEAT_LINE}\n\n`)).toBe(true);
-    expect(row.facts.prompt).toContain(parked.key);
+    expect(row.facts.prompt).toContain(task.key);
     expect(row.facts.captainRequested).toBe(true);
-    expect(f.inbox.woken("p4", `standing:${T0}:0`)).toBe(true);
+    expect(f.inbox.looks.inspectionAt("p4")).toBe(first);
     f.inbox.ack([row.id]);
-    f.scheduler.noteDecision(turn(f.clock.now, f.clock.now + MINUTE, [row.id]));
-    // The same row a day later is new again (its 1-day mark); before that, nothing.
-    expect(f.run(T0 + 24 * 60 * MINUTE - MINUTE)).toEqual([]);
-    expect(f.run(T0 + 24 * 60 * MINUTE)).toEqual([T0 + 24 * 60 * MINUTE]);
+    f.letWait("p4");
+    f.scheduler.noteDecision(turn(first, first + MINUTE, [row.id]));
+    expect(f.run(T0 + 20 * 60 * MINUTE, WARM, () => f.letWait("p4"))).toEqual(
+      [4, 8, 16].map((hour) => T0 + hour * 60 * MINUTE),
+    );
   });
 
-  it("sends a beat when a new batch forms without a change in line, and again at the next one (INF-12070 fix 2)", () => {
-    // INF-10838: approved into the line, its crewmate idle, while batches
-    // formed without it and no beat came on a seat whose cache life is not known.
+  // The captain: "how can we treat that task as not progressing, and let first mate figure out this
+  // solution by itself, especially during heartbeat?" 79% of the rows in 188 past beats got no word.
+  it("sends a beat every 55 minutes about a row nobody answered, until it is answered", () => {
     const f = fixture("openai-codex");
     f.keep(true);
-    const first = T0 + 3 * 60 * MINUTE;
-    expect(f.run(first - 60 * MINUTE)).toEqual([]);
-    const task = seedTask(f.tasks, {
-      id: "phone-time",
-      title: "Show where a task's time went on the phone",
-      status: "completed",
-    });
-    f.tasks.turns.recordReport(task.id, {
-      text: "The change is in line for the next batch.",
-      declared: {
-        workWait: {
-          owner: "batch maintainer",
-          end: "the next batch forms",
-          outside: true,
-          observation: "The approved change is waiting in line.",
-          cheapestWay: "Wait for the batch to form.",
+    f.standing("p4", T0);
+    const first = T0 + 120 * MINUTE;
+    // Each turn takes a minute, and the next beat counts from the last one's firing.
+    const beats = f.run(first + 3 * 55 * MINUTE);
+    expect(beats).toEqual([0, 55, 110, 165].map((minute) => first + minute * MINUTE));
+    f.letWait("p4");
+    expect(f.run(T0 + 9 * 60 * MINUTE, WARM, () => f.letWait("p4"))).toEqual([
+      T0 + 8 * 60 * MINUTE,
+    ]);
+  });
+
+  // INF-10838: approved into the line, its crewmate idle, while batches formed without it and no
+  // beat came on a seat whose cache life is not known (INF-12070).
+  it("sends a beat about a change two batches formed without, by its own clock and not at each batch", () => {
+    const f = fixture("openai-codex");
+    f.keep(true);
+    const task = f.standing("phone-time", T0);
+    const batch: BatchRecord = {
+      line: [
+        {
+          taskId: "phone-time",
+          branch: "inf/phone-time",
+          head: "c85a434".padEnd(40, "0"),
+          title: "feat(phone): show where a task's time went",
+          body: "Shows where a task's time went.",
+          at: T0,
         },
-      },
-    });
-    f.tasks.turns.markIdle("phone-time");
-    const change = {
-      taskId: "phone-time",
-      branch: "inf/phone-time",
-      head: "c85a434".padEnd(40, "0"),
-      title: "feat(phone): show where a task's time went",
-      body: "Shows where a task's time went.",
-      at: f.clock.now,
+      ],
+      receipts: [],
+      leftOut: [],
+      formed: T0 + 60 * MINUTE,
     };
-    const batch: BatchRecord = { line: [change], receipts: [], leftOut: [] };
     f.projects.push({ id: "infinitary", name: "infinitary", batch });
-    // In line, before any batch formed after it: no beat.
-    expect(f.run(first - MINUTE)).toEqual([]);
-    batch.formed = first;
-    // The handled beat recorded only Found, not a move on this passed-over change.
-    expect(f.run(first + 3 * 60 * MINUTE - MINUTE)).toEqual([first, first + 2 * 60 * MINUTE]);
-    const next = first + 3 * 60 * MINUTE;
-    batch.formed = next;
-    expect(f.run(next)).toEqual([next]);
-    expect(f.inbox.woken(task.id, `standing:${next}:0`)).toBe(true);
+    const answer = () => f.letWait("phone-time");
+    expect(f.run(T0 + 3 * 60 * MINUTE, WARM, answer)).toEqual([T0 + 2 * 60 * MINUTE]);
+    batch.formed = T0 + 3 * 60 * MINUTE;
+    expect(f.run(T0 + 5 * 60 * MINUTE, WARM, answer)).toEqual([T0 + 4 * 60 * MINUTE]);
+    expect(f.inbox.looks.inspectionAt(task.id)).toBe(T0 + 4 * 60 * MINUTE);
   });
 
   it("drops a beat due while the app was closed, sends none once the cache's hour ended, and none while one still waits", () => {
@@ -440,28 +430,12 @@ describe("when a beat goes out", () => {
     f.request();
     const warmed = f.clock.now;
     expect(f.run(warmed + 50 * MINUTE)).toEqual([warmed + 50 * MINUTE]);
-    // Unhandled, a beat waits; a later tick past the next mark sends no second one, even for a new row.
+    // Unhandled, a beat waits; a later tick past the next mark sends no second one, even for a due row.
     f.request();
     f.clock.now += 55 * MINUTE;
     f.scheduler.tick(f.clock.now);
     expect(f.beats()).toHaveLength(1);
-    seedTask(f.tasks, { id: "plan", title: "Approved plan", status: "queued", createdAt: T0 });
-    seedTask(f.tasks, {
-      id: "p1",
-      title: "Piece 1",
-      parentId: "plan",
-      status: "running",
-      createdAt: T0,
-    });
-    seedTask(f.tasks, {
-      id: "p2",
-      title: "Piece 2",
-      parentId: "plan",
-      status: "queued",
-      startPolicy: "on-request",
-      createdAt: f.clock.now,
-    });
-    f.tasks.starts.declareCaptainStop("p2", "firstmate");
+    f.standing("p2", f.clock.now - 2 * 60 * MINUTE);
     f.clock.now += 60 * MINUTE;
     f.scheduler.tick(f.clock.now);
     expect(f.beats()).toHaveLength(1);
@@ -514,6 +488,7 @@ describe("what a check reads", () => {
               schedules: f.schedules,
               usage: {
                 lastReading: (taskId: string) => f.usage.lastReading(taskId),
+                firstReadingAt: () => undefined,
                 readingsSince: (taskId: string, since: number) => {
                   reads += 1;
                   return f.usage.readingsSince(taskId, since);
@@ -523,6 +498,7 @@ describe("what a check reads", () => {
               inbox: f.inbox,
               waits: new IdleLadder({ tasks: f.tasks } as IdleLadderHost),
               repos: { list: () => [] },
+              capacity: { plans: () => [], computers: () => [] },
             };
             const answer = heartbeatDue(heartbeatFacts(host, newRow), now);
             // docs/automation.md, "The heartbeat": 55 minutes since the last beat, then a new

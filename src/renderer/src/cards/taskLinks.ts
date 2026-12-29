@@ -36,6 +36,8 @@ let boardRows = new Map<string, TaskView>();
 /** The same rows by id, and the row waiting on each card (`waitingCardId`). */
 let boardById = new Map<string, TaskView>();
 let boardByCard = new Map<string, TaskView>();
+/** The row each card off the stage for a second read is away from (`awayCardId`). */
+let boardByAway = new Map<string, TaskView>();
 let boardSeen = false;
 let stopBoard: (() => void) | null = null;
 const earlier = new Map<string, TaskView>();
@@ -110,6 +112,9 @@ function readBoard(): void {
         boardByCard = new Map(
           rows.flatMap((row) => (row.waitingCardId ? [[row.waitingCardId, row] as const] : [])),
         );
+        boardByAway = new Map(
+          rows.flatMap((row) => (row.awayCardId ? [[row.awayCardId, row] as const] : [])),
+        );
         boardSeen = true;
         for (const key of wanted.keys()) lookUp(key);
         changed();
@@ -168,6 +173,10 @@ export const taskKeyIndex = {
   },
   waitingOn(cardId: string): TaskView | undefined {
     return boardByCard.get(cardId);
+  },
+  /** The task a card is away from while a second read runs; for a Review finding card, the builder or its open reviewer. */
+  awayFrom(cardId: string): TaskView | undefined {
+    return boardByAway.get(cardId);
   },
   subscribe(listener: () => void): () => void {
     listeners.add(listener);

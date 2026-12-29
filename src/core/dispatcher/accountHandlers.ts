@@ -40,6 +40,7 @@ export const CHANGES_THERE: Partial<Record<string, number>> = {
   "inf:accounts:set-enabled": 2,
   "inf:accounts:pin": 2,
   "inf:accounts:remove": 1,
+  "inf:models:check": 1,
   "inf:forges:commit-identity": 3,
   "inf:forges:sign-out": 1,
 };

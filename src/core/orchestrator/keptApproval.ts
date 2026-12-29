@@ -31,12 +31,12 @@ import {
   keptApprovalEndedSaid,
   outstandingGuidance,
   putInFront,
-  retryAfter,
   samePullTarget,
   standingAuthorization,
   taskPull,
 } from "./mergeAuthorization";
 import { approvalOwner } from "./mergeIssuerWords";
+import { retryAfter } from "./mergeWaits";
 import { publicationRepo } from "./publicationRepo";
 import { carryReplaced } from "./replacedApprovals";
 import { readingBasesOf } from "./reviewCarry";
@@ -80,6 +80,9 @@ function waitOf(result: SettleOutcome, undecided: boolean): MergeWait {
     case "host-queue":
     case "host-removed":
     case "questions":
+    case "decisions":
+    case "continuation":
+    case "allowance":
       return result.stop;
     default:
       if (result.refusal?.refused === "not-signed-in") return "sign-in";

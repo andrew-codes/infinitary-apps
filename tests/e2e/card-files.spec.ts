@@ -37,7 +37,7 @@ import {
   cardFiles,
   cardFilesPack,
 } from "./scenarios/cardFiles";
-import { putAwayAndRestore, showCard, shownCard } from "./stack";
+import { crewCardReady, putAwayAndRestore, showCard, shownCard } from "./stack";
 import { focusOn, pressKey } from "./windowKeys";
 
 const sha256 = (data: Buffer) => createHash("sha256").update(data).digest("hex");
@@ -80,6 +80,7 @@ test("saves a crewmate's card file into this computer's Downloads by keys, only 
     const input = promptInput(page);
     await input.fill(`${SPAWN_PROMPT_MARKER} ${CARD_FILES_PROMPT_MARKER}`);
     await input.press("Enter");
+    await crewCardReady(page, CARD_FILES_TITLE);
     await expect(cardBody(page, CARD_FILES_TITLE).locator("body")).toBeVisible();
 
     const row = shownCard(page, CARD_FILES_TITLE).locator("[data-card-file]");
@@ -116,6 +117,7 @@ test("saves a crewmate's card file into this computer's Downloads by keys, only 
 
     await input.fill(`${SPAWN_PROMPT_MARKER} ${CARD_FILES_PACK_PROMPT_MARKER}`);
     await input.press("Enter");
+    await crewCardReady(page, CARD_FILES_PACK_TITLE);
     await showCard(page, CARD_FILES_PACK_TITLE);
     await expect(row).toBeHidden();
     await showCard(page, CARD_FILES_TITLE);
@@ -163,6 +165,7 @@ test("saves every file of a folded card into one new Downloads folder named for 
     const input = promptInput(page);
     await input.fill(`${SPAWN_PROMPT_MARKER} ${CARD_FILES_PACK_PROMPT_MARKER}`);
     await input.press("Enter");
+    await crewCardReady(page, CARD_FILES_PACK_TITLE);
     await expect(cardBody(page, CARD_FILES_PACK_TITLE).locator("body")).toBeVisible();
 
     const card = shownCard(page, CARD_FILES_PACK_TITLE);
@@ -224,6 +227,7 @@ test("saves and opens files from a closed past card by keys", async () => {
     const input = promptInput(page);
     await input.fill(`${SPAWN_PROMPT_MARKER} ${CARD_FILES_PACK_PROMPT_MARKER}`);
     await input.press("Enter");
+    await crewCardReady(page, CARD_FILES_PACK_TITLE);
     await expect(cardBody(page, CARD_FILES_PACK_TITLE).locator("body")).toBeVisible();
 
     const card = shownCard(page, CARD_FILES_PACK_TITLE);

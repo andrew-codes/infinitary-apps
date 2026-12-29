@@ -89,12 +89,15 @@ export const ACTIVITY_PLACES: Record<TaskEventKind, ActivityPlace> = {
 
 /**
  * One event's place: its kind's, except that a heavy run kept on its task
- * (`keptLoadRuns.ts`), a note, is evidence the Timeline tab reads.
+ * (`keptLoadRuns.ts`), a note, and the moment a start was asked for
+ * (`TaskStarts.queueForStart`), a status, are evidence the Timeline tab reads.
  */
 export function activityPlaceOf(
   event: Pick<TaskEventView, "kind" | "data" | "ref">,
 ): ActivityPlace {
-  return keptLoadRunInEvent(event) ? "evidence" : ACTIVITY_PLACES[event.kind];
+  if (keptLoadRunInEvent(event)) return "evidence";
+  if (event.kind === "status" && event.data?.startAsked === true) return "evidence";
+  return ACTIVITY_PLACES[event.kind];
 }
 
 /**

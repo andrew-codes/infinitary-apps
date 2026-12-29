@@ -134,6 +134,7 @@ describe("any file attached to a message (INF-8893 part 1)", () => {
           },
           knowledgeFor: () => undefined,
           backendOf: () => undefined,
+          workspaceRetired: async () => {},
         },
       );
 

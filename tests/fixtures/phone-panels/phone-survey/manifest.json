@@ -1,0 +1,10 @@
+{
+  "title": "Survey",
+  "api": 2,
+  "placement": { "x": "left", "y": "top" },
+  "presence": { "code": true },
+  "cards": {
+    "answers": { "view": "answers", "title": "Survey answers", "data": {} }
+  },
+  "header": [{ "id": "answers", "icon": "list", "label": "Read the answers", "emits": "answers" }]
+}

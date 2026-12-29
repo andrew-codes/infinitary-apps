@@ -4,7 +4,9 @@
  * update_task name the tasks whose work a new task combines, through the
  * first mate's own served tools, read back from the real task record.
  */
+
 import { describe, expect, it } from "vitest";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import { fakeClockEachTest, setup } from "../../../tests/helpers/firstmateHarness";
 import { readTaskQueryText } from "../../../tests/helpers/taskQueryText";
 import { piToolsOf } from "../pi/toolSpec";
@@ -38,7 +40,7 @@ describe("the first mate's merge_from", () => {
       ],
     });
     await harness.agent.converse("combine the meter and gauge caps");
-    const tools = piToolsOf(harness.specs[0]?.tools ?? []) as unknown as GraphTool[];
+    const tools = piToolsOf(heldTools(harness.specs[0])) as unknown as GraphTool[];
     /** The tool's answer, or the words it refused with. */
     const text = async (name: string, params: Record<string, unknown>) => {
       try {

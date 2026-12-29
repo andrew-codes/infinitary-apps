@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "project-follows-moved-folder",
+      "kind": "fix",
+      "title": "A project follows its moved folder with its open tasks",
+      "body": "After you move a project's folder, name its new place in Settings → Projects. Open tasks come along with their unsaved edits, so you no longer have to finish or drop them first.",
+      "area": "projects",
+      "noPicture": "The Folder field looks as it did; only the line under it changed.",
+      "docsSite": ["projects"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

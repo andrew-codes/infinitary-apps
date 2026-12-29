@@ -11,7 +11,7 @@ export default [
   {
     rule: "unstick restart continues in a fresh conversation and move takes the app's pick off the provider",
     home: { wake: "provider stuck" },
-    says: "unstick restart, to continue in a fresh conversation from its brief and record; or update_task task INF-3570 unstick move, to move it to Claude Opus 5.5 off OpenAI.",
+    says: "unstick restart, to continue in a fresh conversation from its brief and record; or infinitary-task-axi update task INF-3570 unstick move, to move it to Claude Opus 5.5 off OpenAI.",
   },
   {
     rule: "a review of a planning task critiques its ready plan card",
@@ -46,6 +46,6 @@ export default [
   {
     rule: "a task the captain kept in its line stays off later move cards",
     home: { wake: "line wait" },
-    says: "Tasks the captain kept on this computer and the runs going there are not listed; read them with crew_status when you need them.",
+    says: "Tasks the captain kept on this computer and the runs going there are not listed; read them with infinitary-crew-axi status when you need them.",
   },
 ] satisfies LedgerEntry[];

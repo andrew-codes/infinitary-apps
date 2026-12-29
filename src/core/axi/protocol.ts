@@ -1,3 +1,4 @@
+import type { FilesAnswer } from "@shared/files";
 import type {
   BrowserActInput,
   BrowserAnswer,
@@ -6,22 +7,27 @@ import type {
   BrowserInspectInput,
   BrowserNavigateInput,
 } from "../browser/crewmateCommands";
-import type { AppToolOp, AppToolReply, BridgeToolSpec } from "./appToolCommands";
-import type { AppToolWordsMode } from "./appToolWords";
-import type { FeedbackOp, FeedbackReply } from "./feedbackCommands";
-import type { FilesOp, FilesReply } from "./fileCommands";
+import type { FeedbackAnswer } from "../feedback/feedbackCommand";
+import type { ShareAnswer } from "../listings/shareCommand";
+import type { TaskStopsAnswer } from "../tasks/taskStops";
+import type { AppToolAnswer, AppToolOp, BridgeToolSpec } from "./appToolCommands";
+import type { FeedbackOp } from "./feedbackCommands";
+import type { FilesOp } from "./fileCommands";
 import type { LoadOp } from "./loadCommands";
-import type { SecretsOp, SecretsReply } from "./secretsCommands";
-import type { StopsOp, StopsReply } from "./stopCommands";
+import type { SecretsAnswer, SecretsOp } from "./secretsCommands";
+import type { ShareOp } from "./shareCommands";
+import type { StopsOp } from "./stopCommands";
 
 /**
- * What passes between the app and the command process that runs one
- * `infinitary-<tool>-axi` command (docs/axi-commands.md, "The channel"). The app
- * starts the process for one command and sends `run`; the command's table
- * reaches the task's own tool only through `call`, which the app answers
- * for that one task; the process ends with `done`, carrying what the shell
- * prints and its exit code. Nothing here names a task: the app bound the
- * process to the task its key named before it started.
+ * What passes between the app and the command process that runs the
+ * `infinitary-<tool>-axi` commands (docs/axi-commands.md, "The command
+ * process"). The app sends `run` for a command; the command's table reaches
+ * the task's own tool only through `call`, which the app answers for that one
+ * task; the command ends with `done`, carrying what the shell prints and its
+ * exit code, or with `ended` when its thread ended first. Every message after
+ * `run` carries that command's number, which the app gives once and never
+ * again. Nothing here names a task: the app keeps which task's key each
+ * number came with.
  */
 
 /**
@@ -61,7 +67,13 @@ export type IntegrationOp =
 export type IntegrationOpInput = {
   "integrations.list": Record<string, never>;
   "integrations.show": { name: string };
-  "integrations.call": { name: string; action: string; input: unknown; reason?: string };
+  "integrations.call": {
+    name: string;
+    action: string;
+    input: unknown;
+    reason?: string;
+    replaces?: string;
+  };
   /** Ask ahead (docs/integrations.md, "Asking ahead"): the rows as the crewmate gave them. */
   "integrations.ahead": { rows: unknown };
 };
@@ -101,9 +113,9 @@ export type IntegrationChannelAnswer = {
 /**
  * How the app answered one operation. Within the shell's own limit it is
  * the answer. Past it, the operation keeps running and its answer is kept
- * for the task's next command (`running`), which then gets it instead of
+ * for a later command of that tool (`running`), which then gets it instead of
  * running (`earlier`), or hears that it still runs (`busy`): an action is
- * never sent twice.
+ * never sent twice, and each kept answer is read back once.
  */
 export type ChannelReply<Answer> =
   | { kind: "answer"; answer: Answer }
@@ -116,9 +128,11 @@ export type IntegrationReply = ChannelReply<IntegrationChannelAnswer>;
 export type InboxReply = ChannelReply<IntegrationChannelAnswer>;
 export type CaptainReply = ChannelReply<IntegrationChannelAnswer>;
 
-/** The app's first and only instruction to a command process. */
+/** The app's one instruction for a command. */
 export type AxiRunMessage = {
   type: "run";
+  /** The command's own number, which every later message about it carries. */
+  run: number;
   /** The command's name as the shell ran it: `infinitary-browser-axi`. */
   tool: string;
   argv: string[];
@@ -130,12 +144,11 @@ export type AxiRunMessage = {
   version: string;
   /** Bound tool specs for bridged app-tool commands (`infinitary-task-axi`, etc.). */
   toolSpecs?: readonly BridgeToolSpec[];
-  /** How served app-tool mentions render inside the command process (`"tools"` when omitted). */
-  appToolWords?: AppToolWordsMode;
 };
 
 export type AxiCallMessage = {
   type: "call";
+  run: number;
   id: number;
   /** The command as the crewmate named it (`click`), for the words of a kept answer. */
   command: string;
@@ -149,27 +162,36 @@ export type AxiCallMessage = {
     | FilesOp
     | StopsOp
     | FeedbackOp
+    | ShareOp
     | AppToolOp;
   input: unknown;
 };
 
+/** What an operation answers, whichever command asked for it. */
+export type OpAnswer =
+  | ChannelAnswer
+  | IntegrationChannelAnswer
+  | SecretsAnswer
+  | FilesAnswer
+  | TaskStopsAnswer
+  | FeedbackAnswer
+  | ShareAnswer
+  | AppToolAnswer;
+
 export type AxiResultMessage = {
   type: "result";
+  run: number;
   id: number;
-  reply:
-    | BrowserReply
-    | IntegrationReply
-    | SecretsReply
-    | FilesReply
-    | StopsReply
-    | FeedbackReply
-    | AppToolReply;
+  reply: ChannelReply<OpAnswer>;
 };
 
-export type AxiDoneMessage = { type: "done"; stdout: string; exitCode: number };
+export type AxiDoneMessage = { type: "done"; run: number; stdout: string; exitCode: number };
+
+/** The command's thread ended before the command answered. */
+export type AxiEndedMessage = { type: "ended"; run: number };
 
 /** From the app to the command process. */
 export type AxiParentMessage = AxiRunMessage | AxiResultMessage;
 
 /** From the command process to the app. */
-export type AxiChildMessage = AxiCallMessage | AxiDoneMessage;
+export type AxiChildMessage = AxiCallMessage | AxiDoneMessage | AxiEndedMessage;

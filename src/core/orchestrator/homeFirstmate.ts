@@ -1,6 +1,5 @@
 import type { FmEvent } from "@shared/events";
 import type { AntigravityHome } from "../antigravity/antigravityHome";
-import { appToolCommandsOn } from "../axi/appToolSwitch";
 import type { Batches } from "../batches/batches";
 import { afterDueTimers } from "../bootRecovery";
 import type { CoreServices } from "../coreServices";
@@ -19,8 +18,8 @@ import { appPanelGates } from "../personal/appPanelsServed";
 import type { HomePersonal } from "../personal/homePersonal";
 import type { PersonalExtensions } from "../personal/personalExtensions";
 import type { AccountVault } from "../pi/accountVault";
+import { onlyComputerKeyServed } from "../pi/modelRuntime";
 import type { PiAuthService } from "../pi/piAuth";
-import { readsHours } from "../placed/computerChoice";
 import { parseAccountKey } from "../placed/placedAccounts";
 import type { WorkDevices } from "../placed/workDevices";
 import type { PluginInstaller } from "../plugins/pluginInstaller";
@@ -35,12 +34,15 @@ import { readSelfSourceAsync, type SelfSourceFacts, selfSourceStamp } from "../s
 import type { SessionFactories } from "../session/session";
 import type { SharingService } from "../sharing/sharingService";
 import type { AgentSql } from "../sql/agentSql";
+import type { StandIns } from "../standIns";
 import type { DecisionStore } from "../storage/decisionStore";
 import type { HomeUsage } from "../storage/homeUsage";
 import type { InboxStore } from "../storage/inboxStore";
 import type { SettingsStore } from "../storage/settingsStore";
+import type { UsageStore } from "../storage/usageStore";
 import type { KeptJobs } from "../tasks/keptJobs";
 import type { TaskService } from "../tasks/taskService";
+import type { InstalledUpdateChecker } from "../update/updateChecker";
 import type { ProjectChanges } from "../workspace/projectChanges";
 import type { ProjectSetups } from "../workspace/projectSetups";
 import type { RepoRegistry } from "../workspace/repoRegistry";
@@ -50,8 +52,10 @@ import { askToConfirmDirections } from "./directionsToConfirm";
 import { DirectionsUntilTask } from "./directionsUntilTask";
 import { FirstmateAgent, type FirstmateAgentOptions } from "./firstmateAgent";
 import { readFirstmateEffort } from "./firstmateEffort";
+import { firstmateUsage } from "./firstmateUsage";
 import type { Flagship } from "./flagship";
 import { HoldsBehind } from "./holdsBehind";
+import { reportHoldOf } from "./routineWakes";
 import type { Scheduler } from "./scheduler";
 import type { SettingPressCards } from "./settingPressCards";
 import type { Ticker } from "./ticker";
@@ -65,13 +69,16 @@ import type { Ticker } from "./ticker";
  */
 export function startHomeFirstmate({
   step,
+  onDisk,
   corrections,
   decisions,
   workDevices,
+  updates,
   computers,
   ownKeyAt,
   homeComputerName,
   host,
+  standIns,
   runbooks,
   paths,
   inbox,
@@ -105,12 +112,14 @@ export function startHomeFirstmate({
   knowledge,
   agentSql,
   scheduler,
+  letRowsWait,
   keptJobs,
   selfSourceDir,
   source,
   sourceLocation,
   noteCutOff,
   recordUsage,
+  usageStore,
   ledger,
   preferences,
   personal,
@@ -123,6 +132,8 @@ export function startHomeFirstmate({
   corrections: Pick<ReturnType<typeof startCorrections>, "cases">;
   decisions: Pick<DecisionModels, "active" | "allowsUse">;
   workDevices: Pick<WorkDevices, "runningVersions">;
+  /** This computer's update checker, for its channel and the version offered on it. */
+  updates: Pick<InstalledUpdateChecker, "known">;
   /** Your devices' computers, for the versions each one runs. */
   computers: Pick<Computers, "list">;
   /** Whether Infinitary let its own key in at an address, which no task's SSH can use. */
@@ -130,6 +141,7 @@ export function startHomeFirstmate({
   /** This computer as every place names it: the name the person chose, or its own. */
   homeComputerName: () => string;
   host: HostCapabilities;
+  standIns: Pick<StandIns, "reportHoldMs">;
   runbooks: Runbooks;
   paths: AppPaths;
   inbox: InboxStore;
@@ -162,7 +174,7 @@ export function startHomeFirstmate({
   localSeat: FirstmateAgentOptions["localOrchestrator"];
   routing: Pick<HomeRouting, "availableModels" | "capabilityFor">;
   slots: Pick<ModelSlots, "listedOf" | "slotsOf" | "nameOf" | "view" | "routable">;
-  homeQuota: Pick<HomeQuota, "contextLine" | "contextState">;
+  homeQuota: Pick<HomeQuota, "contextLine" | "contextState" | "recheckCredits">;
   repos: RepoRegistry;
   supervisor: CrewSupervisor;
   tasks: TaskService;
@@ -171,6 +183,7 @@ export function startHomeFirstmate({
   knowledge: KnowledgeService;
   agentSql: AgentSql;
   scheduler: Scheduler;
+  letRowsWait: FirstmateAgentOptions["letRowsWait"];
   /** The jobs kept running past their task's close, which keep the Automation panel shown. */
   keptJobs: Pick<KeptJobs, "list">;
   selfSourceDir: string;
@@ -178,6 +191,7 @@ export function startHomeFirstmate({
   sourceLocation: Parameters<typeof readSelfSourceAsync>[0];
   noteCutOff: HomeQuota["noteCutOff"];
   recordUsage: HomeUsage["recordUsage"];
+  usageStore: Pick<UsageStore, "cacheReadings">;
   ledger: Pick<DecisionStore, "recent" | "flagMissedEscalation">;
   preferences: ShellPreferencesService;
   personal: Pick<PersonalExtensions, "snapshot" | "remove" | "forgetPressed">;
@@ -188,9 +202,11 @@ export function startHomeFirstmate({
   settingPress: Pick<SettingPressCards, "attachFirstmate" | "propose">;
   /** The freeze recorder's step runner (docs/freeze-recorder.md, "Work outside the pass"). */
   step: StepRunner;
+  onDisk: () => Promise<void>;
 }): FirstmateAgent {
   const firstmate = new FirstmateAgent({
     step,
+    onDisk,
     ownTurn: runOnOwnTurn,
     captainThinking: readFirstmateEffort(paths.userData),
     correctionCase: (request) => corrections.cases.handle(request),
@@ -200,6 +216,7 @@ export function startHomeFirstmate({
           name: homeComputerName(),
           ownName: sourceLocation.computer,
           version: host.app.version,
+          update: updates.known(),
         },
         devices: computers.list(),
         running: workDevices.runningVersions(),
@@ -210,11 +227,12 @@ export function startHomeFirstmate({
     ...(host.mediaProbe ? { mediaProbe: host.mediaProbe } : {}),
     ...(host.typefaceProbe ? { typefaceProbe: host.typefaceProbe } : {}),
     platform: host.app.platform,
-    appToolCommands: (backend) =>
-      appToolCommandsOn("firstmate", backend, { version: host.app.version, env: process.env }),
     ...(host.installedKeys ? { installedKeys: host.installedKeys } : {}),
     inbox,
     now: ticker.now,
+    ...(standIns.reportHoldMs !== undefined
+      ? { reportHold: reportHoldOf(standIns.reportHoldMs) }
+      : {}),
     settings,
     onCaptainTurnAccepted: () => onCaptainTurnAccepted(),
     sayOnCall: (askId, words) => sayOnCall(askId, words),
@@ -233,7 +251,10 @@ export function startHomeFirstmate({
       ),
     modelRuntime: auth.modelRuntime,
     flagship,
-    recheckAllowance: () => antigravity.press().then(() => quota.refresh("demand")),
+    recheckAllowance: () => {
+      homeQuota.recheckCredits();
+      return antigravity.press().then(() => quota.refresh("demand"));
+    },
     // A run-out card's button names a computer's account by its key (`accountKey`).
     keepGoingOnCredits: (arg) => {
       const there = vault.get(arg) ? undefined : parseAccountKey(arg);
@@ -267,11 +288,11 @@ export function startHomeFirstmate({
     seats: sessionFactories,
     ...(localSeat ? { localOrchestrator: localSeat } : {}),
     availableModels: routing.availableModels,
+    onlyComputerKeyServed: (providerId) => onlyComputerKeyServed(auth.modelRuntime, providerId),
     listedModels: () => slots.listedOf(routing.availableModels()),
     slotsOf: (ref) => slots.slotsOf(ref),
     offeredModels: () => slots.view(),
     routingRung: () => slots.routable(routing.availableModels()).rung,
-    automaticReadsHours: () => readsHours(decisions),
     readsPictures: (ref) => routing.capabilityFor(ref)?.input.includes("image"),
     modelName: (ref) => slots.nameOf(ref),
     quotaModels: () => quota.latestModels(),
@@ -283,6 +304,7 @@ export function startHomeFirstmate({
     knowledge,
     agentSql,
     scheduler,
+    letRowsWait,
     broadcastEvent,
     selfSourceDir,
     selfSourceFacts: source,
@@ -290,17 +312,7 @@ export function startHomeFirstmate({
     selfSourceStamp: () => selfSourceStamp(sourceLocation),
     mainThreadTurn: afterDueTimers,
     noteCutOff,
-    // The orchestrator's own burn is tracked under the conversation surface.
-    recordUsage: ({ accountId, model, usage, wokenBy, observed, sessionId }) =>
-      recordUsage({
-        taskId: "firstmate",
-        ...(accountId ? { accountId } : {}),
-        ...(model ? { model } : {}),
-        usage,
-        ...(wokenBy !== undefined ? { wokenBy } : {}),
-        ...(observed ? { observed } : {}),
-        ...(sessionId ? { sessionId } : {}),
-      }),
+    ...firstmateUsage({ usageStore, recordUsage }),
     supervisionLog: (limit) => ledger.recent(limit),
     flagMissedEscalation: (input) => ledger.flagMissedEscalation(input),
     flagDuplicate: (input) => supervisor.flagDuplicate(input),
@@ -309,7 +321,7 @@ export function startHomeFirstmate({
       return repoId
         ? batches.markRepair(repoId, taskId)
         : // i18n-exempt: an answer served to the first mate's tool, never shown to a person
-          Promise.resolve("this task has no project, so it repairs no batch.");
+          "this task has no project, so it repairs no batch.";
     },
     // Talk-to-personalize Step 1: the preferences writer and the personal
     // surfaces behind `personalize` and the "your surfaces" section.
@@ -328,6 +340,12 @@ export function startHomeFirstmate({
     proposeProject: (value) => projectSetups.propose(value),
     proposeSetting: (action, value) => settingPress.propose(action, value),
     changeProject: (action, value, actor) => projectChanges.request(action, value, actor),
+  });
+  let letsWait = letRowsWait?.() !== undefined;
+  runbooks.subscribe(() => {
+    if (letsWait === (letRowsWait?.() !== undefined)) return;
+    letsWait = !letsWait;
+    firstmate.toolsChanged();
   });
   settingPress.attachFirstmate((facts) => firstmate.notifyOp({ facts }, "agent"));
   askToConfirmDirections({ knowledge, inbox, notify: (wake) => firstmate.notifyOp(wake, "agent") });

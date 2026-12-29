@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "local-merge-failure-own-reason",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A local merge that git stops is no longer called a conflict",
+      "body": "In a project that lives only on your computer, a merge that git stops for a reason other than a conflict, such as a project filter that fails, now says in Activity that git could not merge it and that your project was left as it was. Before, it said the work and your project changed the same place, which was not true. Your first mate gets git's own reason.",
+      "noPicture": "Only the words of one Activity line change; no view changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

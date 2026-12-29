@@ -55,6 +55,14 @@ describe("projectRowWords", () => {
     expect(projectRowWords({ ...plain, noChecks: { at: 1 } }, FOLDER, null)).toEqual([]);
   });
 
+  // The approved plan on INF-18770: a container is the choice that differs from a new project.
+  it("says which container a project's commands run in, and nothing for a working copy", () => {
+    expect(projectRowWords({ ...cloned, runsIn: "container" }, FOLDER, null)).toEqual([
+      "commands in Apple container",
+    ]);
+    expect(projectRowWords({ ...cloned, runsIn: null }, FOLDER, null)).toEqual([]);
+  });
+
   it("calls a project outside the projects folder linked, and one beside it by name is not inside", () => {
     expect(projectRowWords({ ...cloned, path: "/Users/kunchen/code/notes" }, FOLDER, null)).toEqual(
       [PROJECT_ROW_WORDS.linked],

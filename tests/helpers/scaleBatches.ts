@@ -14,12 +14,8 @@ import { scratchDir } from "./scratchDirs";
 
 /** The changes the held batch carries, inside the 33 to 58 that batches of Dec 23 and 24 held. */
 export const HELD = 40;
-/**
- * The waiting changes that edit a line a held change also edits, the same number at every line
- * size: practice compares each clashing change with every change ahead of it, so a share of the
- * line that clashes makes its git work grow with the line times that share.
- */
-const CLASHING = 3;
+/** One waiting change in five edits a line a held change also edits, at every line size. */
+const CLASHING_SHARE = 5;
 const REPO = "repo-scale-batches";
 const AUTHOR = "Meter Dev <dev@example.com> 1790000000 +0000";
 
@@ -35,7 +31,10 @@ export type BatchWork = {
 export type BatchSample = {
   /** The changes waiting in line, the size the counts are read against. */
   line: number;
-  work: Record<"arrivals behind a running pass" | "a pass with nothing new", BatchWork>;
+  work: Record<
+    "arrivals behind a running pass" | "a pass with nothing new" | "one more approval",
+    BatchWork
+  >;
   /** Passes that started between a crewmate's write being asked and it being saved. */
   passesAheadOfCrewWrite: number;
 };
@@ -75,8 +74,9 @@ function project(changes: number) {
       "\n",
     ].join("");
   const branch = (i: number) => `inf/change-${i}`;
-  // Held changes are 0 to HELD - 1; each clashing change, first in the waiting line, edits one's file.
-  const fileOf = (i: number) => (i >= HELD && i - HELD < CLASHING ? i - HELD : i);
+  // Held changes are 0 to HELD - 1; every fifth waiting change edits a held change's file.
+  const fileOf = (i: number) =>
+    i >= HELD && (i - HELD) % CLASHING_SHARE === 0 ? (i - HELD) / CLASHING_SHARE : i;
   const stream = [
     commit(
       "refs/heads/main",
@@ -152,7 +152,7 @@ class ScaleHost extends BatchHostForge {
  * `workspace/gitProcess`.
  */
 export async function measureBatches(line: number, gitStarts: () => number): Promise<BatchSample> {
-  const { origin, home, headOf, changes } = project(HELD + line);
+  const { origin, home, headOf, changes } = project(HELD + line + 1);
   const db = freshDatabase();
   const repos = new RepoRegistry(db, join(scratchDir("infinitary-scale-fleet-"), "fleet"));
   seedProject(db, { id: REPO, name: "meter", path: home, origin, delivery: "queue-pr" });
@@ -196,8 +196,11 @@ export async function measureBatches(line: number, gitStarts: () => number): Pro
     approvals.set(change.taskId, change.head);
     return batches.enqueue(REPO, change);
   };
-  /** Every turn asked so far has ended: a pass asked now runs after all of them. */
-  const idle = () => batches.pass(REPO);
+  /** Every turn asked so far has ended, and the tip tried each waiting change it was owed. */
+  const idle = async () => {
+    await batches.pass(REPO);
+    await batches.fitted(REPO);
+  };
   const counts = () => ({ git: gitStarts(), reads, passes: passes.mock.calls.length });
   const since = (before: BatchWork): BatchWork => {
     const now = counts();
@@ -234,7 +237,8 @@ export async function measureBatches(line: number, gitStarts: () => number): Pro
     // The line arrives while that pass runs, each change with the pass its arrival asks for,
     // and then a crewmate's write is asked behind all of them.
     const asked: Promise<unknown>[] = [held];
-    for (const change of changes.slice(HELD)) asked.push(approve(change), batches.pass(REPO));
+    for (const change of changes.slice(HELD, HELD + line))
+      asked.push(approve(change), batches.pass(REPO));
     const startedAtAsk = passes.mock.calls.length;
     let ahead: number | undefined;
     const record = repos.recordBatch.bind(repos);
@@ -243,10 +247,12 @@ export async function measureBatches(line: number, gitStarts: () => number): Pro
       record(repoId, next);
     });
     request = { step: () => {}, signal: new AbortController().signal };
-    asked.push(batches.markRepair(REPO, "repair"));
+    asked.push(batches.declareFix(REPO, "repair", open.head));
     request = undefined;
     release();
     await Promise.all(asked);
+    await idle();
+    // The pass after the tells reads each told change's branch once.
     await idle();
     const arrivals = since(before);
     saves.mockRestore();
@@ -256,9 +262,17 @@ export async function measureBatches(line: number, gitStarts: () => number): Pro
 
     const still = counts();
     await idle();
+    const nothingNew = since(still);
+    const last = counts();
+    await approve(changes[HELD + line] as BatchChange);
+    await idle();
     return {
       line,
-      work: { "arrivals behind a running pass": arrivals, "a pass with nothing new": since(still) },
+      work: {
+        "arrivals behind a running pass": arrivals,
+        "a pass with nothing new": nothingNew,
+        "one more approval": since(last),
+      },
       passesAheadOfCrewWrite: ahead,
     };
   } finally {

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "voice-picks-card",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Bring up a card by voice in your own words",
+      "body": "On a call, ask for a card the way you remember it, by its title, its task, its task's key or where it is, without saying the title exactly, and your first mate brings up that card. When your words fit more than one card, it asks which one you mean, and when none fits, it says so and names the closest. Works on your computer, iPhone, iPad and Android.",
+      "noPicture": "The card comes forward exactly as before; only which card the voice picks changes, and a still picture cannot show it.",
+      "docsSite": ["the-first-mate"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

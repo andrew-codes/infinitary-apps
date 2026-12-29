@@ -6,6 +6,7 @@ import { hostEnv } from "../hostEnv";
 import { hostPlatform } from "../platform";
 import { encodedCommand, windowsPowerShell, windowsPowerShellEnv } from "../storage/ownerOnly";
 import { findOnPath } from "../userBin";
+import type { BrowserFirewallLook } from "./pairingAddresses";
 
 /**
  * Whether a Linux home's own firewall may keep its devices out
@@ -18,11 +19,12 @@ import { findOnPath } from "../userBin";
  *
  * - **ufw** (Ubuntu, Omarchy): on when its own settings file says
  *   `ENABLED=yes`. Its rules are root's to read, so while it is on the port
- *   may be closed, and the home says so.
+ *   may be closed, and the home says so unless Tailscale's own rules take the
+ *   port's traffic in first (`FirewallLook.tailscaleRulesOff`).
  * - **firewalld** (Fedora): running while its service is active, and open
- *   when `firewall-cmd --query-port` finds the port open, which firewalld
- *   answers someone at the desktop; with no answer, open only in Fedora
- *   Workstation's own zone, which lets every port from 1025 in.
+ *   when `firewall-cmd --query-port` finds the port open, asked only where
+ *   polkit lets this user read it without a password; with no answer, open
+ *   only in Fedora Workstation's own zone, which lets every port from 1025 in.
  * - **NixOS's own firewall**: its rules are files in the Nix store, which
  *   any user may read. With its iptables backend, the `firewall` service
  *   runs the start script its unit names; with its nftables backend, the
@@ -42,8 +44,17 @@ export type FirewallRun = (
 ) => Promise<{ ok: boolean; output: string }>;
 
 export type FirewallLook = {
-  /** The connection's port, which a device dials. */
+  /** The connection's port, which a device dials, or the browser door's, which a browser does. */
   port: number;
+  /**
+   * Whether Tailscale's own packet rules are known to be turned off, given for a
+   * port dialed at this computer's Tailscale addresses alone. While they are on
+   * they take that traffic in at the head of the chain that ufw's rules and
+   * NixOS's iptables rules come last in, so neither is asked about it.
+   * firewalld and NixOS's nftables rules sit in tables of their own, which
+   * judge it whatever Tailscale's took in.
+   */
+  tailscaleRulesOff?: () => Promise<boolean>;
   /** Reads a file any user may read; null when it is not there or cannot be read. */
   readFile?: (path: string) => string | null;
   run?: FirewallRun;
@@ -58,6 +69,19 @@ const NIXOS_UNITS = "/etc/systemd/system";
 const NIXOS_TABLE = /^\s*table\s+inet\s+nixos-fw\s*\{/;
 /** Fedora Workstation's own zone, which lets every port from 1025 in. */
 const OPEN_ZONE = "FedoraWorkstation";
+/**
+ * What `pkcheck` is asked before firewalld is: whether this user may read its
+ * ports. firewalld puts the same question to polkit in the mode that may raise
+ * the desktop's password prompt, and under its server policy, which Ubuntu
+ * ships, every query raised one. `pkcheck` answers without a prompt unless
+ * `--allow-user-interaction` is given.
+ */
+const FIREWALLD_TELLS = [
+  "--action-id",
+  "org.fedoraproject.FirewallD1.config.info",
+  "--process",
+  String(process.pid),
+];
 
 /** The firewall that may keep devices out of this Linux computer, or null when none is known to. */
 export async function firewallKeepsOut(look: FirewallLook): Promise<DeviceFirewall | null> {
@@ -65,16 +89,19 @@ export async function firewallKeepsOut(look: FirewallLook): Promise<DeviceFirewa
   const run = look.run ?? runProgram;
   const which = look.which ?? ((name: string) => findOnPath(name, hostEnv()));
   const exists = look.exists ?? existsSync;
-  const { port } = look;
+  const { port, tailscaleRulesOff } = look;
+  const tailscaleTakesIn = async () => !!tailscaleRulesOff && !(await tailscaleRulesOff());
   if (/^\s*ENABLED\s*=\s*yes\s*$/im.test(readFile(UFW_SETTINGS) ?? ""))
-    return { name: "ufw", port };
+    return (await tailscaleTakesIn()) ? null : { name: "ufw", port };
   const systemctl = which("systemctl");
   if (!systemctl) return null;
   const active = async (service: string) =>
     (await run(systemctl, ["is-active", "--quiet", service])).ok;
   const firewallCmd = which("firewall-cmd");
   if (firewallCmd && (await active("firewalld.service"))) {
-    if ((await run(firewallCmd, [`--query-port=${port}/tcp`])).ok) return null;
+    const pkcheck = which("pkcheck");
+    const tells = !pkcheck || (await run(pkcheck, FIREWALLD_TELLS)).ok;
+    if (tells && (await run(firewallCmd, [`--query-port=${port}/tcp`])).ok) return null;
     const zone = await run(firewallCmd, ["--get-default-zone"]);
     return zone.ok && zone.output === OPEN_ZONE ? null : { name: "firewalld", port };
   }
@@ -86,7 +113,8 @@ export async function firewallKeepsOut(look: FirewallLook): Promise<DeviceFirewa
   if (await active("firewall.service")) {
     const [script] = await starts("firewall.service");
     const rules = script ? readFile(script) : null;
-    return rules !== null && nixosRulesTake(rules, port) ? null : { name: "nixos", port };
+    if (rules !== null && nixosRulesTake(rules, port)) return null;
+    return (await tailscaleTakesIn()) ? null : { name: "nixos", port };
   }
   if (await active("nftables.service")) {
     const rules = (await starts("nftables.service"))
@@ -346,4 +374,15 @@ export function ownFirewallLook(): (() => Promise<HomeFirewall | null>) | undefi
   if (platform === "linux") return () => firewallKeepsOut({ port: CONNECTION_PORT });
   if (platform === "win32") return () => windowsFirewallKeepsOut(CONNECTION_PORT, process.execPath);
   return undefined;
+}
+
+/**
+ * A Linux computer's own look at its firewall at the browser door's port
+ * (docs/browser-door.md), beside `ownFirewallLook`. None on a Mac, which
+ * asks its person, nor on a Windows PC, whose one line to run
+ * (`windowsFirewallWay`) opens the connection's port alone.
+ */
+export function ownBrowserFirewallLook(): BrowserFirewallLook | undefined {
+  if (hostPlatform() !== "linux") return undefined;
+  return (port, tailscaleRulesOff) => firewallKeepsOut({ port, tailscaleRulesOff });
 }

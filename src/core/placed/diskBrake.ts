@@ -7,7 +7,7 @@ import { type DiskFolder, type DiskTaskFolders, diskFolders } from "./diskFolder
 import { type DiskFile, readDiskOpenFiles } from "./diskOpenFiles";
 import type { DiskPauses } from "./diskPauses";
 import { type DiskPath, DiskVolumeReader, type VolumeRead, type VolumeSpace } from "./diskVolumes";
-import { deepestWriters } from "./diskWriters";
+import { deepestWriters, processTable } from "./diskWriters";
 import { type ProcessReading, readProcesses } from "./processResources";
 import { processRoots } from "./processRoots";
 import { under } from "./workingFolders";
@@ -205,6 +205,7 @@ export class DiskBrake {
       const descriptors = await readDiskOpenFiles(processes, true);
       const mayPause = eligibility(processes);
       const births = new Map(processes.map((row) => [row.pid, row.started]));
+      const table = processTable(processes);
       for (const candidate of candidates) {
         const { taskId, device, inode } = candidate;
         const qualifiedVolume = falling.get(device);
@@ -224,7 +225,7 @@ export class DiskBrake {
         if (!check || check.allocatedBytes < candidate.allocatedBytes || !current()) continue;
         const chosen = deepestWriters(
           writers.map(({ pid }) => pid),
-          processes,
+          table,
         )?.map((pid) => ({
           pid,
           started: births.get(pid) ?? "",

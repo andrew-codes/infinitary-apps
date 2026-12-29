@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "linux-chrome-no-window",
+      "kind": "fix",
+      "title": "A task's Chrome no longer takes over your Linux desktop",
+      "body": "On Linux, a task's browser on Chrome or Edge could come to the front, switch your workspace and receive what you were typing elsewhere. It now runs with no window on your desktop, so it does none of that, and copy and paste in a page you control work on Wayland too. In exchange, a page there can no longer use a security key or a phone's passkey, even while you have control: the site offers its other way to sign in, such as a password or a code.",
+      "area": "crewmates",
+      "noPicture": "The change is a window that no longer appears; the browser's page looks as it did.",
+      "docsSite": [
+        "the-crews-browser"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

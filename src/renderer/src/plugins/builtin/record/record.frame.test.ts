@@ -12,14 +12,15 @@ class Node {
   dataset: Record<string, string> = {};
   className = "";
   href = "";
-  listeners: Record<string, () => void> = {};
-  addEventListener(type: string, listener: () => void) {
+  listeners: Record<string, (event?: { target: Node }) => void> = {};
+  addEventListener(type: string, listener: (event?: { target: Node }) => void) {
     this.listeners[type] = listener;
   }
   children: (Node | string)[] = [];
   attrs: Record<string, string> = {};
+  // As in the DOM: reading the text joins every descendant's.
   get textContent() {
-    return this.#text;
+    return this.flat();
   }
   // As in the DOM: setting the text replaces the children.
   set textContent(value: string) {
@@ -37,6 +38,14 @@ class Node {
     else delete this.attrs[name];
   }
   parentNode: Node | null = null;
+  /** The nearest node carrying the attribute `selector` opens with, the only kind the script asks for. */
+  closest(selector: string): Node | null {
+    const name = /^\[([\w-]+)/.exec(selector)?.[1] ?? "";
+    return name in this.attrs ? this : (this.parentNode?.closest(selector) ?? null);
+  }
+  click() {
+    this.listeners.click?.({ target: this });
+  }
   get childNodes() {
     return this.children;
   }
@@ -118,7 +127,7 @@ function mount(options: { knowledge?: boolean; state?: unknown; home?: string } 
   let tick = () => {};
   let state = (_value: unknown) => {};
   const action = vi.fn((_id: string) => Promise.resolve());
-  new Function("window", "document", script)(
+  new Function("window", "document", "Element", script)(
     {
       setInterval: (callback: () => void) => {
         tick = callback;
@@ -154,6 +163,7 @@ function mount(options: { knowledge?: boolean; state?: unknown; home?: string } 
       },
     },
     { querySelector: node, querySelectorAll: () => [], createElement: () => new Node() },
+    Node,
   );
   return {
     node: (name: string) => node(`[data-record-${name}]`),
@@ -625,7 +635,7 @@ describe("compact task record frame", () => {
       task({ activity: "interrupted", waitingCardId: "card-test-1" }),
     ]) {
       frame.push(detail);
-      for (const region of frame.regions()) region.listeners.click?.();
+      for (const region of frame.regions()) region.click();
     }
     expect(frame.action).not.toHaveBeenCalled();
   });
@@ -688,7 +698,7 @@ describe("compact task record frame", () => {
     ]);
     const link = lines[1]?.children[1] as Node;
     expect(link.attrs.type).toBe("button");
-    link.listeners.click?.();
+    link.click();
     expect(frame.action).toHaveBeenCalledTimes(1);
     expect(frame.action).toHaveBeenCalledWith("open-card", { id: "d2" });
   });
@@ -740,13 +750,13 @@ describe("compact task record frame", () => {
       "Retry policyConcept · used revision 3, the current one",
     ]);
     const [used, current] = lines.map((line) => line.children[0] as Node);
-    used?.listeners.click?.();
+    used?.click();
     expect(frame.action).toHaveBeenLastCalledWith("open-knowledge", {
       id: "f-abc123",
       scope: "repo-harbor",
       revision: 1,
     });
-    current?.listeners.click?.();
+    current?.click();
     expect(frame.action).toHaveBeenLastCalledWith("open-knowledge", {
       id: "c-def456",
       scope: "repo-harbor",
@@ -892,8 +902,8 @@ describe("compact task record frame", () => {
     expect(line.getAttribute("data-record-from")).toBe("SCR-4");
     // The key is plain text the bridge links, like every key the record writes.
     expect(line.text()).toBe("2m SCR-4 waits for this task. from SCR-4");
-    for (const region of frame.regions()) region.listeners.click?.();
-    for (const child of line.children) if (child instanceof Node) child.listeners.click?.();
+    for (const region of frame.regions()) region.click();
+    for (const child of line.children) if (child instanceof Node) child.click();
     expect(frame.action).not.toHaveBeenCalled();
   });
 

@@ -27,7 +27,6 @@ export const suggestTags: Scenario =
           args: {
             id: "suggest-tags-harbour",
             title: SUGGEST_TAGS_CARD_TITLE,
-            asking: true,
             body: [
               "<p>I read harbour's one open task and suggest these tags.</p>",
               '<fieldset><legend>Tags to add</legend><label><input type="checkbox" name="tags" value="bug" data-inf-recommended> bug: something that used to work is broken now; not new work.</label></fieldset>',

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openDatabase } from "../../src/core/storage/db";
 import { seedTask } from "../../src/core/tasks/seedTask";
@@ -13,13 +13,19 @@ import { launchApp, SHORT_TICK } from "./launch";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
 
 /**
- * The batched project batch-panel-controls.spec.ts and batch-panel-restart.spec.ts launch on.
+ * The batched project batch-panel-controls.spec.ts, batch-panel-restart.spec.ts and
+ * batch-start-from-fit.spec.ts launch on.
  */
 
 /** A pull request stacked on another branch (`launchChecking`'s `stacked`). */
 export const STACKED_TITLE = "feat(parser): read the units beside each date";
 /** The change of an open task with no approval yet, whose branch a pull request is stacked on. */
 export const DATES_TITLE = "feat(parser): read dates written with month names";
+/** Two changes that write the legend change's file another way (`launchChecking`'s `clashing`). */
+export const CLASHING = {
+  colors: "feat(chart): color the legend by sensor",
+  order: "feat(chart): sort the legend by name",
+} as const;
 /** A check run a concurrency group holds, as a test repository's run read (docs/forge.md, "The check watch"). */
 export const QUEUED = (createdAt: number) => ({
   name: "unit-tests",
@@ -38,7 +44,9 @@ export const QUEUED = (createdAt: number) => ({
  * open but out of line, as one sent back from its batch is while it is rebuilt. With `stacked`,
  * a fourth change waits ahead of the others: a pull request stacked on the parser change's branch
  * (`"parser"`), or on the branch of a dates task that is open and not approved yet, so no change in
- * line has that branch (`"dates"`).
+ * line has that branch (`"dates"`). With `clashing`, two more changes wait behind the others, each
+ * clashing with the legend change and with each other. With `held`, git waits at the merge of the
+ * legend file each time one of those two is tried, until the test calls `letTry` for that change.
  */
 export async function launchChecking({
   paused = false,
@@ -46,10 +54,14 @@ export async function launchChecking({
   stacked,
   queued = false,
   moved = false,
+  clashing = false,
+  held = false,
 }: {
   paused?: boolean;
   part?: boolean;
   stacked?: "parser" | "dates";
+  clashing?: boolean;
+  held?: boolean;
   /** The legend change's crewmate pushed another commit after its approval. */
   moved?: boolean;
   /** The batch's unit tests have waited 40 minutes in its CI's queue and not started. */
@@ -70,6 +82,29 @@ export async function launchChecking({
       git("commit", "--quiet", "--allow-empty", "-m", "test(chart): try a longer legend");
     git("checkout", "--quiet", "main");
   }
+  const holds = join(userDataDir, "held-tries");
+  if (held) {
+    mkdirSync(holds);
+    // e2e-fixture: input -- git holds each clashing change's try until the journey lets it go on.
+    for (const id of ["colors", "order"]) writeFileSync(join(holds, id), "");
+    const driver = join(userDataDir, "held-merge.sh");
+    // e2e-fixture: input -- the merge driver git runs for the clashing file.
+    writeFileSync(
+      driver,
+      `#!/bin/sh
+if grep -q "${CLASHING.colors}" "$3"; then id=colors; else id=order; fi
+while [ -e "${holds}/$id" ]; do sleep 0.05; done
+exec git merge-file "$1" "$2" "$3"
+`,
+      { mode: 0o755 },
+    );
+    git("config", "merge.held.driver", `"${driver}" %A %O %B`);
+    // e2e-fixture: input -- the project's own record of which file that driver merges.
+    writeFileSync(join(repoDir, ".git", "info", "attributes"), "legend.txt merge=held\n");
+  }
+  /** Git goes on with the try of a change `held` holds. */
+  // e2e-fixture: input -- git goes on once the change's file is gone.
+  const letTry = (id: keyof typeof CLASHING) => rmSync(join(holds, id));
   const github = await startGitHubStub();
   github.serveNumbered({ number: 31, branch: BRANCH, title: "Batch of 2 changes", headSha: HEAD });
   // #31's branch was pushed before this copy was made; every later branch is the app's own push.
@@ -208,6 +243,47 @@ export async function launchChecking({
       base: "inf/base",
     });
   }
+  for (const id of clashing ? (["colors", "order"] as const) : []) {
+    git("checkout", "--quiet", "-b", `inf/${id}`, "main");
+    writeFileSync(join(repoDir, "legend.txt"), `${CLASHING[id]}\n`);
+    git("add", "legend.txt");
+    git("commit", "--quiet", "-m", CLASHING[id]);
+    git("checkout", "--quiet", "main");
+    const [head, at] = [branchHead(`inf/${id}`), now - 60 * 60_000];
+    seedTask(tasks, {
+      id: `t-${id}`,
+      title: CLASHING[id],
+      repoId: REPO,
+      repoDir,
+      branch: `inf/${id}`,
+      status: "idle",
+      startPolicy: "on-request",
+    });
+    seedDelivery(tasks, `t-${id}`, {
+      mergeAuthorization: {
+        version: 1,
+        id: `approval-${id}`,
+        generation: 1,
+        issuer: "captain",
+        at,
+        card: { id: `card-${id}`, offerId: `offer-${id}`, actionId: "merge" },
+        target: {
+          repoId: REPO,
+          host: "github.com",
+          owner: "o",
+          name: "meterlab",
+          branch: `inf/${id}`,
+          delivery: "direct-pr",
+          method: "squash",
+        },
+        approvedHead: head,
+        lineage: [],
+        proceedWithOpen: false,
+        status: "standing",
+      },
+    });
+    parts.push({ taskId: `t-${id}`, branch: `inf/${id}`, head, title: CLASHING[id], body: "", at });
+  }
   if (stacked === "dates") {
     git("checkout", "--quiet", "-b", "inf/dates", "main");
     writeFileSync(join(repoDir, "dates.txt"), `${DATES_TITLE}\n`);
@@ -313,5 +389,5 @@ export async function launchChecking({
     gpuBenchmarking: paused,
     env: { ...github.env, ...SHORT_TICK },
   });
-  return { launched, github, keys, userDataDir, repoDir };
+  return { launched, github, keys, userDataDir, repoDir, letTry };
 }

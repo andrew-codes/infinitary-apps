@@ -1,13 +1,14 @@
 import { z } from "zod";
 import type { CardAction } from "./cards";
 import { switchLevelSchema } from "./modelSwitch";
+import { asksSecondRead } from "./reviewAdvice";
 
 export { type ReviewModelPick, reviewModelPickSchema } from "./reviewModelPick";
 
 /**
  * The model menu on a card's review buttons (docs/delivery-rigor.md,
- * "Choosing the model that reviews"): Critique on a ready plan card and
- * Review carefully on a merge card. A pick sets the model on the button and
+ * "Choosing the model that reviews"): Critique on a ready plan card,
+ * Advise on a Review finding card and Review carefully on a merge card. A pick sets the model on the button and
  * starts nothing; the button's press carries it. Nothing picked is Auto,
  * the app's own choice as before.
  */
@@ -16,12 +17,12 @@ export { type ReviewModelPick, reviewModelPickSchema } from "./reviewModelPick";
 export const REVIEW_MODEL_MENU = "review-model-menu";
 
 /**
- * Whether a card action draws a model menu: the two host-only review
- * buttons, Critique (`critique`) and Review carefully (`care: "reviewed"`).
- * No agent declares either, so no agent can add a menu.
+ * Whether a card action draws a model menu: the three host-only review
+ * buttons, Critique (`critique`), Advise (`advise`) and Review carefully
+ * (`care: "reviewed"`). No agent declares any, so no agent can add a menu.
  */
-export function hasModelMenu(action: Pick<CardAction, "critique" | "care">): boolean {
-  return action.critique === true || action.care === "reviewed";
+export function hasModelMenu(action: Pick<CardAction, "critique" | "advise" | "care">): boolean {
+  return asksSecondRead(action) || action.care === "reviewed";
 }
 
 /** What a review button's menu lists (`inf:cards:review-models`): the record menu's levels (`switchLevelSchema`), strongest first; a card that offers none answers why, which the window words. */

@@ -25,6 +25,8 @@ import type { IdleLadder } from "./idleLadder";
 import type { InPlaceWork } from "./inPlaceWork";
 import type { TaskIntake } from "./intake";
 import type { IntegrationAsks } from "./integrationAsks";
+import type { OrganizationWaits } from "./organizationWaits";
+import type { RefusedModels } from "./refusedModels";
 import type { ReportIntake } from "./reportIntake";
 import type { WakeOpenReview } from "./reportWakes";
 import type { RestartWatch } from "./restartWatch";
@@ -83,7 +85,9 @@ export type CrewCore = {
   readonly integrationAsks: IntegrationAsks;
   readonly ladder: IdleLadder;
   readonly moves: TaskMoves;
+  readonly refusedModels: RefusedModels;
   readonly hoursEnd: HoursEnd | undefined;
+  readonly organizationWaits: OrganizationWaits;
   readonly overrides: CaptainOverrides;
   readonly placement: TaskPlacement;
   readonly postures: WorkPostures;

@@ -2,6 +2,7 @@ import type { MergeWay, MergeWays } from "@shared/batches";
 import { CONTRIBUTION_MERGE_REFUSAL } from "@shared/contributions";
 import { branchComparePage, forgePlace } from "@shared/forge";
 import type { ForgeProject } from "@shared/forges";
+import { pullAuthor, withAuthor } from "@shared/mergeReview";
 import type { PresentationDestination } from "@shared/presentationDestination";
 import type { PullReviewer } from "@shared/pullReview";
 import type { ForgeApi } from "../../api";
@@ -106,7 +107,7 @@ type PullRequestJson = {
   merge_commit?: { hash?: string } | null;
   links?: { html?: { href?: string } };
   participants?: CloudParticipantJson[];
-  author?: { nickname?: string; username?: string } | null;
+  author?: { nickname?: string; username?: string; uuid?: string } | null;
 };
 
 type StatusJson = {
@@ -131,8 +132,22 @@ type MergeabilityJson = {
 
 /** Bitbucket's largest page of a list read. */
 const PAGE_LENGTH = 100;
-/** Bitbucket Pipelines' largest page. */
-const PIPELINE_PAGE_LENGTH = 100;
+/**
+ * The newest pipelines, Bitbucket Pipelines' largest page, with only the fields
+ * `PipelineListJson` reads: a whole page of 100 can pass `API_RESPONSE_MAX_BYTES`,
+ * and these fields keep it near a tenth of that.
+ */
+const NEWEST_PIPELINES_QUERY = `sort=-created_on&pagelen=100&fields=${[
+  "uuid",
+  "build_number",
+  "state.name",
+  "state.stage.name",
+  "target.ref_name",
+  "target.source",
+  "target.commit.hash",
+]
+  .map((field) => `values.${field}`)
+  .join(",")}`;
 
 /** A pipeline as the repository's list gives it: a push's names its branch, a pull request's its source. */
 type PipelineListJson = {
@@ -177,6 +192,7 @@ export class BitbucketForge implements Forge {
       () => this.repositoryPath(),
       () =>
         `https://${this.host}/${encodeURIComponent(location.owner ?? "")}/${encodeURIComponent(location.name ?? "")}`,
+      () => this.defaultBranch(),
     );
     const project =
       location.owner && location.name ? { owner: location.owner, name: location.name } : null;
@@ -784,6 +800,9 @@ export class BitbucketForge implements Forge {
       ...(request.title ? { title: request.title } : {}),
       ...(options?.recipients ? { requestedReviewers: cloudReviewers(request.participants) } : {}),
       ...(headRepo ? { headRepo } : {}),
+      ...withAuthor(
+        pullAuthor(request.author?.uuid, request.author?.nickname ?? request.author?.username),
+      ),
       readiness,
       ...(review ? { review } : {}),
       mergeable: null,
@@ -827,7 +846,7 @@ export class BitbucketForge implements Forge {
    */
   async runsRunning(): Promise<{ id: number; head: string }[]> {
     const listed = await this.read<{ values?: PipelineListJson[] } | null>(
-      `${this.repositoryPath()}/pipelines?sort=-created_on&pagelen=${PIPELINE_PAGE_LENGTH}`,
+      `${this.repositoryPath()}/pipelines?${NEWEST_PIPELINES_QUERY}`,
     );
     if (!Array.isArray(listed?.values)) throw unreadableError(this.place, "its pipelines");
     return listed.values.flatMap((pipeline) =>
@@ -847,7 +866,7 @@ export class BitbucketForge implements Forge {
    */
   async cancelChecks(change: ForgeChange): Promise<void> {
     const listed = await this.read<{ values?: PipelineListJson[] } | null>(
-      `${this.repositoryPath()}/pipelines?sort=-created_on&pagelen=${PIPELINE_PAGE_LENGTH}`,
+      `${this.repositoryPath()}/pipelines?${NEWEST_PIPELINES_QUERY}`,
     );
     if (!Array.isArray(listed?.values)) throw unreadableError(this.place, "its pipelines");
     const refused: string[] = [];

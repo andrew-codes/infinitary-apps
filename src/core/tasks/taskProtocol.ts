@@ -8,11 +8,14 @@ import {
   emptyTranscript,
 } from "@shared/crewTranscript";
 import type { FmEvent } from "@shared/events";
+import type { SecretAsk, ShownSecret } from "@shared/hiddenSecrets";
 import { onLanguageChange } from "@shared/i18n/current";
 import { foldForSearch } from "@shared/searchText";
+import type { TaskMatchView } from "@shared/taskMatch";
 import {
   BOARD_RECENT_MS,
   diffTaskBoards,
+  type FoundTaskView,
   type ProjectView,
   type TaskBoard,
   type TaskBoardRead,
@@ -22,8 +25,11 @@ import {
   type TaskView,
 } from "@shared/tasks";
 import type { WorkPosture } from "@shared/workPosture";
+import type { HiddenText } from "../observe/hiddenText";
 import type { TaskEvent } from "../storage/taskEventStore";
 import { oldestFirst, type TaskRecord } from "../storage/taskRecords";
+import type { TaskMatch } from "../storage/taskSearch";
+import { atOnce, atOneMoment, type Parts, type TurnOptions } from "../turnParts";
 import {
   type BoardCache,
   type BoardReads,
@@ -32,7 +38,7 @@ import {
   rebuildParts,
   refresh,
 } from "./boardCache";
-import { isProvenanceOnly, taskDetailOf } from "./taskDetail";
+import { isProvenanceOnly, taskDetailParts } from "./taskDetail";
 import { taskFeedLine } from "./taskFeed";
 import type { TaskProtocolOptions } from "./taskProtocolOptions";
 import { TaskService } from "./taskService";
@@ -179,6 +185,14 @@ export function onTurnAfterTimers(run: () => void): () => void {
     clearTimeout(timer);
     if (immediate) clearImmediate(immediate);
   };
+}
+
+/**
+ * A match as the captain's own views read it: an unsafe reader's words without
+ * the fence an agent's list keeps, as the record shows them, on one line.
+ */
+function matchView({ marked: _, snippet, ...match }: TaskMatch): TaskMatchView {
+  return snippet === undefined ? match : { ...match, snippet: snippet.replace(/\s+/g, " ") };
 }
 
 /** The tasks whose cards are minimized: the board shows them however old. */
@@ -527,23 +541,27 @@ export class TaskProtocol {
   /**
    * Closed work the panel does not list - dropped work of any age, any work
    * closed before the board's window, and a question, decision or operation
-   * closed within it (the panel lists only work as landed) - whose key, title or goal holds
-   * the typed text (FI3-579 piece 3). Empty text finds nothing, so nothing
-   * earlier is ever listed unasked. Newest closed first, at most
-   * `SEARCH_LIMIT`; card and report text is never searched. The record
+   * closed within it (the panel lists only work as landed) - that the typed
+   * words find anywhere in its record (FI3-579 piece 3, INF-8383 part 2),
+   * each with its `match`, in the search's own order (`selectClosedTasks`).
+   * Empty text finds nothing, so nothing earlier is ever listed unasked. At
+   * most `SEARCH_LIMIT`. The record
    * process finds the matches when the host has one (`searchClosed`), so a
    * burst of lookups never walks the closed history on the main thread.
    * With `{ board: true }`, the board's rows whose goal holds the text come
    * first, and the closed matches follow without any task already listed,
    * since a dropped task or a question closed this week is on both.
    */
-  async search(text: string, read?: TaskSearchRead): Promise<TaskView[]> {
+  async search(text: string, read?: TaskSearchRead): Promise<FoundTaskView[]> {
     if (!foldForSearch(text.trim())) return [];
     const input = { text, recentFrom: this.now() - BOARD_RECENT_MS, limit: SEARCH_LIMIT };
-    const { ids } = this.options.searchClosed
+    const { ids, matches } = this.options.searchClosed
       ? await this.options.searchClosed(input)
       : this.options.tasks.searchClosed(input);
-    const closed = this.foundViews(ids);
+    const closed = this.foundViews(ids).map((view): FoundTaskView => {
+      const match = matches[view.id];
+      return match ? { ...view, match: matchView(match) } : view;
+    });
     if (!read?.board) return closed;
     const onBoard = this.boardGoalMatches(text);
     const listed = new Set(onBoard.map((row) => row.id));
@@ -596,9 +614,35 @@ export class TaskProtocol {
     );
   }
 
-  /** One record in full, for its record card (`taskDetail.ts`). */
+  /** One record in full, for its record card (`taskDetail.ts`), on this turn. */
   detail(id: string): TaskDetail {
-    return taskDetailOf(this.options, id, (record) => this.liveFacts(record));
+    return atOnce(this.detailParts(id));
+  }
+
+  /**
+   * The same record for a reader that can wait, read over the main thread's
+   * turns, so a long one holds none of them for the whole of it, and again
+   * when a task changed meanwhile (`atOneMoment`). Its sessions are read
+   * ahead of that, once: they take the longest, and what they hold is read
+   * from memory after.
+   */
+  async detailRead(id: string): Promise<TaskDetail> {
+    const { step, tasks } = this.options;
+    const turns: TurnOptions = {
+      nextTurn: this.nextTurn,
+      turn: (run) => (step ? step("task-detail", run) : run()),
+    };
+    const record = tasks.get(id);
+    if (record) await this.options.sessionsAhead?.(record, turns);
+    return atOneMoment(
+      () => this.detailParts(id),
+      () => tasks.boardSeq(),
+      turns,
+    );
+  }
+
+  private detailParts(id: string): Parts<TaskDetail> {
+    return taskDetailParts(this.options, id, (record) => this.liveFacts(record));
   }
 
   /**
@@ -643,6 +687,24 @@ export class TaskProtocol {
     const record = this.options.tasks.get(id);
     if (!record) throw new Error(`Unknown task "${id}".`);
     return this.options.transcript?.picture(record, ref) ?? null;
+  }
+
+  /** The one hidden value a window's press asks for; null when the task's sessions do not say for sure. */
+  secret(id: string, ask: SecretAsk, writing: HiddenText): ShownSecret | null {
+    const { tasks } = this.options;
+    const record = tasks.get(id);
+    if (!record) throw new Error(`Unknown task "${id}".`);
+    const served = (receipt: TaskEvent) => tasks.servedBrief(receipt);
+    return (
+      this.options.transcript?.secret(
+        record,
+        tasks.timeline(id),
+        TaskService.isClosed(record),
+        served,
+        ask,
+        writing,
+      ) ?? null
+    );
   }
 
   /** `projects` for a window, which may ask while the start's first board is built: it waits as `boardRead` does. */
@@ -740,7 +802,7 @@ export class TaskProtocol {
     }
     if (change.reset || change.removed.length > 0) this.rebase = true;
     for (const id of change.taskIds) {
-      if (change.republish && this.warming && !this.viewedApart(this.warming, id, facts)) continue;
+      if (change.republish && !this.viewedApart(id, facts)) continue;
       this.touched.set(id, recordOf(id));
     }
     for (const id of change.removed) this.touched.set(id, undefined);
@@ -941,20 +1003,18 @@ export class TaskProtocol {
   }
 
   /**
-   * Whether a board being built from nothing already viewed this row with facts
-   * other than the presentation pass's. A republish writes no row, and a row
-   * the build has not viewed yet reads its facts as it is viewed; so the
-   * start's first pass, which republishes every live row, re-views none of the
-   * rows the build viewed alike, which on a long record held the main thread
-   * past the freeze line (INF-15928).
+   * Whether the board lacks what the presentation pass read of a row it
+   * republished, so the next update views the row again. A republish writes no
+   * row, so a row the board viewed with the same facts stands; the first pass of
+   * a start republishes every live row, since none has had a `task_changed`, and
+   * viewing them all again held the main thread past the freeze line on a long
+   * record, whether the pass came while the board was built from nothing
+   * (INF-15928) or, on a slower computer, just after. A row that build has not
+   * viewed yet reads its facts as it is viewed.
    */
-  private viewedApart(
-    warming: Warming,
-    id: string,
-    facts: ReadonlyMap<string, LiveFacts> | undefined,
-  ): boolean {
-    const viewed = warming.views.get(id);
-    if (!viewed) return false;
+  private viewedApart(id: string, facts: ReadonlyMap<string, LiveFacts> | undefined): boolean {
+    const viewed = (this.warming ?? this.cache)?.views.get(id);
+    if (!viewed) return !this.warming;
     const read = facts?.get(id);
     return !read || viewed.facts !== factsKey(read);
   }

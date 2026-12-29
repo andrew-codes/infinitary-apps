@@ -8,6 +8,7 @@ import type { CrewmateToolDelegate } from "../../src/core/session/tools";
 export function crewmateToolDelegate(): Required<
   Omit<
     CrewmateToolDelegate,
+    | "fenced"
     | "picturesDir"
     | "protectedPlaces"
     | "evidenceDir"
@@ -46,6 +47,14 @@ export function crewmateToolDelegate(): Required<
     onImageUsage: (input) => {
       calls.push({ callback: "onImageUsage", input });
     },
+    onGenerateVideo: async (input) => {
+      calls.push({ callback: "onGenerateVideo", input });
+      return { text: "made" };
+    },
+    videoChoice: () => ({ grok: true, model: "full" }),
+    onVideoUsage: (input) => {
+      calls.push({ callback: "onVideoUsage", input });
+    },
     onSpeed: (model, selection) => {
       calls.push({ callback: "onSpeed", input: { model, selection } });
     },
@@ -58,6 +67,7 @@ export function crewmateToolDelegate(): Required<
     },
     taskId: "task-1",
     cwd: "/nowhere",
+    guides: true,
     tempDir: "/nowhere-temp",
     onCard: (card) => {
       calls.push({ callback: "onCard", input: card });

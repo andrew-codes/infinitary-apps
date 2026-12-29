@@ -238,7 +238,11 @@ describe("whom an event concerns (FI3-1189's rule 1)", () => {
     tasks.close("taker", { status: "dropped", reason: "cancelled", actor: "firstmate" });
     expect(detail("lost")).toMatchObject({
       status: "done",
-      closing: { note: `Carried on by ${keyOf("taker")}, which was dropped` },
+      closing: {
+        note: `Carried on by ${keyOf("taker")}, which was dropped`,
+        // INF-17311: a window words where the work stands in its own language.
+        noteSaid: { m: "recordClosedCarriedDropped", a: { key: keyOf("taker") } },
+      },
     });
   });
 

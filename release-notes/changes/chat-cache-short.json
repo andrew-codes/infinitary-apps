@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "chat-cache-short",
+      "kind": "improvement",
+      "area": "subscriptions",
+      "title": "A custom API on Chat Completions can cache prompts for Claude",
+      "body": "When a gateway serves Claude models over Chat Completions, pick Short under Cache retention on the model's line. Claude then reads the repeated part of each prompt from its cache instead of charging full price for it every time. It starts at None, and Save checks that your server accepts it. A connection file that sets Pi's cacheControlFormat to anthropic is followed too.",
+      "picture": {
+        "dark": "chat-cache-short-dark.webp",
+        "light": "chat-cache-short-light.webp",
+        "alt": "A custom API model line for claude-opus-5-5 on Chat Completions with Cache retention set to Short and a line under it saying Short marks prompts for caching, which Claude behind a gateway needs"
+      },
+      "docsSite": [
+        "subscriptions-and-quota"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "typed-words-hidden-either-apostrophe",
+      "kind": "fix",
+      "area": "cards",
+      "title": "Words you hide in a shared card are hidden however their apostrophe is typed",
+      "body": "When you share a card and type O'Brien under Words to hide, the page now hides O’Brien with a curly apostrophe too, and the other way around. Before, only the way you typed it was hidden, so the other could stay readable.",
+      "picture": {
+        "dark": "typed-words-hidden-either-apostrophe-dark.webp",
+        "light": "typed-words-hidden-either-apostrophe-light.webp",
+        "alt": "The Share panel with O'Brien under Words to hide, where every place the page named O'Brien reads only as dots"
+      },
+      "noDocsSite": "The Share a card page already says typed words are hidden everywhere they appear; that now holds for either apostrophe.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

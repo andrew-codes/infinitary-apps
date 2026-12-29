@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "one-approval-card-per-connection",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "Waiting requests share one approval card",
+      "body": "When your first mate, a crewmate or a panel waits for your approval several times on the same connection, such as nine emails to send, the requests now share one card with a ticked row each. Untick any you do not want, then one press runs the rest. Long text shows its first two lines until you open it, and a request that arrives while you read leaves your ticks and your place alone.",
+      "picture": {
+        "dark": "one-approval-card-per-connection-dark.webp",
+        "light": "one-approval-card-per-connection-light.webp",
+        "alt": "An approval card titled Allow 9 actions on Club desk, scrolled to its last two rows: each is a letter with its first two lines, a control to show all of it and a ticked Allow box, and the ninth row says it joined while the card waited."
+      },
+      "docsSite": [
+        "integrations"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

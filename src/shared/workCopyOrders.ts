@@ -1,11 +1,14 @@
 import { z } from "zod";
 import { changeFileStatSchema } from "./changeFileStat";
+import { saidPartSchema } from "./i18n/said";
+import { projectBlockSchema } from "./projectBlocks";
 import {
   PROJECT_FILE_CHANGES_KEPT,
   PROJECT_FILE_SETTING_KEYS,
   projectFileChangeSchema,
   projectSettingChangeSchema,
 } from "./projectFiles";
+import { containerRuntimeSchema, runtimeFactSchema } from "./runsIn";
 import {
   bundledRefSchema,
   bundleSchema,
@@ -13,6 +16,7 @@ import {
   checkedOutSchema,
   dispatchBaseSchema,
   keptWorkSchema,
+  ownEarlierAtSchema,
   readableRefSchema,
   sinceReadSchema,
   unpushedSchema,
@@ -111,10 +115,22 @@ export const workingCopyOrders = {
        * (`working-branch-prepare.md`). An older computer never receives it.
        */
       workingBranch: z.string().min(1).max(250).optional(),
+      /**
+       * The task's commands run in a container, so its working copy is a clone
+       * of its own (`project-runs-in.md`). An older computer never receives it.
+       */
+      runsIn: containerRuntimeSchema.optional(),
     }),
     response: z.union([
       z.object({ refused: z.literal("preparation-unknown") }),
-      z.object({ refused: z.literal("preparation-failed"), message: z.string().max(2000) }),
+      z.object({
+        refused: z.literal("preparation-failed"),
+        message: z.string().max(2000),
+        /** The runtime `runsIn` named is not ready there, which the home words with that computer's name. */
+        runtime: runtimeFactSchema.optional(),
+        /** The organization that stops this computer's own sign-in from the project; an older home shows the message alone. */
+        block: projectBlockSchema.optional(),
+      }),
       z.object({
         dir: z.string(),
         branch: z.string(),
@@ -242,6 +258,13 @@ export const workingCopyOrders = {
           .array(z.object({ version: commitSchema, merge: commitSchema }))
           .max(COMMITS_UNDER_READ)
           .optional(),
+        /**
+         * Each of `batchBases` that carried earlier versions of the change
+         * which did not merge there: the line count takes their files out of
+         * that version before counting from it, so they count as the change's
+         * own (`own-earlier-line-count.md`). An older computer never receives it.
+         */
+        ownEarlier: z.array(ownEarlierAtSchema).max(COMMITS_UNDER_READ).optional(),
         fileStats: z.literal(true).optional(),
       }),
     ]),
@@ -548,6 +571,8 @@ export const workingCopyOrders = {
       pack: sourceFileSchema.optional(),
       /** The task's branch as the home names it, as `inf:working-copy:prepare` takes it. */
       branch: taskBranchSchema.optional(),
+      /** As `inf:working-copy:prepare` takes it. */
+      runsIn: containerRuntimeSchema.optional(),
     }),
     response: z.discriminatedUnion("outcome", [
       z.object({ outcome: z.literal("need"), have: z.array(commitSchema).max(64) }),
@@ -604,6 +629,8 @@ export const workingCopyOrders = {
         outcome: z.literal("refused"),
         kind: z.enum(LANDING_REFUSED_THERE),
         text: z.string().min(1).max(2000),
+        /** The fact `text` was worded from, for the home's windows; absent for a raw error's words. */
+        said: saidPartSchema.optional(),
       }),
       z.object({ outcome: z.literal("unread"), branch: taskBranchSchema, tip: commitSchema }),
     ]),

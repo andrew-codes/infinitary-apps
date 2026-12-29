@@ -25,11 +25,16 @@ const fixture = vi.hoisted(() => ({
   children: [] as FakeChild[],
   fork: vi.fn(),
 }));
-vi.mock("electron", () => ({ utilityProcess: { fork: fixture.fork } }));
+vi.mock("electron", () => ({
+  app: { isPackaged: false },
+  utilityProcess: { fork: fixture.fork },
+}));
 
 import {
   createVoiceHelper,
   endsOnDictationOff,
+  SPEECH_ABILITY_TIMEOUT_MS,
+  speechPlace,
   type VoiceHelperOptions,
   withFailuresLogged,
 } from "./voiceHelper";
@@ -57,12 +62,10 @@ describe("where this computer transcribes", () => {
   it("runs the voice helper where its library lists a graphics provider and keeps the window's recognizer elsewhere", () => {
     // What ONNX Runtime 1.24's builds list: Apple silicon's, an Intel Mac's
     // (no build) and Linux arm64's (no graphics provider).
-    const graphicsCard = true;
-    expect(recognizerPlaceFor({ providers: ["cpu", "webgpu", "coreml"], graphicsCard })).toBe(
-      "helper",
-    );
-    expect(recognizerPlaceFor({ providers: null, graphicsCard })).toBe("window");
-    expect(recognizerPlaceFor({ providers: ["cpu"], graphicsCard })).toBe("window");
+    const card = { graphicsCard: true, halfPrecision: null };
+    expect(recognizerPlaceFor({ providers: ["cpu", "webgpu", "coreml"], ...card })).toBe("helper");
+    expect(recognizerPlaceFor({ providers: null, ...card })).toBe("window");
+    expect(recognizerPlaceFor({ providers: ["cpu"], ...card })).toBe("window");
   });
 });
 
@@ -287,6 +290,118 @@ describe("a graphics card too small for the model", () => {
     forked(0).reply(0, { type: "error", message: "no adapter" });
     await expect(words).rejects.toThrow("no adapter");
     expect(fixture.fork).toHaveBeenCalledOnce();
+  });
+});
+
+// #1366, #1545: a card without 16-bit shader work (WebGPU's shader-f16) was offered dictation,
+// and every recording then failed; beside a card that has it, the library still took this one.
+describe("a graphics card without 16-bit shaders", () => {
+  const HIDE_NVIDIA = { VK_LOADER_DRIVERS_DISABLE: "*nvidia*,*nouveau*" };
+
+  beforeEach(() => {
+    vi.stubEnv("INFINITARY_GRAPHICS_CARD", "present");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** The app's own wiring of the place and the helper, with the other card this computer has. */
+  function placed(otherCard: NodeJS.ProcessEnv | null) {
+    const log = vi.fn();
+    const options = {
+      entryPath: "/app/out/main/voiceHelper.js",
+      modelsDir: "/data/models",
+      otherCard: () => otherCard,
+      log,
+    };
+    const helper = createVoiceHelper(options);
+    const place = speechPlace(options, (cardEnv) => helper.startOn(cardEnv))();
+    return { helper, place, log };
+  }
+
+  /** Answers the questions the helper at `index` was asked, as ONNX Runtime's Linux x64 build does on such a card. */
+  async function answer(index: number, runs: boolean | null) {
+    await settle();
+    forked(index).reply(0, { type: "ability", providers: ["cpu", "webgpu", "cuda", "tensorrt"] });
+    await settle();
+    expect(forked(index).sent[1]).toMatchObject({ type: "half-precision" });
+    forked(index).reply(1, { type: "half-precision", runs });
+    await settle();
+  }
+
+  it("has no place for speech where it is the only card, so dictation hides before the model downloads", async () => {
+    const { place, log } = placed(null);
+    await answer(0, false);
+    await expect(place).resolves.toBe("none");
+    expect(fixture.fork).toHaveBeenCalledOnce();
+    expect(forked(0).ended).toHaveBeenCalledOnce();
+    expect(log.mock.calls).toEqual([
+      [
+        "Speech runs in: none (graphics card present: stand-in present; speech library providers: cpu, webgpu, cuda, tensorrt; 16-bit shaders: no).",
+      ],
+    ]);
+  });
+
+  it("runs speech on the other card where that one has them, from the first recording on", async () => {
+    const { helper, place } = placed(HIDE_NVIDIA);
+    await answer(0, false);
+    expect(startedEnv(1)).toMatchObject(HIDE_NVIDIA);
+    await answer(1, true);
+    await expect(place).resolves.toBe("helper");
+    const words = helper.transcribe(new Float32Array(8));
+    expect(startedEnv(2)).toMatchObject(HIDE_NVIDIA);
+    forked(2).reply(0, { type: "result", text: "on the Intel card" });
+    await expect(words).resolves.toBe("on the Intel card");
+  });
+
+  it("has no place for speech where the other card lacks them too, or could not be checked", async () => {
+    for (const other of [false, null]) {
+      const { place } = placed(HIDE_NVIDIA);
+      const first = fixture.children.length;
+      await answer(first, false);
+      await answer(first + 1, other);
+      await expect(place).resolves.toBe("none");
+    }
+  });
+
+  it("keeps speech in the helper on a card that has them, and on one whose check failed or never ended", async () => {
+    for (const runs of [true, null]) {
+      const { place } = placed(HIDE_NVIDIA);
+      await answer(fixture.children.length, runs);
+      await expect(place).resolves.toBe("helper");
+    }
+    const { place } = placed(HIDE_NVIDIA);
+    await settle();
+    const stuck = forked(fixture.children.length - 1);
+    stuck.reply(0, { type: "ability", providers: ["cpu", "webgpu"] });
+    vi.advanceTimersByTime(SPEECH_ABILITY_TIMEOUT_MS);
+    await expect(place).resolves.toBe("helper");
+    expect(stuck.ended).toHaveBeenCalledOnce();
+  });
+
+  it("moves the helper to the other card when only the warm-up learns it, and says why where there is none", async () => {
+    const message =
+      "Non-zero status code returned while running Cast node. Name:'graph_input_cast0' Status Message: shader_helper.cc:403 GenerateSourceCode Program Cast requires f16 but the device does not support it.";
+    const log = vi.fn();
+    const options = { entryPath: "/app/voiceHelper.js", modelsDir: "/data/models", log };
+    const moving = createVoiceHelper({ ...options, otherCard: () => HIDE_NVIDIA });
+    const warm = moving.warmUp();
+    forked(0).reply(0, { type: "error", message });
+    await settle();
+    expect(startedEnv(1)).toMatchObject(HIDE_NVIDIA);
+    forked(1).reply(0, { type: "ready" });
+    await warm;
+    expect(log.mock.calls).toEqual([
+      [
+        `The graphics card does no 16-bit shader work, so the voice helper moves to another card: ${message}`,
+      ],
+    ]);
+
+    const alone = createVoiceHelper({ ...options, otherCard: () => null });
+    const words = alone.transcribe(new Float32Array(8));
+    forked(2).reply(0, { type: "error", message });
+    const error = await words.catch((caught: unknown) => caught);
+    expect((error as RecognizerError).failure).toBe("graphics-f16");
   });
 });
 

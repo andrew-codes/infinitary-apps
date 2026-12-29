@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "wait-owner-cases-own-limit",
+      "reason": "Internal: each generated case of the wait owner property tests is its own test with its own time limit, and a timed-out case ends before the next one starts; no app code changes."
+    }
+  ]
+}

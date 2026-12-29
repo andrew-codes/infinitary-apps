@@ -2,6 +2,7 @@ import { type FirstMatesView, OWN_FIRST_MATE } from "@shared/firstMates";
 import * as m from "@shared/i18n/messages.generated";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import type { ViewMac } from "../devices/viewWords";
 import { FirstMatesSectionView } from "./FirstMatesSection";
 
 /**
@@ -76,5 +77,38 @@ describe("Settings -> Devices' kept first mates", () => {
     expect(render({ id: "pro", refused: "not-kept" })).toContain(
       m.devicesFirstMatesRefusedNotKept(),
     );
+  });
+
+  // Outside request #3018: a computer added to run work only read that it took work while nothing ran there.
+  it("says a first mate that refuses this window has its work here only once that work is set up", () => {
+    const refused: ViewMac = {
+      role: "view",
+      name: "MacBook Pro",
+      address: "192.168.1.20",
+      joinedAt: new Date(2026, 9, 3, 14, 6).getTime(),
+      contact: "lost",
+      readOnly: null,
+      heardAt: null,
+      caughtUp: 0,
+      runsWork: true,
+      controlOff: true,
+    };
+    const rows = VIEW.rows.map((row) =>
+      row.id === "pro" ? { ...row, reach: "shown" as const, runsWork: true } : row,
+    );
+    const shown = (mac: ViewMac) =>
+      renderToStaticMarkup(
+        <FirstMatesSectionView
+          view={{ ...VIEW, shown: "pro", rows }}
+          mac={mac}
+          refused={null}
+          onShow={() => {}}
+          onLeave={async () => {}}
+        />,
+      );
+    expect(shown({ ...refused, workSetup: { state: "starting" } })).not.toContain(
+      m.settingsFirstMatesRunsWork(),
+    );
+    expect(shown({ ...refused, takesWork: true })).toContain(m.settingsFirstMatesRunsWork());
   });
 });

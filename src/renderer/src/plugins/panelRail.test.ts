@@ -1,13 +1,7 @@
+import { PANEL_SUMMARY_TEXT_MAX } from "@shared/plugins/panelSummary";
 import { afterEach, describe, expect, it } from "vitest";
 import { PANEL_UNRESPONSIVE_LINE } from "./frames/FrameMount";
-import {
-  frameRailAction,
-  PANEL_SUMMARY_TEXT_MAX,
-  panelRail,
-  railProp,
-  shortParts,
-  summaryLine,
-} from "./panelRail";
+import { frameRailAction, panelRail, railProp, shortParts, summaryLine } from "./panelRail";
 
 /**
  * A panel on its rail, from its own code (docs/ui-plugins.md, "A panel's

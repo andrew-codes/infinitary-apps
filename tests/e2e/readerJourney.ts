@@ -6,6 +6,7 @@ import type { ReaderOfferWords } from "../../src/shared/readerOffers";
 import { builtinOffer } from "../helpers/readerOffers";
 import { UNSAFE_DATA_READER_BUILD_ROW } from "./apiWriteCases";
 import { CLAUDE_CREWMATE_MARKER } from "./mockProvider";
+import { crewmateToolNames } from "./providerRequest";
 import { readSavedData } from "./savedData";
 import { pressKey } from "./windowKeys";
 
@@ -88,11 +89,7 @@ export function firstmateTurnWith(requests: string[], words: string): string | u
  */
 export function crewmateTurnTools(requests: string[]): string[][] {
   return requests
-    .map((raw) =>
-      ((JSON.parse(raw).tools ?? []) as { name?: string; function?: { name: string } }[]).map(
-        (tool) => tool.name ?? tool.function?.name ?? "",
-      ),
-    )
+    .map(crewmateToolNames)
     .filter(
       (names) =>
         names.some((name) => name.endsWith("report")) &&

@@ -37,7 +37,7 @@ Words such as inbox, theme or spending find the setting even where its name lack
 | **Integrations** | Your GitHub, GitLab and Bitbucket sign-ins, services you connect such as Google, and what each may do without asking you | [Integrations](/integrations/) |
 | **Secrets** | Values your crew uses but never sees, and the sites you signed in to in a task's browser | [Secrets](/secrets/) |
 | **Devices** | Your other computers and phones, and how they find the computer where your first mate lives | [Your other computers](/your-other-computers/), [iPhone and iPad](/iphone-and-ipad/) |
-| **Community** | The project on GitHub, Discord and X | [Below](#community) |
+| **Community** | Runbooks and panels people share, and the project on GitHub, Discord and X | [Below](#community) |
 
 On a computer that controls your first mate from elsewhere, Appearance, Keyboard and Panels belong to that computer, and the other sections to the computer where your first mate lives.
 See [Your other computers](/your-other-computers/).
@@ -51,6 +51,8 @@ See [Your other computers](/your-other-computers/).
   Infinitary's own notes, such as What's new after an update, never notify on any device when they arrive; an answer to your reply under one still does.
 - **Show personal details** is off from the start, so emails, network addresses and keys show as gray bars, and you can share, record or stream your screen without showing them.
   Point at a bar to see what it hides, and click it, or press Return on it, to show it; Esc hides it again.
+  Passwords and other secrets in a task's **Crewmate** tab and its saved reports are bars too.
+  Each waits for its own click, even with the switch on.
   ⌥⌘S (Ctrl+Alt+S on Linux and Windows) turns the switch on or off.
   Pictures stay as drawn, and nothing your first mate and crew read changes.
   Notifications, and the Touch ID, password or Windows Hello prompts, say [hidden email address] and the like in their place.
@@ -74,6 +76,12 @@ See [Your other computers](/your-other-computers/).
   A computer that runs an older version still deletes a task's temporary folder at its close, and keeps its other files in place until the time ends.
   Some files go by their own rule whatever you choose: files from Google after 30 days, a task's working copy at its close, and files Infinitary builds for itself.
   Others are beyond Infinitary's reach: the AI programs' own files, scratch they leave in your computer's temporary folder, what AI providers keep, logs on your project's host, and your backups.
+- **Old copies from a move** appears when a computer holds what a move of your first mate set aside.
+  When your first mate moves to another computer or takes over the work on one, what was there before is set aside, not deleted, and can take a lot of space.
+  Each line names the computer, the date and the most space you get back; the real amount can be lower, since copies on a Mac can share space.
+  Press **Remove**, then **Delete for good**: anything only that copy holds, such as a branch you never pushed, goes too.
+  Working files you chose to keep stay, and so do the files of a background job you asked to keep running.
+  A copy the move still needs has no **Remove** yet, and a computer that is out of reach or runs an older version is not listed.
 - **Purge task data** removes every task, with its working copy, its notes, its cards and its kept working files, and the knowledge your crew recorded.
   Your projects, sign-ins and settings stay.
   Press **Purge**, then **Confirm purge**.
@@ -112,6 +120,7 @@ Nothing there can be changed in the app; see [Manage Infinitary in your organiza
   The row shows a few of them; press **Show all 15 themes** for the rest.
   A pick recolors the window, its cards and its panels at once, and the arrow keys move between the choices.
   To make a theme of your own, describe it to your first mate, such as "an old green terminal": it saves the theme under **Yours** and puts it on at once, and Infinitary keeps every color easy to read.
+  A theme of yours can also change how Infinitary looks: ask for square corners, stronger lines, no glow, whiter card text or a wider scroll bar.
   **Describe your own** starts that message, and **Remove** takes away the theme of yours you have on.
   Your themes are on every computer, so **Remove** takes one off all of them, and a computer that had it on goes back to **Dark** or **Light**.
 
@@ -169,8 +178,20 @@ See [Runbooks](/runbooks/).
 
 ## Community
 
-Community has the places where people who use Infinitary meet.
-Each button opens a page in your browser.
+Community has four tabs, and opens on the one you used last until you close the window.
+
+- **Find** lists the runbooks and panels people share.
+  It opens on the newest of each, and **Show all** opens the whole list of runbooks or of panels.
+  Type in **Find a runbook or panel** to search both lists, best match first.
+  Press one to open its page, which says what is in it, read from its own files: when a runbook is used and by whom, its skills and every file, or what a panel reads, uses and changes.
+  The page also has its versions, license and repository, **Report**, and more by the same person; its back button or Esc returns you to where you were in the list.
+  **Add** opens the same card as asking your first mate, and nothing is added until you press **Add it** there.
+- **Added** lists every runbook and panel you added from elsewhere, with **Remove**, and **Update** when a newer version is listed.
+- **Mine** lists every runbook and panel you made, and whether each is shared.
+  **Share**, **Share new version** and **Take back** each start a crewmate, and nothing is public or taken back before you press the button on its card.
+- **GitHub, Discord and X** has the places where people who use Infinitary meet.
+
+Each button on that last tab opens a page in your browser.
 
 - **Infinitary on GitHub** opens the project's page, where you can star it yourself.
   Infinitary never stars anything for you.

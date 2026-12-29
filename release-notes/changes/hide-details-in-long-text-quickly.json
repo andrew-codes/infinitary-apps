@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "hide-details-in-long-text-quickly",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Hiding personal details keeps up with long encoded text",
+      "body": "With personal details hidden, a window, card or panel showing a long run of encoded text, such as a log with a key's prefix in it, now draws at once and hides the same details. Before, the window could stop for many seconds while it searched that text.",
+      "noPicture": "The screen looks the same; it draws sooner.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,87 @@
+{
+  "entries": [
+    {
+      "id": "first-launch-fits-the-window",
+      "kind": "improvement",
+      "title": "The first launch shows every line of its question",
+      "body": "The message box now waits until a subscription is connected, so the welcome, its three choices and each sign-in step fit the window without scrolling. It appears once your first mate can answer.",
+      "area": "subscriptions",
+      "picture": {
+        "dark": "first-launch-fits-the-window-dark.webp",
+        "light": "first-launch-fits-the-window-light.webp",
+        "alt": "The first launch with This computer chosen: the first mate, the words Connect a subscription to begin, and a button for each provider, with no message box under them"
+      },
+      "docsSite": [
+        "first-launch"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    },
+    {
+      "id": "codex-sign-in-plain-words",
+      "kind": "improvement",
+      "title": "The Codex sign-in asks a plain question",
+      "body": "Signing in to Codex now asks how you want to sign in: with your browser, the filled button, or with a device code. The same words and buttons show in Settings and on every computer where you add an account.",
+      "area": "subscriptions",
+      "picture": {
+        "dark": "codex-sign-in-plain-words-dark.webp",
+        "light": "codex-sign-in-plain-words-light.webp",
+        "alt": "The Codex sign-in step: a filled Sign in with your browser button beside Sign in with a device code"
+      },
+      "noDocsSite": "The sign-in pages already say Codex signs in through your browser and name neither button.",
+      "provenance": {
+        "origin": "change"
+      }
+    },
+    {
+      "id": "command-search-opens-on-what-runs",
+      "kind": "improvement",
+      "title": "Command search opens on what you can do now",
+      "body": "Before you type, command search lists only the commands that can run right now. Typing still finds every one, and one that can't run says why.",
+      "area": "other",
+      "picture": {
+        "dark": "command-search-opens-on-what-runs-dark.webp",
+        "light": "command-search-opens-on-what-runs-light.webp",
+        "alt": "Command search just opened, before any typing: a list of commands that can run now, each with its key"
+      },
+      "noDocsSite": "Only the generated Keyboard page describes what command search opens on.",
+      "provenance": {
+        "origin": "change"
+      }
+    },
+    {
+      "id": "merge-facts-share-the-buttons-row",
+      "kind": "improvement",
+      "title": "A merge card's facts share the row with its buttons",
+      "body": "When every fact fits, the project, model, rigor level, pull request and checks now start the same row as the card's buttons, which leaves more room for the card. With more facts they keep their full row above the buttons. Rest on the merge button to read that merging closes the task.",
+      "area": "cards",
+      "picture": {
+        "dark": "merge-facts-share-the-buttons-row-dark.webp",
+        "light": "merge-facts-share-the-buttons-row-light.webp",
+        "alt": "The foot of a merge card: its project, model, rigor level and checks on one row with its Merge and Not now buttons"
+      },
+      "noDocsSite": "No page says where a merge card's facts sit.",
+      "provenance": {
+        "origin": "change"
+      }
+    },
+    {
+      "id": "card-list-one-title",
+      "kind": "improvement",
+      "title": "The card list shows one title per row",
+      "body": "Each row of the card list now shows the card's own title beside its task key, without the task's title under it, and the list is headed Open cards.",
+      "area": "cards",
+      "picture": {
+        "dark": "card-list-one-title-dark.webp",
+        "light": "card-list-one-title-light.webp",
+        "alt": "The card list headed Open cards: waiting cards as rows, each with its task key, one title and when it arrived"
+      },
+      "noDocsSite": "The cards page already describes a row as its kind, task key, title and arrival time.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

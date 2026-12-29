@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { inSeatCommands } from "../../src/core/axi/appToolWords";
 import { KnowledgeService } from "../../src/core/knowledge/knowledgeService";
 import {
   DELIVERY_CHANGES,
@@ -165,7 +166,7 @@ test("a fold is followed by one compact context that keeps every instruction, an
     let { page } = launched;
     await expect.poll(() => provider.heldRequests(), { timeout: 30_000 }).toBe(1);
     const opening = (await record(page, "first", "hello"))[0];
-    expect(opening?.context.delivery).toBe(DELIVERY_COMPLETE);
+    expect(opening?.context.delivery).toBe(inSeatCommands(DELIVERY_COMPLETE));
     expect(rowsOf(opening?.context ?? {}, "crew").map((row) => row.task_id)).toEqual(
       expect.arrayContaining(["meter", "gauge", "hinge"]),
     );
@@ -181,7 +182,7 @@ test("a fold is followed by one compact context that keeps every instruction, an
     const later = seen
       .slice(seen.findIndex(({ step }) => step === "folding"))
       .flatMap(({ contexts }) => contexts);
-    const at = later.findIndex((context) => context.delivery === DELIVERY_COMPACT);
+    const at = later.findIndex((context) => context.delivery === inSeatCommands(DELIVERY_COMPACT));
     expect(at, "a compact context follows the fold").toBeGreaterThanOrEqual(0);
     const folded = later[at] as Context;
     expect(rowsOf(folded, "crew").map((row) => row.task_id)).toEqual(["meter"]);
@@ -198,7 +199,7 @@ test("a fold is followed by one compact context that keeps every instruction, an
     expect(String(folded.recovery)).not.toContain("--index");
     const foldedBody = provider
       .requestBodies()
-      .find((body) => servedContext(body)?.delivery === DELIVERY_COMPACT) as string;
+      .find((body) => servedContext(body)?.delivery === inSeatCommands(DELIVERY_COMPACT)) as string;
 
     // The first change after the fold sends the changed task's whole row; nothing else goes again.
     await record(page, "renaming", `${RENAME_TASK_MARKER} gauge: ${RENAMED}`);
@@ -217,7 +218,7 @@ test("a fold is followed by one compact context that keeps every instruction, an
     launched = await launchApp({ reuseMockProvider: provider, userDataDir });
     page = launched.page;
     const restarted = (await record(page, "after a restart", "back after the restart?"))[0];
-    expect(restarted?.context.delivery).toBe(DELIVERY_COMPLETE);
+    expect(restarted?.context.delivery).toBe(inSeatCommands(DELIVERY_COMPLETE));
     expect(restarted?.context).not.toHaveProperty("crew_lines");
     await launched.close();
     launched = undefined;
@@ -232,7 +233,7 @@ test("a fold is followed by one compact context that keeps every instruction, an
     launched = await launchApp({ reuseMockProvider: provider, userDataDir });
     const fresh = (await record(launched.page, "a new conversation", "hello again"))[0];
     if (!fresh) throw new Error("The new conversation sent no context.");
-    expect(fresh.context.delivery).toBe(DELIVERY_COMPLETE);
+    expect(fresh.context.delivery).toBe(inSeatCommands(DELIVERY_COMPLETE));
     expect(fresh.context).not.toHaveProperty("recovery");
     for (const lines of Object.values(CONTEXT_LINES))
       expect(fresh.context).not.toHaveProperty(lines);

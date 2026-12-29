@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "merged-fork-review-closes",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A review of an outside pull request closes once that pull request merges",
+      "body": "When a contributor's pull request your crew reviewed merges somewhere else, such as in a batch another review put it in or on GitHub by hand, the review's merge card now shows the story it merged with and closes the review as merged. Before, the card was refused and the review stayed open until your first mate closed it.",
+      "noPicture": "The merge card looks as it did; it is now allowed up for a review whose pull request already merged.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

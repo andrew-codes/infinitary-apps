@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { loadYamlFile, workflowValue } from "./helpers/releaseWorkflows.ts";
@@ -10,7 +10,8 @@ import { scratchDir } from "./helpers/scratchDirs";
  * "Executable doesn't exist" before the file's first test, since the confirm
  * never installed the headless Chromium the browser layer draws the window
  * in, so the batch stopped on a confirm that never ran the test. The confirm
- * installs it when a browser test file failed, and only then. This runs the
+ * installs it when a browser test file or a journey that opens a browser of
+ * its own failed, and only then. This runs the
  * action's own step in bash as GitHub Actions does, and reads which steps
  * then run.
  */
@@ -70,6 +71,20 @@ it("installs the browser layer's Chromium when a failed file is a browser test f
       "src/core/freeze/freezeRecorder.integration.test.ts tests/browser/card-resize.test.tsx card-questions.spec.ts",
     ),
   ).toBe(true);
+});
+
+// Full check run 51749572544: the Mac journeys job had no Chromium for the browser door's journeys.
+it("installs it for every journey that opens a browser of its own", () => {
+  const journeys = readdirSync("tests/e2e").filter(
+    (name) =>
+      name.endsWith(".spec.ts") &&
+      readFileSync(join("tests/e2e", name), "utf8").includes("chromium.launch("),
+  );
+  expect(journeys).toContain("browser-door.spec.ts");
+  for (const name of journeys) {
+    expect(installsChromium(name), name).toBe(true);
+    expect(installsChromium(`tests/batch.test.ts tests/e2e/${name}`), name).toBe(true);
+  }
 });
 
 it("installs no Chromium when no failed file is a browser test file", () => {

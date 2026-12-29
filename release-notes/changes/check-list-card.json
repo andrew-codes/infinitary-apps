@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "check-list-card",
+      "kind": "feature",
+      "area": "cards",
+      "title": "One card can ask about several checks, a row each",
+      "body": "When your crew needs your yes for several checks that use your accounts, plans or devices, one card now lists them all. Each row says what the check does, what it uses and what one run costs, and arrives ticked, so one click approves them all and you untick any you refuse. Your yes then covers exactly the checks you left ticked: any other check asks you on a new card. The card also names a planned check that still needs your yes and is not on it.",
+      "provenance": {
+        "origin": "change"
+      },
+      "docsSite": [
+        "tasks-and-crewmates"
+      ],
+      "picture": {
+        "dark": "check-list-card-dark.webp",
+        "light": "check-list-card-light.webp",
+        "alt": "A card lists three checks a crewmate wants to run, each a ticked row saying what it uses and what one run costs."
+      }
+    }
+  ],
+  "exclusions": []
+}

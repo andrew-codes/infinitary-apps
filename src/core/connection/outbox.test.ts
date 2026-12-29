@@ -702,6 +702,21 @@ describe("what a phone hears once its link slowed", () => {
   });
 });
 
+// INF-17557: a device tells a call's frame from a part by the line feed it starts with, so no part may start with one.
+describe("a call's frame between parts", () => {
+  it("comes back whole with the long frame around it, though that frame's text holds line feeds where it would be cut", () => {
+    const { socket, out } = outbox({ pieceBytes: 8, aheadTrips: 2 });
+    out.parts = true;
+    out.callsBetween = true;
+    const long = "harbour\n\n".repeat(20);
+    out.send(long, undefined, "result");
+    out.send('{"kind":"audio"}', undefined, "call");
+    socket.answerAll();
+    const read = framesRead(socket, true);
+    expect(read).toEqual(['\n{"kind":"audio"}', long]);
+  });
+});
+
 /**
  * INF-10325's part E, checked over every sequence of up to `STEPS` of these
  * on the real outbox: pushes reach each device in their numbered order, a
@@ -711,6 +726,11 @@ describe("what a phone hears once its link slowed", () => {
  * once every frame sent before it was read whole and answered for, however
  * later frames pass it, a whole list replaces it or the closing frame
  * (`last`) takes its place, and it does hear it before the connection closes.
+ * And as INF-17557 asks, so a call's voice never waits for a long board: to a
+ * device that reads a call's frame between parts, nothing is written between
+ * sending one and its message but the call's own earlier frames, frames sent
+ * before it with nothing said of them, which it never passes, and what was
+ * sent before the last of those.
  */
 describe("the outbox's order over every sequence of sends and answers", () => {
   const STEPS = 4;
@@ -732,6 +752,19 @@ describe("the outbox's order over every sequence of sends and answers", () => {
     { kind: "wait" },
     { kind: "last" },
   ];
+  // A call's frames beside every kind of frame that treats what waits differently: a stub's delta, a second whole list
+  // and a short event stand in line as the card list does, and the walk above covers them.
+  const CALL_STEP_KINDS: Step[] = [
+    { kind: "frame", about: "call", bytes: 10 },
+    { kind: "frame", about: "call", bytes: 150 },
+    { kind: "push", channel: "inf:cards", bytes: 150 },
+    { kind: "frame", about: "result", bytes: 10 },
+    { kind: "frame", about: "result", bytes: 150 },
+    { kind: "frame", bytes: 150, order: true },
+    { kind: "answer-oldest" },
+    { kind: "wait" },
+    { kind: "last" },
+  ];
   const WHOLE: Record<string, string[]> = {
     "inf:cards": ["inf:cards"],
     "inf:tasks": ["inf:tasks", "inf:tasks:delta"],
@@ -740,11 +773,34 @@ describe("the outbox's order over every sequence of sends and answers", () => {
   // A phone's longest part here: more than a piece at first, less than one once answers grow the window past 160 B.
   const PHONE_PART = 40;
 
-  function check(steps: Step[], parts: boolean, longestPart?: number) {
+  /** Which frame each piece written belongs to, as the text a device that reads parts makes of it. */
+  function frameOfEachPiece(socket: Recorded): (string | undefined)[] {
+    const reader = new FramePartsReader();
+    const of: (string | undefined)[] = [];
+    let open: number[] = [];
+    socket.pieces.forEach((piece, at) => {
+      const frame = reader.read(piece.data);
+      if (frame?.startsWith("\n")) {
+        of[at] = frame.slice(1);
+        return;
+      }
+      open.push(at);
+      if (frame === undefined) return;
+      for (const one of open) of[one] = frame;
+      open = [];
+    });
+    return of;
+  }
+
+  function check(steps: Step[], parts: boolean, longestPart?: number, callsBetween = false) {
     const { socket, out } = outbox({ pieceBytes: 32, aheadTrips: 2 });
     out.parts = parts;
     if (longestPart !== undefined) out.longestPart = longestPart;
+    out.callsBetween = callsBetween;
     const sent: { text: string; seq?: number; channel?: string }[] = [];
+    const calls: { text: string; at: number; keptBehind: string[]; mayGoFirst: string[] }[] = [];
+    const orders: string[] = [];
+    let sentByLastOrder = 0;
     let seq = 0;
     // Pings answered so far, in the order they went, and the pieces their pongs say arrived.
     let answered = 0;
@@ -793,13 +849,44 @@ describe("the outbox's order over every sequence of sends and answers", () => {
       if (step.kind !== "frame") continue;
       const text = JSON.stringify({ t: "frame", tag, payload: "x".repeat(step.bytes) });
       sent.push({ text });
-      if (step.order) out.sendOrder(text);
-      else out.send(text, undefined, step.about);
+      if (step.about === "call" && closing === undefined)
+        calls.push({
+          text,
+          at: socket.pieces.length,
+          keptBehind: [...orders, ...calls.map((call) => call.text)],
+          mayGoFirst: sent
+            .slice(0, sentByLastOrder)
+            .flatMap((one) =>
+              one.seq === undefined
+                ? [one.text]
+                : [one.text, replacedFrame(one.seq, "inf:replaced")],
+            ),
+        });
+      if (step.order) {
+        orders.push(text);
+        sentByLastOrder = sent.length;
+        out.sendOrder(text);
+      } else out.send(text, undefined, step.about);
     }
     while (answered < socket.pings.length) answerUpTo(answered + 1);
-    const longest = Math.max(0, ...socket.pieces.map((piece) => piece.data.length));
+    const cut = socket.pieces.filter((piece) => !(callsBetween && piece.data[0] === 0x0a));
+    const longest = Math.max(0, ...cut.map((piece) => piece.data.length));
     if (longestPart !== undefined) expect(longest).toBeLessThanOrEqual(longestPart);
-    const read = framesRead(socket, parts);
+    const read = framesRead(socket, parts).map((frame) => frame.replace(/^\n/, ""));
+    if (callsBetween) {
+      const of = frameOfEachPiece(socket);
+      for (const call of calls) {
+        const at = of.indexOf(call.text);
+        // Dropped by the closing frame before it was written.
+        if (at < 0) continue;
+        expect(
+          [...new Set(of.slice(call.at, at))].filter(
+            (one) => ![...call.keptBehind, ...call.mayGoFirst].includes(one ?? ""),
+          ),
+        ).toEqual([]);
+        for (const earlier of call.keptBehind) expect(of.lastIndexOf(earlier)).toBeLessThan(at);
+      }
+    }
     // Each frame read is one frame sent, whole, or the empty push standing in for a whole list a later one covers.
     const left = new Set(sent.map((frame) => frame.text));
     const seqs: number[] = [];
@@ -848,7 +935,9 @@ describe("the outbox's order over every sequence of sends and answers", () => {
       expect(wait.heard).toHaveLength(1);
       const [heard] = wait.heard as [{ answered: boolean; arrived: number }];
       expect(heard.answered).toBe(true);
-      const answeredFor = framesRead(socket, parts, heard.arrived);
+      const answeredFor = framesRead(socket, parts, heard.arrived).map((frame) =>
+        frame.replace(/^\n/, ""),
+      );
       for (const frame of sent.slice(0, wait.before)) {
         const as = readAs(frame) ?? closing;
         expect(as, `${frame.text} was neither read nor closed in place of`).toBeDefined();
@@ -876,5 +965,19 @@ describe("the outbox's order over every sequence of sends and answers", () => {
     expect(cases).toBe(3 * ((12 ** (STEPS + 1) - 12) / 11));
     // The sequences reach a window whose piece is longer than a phone's part, where the part holds the phone's to it.
     expect(longerThanAPhonePart).toBeGreaterThan(0);
+  });
+
+  it(`lets a call's frame wait behind nothing but the call and what it may not pass, for every sequence of up to ${STEPS} steps`, () => {
+    let cases = 0;
+    const walk = (steps: Step[]) => {
+      if (steps.length) {
+        check(steps, true, PHONE_PART, true);
+        cases++;
+      }
+      if (steps.length === STEPS) return;
+      for (const step of CALL_STEP_KINDS) walk([...steps, step]);
+    };
+    walk([]);
+    expect(cases).toBe((9 ** (STEPS + 1) - 9) / 8);
   });
 });

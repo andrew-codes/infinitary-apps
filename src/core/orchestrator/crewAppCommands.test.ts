@@ -1,127 +1,177 @@
-import { expect, it } from "vitest";
-import { type AppToolRuntime, appToolCommandsOn } from "../axi/appToolSwitch";
-import { appToolWordsChosen } from "../axi/appToolWords";
-import { contractChange } from "../connection/contractChanges";
-import { LOCAL_MACHINE_ID } from "../session/session";
-import { openInWords, servesAppCommands } from "./crewAppCommands";
-import type { TaskRuntime } from "./crewRuntime";
-import type { CrewmateSpec } from "./crewSession";
+import { describe, expect, it } from "vitest";
+import { fakeBinding } from "../../../tests/helpers/fakeSession";
+import { isBridgedAppTool } from "../axi/appToolRegistry";
+import { type ContractChangeName, contractChange } from "../connection/contractChanges";
+import { appPathsFor } from "../paths";
+import { PI_CONTROL_PROFILE } from "../pi/controlProfile";
+import { PlacedOpens } from "../placed/placedOpens";
+import { LOCAL_MACHINE_ID, type SessionBinding } from "../session/session";
+import { opensGuides, withAppCommands } from "./crewAppCommands";
+import { type CrewmateSpec, crewmateSessionSpec } from "./crewSession";
 
-// Intent: INF-9584's approved plan, part 6 (`switch`), and its review, with
-// part 9 (`switch-on`): commands on in alpha builds, off in release builds,
-// INF-14533's answer `claude-release`: on in release builds for Claude
-// crewmates, INF-15568's answer: for Antigravity crewmates too, and INF-15109's
-// answer `release`: for Pi crewmates too; and INF-15538's approved plan, part 6
-// (`shell-less`): an unsafe data reader and a crewmate with no task channel get
-// them through a command tool, following their runtime's switch. A bounded
-// check over every case below, run on the real switch and the real open, of
-// four rules:
-// 1. With no environment setting, a crewmate on every runtime is switched to
-//    commands in every build; with `none` it opens with the spec it had and in
-//    tools words.
-// 2. An unsafe data reader, which has no shell, is never served commands in a
-//    shell, only through its command tool.
-// 3. Here, a crewmate is served commands in its shell where this Mac's task
-//    channel grants them, and otherwise through its command tool.
-// 4. A computer that runs work is never asked for commands in a shell unless
-//    it lists the app-tool-commands contract change and supports task
-//    commands, whether or not it supports a task browser (INF-10427,
-//    policy-browser-off), and never for the command tool unless it lists
-//    app-command-tool.
-// Bound: 3 runtimes x 2 reader states x 2 builds x 5 environment settings x
-// 18 places (2 local grant states and 16 combinations of the remote facts).
+// Formal verification (bounded check). Intent: the captain's ask that commands reach every seat,
+// "always enable commands everywhere, including first mate and crewmates" (direction d:d-ujycf8),
+// and the approved plan for retiring the typed path: a computer that runs work on a version before
+// commands gets no new crewmate until it updates. Run on the real carrier choice, the real session
+// spec and the real open, over every case below, of four rules:
+// 1. Every crewmate holds the app's tools only as commands, in its shell or through its command
+//    tool, and is served none of them as a tool.
+// 2. An unsafe data reader, which has no shell, runs them only through its command tool.
+// 3. Here, a crewmate runs them in its shell where this Mac's task channel grants them, and
+//    otherwise through its command tool.
+// 4. On a computer that runs work, it runs them in its shell where that computer lists
+//    app-tool-commands and supports task commands, whether or not it supports a task browser
+//    (INF-10427, policy-browser-off), and otherwise through its command tool; a computer that
+//    does not list the change that way needs is refused as behind, naming it, and asked nothing.
+// Bound: 3 runtimes x 2 reader states x 18 places (2 local grant states and 16 combinations of
+// the remote facts) = 108 cases.
 
-const RUNTIMES: AppToolRuntime[] = ["claude", "pi", "antigravity"];
-const ALPHA = "0.8.16-alpha.131";
-const BUILDS = [ALPHA, "0.8.16"];
-const SETTINGS: (string | undefined)[] = [undefined, "all", "pi", "claude,antigravity", "none"];
+const RUNTIMES = ["claude", "pi", "antigravity"] as const;
 type Place =
   | { local: true; grant: boolean }
   | { local: false; lists: boolean; tool: boolean; commands: boolean; browsers: boolean };
+const EITHER = [true, false];
 const PLACES: Place[] = [
   { local: true, grant: true },
   { local: true, grant: false },
-  ...[true, false].flatMap((lists) =>
-    [true, false].flatMap((tool) =>
-      [true, false].flatMap((commands) =>
-        [true, false].map((browsers) => ({
-          local: false as const,
-          lists,
-          tool,
-          commands,
-          browsers,
-        })),
+  ...EITHER.flatMap((lists) =>
+    EITHER.flatMap((tool) =>
+      EITHER.flatMap((commands) =>
+        EITHER.map((browsers) => ({ local: false as const, lists, tool, commands, browsers })),
       ),
     ),
   ),
 ];
-const CHANGE = contractChange("app-tool-commands");
-const TOOL_CHANGE = contractChange("app-command-tool");
+const COMMANDS = contractChange("app-tool-commands");
+const COMMAND_TOOL = contractChange("app-command-tool");
+const GUIDES = contractChange("crew-guides");
 const REMOTE = "mac-studio";
 
-function reachAt(place: Place, version: string, setting: string | undefined) {
-  const env = setting === undefined ? {} : { INFINITARY_APP_TOOL_COMMANDS: setting };
+/** Whether `place`'s computer lists `change`; it lists every change but the two a case varies. */
+function lists(place: Place, change: ContractChangeName): boolean {
+  if (place.local) return false;
+  if (change === COMMANDS) return place.lists;
+  return change === COMMAND_TOOL ? place.tool : true;
+}
+
+function reachAt(place: Place, guides = true) {
   return {
-    appToolCommands: (backend: string) => appToolCommandsOn("crewmate", backend, { version, env }),
     ...(place.local && place.grant ? { taskCommands: { grantAppTools: () => undefined } } : {}),
     machines: {
       keepsBrowsers: (id: string) => id === REMOTE && !place.local && place.browsers,
       keepsTaskCommands: (id: string) => id === REMOTE && !place.local && place.commands,
-      listsChange: (id: string, change: string) =>
-        id === REMOTE &&
-        !place.local &&
-        ((change === CHANGE && place.lists) || (change === TOOL_CHANGE && place.tool)),
+      listsChange: (id: string, change: ContractChangeName) =>
+        id === REMOTE && (change === GUIDES ? guides : lists(place, change)),
     },
-  } as unknown as Parameters<typeof servesAppCommands>[0];
+  } as unknown as Parameters<typeof withAppCommands>[0];
 }
 
-it("serves commands only where every rule allows, across every bounded case", async () => {
-  let cases = 0;
-  for (const runtime of RUNTIMES)
-    for (const fenced of [false, true])
-      for (const version of BUILDS)
-        for (const setting of SETTINGS)
-          for (const place of PLACES) {
-            cases++;
-            const crewmate = {
-              taskId: "t1",
-              cwd: "/work/t1",
-              machineId: place.local ? LOCAL_MACHINE_ID : REMOTE,
-              fenced,
-            } as CrewmateSpec;
-            const reach = reachAt(place, version, setting);
-            const named = setting?.split(",") ?? [];
-            const settingOn = !named.includes("none");
-            const shellHolds = place.local ? place.grant : place.lists && place.commands;
-            const toolHolds = place.local || place.tool;
-            const expected = !settingOn
-              ? undefined
-              : !fenced && shellHolds
-                ? "shell"
-                : toolHolds
-                  ? "tool"
-                  : undefined;
-            const at = `${runtime} fenced=${fenced} ${version} ${setting} ${JSON.stringify(place)}`;
-            expect(servesAppCommands(reach, runtime, crewmate), at).toBe(expected);
-            const task = {} as TaskRuntime;
-            let opened: CrewmateSpec | undefined;
-            let words: string | undefined;
-            await openInWords(reach, task, runtime, crewmate, async (served) => {
-              opened = served;
-              words = appToolWordsChosen();
+/** What the real open does at `place` for `spec`: the error it ends in, and whether it got past every refusal. */
+async function openAt(place: Place, backend: SessionBinding["backend"], spec: CrewmateSpec) {
+  let went = false;
+  const binding: SessionBinding =
+    backend === "pi" ? fakeBinding("acct") : { backend, accountId: "acct" };
+  const session = crewmateSessionSpec(appPathsFor("/nowhere/infinitary-commands"), spec, binding);
+  if (place.local) return { session, went, error: undefined };
+  const opens = new PlacedOpens(
+    {
+      tasks: { get: () => undefined },
+      devices: {
+        inReach: () => true,
+        takesCurrentWork: () => true,
+        version: () => ({ contract: "5.9" }),
+      },
+      profiles: { pi: PI_CONTROL_PROFILE },
+      now: () => Date.now(),
+    } as unknown as ConstructorParameters<typeof PlacedOpens>[0],
+    {
+      device: () => ({ roster: {} }),
+      nameOf: () => "Mac Studio",
+      listsChange: (_id: string, change: ContractChangeName) => lists(place, change),
+      takes: { listsChange: (_id: string, change: ContractChangeName) => lists(place, change) },
+      load: () => {
+        went = true;
+        throw new Error("the open reached that computer");
+      },
+    } as unknown as ConstructorParameters<typeof PlacedOpens>[1],
+  );
+  const error = await opens.open(REMOTE, backend, PI_CONTROL_PROFILE, session).then(
+    () => undefined,
+    (caught: unknown) => caught,
+  );
+  return { session, went, error };
+}
+
+describe("where a crewmate runs the app's commands", () => {
+  it("is its shell or its command tool in every bounded case, and a computer that can serve neither is refused as behind", async () => {
+    let cases = 0;
+    let refused = 0;
+    for (const backend of RUNTIMES)
+      for (const fenced of [false, true])
+        for (const place of PLACES) {
+          cases++;
+          const at = `${backend} fenced=${fenced} ${JSON.stringify(place)}`;
+          const crewmate: CrewmateSpec = {
+            taskId: "t1",
+            cwd: "/work/t1",
+            machineId: place.local ? LOCAL_MACHINE_ID : REMOTE,
+            model: { provider: "openai-codex", id: "gpt-5.5" },
+            ...(fenced ? { fenced: true } : {}),
+            onReport: async () => "Reported.",
+            onCard: () => "card-1",
+          };
+          const shell = !fenced && (place.local ? place.grant : place.lists && place.commands);
+          const chosen = withAppCommands(reachAt(place), crewmate);
+          expect(chosen.appCommandTool, at).toBe(shell ? undefined : true);
+
+          const { session, went, error } = await openAt(place, backend, chosen);
+          const held = (session.appCommands ?? []).map((tool) => tool.name);
+          expect(held, at).toEqual(expect.arrayContaining(["report", "emit_card"]));
+          const served = session.tools.map((tool) => tool.name);
+          expect(served.filter(isBridgedAppTool), at).toEqual([]);
+          expect(served.includes("app_command"), at).toBe(!shell);
+
+          const behind = !place.local && !shell && !place.tool;
+          if (behind) {
+            refused++;
+            expect(went, at).toBe(false);
+            expect(error, at).toMatchObject({
+              name: "ComputerBehindError",
+              deviceId: REMOTE,
+              change: COMMAND_TOOL,
             });
-            if (expected === "shell") {
-              expect(opened, at).toEqual({ ...crewmate, appCommands: true });
-              expect([task.appToolWords, words], at).toEqual(["commands", "commands"]);
-            } else if (expected === "tool") {
-              expect(opened, at).toEqual({ ...crewmate, appCommands: true, appCommandTool: true });
-              expect([task.appToolWords, words], at).toEqual(["commands", "commands"]);
-            } else {
-              // Rule 1: the open receives the very spec it had, in tools words.
-              expect(opened, at).toBe(crewmate);
-              expect([task.appToolWords, words], at).toEqual(["tools", "tools"]);
-            }
-            if (fenced) expect(expected, at).not.toBe("shell");
-          }
-  expect(cases).toBe(1080);
+          } else expect(went, at).toBe(!place.local);
+        }
+    expect(cases).toBe(108);
+    // Per runtime: a reader where no command tool is listed (8 places), and any other crewmate
+    // where neither way is (6 of those 8).
+    expect(refused).toBe(3 * (8 + 6));
+  });
+});
+
+// Formal verification (bounded check), from INF-16001's approved plan, part 4 ("Move them"), with
+// every setup keeping every rule: a guide is named only where the crewmate can open it. An unsafe
+// data reader never opens guides; any other crewmate does here, and on a computer that runs work
+// only where that computer lists crew-guides. Every other is opened with none, which puts each
+// guide's text in its prompt.
+// Bound: 2 reader states x 34 places (2 local grant states and 32 combinations of the remote facts).
+it("names guides only to a crewmate that can open them, across every bounded case", () => {
+  let cases = 0;
+  for (const fenced of [false, true])
+    for (const place of PLACES)
+      for (const guides of place.local ? [true] : EITHER) {
+        cases++;
+        const crewmate = {
+          taskId: "t1",
+          cwd: "/work/t1",
+          machineId: place.local ? LOCAL_MACHINE_ID : REMOTE,
+          ...(fenced ? { fenced: true } : {}),
+        } as CrewmateSpec;
+        const reach = reachAt(place, guides);
+        const at = `fenced=${fenced} guides=${guides} ${JSON.stringify(place)}`;
+        const expected = !fenced && guides;
+        expect(opensGuides(reach, crewmate), at).toBe(expected);
+        expect(withAppCommands(reach, crewmate).guides, at).toBe(expected ? true : undefined);
+      }
+  expect(cases).toBe(68);
 });

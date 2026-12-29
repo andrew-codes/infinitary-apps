@@ -12,6 +12,7 @@ import {
 } from "@shared/phonePush";
 import type { TaskBoard } from "@shared/tasks";
 import { cutText } from "@shared/textCut";
+import type { BrowserPushes } from "./browsers/browserPushes";
 import type { DevicePairing } from "./devices/pairing";
 import type { HostNotifications } from "./host";
 import {
@@ -285,7 +286,7 @@ export class PhonePushes {
   /**
    * Reads one cards broadcast for withdrawals: a card pushed to a phone that
    * takes them is withdrawn once its newest version was seen, or once it
-   * left the stage (gone, ended, or waiting on its author's answer). The
+   * left the stage (gone, ended with no closing note to stand in for, or waiting on its author's answer). The
    * first withdrawal to a phone goes at once, a later one
    * `WITHDRAW_SPACING_MS` after the one before, or `FCM_WITHDRAW_SPACING_MS`
    * to an Android phone.
@@ -549,6 +550,11 @@ export function cardNotifiers(options: {
     "pushTargets" | "forgetPush" | "letterBoxes" | "noteLetterRead" | "takeLetter"
   >;
   relay: string;
+  /**
+   * The paired browsers (docs/browser-door.md, "Notifications"), sent the
+   * same moments as the phones, held by the same rule; absent, none.
+   */
+  browsers?: Pick<BrowserPushes, "any" | "send" | "observe">;
   /** What the record knows about a card, for both notifiers' words. */
   facts?: CardNotifierOptions["facts"];
   /**
@@ -570,7 +576,7 @@ export function cardNotifiers(options: {
   start: () => void;
   stop: () => void;
 } {
-  const { notifications, switchedOn, phones, facts } = options;
+  const { notifications, switchedOn, phones, facts, browsers } = options;
   const mac = new CardNotifier({
     enabled: () => notifications.supported() && switchedOn(),
     focused: () => notifications.focused(),
@@ -628,13 +634,17 @@ export function cardNotifiers(options: {
   };
   const hold = new PhoneHold({
     someoneHere: () => someoneHere.any(),
-    send: (notice) => pushes.send(named(notice)),
+    send: (notice) => {
+      const said = named(notice);
+      pushes.send(said);
+      browsers?.send(said);
+    },
     words: (card, kind) => noticeFor(card, kind, facts),
     done: withdrawable,
   });
   someoneHere.onLeft(() => hold.left());
   const phone = new CardNotifier({
-    enabled: () => pushes.any(),
+    enabled: () => pushes.any() || (browsers?.any() ?? false),
     // A program with no window of its own and none in another program to
     // read it, as a core run alone, keeps the rule before presence: quiet
     // while a window of this computer has the focus.
@@ -647,6 +657,7 @@ export function cardNotifiers(options: {
       latest = cards;
       mac.observe(cards);
       phone.observe(cards);
+      browsers?.observe(cards);
       hold.observe(cards);
       // Withdrawals go whether or not someone is at a computer: that is
       // where the captain sees the cards whose notifications the phone removes.
@@ -689,10 +700,14 @@ function seal(key: string, what: PhonePushCard | PhonePushWithdrawal): string {
 
 /**
  * Whether a card pushed to a phone is withdrawn: its newest version was
- * seen, or it is no longer on the stage.
+ * seen, or it is no longer on the stage. An ended card is done too, but one
+ * standing in for its task's closing note is the news itself until it is read
+ * or closed.
  */
 export function withdrawable(card: Card | undefined): boolean {
-  return !card || card.ended !== undefined || !onStage(card) || card.currentUpdateSeen === true;
+  if (!card) return true;
+  if (card.currentUpdateSeen === true) return true;
+  return card.ended ? card.ended.note !== true : !onStage(card);
 }
 
 /**

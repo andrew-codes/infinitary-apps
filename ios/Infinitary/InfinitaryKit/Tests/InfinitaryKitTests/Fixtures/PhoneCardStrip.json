@@ -1,0 +1,143 @@
+{
+  "before": {
+    "id": "card-buoy-chart-buoy-merge",
+    "taskId": "buoy-chart",
+    "author": "crewmate",
+    "priority": 30,
+    "title": "The chart shows the buoy",
+    "meta": "Mark the buoy on the chart",
+    "model": "Opus 5.5",
+    "place": "on Mac mini",
+    "body": "<h3>What changed</h3><p>The chart marks the test buoy outside the channel.</p><div class=\"inf-facts\" data-facts><template data-inf-card-words=\"[{&quot;text&quot;:&quot;Not now&quot;,&quot;said&quot;:{&quot;m&quot;:&quot;mergeButtonNotNow&quot;}},{&quot;text&quot;:&quot;Review carefully&quot;,&quot;said&quot;:{&quot;m&quot;:&quot;mergeButtonReviewCarefully&quot;}},{&quot;text&quot;:&quot;Merge anyway&quot;,&quot;said&quot;:{&quot;m&quot;:&quot;mergeButtonAnyway&quot;}}]\"></template><p class=\"inf-foot-line\"><span class=\"inf-foot-states\"><span class=\"inf-foot-state\" data-fact=\"checks\" data-level=\"ok\" title=\"Passed in 15m · started 5:40 PM · read 6:00 PM\" data-inf-said-title=\"[{&quot;m&quot;:&quot;settleChecksRestIn&quot;,&quot;a&quot;:{&quot;counts&quot;:{&quot;m&quot;:&quot;[tally]&quot;,&quot;a&quot;:{&quot;0&quot;:&quot;taskChecksPassed&quot;}},&quot;duration&quot;:{&quot;m&quot;:&quot;settleDurationMinutes&quot;,&quot;a&quot;:{&quot;count&quot;:15}},&quot;started&quot;:{&quot;time&quot;:1796146800000},&quot;read&quot;:{&quot;time&quot;:1796148000000}}}]\" tabindex=\"0\"><svg class=\"inf-fact-dot\" width=\"10\" height=\"10\" viewBox=\"0 0 10 10\" aria-hidden=\"true\"><circle cx=\"5\" cy=\"5\" r=\"4.5\" fill=\"var(--ok)\"/><path d=\"M3 5.2l1.4 1.4 2.8-2.9\" stroke=\"var(--bg-2)\" stroke-width=\"1.4\" fill=\"none\" stroke-linecap=\"round\"/></svg><span class=\"inf-foot-k\" data-inf-said=\"{&quot;m&quot;:&quot;settleChecksLabel&quot;}\">Checks</span> <span class=\"inf-foot-v\"><span data-inf-said=\"{&quot;m&quot;:&quot;taskChecksPassed&quot;}\">passed</span><span class=\"inf-foot-age\"> · <span data-inf-said=\"{&quot;m&quot;:&quot;settleAgoMinutes&quot;,&quot;a&quot;:{&quot;count&quot;:5}}\">5m ago</span></span></span></span><span class=\"inf-foot-rest\" data-rest=\"checks\" aria-hidden=\"true\" data-inf-said-sentence=\"[{&quot;m&quot;:&quot;settleChecksRestIn&quot;,&quot;a&quot;:{&quot;counts&quot;:{&quot;m&quot;:&quot;[tally]&quot;,&quot;a&quot;:{&quot;0&quot;:&quot;taskChecksPassed&quot;}},&quot;duration&quot;:{&quot;m&quot;:&quot;settleDurationMinutes&quot;,&quot;a&quot;:{&quot;count&quot;:15}},&quot;started&quot;:{&quot;time&quot;:1796146800000},&quot;read&quot;:{&quot;time&quot;:1796148000000}}}]\">Passed in 15m · started 5:40 PM · read 6:00 PM</span></span><span class=\"inf-foot-ref\"><span data-fact=\"project\"><span class=\"inf-foot-v\">Default workspace</span></span></span></p><p class=\"inf-merge-closes\" data-merge-closes data-inf-said=\"{&quot;m&quot;:&quot;mergeLineCloses&quot;}\">Merging closes this task</p></div>",
+    "actions": [
+      {
+        "id": "discard",
+        "label": "Discard",
+        "variant": "danger",
+        "effect": {
+          "kind": "settle",
+          "mode": "discard"
+        },
+        "danger": true,
+        "confirmDiscard": true
+      },
+      {
+        "id": "merge",
+        "label": "Merge in the next batch",
+        "variant": "primary",
+        "default": true,
+        "effect": {
+          "kind": "merge",
+          "after": "close"
+        }
+      }
+    ],
+    "status": "ready",
+    "createdAt": 1796148000000,
+    "lifecycleId": "aaa822e2-d8ea-43c9-9c69-ace44e7acf95",
+    "offerId": "fde4766c-dcd7-4be3-9b68-8f1855206e06",
+    "corner": {
+      "icon": "minus",
+      "label": "Put aside",
+      "restWords": "Put aside · waits in Tasks, back when it changes",
+      "operation": "aside"
+    },
+    "currentUpdateId": "5a164b4e-0d3b-449f-b145-724e9fdce396",
+    "currentUpdateSeen": false,
+    "seen": false
+  },
+  "stripRewritten": {
+    "id": "card-buoy-chart-buoy-merge",
+    "taskId": "buoy-chart",
+    "author": "crewmate",
+    "priority": 30,
+    "title": "The chart shows the buoy",
+    "meta": "Mark the buoy on the chart",
+    "model": "Opus 5.5",
+    "place": "on Mac mini",
+    "body": "<h3>What changed</h3><p>The chart marks the test buoy outside the channel.</p><div class=\"inf-facts\" data-facts><template data-inf-card-words=\"[{&quot;text&quot;:&quot;Not now&quot;,&quot;said&quot;:{&quot;m&quot;:&quot;mergeButtonNotNow&quot;}},{&quot;text&quot;:&quot;Review carefully&quot;,&quot;said&quot;:{&quot;m&quot;:&quot;mergeButtonReviewCarefully&quot;}},{&quot;text&quot;:&quot;Merge anyway&quot;,&quot;said&quot;:{&quot;m&quot;:&quot;mergeButtonAnyway&quot;}}]\"></template><p class=\"inf-foot-line\"><span class=\"inf-foot-states\"><span class=\"inf-foot-state\" data-fact=\"checks\" data-level=\"ok\" title=\"Passed in 15m · started 5:40 PM · read 6:01 PM\" data-inf-said-title=\"[{&quot;m&quot;:&quot;settleChecksRestIn&quot;,&quot;a&quot;:{&quot;counts&quot;:{&quot;m&quot;:&quot;[tally]&quot;,&quot;a&quot;:{&quot;0&quot;:&quot;taskChecksPassed&quot;}},&quot;duration&quot;:{&quot;m&quot;:&quot;settleDurationMinutes&quot;,&quot;a&quot;:{&quot;count&quot;:15}},&quot;started&quot;:{&quot;time&quot;:1796146800000},&quot;read&quot;:{&quot;time&quot;:1796148060000}}}]\" tabindex=\"0\"><svg class=\"inf-fact-dot\" width=\"10\" height=\"10\" viewBox=\"0 0 10 10\" aria-hidden=\"true\"><circle cx=\"5\" cy=\"5\" r=\"4.5\" fill=\"var(--ok)\"/><path d=\"M3 5.2l1.4 1.4 2.8-2.9\" stroke=\"var(--bg-2)\" stroke-width=\"1.4\" fill=\"none\" stroke-linecap=\"round\"/></svg><span class=\"inf-foot-k\" data-inf-said=\"{&quot;m&quot;:&quot;settleChecksLabel&quot;}\">Checks</span> <span class=\"inf-foot-v\"><span data-inf-said=\"{&quot;m&quot;:&quot;taskChecksPassed&quot;}\">passed</span><span class=\"inf-foot-age\"> · <span data-inf-said=\"{&quot;m&quot;:&quot;settleAgoMinutes&quot;,&quot;a&quot;:{&quot;count&quot;:6}}\">6m ago</span></span></span></span><span class=\"inf-foot-rest\" data-rest=\"checks\" aria-hidden=\"true\" data-inf-said-sentence=\"[{&quot;m&quot;:&quot;settleChecksRestIn&quot;,&quot;a&quot;:{&quot;counts&quot;:{&quot;m&quot;:&quot;[tally]&quot;,&quot;a&quot;:{&quot;0&quot;:&quot;taskChecksPassed&quot;}},&quot;duration&quot;:{&quot;m&quot;:&quot;settleDurationMinutes&quot;,&quot;a&quot;:{&quot;count&quot;:15}},&quot;started&quot;:{&quot;time&quot;:1796146800000},&quot;read&quot;:{&quot;time&quot;:1796148060000}}}]\">Passed in 15m · started 5:40 PM · read 6:01 PM</span></span><span class=\"inf-foot-ref\"><span data-fact=\"project\"><span class=\"inf-foot-v\">Default workspace</span></span></span></p><p class=\"inf-merge-closes\" data-merge-closes data-inf-said=\"{&quot;m&quot;:&quot;mergeLineCloses&quot;}\">Merging closes this task</p></div>",
+    "actions": [
+      {
+        "id": "discard",
+        "label": "Discard",
+        "variant": "danger",
+        "effect": {
+          "kind": "settle",
+          "mode": "discard"
+        },
+        "danger": true,
+        "confirmDiscard": true
+      },
+      {
+        "id": "merge",
+        "label": "Merge in the next batch",
+        "variant": "primary",
+        "default": true,
+        "effect": {
+          "kind": "merge",
+          "after": "close"
+        }
+      }
+    ],
+    "status": "ready",
+    "createdAt": 1796148000000,
+    "lifecycleId": "aaa822e2-d8ea-43c9-9c69-ace44e7acf95",
+    "offerId": "fde4766c-dcd7-4be3-9b68-8f1855206e06",
+    "corner": {
+      "icon": "minus",
+      "label": "Put aside",
+      "restWords": "Put aside · waits in Tasks, back when it changes",
+      "operation": "aside"
+    },
+    "currentUpdateId": "5a164b4e-0d3b-449f-b145-724e9fdce396",
+    "currentUpdateSeen": false,
+    "seen": false
+  },
+  "revised": {
+    "id": "card-buoy-chart-buoy-merge",
+    "taskId": "buoy-chart",
+    "author": "crewmate",
+    "priority": 30,
+    "title": "The chart shows the buoy",
+    "meta": "Mark the buoy on the chart",
+    "model": "Opus 5.5",
+    "place": "on Mac mini",
+    "body": "<h3>What changed</h3><p>The chart marks the test buoy inside the channel.</p><div class=\"inf-facts\" data-facts><template data-inf-card-words=\"[{&quot;text&quot;:&quot;Not now&quot;,&quot;said&quot;:{&quot;m&quot;:&quot;mergeButtonNotNow&quot;}},{&quot;text&quot;:&quot;Review carefully&quot;,&quot;said&quot;:{&quot;m&quot;:&quot;mergeButtonReviewCarefully&quot;}},{&quot;text&quot;:&quot;Merge anyway&quot;,&quot;said&quot;:{&quot;m&quot;:&quot;mergeButtonAnyway&quot;}}]\"></template><p class=\"inf-foot-line\"><span class=\"inf-foot-states\"><span class=\"inf-foot-state\" data-fact=\"checks\" data-level=\"ok\" title=\"Passed in 15m · started 5:40 PM · read 6:01 PM\" data-inf-said-title=\"[{&quot;m&quot;:&quot;settleChecksRestIn&quot;,&quot;a&quot;:{&quot;counts&quot;:{&quot;m&quot;:&quot;[tally]&quot;,&quot;a&quot;:{&quot;0&quot;:&quot;taskChecksPassed&quot;}},&quot;duration&quot;:{&quot;m&quot;:&quot;settleDurationMinutes&quot;,&quot;a&quot;:{&quot;count&quot;:15}},&quot;started&quot;:{&quot;time&quot;:1796146800000},&quot;read&quot;:{&quot;time&quot;:1796148060000}}}]\" tabindex=\"0\"><svg class=\"inf-fact-dot\" width=\"10\" height=\"10\" viewBox=\"0 0 10 10\" aria-hidden=\"true\"><circle cx=\"5\" cy=\"5\" r=\"4.5\" fill=\"var(--ok)\"/><path d=\"M3 5.2l1.4 1.4 2.8-2.9\" stroke=\"var(--bg-2)\" stroke-width=\"1.4\" fill=\"none\" stroke-linecap=\"round\"/></svg><span class=\"inf-foot-k\" data-inf-said=\"{&quot;m&quot;:&quot;settleChecksLabel&quot;}\">Checks</span> <span class=\"inf-foot-v\"><span data-inf-said=\"{&quot;m&quot;:&quot;taskChecksPassed&quot;}\">passed</span><span class=\"inf-foot-age\"> · <span data-inf-said=\"{&quot;m&quot;:&quot;settleAgoMinutes&quot;,&quot;a&quot;:{&quot;count&quot;:6}}\">6m ago</span></span></span></span><span class=\"inf-foot-rest\" data-rest=\"checks\" aria-hidden=\"true\" data-inf-said-sentence=\"[{&quot;m&quot;:&quot;settleChecksRestIn&quot;,&quot;a&quot;:{&quot;counts&quot;:{&quot;m&quot;:&quot;[tally]&quot;,&quot;a&quot;:{&quot;0&quot;:&quot;taskChecksPassed&quot;}},&quot;duration&quot;:{&quot;m&quot;:&quot;settleDurationMinutes&quot;,&quot;a&quot;:{&quot;count&quot;:15}},&quot;started&quot;:{&quot;time&quot;:1796146800000},&quot;read&quot;:{&quot;time&quot;:1796148060000}}}]\">Passed in 15m · started 5:40 PM · read 6:01 PM</span></span><span class=\"inf-foot-ref\"><span data-fact=\"project\"><span class=\"inf-foot-v\">Default workspace</span></span></span></p><p class=\"inf-merge-closes\" data-merge-closes data-inf-said=\"{&quot;m&quot;:&quot;mergeLineCloses&quot;}\">Merging closes this task</p></div>",
+    "actions": [
+      {
+        "id": "discard",
+        "label": "Discard",
+        "variant": "danger",
+        "effect": {
+          "kind": "settle",
+          "mode": "discard"
+        },
+        "danger": true,
+        "confirmDiscard": true
+      },
+      {
+        "id": "merge",
+        "label": "Merge in the next batch",
+        "variant": "primary",
+        "default": true,
+        "effect": {
+          "kind": "merge",
+          "after": "close"
+        }
+      }
+    ],
+    "status": "ready",
+    "createdAt": 1796148000000,
+    "lifecycleId": "aaa822e2-d8ea-43c9-9c69-ace44e7acf95",
+    "offerId": "e459f8a1-0ff6-4393-8171-4cbc886df376",
+    "corner": {
+      "icon": "minus",
+      "label": "Put aside",
+      "restWords": "Put aside · waits in Tasks, back when it changes",
+      "operation": "aside"
+    },
+    "currentUpdateId": "e7e5f099-d24a-4083-bf70-433ba29e1b87",
+    "currentUpdateSeen": false,
+    "seen": false
+  }
+}

@@ -71,6 +71,9 @@ object PhoneWords {
 
         /** Items joined as one list, as the Mac's `formatList` joins them in the app's language; `or` joins choices. */
         fun list(items: List<String>, or: Boolean = false): String
+
+        /** The language and region `format` words in now, so words kept for one are worked out again in another. */
+        val language: String get() = ""
     }
 
     @Volatile
@@ -141,6 +144,21 @@ object PhoneWords {
     }
 
     /**
+     * The parts of a row the app joins in one text from a name and its own words, such as a file's name and how much of
+     * it arrived, as pieces that each keep a style of their own and joined are the row (the iPhone's `PhoneWords.row`).
+     *
+     * In a language read right to left, a row that holds any of its letters is led by a right-to-left mark and each part
+     * is set apart, so a text that takes its direction from its first letter lays the parts in the language's order
+     * and a Latin name keeps its own. A row all in Latin letters stays as it is, reading left to right as on the desktop.
+     */
+    fun row(parts: List<String>, between: String = " · "): List<String> {
+        val turns = words().rightToLeft && parts.any { part -> part.any { readsRightToLeft(it.code) == true } }
+        return parts.mapIndexed { at, part ->
+            (if (at == 0) (if (turns) "\u200F" else "") else between) + (if (turns) apart(part) else part)
+        }
+    }
+
+    /**
      * Words led by a capital, as a heading reads the Mac's lowercase name of a group: its first letter in upper case,
      * and unchanged in a script with no case.
      */
@@ -170,6 +188,8 @@ object PhoneWords {
      * message it does not have, or a blank the fact never filled - so the caller shows the English saved beside it.
      */
     fun word(said: PhoneSaid): String? {
+        // A note is the app's own wording, so it stays bare, as a part does below.
+        if (said.m == PhoneContract.saidNoted) return numbered(said, 0)?.let { worded("feedNoted", listOf(it), null) }
         val blanks = fills(said.m) ?: return null
         val count = count(said.m)
         val filled = mutableListOf<Any>()
@@ -220,34 +240,40 @@ object PhoneWords {
     private fun tally(part: PhoneSaid): String? {
         val given = part.a.orEmpty()
         val items = mutableListOf<String>()
-        var at = 0
-        while (true) {
-            val fill = given[at.toString()] ?: break
-            val name = (fill as? PhoneSaid.Fill.words)?.words ?: return null
-            val lead = "$at."
-            val own = given.filterKeys { it.startsWith(lead) }.mapKeys { it.key.removePrefix(lead) }
-            items += word(PhoneSaid(name, own.ifEmpty { null })) ?: return null
-            at++
-        }
+        while (given[items.size.toString()] != null) items += numbered(part, items.size) ?: return null
         return if (items.isEmpty()) null else items.joinToString(" · ")
     }
 
     /**
-     * A card's saved title or button label in the app's language, when its body carries the fact it was saved from, as
-     * the Mac's `wordedCardText` words it; otherwise, or when the phone cannot word that fact, the words as saved.
+     * The message a fact keeps under a number, its own fills under that number and a dot, in the app's language: a tally's
+     * items, and the note a line opens with "Noted:" (the Mac's `saidNoted`), whose fills may be messages.
      */
-    fun cardText(text: String, body: String?): String {
-        if (body == null) return text
+    private fun numbered(said: PhoneSaid, at: Int): String? {
+        val given = said.a.orEmpty()
+        val name = (given[at.toString()] as? PhoneSaid.Fill.words)?.words ?: return null
+        val lead = "$at."
+        val own = given.filterKeys { it.startsWith(lead) }.mapKeys { it.key.removePrefix(lead) }
+        return word(PhoneSaid(name, own.ifEmpty { null }))
+    }
+
+    /**
+     * A card's saved title or button label in the app's language, when its body carried the fact it was saved from
+     * (`cardWords`), as the Mac's `wordedCardText` words it; otherwise, or when the phone cannot word that fact, the words
+     * as saved.
+     */
+    internal fun cardText(text: String, words: List<Pair<String, PhoneSaid>>): String =
+        words.firstOrNull { it.first == text }?.let { word(it.second) } ?: text
+
+    /** The saved words a card's body carries a fact for, each beside its fact; a search of the whole body. */
+    internal fun cardWords(body: String): List<Pair<String, PhoneSaid>> {
         val mark = "${PhoneContract.cardWordsMark}=\""
-        val start = body.indexOf(mark).takeIf { it >= 0 }?.plus(mark.length) ?: return text
-        val end = body.indexOf('"', start).takeIf { it >= 0 } ?: return text
+        val start = body.indexOf(mark).takeIf { it >= 0 }?.plus(mark.length) ?: return emptyList()
+        val end = body.indexOf('"', start).takeIf { it >= 0 } ?: return emptyList()
         val raw = body.substring(start, end)
             .replace("&quot;", "\"").replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-        val words = runCatching {
+        return runCatching {
             (PhoneJson.parse(raw) as JsonArray).map { PhoneFields.readString(it["text"]!!) to PhoneSaid.read(it["said"]!!) }
-        }.getOrNull() ?: return text
-        val saved = words.firstOrNull { it.first == text } ?: return text
-        return word(saved.second) ?: text
+        }.getOrDefault(emptyList())
     }
 
     /**

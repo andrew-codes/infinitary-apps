@@ -1,6 +1,6 @@
 import * as m from "@shared/i18n/messages.generated";
 import type { UpdateChannel } from "@shared/update";
-import { UPDATE_CHANNEL_NAMES, UPDATE_WORDS } from "@shared/updateWords";
+import { UPDATE_CHANNEL_NAMES, UPDATE_WORDS, updateWorded } from "@shared/updateWords";
 import { useEffect } from "react";
 import { followPolicyChanges } from "../app/followPolicy";
 import { chooseHomeChannel, useHomeUpdateState } from "../app/homeUpdateState";
@@ -86,7 +86,7 @@ export function UpdateChannelRow() {
           ? `${m.settingsUpdateChannelAbout()} ${m.settingsUpdateChannelFollowsHere()}`
           : m.settingsUpdateChannelAbout()
       }
-      error={channelProblem}
+      error={channelProblem && updateWorded(channelProblem)}
       control={
         <GroupedPills<UpdateChannel>
           name={UPDATE_WORDS.channel}

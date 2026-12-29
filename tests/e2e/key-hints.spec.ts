@@ -143,7 +143,7 @@ test("the task board's own controls name the keys the Tasks panel's commands hav
     const find = board.locator("[data-board-find]");
     const backlog = boardViewTab(page, "backlog");
     const done = boardViewTab(page, "landed");
-    const dropped = board.locator("[data-board-dropped-toggle]");
+    const dropped = boardViewTab(page, "dropped");
     const more = boardMore(page, key);
     // The ⋯'s label, in the board's own page, as the keyboard resting on it shows it.
     const label = boardPage(page).locator("[data-icon-label]");

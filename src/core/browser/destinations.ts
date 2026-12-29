@@ -444,6 +444,22 @@ export function decidePageRequest(
 }
 
 /**
+ * Whether who made a request can decide it: only a server on the browser's
+ * own computer and a website over plain http are reached by some pages and
+ * not others (`decidePageRequest`). An engine that learns a request's maker
+ * later than the request holds these alone until it knows.
+ */
+export function makerDecides(value: string): boolean {
+  const url = parse(value);
+  if (!url) return false;
+  return (
+    url.protocol === "http:" ||
+    url.protocol === "ws:" ||
+    (WEB_SCHEMES.has(url.protocol) && isLoopbackHost(url.hostname))
+  );
+}
+
+/**
  * The organization's refusal of one request a page made: a page's or a
  * frame's own document at an address its lists keep the browser from (the
  * captain's answer "pages-only", as Chrome's own URLBlocklist judges

@@ -10,6 +10,7 @@ import { hostEnv, loginPathCapture } from "../hostEnv";
 import { unpackedAsarPath } from "../plainFs";
 import { hostPlatform, hostPlatformProfile } from "../platform";
 import { homeFolders } from "../userBin";
+import { readClaudeNetwork, withClaudeNetwork, withoutProxyAddresses } from "./claudeNetwork";
 import { isDefaultClaudeConfigDir } from "./claudeQuota";
 
 /**
@@ -337,14 +338,23 @@ export const readClaudeClientVersion: ReadClientVersion = (executable) =>
  * cache key is the file's identity, so the client's own updater (which
  * replaces the file behind the symlink) invalidates it. A failed read is
  * not remembered.
+ *
+ * A version manager's shim (Volta, an nvm or asdf script) keeps its own
+ * file when the client behind it is updated, so its identity cannot see
+ * the update. A remembered version below `floor` is therefore read again:
+ * otherwise a client the person updated stays refused as too old until
+ * the app restarts.
  */
 export async function claudeClientVersion(
   executable: string,
   read: ReadClientVersion = readClaudeClientVersion,
+  floor?: string,
 ): Promise<string | undefined> {
   const key = fileIdentity(executable);
   const cached = versionCache.get(executable);
-  if (cached && cached.key === key) return cached.version;
+  const tooOld =
+    cached !== undefined && floor !== undefined && compareVersions(cached.version, floor) < 0;
+  if (cached && cached.key === key && !tooOld) return cached.version;
   const version = await read(executable);
   if (version !== undefined) versionCache.set(executable, { key, version });
   return version;
@@ -386,8 +396,8 @@ export async function checkClaudeClient(
       ? await primeClaudeExecutable(env)
       : resolveClaudeExecutable(env, { homes: options.homes });
   if (executable === undefined) return { state: "missing" };
-  const version = await claudeClientVersion(executable, options.read);
   const floor = options.floor ?? claudeClientFloor();
+  const version = await claudeClientVersion(executable, options.read, floor);
   if (version !== undefined && floor !== undefined && compareVersions(version, floor) < 0) {
     return { state: "outdated", executable, version, floor };
   }
@@ -464,7 +474,7 @@ export function claudeEnvFor(
   // Ambient credentials would silently serve a key the user never connected
   // here. The machine login, and a token command an organization or the
   // person set up for Claude Code with the address it is sent to
-  // (`claudeAccess.ts`, handed over as settings, never as environment), are
+  // (laid over this environment by `carriedAccess` in `claudeAccess.ts`), are
   // the only credential sources a run of ours may have.
   delete env.ANTHROPIC_API_KEY;
   delete env.ANTHROPIC_AUTH_TOKEN;
@@ -508,17 +518,21 @@ export const NO_BROWSER = "/usr/bin/true";
  * prints its authorize URL on stdout and completes over a loopback callback,
  * so no PTY is needed on the happy path.
  */
-export const runClaude: RunClaude = (args, configDir, options = {}) => {
+export const runClaude: RunClaude = async (args, configDir, options = {}) => {
   const executable = resolveClaudeExecutable();
-  if (!executable) {
-    return Promise.reject(new Error(CLAUDE_CLIENT_MISSING_TEXT));
-  }
+  if (!executable) throw new Error(CLAUDE_CLIENT_MISSING_TEXT);
+  const clientEnv = withClaudeNetwork(
+    claudeEnvFor(hostEnv(), configDir),
+    await readClaudeNetwork(),
+  );
+  const env = withoutAwsEnvironment({ ...clientEnv, ...options.env });
+  const shown = withoutProxyAddresses(env);
   return new Promise<ClaudeRunResult>((resolve, reject) => {
     const child = spawn(executable, args, {
       stdio: ["pipe", "pipe", "pipe"],
       // Without it, each status, sign-in and sign-out run opens a console window on Windows.
       windowsHide: true,
-      env: withoutAwsEnvironment({ ...claudeEnvFor(hostEnv(), configDir), ...options.env }),
+      env,
     });
     let stdout = "";
     let stderr = "";
@@ -548,7 +562,7 @@ export const runClaude: RunClaude = (args, configDir, options = {}) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ code, stdout, stderr });
+      resolve({ code, stdout: shown(stdout), stderr: shown(stderr) });
     });
     // The login offers a paste fallback on stdin. The loopback callback
     // completes the flow with stdin open or closed; a computer that runs

@@ -2,8 +2,8 @@ name: check-file-flag
 
 # The check-file flag (scripts/check-file-flag.mjs; docs/public-ci.md,
 # "Outside contributors"): it labels an outside pull request that edits check
-# files "edits checks" and names those files in one comment, so a maintainer
-# reads them before approving any run of its checks. It marks and never
+# files "edits checks" and names those files in one comment, so a review
+# reads them before any of its checks run. It marks and never
 # fails or blocks a pull request. Started by hand with a pull request number,
 # it reads any pull request of the project, so the flag can be proved before
 # an outside copy exists. A new outside pull request also gets "needs triage".

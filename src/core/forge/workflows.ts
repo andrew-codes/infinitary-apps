@@ -99,6 +99,22 @@ export function replacementOf<T>(
   return newest?.run;
 }
 
+/**
+ * Whether a cancelled run may have been replaced at all. Runs started by hand
+ * on the default branch share it with every other request started there, by
+ * any task, and no host's run reading names what each one asked for (GitHub
+ * leaves a dispatch's inputs out of it), so a newer one there may be another
+ * request's run and never this one's replacement: such a cancel is told. A run
+ * started by hand on any other branch, and one started by a push, can be.
+ * A default branch the host does not name fails the read, which tells the cancel.
+ */
+export async function mayBeReplaced(
+  cancelled: { branch: string; byHand: boolean },
+  defaultBranch: () => Promise<string>,
+): Promise<boolean> {
+  return !cancelled.byHand || cancelled.branch !== (await defaultBranch());
+}
+
 /** Both hosts list 100 jobs a page; ten pages is the read, and a remainder is named. */
 export const WORKFLOW_JOB_PAGES = 10;
 export const WORKFLOW_JOBS_PER_PAGE = 100;
@@ -118,7 +134,8 @@ export interface ForgeWorkflows {
   run(id: number): Promise<WorkflowRun>;
   /**
    * The newest run of the same workflow on the same branch that took the
-   * place of cancelled run `id` (`replacementOf`), none when there is none.
+   * place of cancelled run `id` (`replacementOf`), none when there is none
+   * or the run may not have been replaced (`mayBeReplaced`).
    * What one workflow is differs by host: GitHub's workflow, GitLab's
    * pipelines of one source, Bitbucket's pipelines of one selector.
    */

@@ -116,21 +116,68 @@ export function runsWithKeys(
   const runs = line.trim();
   const parsed = parseRuns(runs, platform);
   if (parsed.kind !== "program") return runs;
-  const words = splitWords(runs.slice(0, parsed.assignmentsEnd), platform === "win32");
-  const nameOf = (word: Word) => ASSIGNMENT.exec(word.text)?.[1] as string;
-  // Each name once, where its last word stood, in the line's own order.
-  const written = words
-    .filter((word, index) => words.findLastIndex((one) => nameOf(one) === nameOf(word)) === index)
-    .map((word) => {
-      const name = nameOf(word);
-      const ref = parsed.keys[name] ?? refs[name];
-      if (name in parsed.env && STAYS_ON_LINE.has(name)) return runs.slice(word.start, word.end);
-      if (!ref || !secretRefSchema.safeParse(ref).success)
-        throw new McpRunsError(`No kept key for ${name}.`);
-      return `${name}={secret:${ref}}`;
-    });
+  const written = settingsOf(runs, parsed, platform).map(({ name, word }) => {
+    const ref = parsed.keys[name] ?? refs[name];
+    if (name in parsed.env && STAYS_ON_LINE.has(name)) return word;
+    if (!ref || !secretRefSchema.safeParse(ref).success)
+      throw new McpRunsError(`No kept key for ${name}.`);
+    return `${name}={secret:${ref}}`;
+  });
   const rest = runs.slice(parsed.assignmentsEnd).trim();
   return [...written, rest].join(" ");
+}
+
+/** The NAME=value words before a program: each name once, where its last word stood, in the line's own order. */
+function settingsOf(
+  runs: string,
+  parsed: Extract<McpRuns, { kind: "program" }>,
+  platform: string,
+): { name: string; word: string }[] {
+  const words = splitWords(runs.slice(0, parsed.assignmentsEnd), platform === "win32").map(
+    ({ text, start, end }) => ({
+      name: ASSIGNMENT.exec(text)?.[1] as string,
+      word: runs.slice(start, end),
+    }),
+  );
+  return words.filter(
+    ({ name }, index) => words.findLastIndex((one) => one.name === name) === index,
+  );
+}
+
+/**
+ * Which program a line runs, as written, for a person to judge: the words
+ * that stay on the line and decide it, the program and its arguments, and no
+ * other NAME=value word.
+ */
+export function runsWithoutKeys(line: string, platform: string = hostPlatform()): string {
+  const runs = line.trim();
+  const parsed = parseRuns(runs, platform);
+  if (parsed.kind !== "program") return runs;
+  const kept = settingsOf(runs, parsed, platform).filter(
+    ({ name }) => name in parsed.env && STAYS_ON_LINE.has(name),
+  );
+  return [...kept.map(({ word }) => word), runs.slice(parsed.assignmentsEnd).trim()].join(" ");
+}
+
+/**
+ * The line with one variable naming a kept key, in place of what it named
+ * before: the program, its arguments and every other word stay as written.
+ */
+export function runsWithKey(
+  line: string,
+  variable: string,
+  ref: string,
+  platform: string = hostPlatform(),
+): string {
+  const runs = line.trim();
+  const parsed = parseRuns(runs, platform);
+  if (parsed.kind !== "program") return runs;
+  const named = [
+    runs.slice(0, parsed.assignmentsEnd),
+    `${variable}={secret:${ref}}`,
+    runs.slice(parsed.assignmentsEnd).trim(),
+  ];
+  return runsWithKeys(named.filter(Boolean).join(" "), {}, platform);
 }
 
 type Word = { text: string; start: number; end: number };

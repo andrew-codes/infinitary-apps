@@ -15,6 +15,7 @@ import {
   targets,
   majority,
   type Pair,
+  voted,
 } from "./cases";
 import { cutoff, snapshot } from "./history";
 import { journal, keyOf, label } from "./label";
@@ -47,8 +48,7 @@ function freeze(dir: string, pairs: Pair[]) {
     snapshot,
     cutoff,
     model,
-    merge: "merge14",
-    reading: "reading11",
+    ...voted,
     tokens: spent(),
     readings: Object.fromEntries(
       [...kept].filter(([id]) => active.has(id)).map(([id, r]) => [id, r.reading]),

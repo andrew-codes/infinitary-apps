@@ -71,8 +71,12 @@ describe("task stops", () => {
     const command = taskStopsCommand(folder, () => 0);
     command.add(TART_STOP);
     command.add(SIM_STOP);
-    expect(takeStops(folder).map((stop) => stop.label)).toEqual([SIM_STOP.label, TART_STOP.label]);
-    expect(takeStops(folder)).toEqual([]);
+    const HERE = { inside: false };
+    expect(takeStops(folder, HERE).map((stop) => stop.label)).toEqual([
+      SIM_STOP.label,
+      TART_STOP.label,
+    ]);
+    expect(takeStops(folder, HERE)).toEqual([]);
   });
 
   it("hands its stops to the task that carries the work on, after that task's own", () => {
@@ -124,7 +128,7 @@ describe("task keeps", () => {
     expect(again.add(SIM_STOP).added?.id).toBe("s3");
 
     // The close takes the stops alone first; the keeps stay for their own take.
-    expect(takeStops(folder).map((stop) => stop.id)).toEqual(["s3", "s1"]);
+    expect(takeStops(folder, { inside: false }).map((stop) => stop.id)).toEqual(["s3", "s1"]);
     expect(readStops(folder).keeps?.map((keep) => keep.label)).toEqual([BACKUP.label]);
     expect(takeKeeps(folder).map((keep) => keep.label)).toEqual([BACKUP.label]);
     expect(takeKeeps(folder)).toEqual([]);

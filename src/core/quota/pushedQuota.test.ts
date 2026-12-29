@@ -227,6 +227,22 @@ describe("withRejectedReadings", () => {
     expect(withRejectedReadings(sensed, [rejected], NOW + 3_600_000)).toBe(sensed);
   });
 
+  // The approved plan for OpenCode Go's credits: a refusal changes what its
+  // row says of the balance, not where its meters sit.
+  it("keeps the meters in the order the sensor reads them", () => {
+    const go: QuotaProviderView = {
+      ...sensed,
+      provider: "opencode-go",
+      windows: [
+        { id: "five_hour", label: "session", percentRemaining: 88 },
+        { id: "weekly", label: "weekly", percentRemaining: 39 },
+        { id: "monthly", label: "monthly", percentRemaining: 0 },
+      ],
+    };
+    const row = withRejectedReadings(go, [{ ...rejected, windowId: "monthly" }], NOW);
+    expect(row.windows.map((window) => window.id)).toEqual(["five_hour", "weekly", "monthly"]);
+  });
+
   it("carries the refusal alone on a row the sensor could not measure", () => {
     const unmeasured: QuotaProviderView = {
       ...sensed,

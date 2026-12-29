@@ -12,6 +12,7 @@ import {
   STAGE_READY_LINE,
   STAGE_RECEIVED_LINE,
   SUDO_PROMPT,
+  sudoRefusesAccount,
   sudoRejected,
   sudoStageCommand,
   writeSecret,
@@ -33,10 +34,6 @@ import { homeDialOptions } from "./route";
 
 /** What `STAGE_AS_ROOT` exits with when the deb did not match its size and SHA-256. */
 const STAGE_MISMATCH_EXIT = 4;
-
-/** What sudo says, in the C locale, of an account it lets run nothing as root. */
-const NOT_A_SUDOER =
-  /is not in the sudoers file|is not allowed to (run sudo|execute)|may not run sudo/i;
 
 /** The deb's size and SHA-256 its home named. */
 export type PackageOrder = { size: number; sha256: string };
@@ -123,8 +120,8 @@ export async function installPackageHere(
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => {
       if (err.length < 16_384) err += chunk;
-      // An account sudo asks a password of may still not be let install, once it typed it.
-      if (NOT_A_SUDOER.test(err)) {
+      // Classic sudo refuses such an account only after its password, sudo-rs before any prompt.
+      if (sudoRefusesAccount(err)) {
         mayNot = true;
         ready.hear(false);
         stop();

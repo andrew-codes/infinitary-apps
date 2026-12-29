@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "android-arabic-downloading-file-row",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A downloading file's row reads right to left on an Android phone in Arabic",
+      "body": "In the Android app in Arabic, the row of a file that is downloading, on a card and under a panel, now reads right to left with the file's name first and how much arrived after it, as on the iPhone. Before, an English file name turned the row around, so the size stood before the name.",
+      "picture": {
+        "dark": "android-arabic-downloading-file-row-dark.png",
+        "light": "android-arabic-downloading-file-row-light.png",
+        "alt": "Two file rows on a card on an Android phone in Arabic. In the downloading one, the English name harbour-survey.pdf starts at the right and how much arrived, in Arabic, follows at its left, above a progress bar filling from the right."
+      },
+      "noDocsSite": "The docs site does not describe how the phones lay out Arabic rows; only a downloading file's row changes its reading direction.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

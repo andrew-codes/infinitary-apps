@@ -112,6 +112,10 @@ export class ClaudeCostReports {
     if (this.server) return Promise.resolve(this.server);
     if (this.opening) return this.opening;
     const server = createServer((req, res) => void this.receive(req, res));
+    // Claude's client reuses its connection and never resends a batch after a reset. With an
+    // idle limit, a main-thread stall past it closes the connection before Node reads a batch
+    // already waiting on it. The last attachment's close ends every connection.
+    server.keepAliveTimeout = 0;
     this.opening = new Promise<Server>((resolve, reject) => {
       server.once("error", reject);
       server.listen(0, "127.0.0.1", () => {

@@ -13,7 +13,7 @@ import {
   sinceFrom,
 } from "../scripts/intake/shadow/cursor.mjs";
 import type { GitHubReader } from "../scripts/intake/shadow/github.mjs";
-import { capBatches, readListMetadata } from "../scripts/intake/shadow/list.mjs";
+import { batchShare, capBatches, readListMetadata } from "../scripts/intake/shadow/list.mjs";
 
 // Midnight in Los Angeles is 08:00 UTC. A day's first run starts 5 minutes after it.
 const FIRST = Date.parse("2026-12-24T08:05:00Z");
@@ -95,7 +95,8 @@ describe("Rule: on one Pacific day an item is read again only after a new outsid
         cases++;
         if (`${listed}` !== `${due}`) broken.push(`${path}: listed ${listed}, due ${due}`);
 
-        for (const room of [1, 60]) {
+        // Room for one batch of one item, or for the whole day.
+        for (const room of [batchShare(1), 60]) {
           const day = now < FIRST - 5 * MINUTE ? "2026-12-23" : "2026-12-24";
           const capped = capBatches(listing.batches, { ledger: { day, batches: 60 - room }, now });
           const started = capped.start.flat();

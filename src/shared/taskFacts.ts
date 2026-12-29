@@ -1,6 +1,12 @@
-import { currentCheckState, currentCheckSummary } from "./checkSnapshot";
+import {
+  currentCheckState,
+  currentCheckStateSaid,
+  currentCheckSummary,
+  currentCheckTally,
+} from "./checkSnapshot";
 import { type ChecksSpan, checksSpanOf, runChecksSpanOf } from "./checksSpan";
 import type { FactDotState } from "./factDot";
+import { wordedLine } from "./i18n/said.ts";
 import { type ModelChoice, type ModelChoiceCandidate, modelChoiceLine } from "./modelChoice";
 import { type ModelReason, modelReasonLine } from "./modelReason";
 import type { Slot } from "./modelSlots";
@@ -35,11 +41,14 @@ import type {
 } from "./tasks";
 import type { TaskWait } from "./taskWaits";
 import {
+  CHECK_SAID,
   CHECK_WORDS,
+  CHECKS_NOT_READ_SAID,
   CHECKS_NOT_READ_WORDS,
   PULL_REQUEST_WORDS,
   REVIEW_EARLIER_WORDS,
   REVIEW_WORDS,
+  RUN_CHECK_SAID,
   RUN_CHECK_WORDS,
   reviewCarriedWords,
   reviewSameFilesWords,
@@ -425,11 +434,15 @@ export function taskChangeOf(facts: NonNullable<TaskView["delivery"]>): TaskChan
   };
 }
 
+const runWords = (state: RunChecks["state"]) =>
+  wordedLine({ text: RUN_CHECK_WORDS[state], said: RUN_CHECK_SAID[state] });
+
 /**
  * The change and its checks while the work is live; a closed task says them
  * once, on its closing line (the record's A10), and keeps only a review's
- * verdict. Null when there is nothing to say. The words are the merge
- * card's (`CHECK_WORDS`), a change no reading reached yet `not read yet`.
+ * verdict. Null when there is nothing to say. The checks' words are the merge
+ * card's (`CHECK_WORDS`) in the process's own language, a change no reading
+ * reached yet `not read yet`.
  * With no change, the checks are the newest run the task started by hand
  * and the app watched (INF-594), when it has one.
  */
@@ -441,21 +454,28 @@ function deliveryOf(task: Pick<TaskView, "status" | "delivery">): TaskDelivery |
   const ci = facts.ci ?? "no-pr";
   const observed = currentCheckSummary(facts);
   const ciWords = ci === "no-pr" ? CHECKS_NOT_READ_WORDS : CHECK_WORDS[ci];
+  const ciSaid = ci === "no-pr" ? CHECKS_NOT_READ_SAID : CHECK_SAID[ci];
   const checks =
     live && (observed || change || ci !== "no-pr")
       ? {
           ...(observed?.problem ? { problem: observed.problem } : {}),
           dot: observed?.dot ?? CHECKS_DOT[ci],
-          words: observed?.words ?? ciWords,
-          state: currentCheckState(facts) ?? ciWords,
+          words: wordedLine({
+            text: observed?.words ?? ciWords,
+            said: currentCheckTally(facts) ?? ciSaid,
+          }),
+          state: wordedLine({
+            text: currentCheckState(facts) ?? ciWords,
+            said: currentCheckStateSaid(facts) ?? ciSaid,
+          }),
           at: facts.ciAt ?? null,
           span: checksSpanOf(facts),
         }
       : live && facts.runChecks
         ? {
             dot: RUN_CHECKS_DOT[facts.runChecks.state],
-            words: RUN_CHECK_WORDS[facts.runChecks.state],
-            state: RUN_CHECK_WORDS[facts.runChecks.state],
+            words: runWords(facts.runChecks.state),
+            state: runWords(facts.runChecks.state),
             at: facts.runChecks.at,
             span: runChecksSpanOf(facts.runChecks),
           }

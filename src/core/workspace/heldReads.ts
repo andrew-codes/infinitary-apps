@@ -25,7 +25,8 @@ export const HELD = Symbol("held");
 
 const inFlight = new Map<string, Promise<unknown>>();
 
-function shared<T>(key: string, read: () => Promise<T>): Promise<T> {
+/** The read of `key` already running, or `read` started now. */
+export function sharedRead<T>(key: string, read: () => Promise<T>): Promise<T> {
   const running = inFlight.get(key);
   if (running) return running as Promise<T>;
   const started = read().finally(() => inFlight.delete(key));
@@ -56,7 +57,7 @@ export class ReadLimit {
 
 /** A folder's child folders: no hidden one, no symlink; none when it cannot be listed. */
 export function childFolders(dir: string): Promise<string[]> {
-  return shared(`list:${dir}`, async () => {
+  return sharedRead(`list:${dir}`, async () => {
     try {
       // A symlinked child is never a folder here, so the walk cannot leave the folder.
       const entries = await readdir(dir, { withFileTypes: true });
@@ -71,7 +72,7 @@ export function childFolders(dir: string): Promise<string[]> {
 
 /** What is at a path, following symlinks as `stat` does; none when it cannot be read. */
 export function pathKind(path: string): Promise<"folder" | "other" | "none"> {
-  return shared(`stat:${path}`, async () => {
+  return sharedRead(`stat:${path}`, async () => {
     try {
       return (await stat(path)).isDirectory() ? "folder" : "other";
     } catch {
@@ -95,7 +96,7 @@ export async function pathKindWithin(
 
 /** A file's text, or undefined when it cannot be read. */
 export function textAt(path: string): Promise<string | undefined> {
-  return shared(`read:${path}`, async () => {
+  return sharedRead(`read:${path}`, async () => {
     try {
       return await readFile(path, "utf8");
     } catch {

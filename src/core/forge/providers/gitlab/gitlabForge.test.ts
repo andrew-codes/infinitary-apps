@@ -119,6 +119,15 @@ describe("GitLabForge", () => {
     expect((await forge.pull(4)).readiness).toBe(readiness);
   });
 
+  // Intent: INF-16705's approved plan, part 1: each pull request read keeps
+  // who opened it by the host's permanent number and their handle.
+  it("keeps who opened a merge request by GitLab's user number and username", async () => {
+    const { forge } = forgeAnswering(() =>
+      Response.json(request({ author: { id: 31, username: "octo-crew", name: "Octo Crew" } })),
+    );
+    expect((await forge.pull(4)).author).toEqual({ id: "31", handle: "octo-crew" });
+  });
+
   // Intent: INF-15659, a GitLab merge request merged by fast-forward with
   // squash off, read back through pull after a locked or lost merge answer
   // or found merged, names the head it left the branch at and the merged

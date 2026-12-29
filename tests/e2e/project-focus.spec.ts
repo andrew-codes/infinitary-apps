@@ -20,6 +20,7 @@ import { launchApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { MOCK_MODEL_ID, MOCK_PROVIDER_ID } from "./mockModels";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
+import { rowMenu } from "./panelRowMenu";
 import { heroShot, regionShot } from "./pictures";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
 import { promptInput } from "./prompt";
@@ -797,15 +798,14 @@ test("a panel set to one project leaves its rail under a focus on another, says 
     // A collapsed panel draws no page, so open Tasks to see its page stay while it is off.
     await expandDock(page, "now");
 
-    await test.step("P on the Tasks row opens the picker under it, and Save sets Tasks to website", async () => {
+    await test.step("P or the menu of the Tasks row opens the picker under it, and Save sets Tasks to website", async () => {
       await runFromSearch(app, page, "settings.panels");
       await pressKey(tasksRow(page), "p");
       const picker = page.locator('[data-panels-picker="now"]');
       await expect(picker).toBeVisible();
-      await expect(tasksRow(page).locator("[data-panels-projects]")).toHaveAttribute(
-        "aria-expanded",
-        "true",
-      );
+      await page.keyboard.press("Escape");
+      await expect(picker).toHaveCount(0);
+      await rowMenu(tasksRow(page), m.panelTitleTasks()).pick("projects");
       await expect(picker.locator("[data-projects-picker-all]")).toBeFocused();
       await page.keyboard.press("ArrowRight");
       await picker.locator("[data-projects-picker-search]").fill("web");

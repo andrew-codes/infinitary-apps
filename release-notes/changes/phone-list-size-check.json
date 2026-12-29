@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-list-size-check",
+      "reason": "Widens the phone apps' package tests to a record of real size and describes them in the developer docs; neither app changes."
+    }
+  ]
+}

@@ -20,6 +20,14 @@ on:
         required: false
         type: string
         default: ''
+      second_try:
+        description: >-
+          Build and check failed copies once more on a new machine before this
+          call fails, which only an alpha asks for (docs/alpha.md, "Failed alpha
+          checks")
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +45,10 @@ jobs:
     # the caller's queue (a publishing release's release_build kind, started
     # before its signing job), else the build kind's virtual-only queue once
     # MAC_QUEUES names it (docs/testing.md, "Each Mac job's kind and size").
-    runs-on: ${{ inputs.runner || fromJSON(vars.MAC_QUEUES || '{}').build || 'mini-mac-virtual' }}
+    runs-on: &build-queue ${{ inputs.runner || fromJSON(vars.MAC_QUEUES || '{}').build || 'mini-mac-virtual' }}
+    # An alpha's failed first try is read below (read-first-tries), so its
+    # failure is tolerated here.
+    continue-on-error: ${{ inputs.second_try == true }}
     timeout-minutes: 180
     # The cut's stop enters this job's own group with cancel-in-progress once
     # one of the cut's jobs failed (release.yml's `stop`, scripts/batch-stop.mjs);
@@ -45,8 +56,8 @@ jobs:
     concurrency:
       group: ${{ format('batch-stop-{0}-{1}-mac-installer-build', github.run_id, github.run_attempt) }}
     env:
-      SIGN_IDENTITY: "Developer ID Application: Infinitary Labs, Inc. (Y44V95NP6K)"
-    steps:
+      SIGN_IDENTITY: &sign-identity "Developer ID Application: Infinitary Labs, Inc. (Y44V95NP6K)"
+    steps: &build-steps
       # A refused checkout waits until GitHub takes the job's token again,
       # then runs once more (docs/testing.md, "GitHub refusing a job's token").
       - id: checkout
@@ -96,6 +107,8 @@ jobs:
         run: node scripts/installer-environment.ts
       - uses: ./.github/actions/electron-download
       - run: pnpm install --frozen-lockfile
+        env:
+          INFINITARY_PHONE_FILES: skip
       - name: Isolate the signing home
         run: |
           echo "INSTALLER_RUNNER_HOME=$HOME" >> "$GITHUB_ENV"
@@ -147,7 +160,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: installer-build-evidence
+          name: installer-build-evidence${{ env.TRY }}
           path: ${{ runner.temp }}/installer-build-evidence
           if-no-files-found: ignore
       # A fresh build checks its copies here, on the Mac that built them,
@@ -173,7 +186,7 @@ jobs:
         if: ${{ always() && steps.fixtures.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: installer-evidence-arm64
+          name: installer-evidence-arm64${{ env.TRY }}
           path: ${{ runner.temp }}/installer-evidence
           if-no-files-found: error
       # Only a failed check needs the copies again: its repair may reuse them
@@ -182,10 +195,78 @@ jobs:
         if: ${{ failure() && steps.fixtures.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: signed-installer-fixtures
+          name: signed-installer-fixtures${{ env.TRY }}
           path: ${{ runner.temp }}/installer-fixtures
           retention-days: 1
           compression-level: 0
+
+  # An alpha's first tries end with their failure tolerated, so they read as
+  # passed to every job after them. This job reads how each really ended and
+  # hands the failed ones to the second try; when it cannot tell, it fails, and
+  # the cut with it (scripts/cut-second-try.mjs). A cancelled first try fails
+  # it too, so it runs whatever result GitHub gives that try.
+  read-first-tries:
+    name: ${{ format('{0} · Read how the signed test copies ended (Mac)', inputs.trigger) }}
+    needs: build
+    if: ${{ !cancelled() && inputs.second_try == true && needs.build.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The cut's stop's group, as the build's.
+    concurrency:
+      group: ${{ format('batch-stop-{0}-{1}-mac-installer-read-first-try', github.run_id, github.run_attempt) }}
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      mac-installer: ${{ steps.read.outputs.mac-installer }}
+    steps:
+      # The workflow's own scripts, as the cut's watch reads its own.
+      - id: checkout
+        name: Check out the workflow's own reader
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        continue-on-error: true
+        with: &reader-checkout
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/batch-stop.mjs
+            scripts/cut-second-try.mjs
+            scripts/github-patience.mjs
+          sparse-checkout-cone-mode: false
+      - name: Wait until GitHub takes the job's token
+        if: ${{ !cancelled() && steps.checkout.outcome == 'failure' }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: *wait-for-token
+      - name: Check out the workflow's own reader again
+        if: ${{ !cancelled() && steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: *reader-checkout
+      - id: read
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        with:
+          script: |
+            const {pathToFileURL} = require('node:url');
+            const {waitOutGitHub} = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/github-patience.mjs`).href);
+            waitOutGitHub(github, {log: core.info});
+            const {readFirstTries} = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/cut-second-try.mjs`).href);
+            await readFirstTries({github, context, core, attempt: Number(process.env.GITHUB_RUN_ATTEMPT), calls: ['mac-installer']});
+
+  # An alpha's failed copies once more, on a new virtual Mac. A failure here
+  # fails the call.
+  build-again:
+    environment: mac-installer-signing
+    needs: read-first-tries
+    if: ${{ !cancelled() && needs.read-first-tries.result == 'success' && needs.read-first-tries.outputs.mac-installer != '[]' }}
+    name: "${{ format('{0} · Second try: Build signed test copies (Mac)', inputs.trigger) }}"
+    runs-on: *build-queue
+    timeout-minutes: 180
+    concurrency:
+      group: ${{ format('batch-stop-{0}-{1}-mac-installer-build-again', github.run_id, github.run_attempt) }}
+    env:
+      SIGN_IDENTITY: *sign-identity
+      # What the first try's steps read to tell the two apart.
+      TRY: -second-try
+    steps: *build-steps
 
   # Apple silicon only (INF-5571, the captain's choice): no Intel Mac runs
   # the installed check; Intel stays a best-effort side effect of the
@@ -226,6 +307,8 @@ jobs:
         run: node scripts/installer-environment.ts
       - uses: ./.github/actions/electron-download
       - run: pnpm install --frozen-lockfile
+        env:
+          INFINITARY_PHONE_FILES: skip
       - name: Confirm the native architecture
         run: node -e 'if(process.arch !== "arm64") throw new Error("This runner is not Apple silicon");'
       - name: Verify and reuse the original signed copies without signing

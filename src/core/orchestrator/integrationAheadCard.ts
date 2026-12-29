@@ -3,7 +3,6 @@ import * as m from "@shared/i18n/messages.generated";
 import {
   AHEAD_CARD_WORDS,
   ALLOW_VALUE,
-  ASK_ROW_WORDS,
   allowFieldOf,
   INTEGRATION_ASK_WORDS,
   integrationApprovalLabel,
@@ -11,12 +10,14 @@ import {
 import { placeOf } from "@shared/placeFacts";
 import type { IntegrationAsk } from "@shared/writeAsk";
 import { WHOLE_ACTION } from "../integrations/scopes";
+import { inputLines } from "./callInput";
 import { escapeCardText } from "./cardText";
 import { HOST_CARD_PRIORITY } from "./hostCards";
 import {
   type ApprovalCardOptions,
-  inputLines,
+  askKey,
   moreWaitingFold,
+  rowTag,
   screenedWords,
   withMono,
 } from "./integrationApprovalCard";
@@ -44,19 +45,17 @@ export function integrationAheadCard(
   const shared = reasons.length === 1 ? reasons[0] : undefined;
   const rows = listed.map((ask, index) =>
     [
-      `<li class="inf-ask${removes(ask) ? " inf-ask-removes" : ""}" data-inf-ask-row="${text(ask.id)}">`,
+      `<li class="inf-ask${removes(ask) ? " inf-ask-removes" : ""}" data-inf-ask-row="${text(askKey(ask))}">`,
       '<div class="inf-ask-head">',
       `<span class="inf-ask-n">${index + 1}</span>`,
       `<span class="inf-ask-name inf-ask-call">${aheadLine(ask)}</span>`,
-      options.joined?.has(ask.id)
-        ? `<span class="inf-ask-joined">${ASK_ROW_WORDS.joined}</span>`
-        : "",
+      rowTag(ask, options.joined),
       `<label class="inf-ask-out"><input type="checkbox" name="${text(allowFieldOf(ask.id))}" value="${ALLOW_VALUE}" checked> ${text(AHEAD_CARD_WORDS.allow)}</label>`,
       "</div>",
       !shared && ask.reason ? `<p class="inf-ask-why">${text(ask.reason)}</p>` : "",
       `<details class="inf-grants-more" data-inf-ask-whole><summary>${text(AHEAD_CARD_WORDS.example)}</summary>`,
       ask.description ? `<p>${text(ask.description)}</p>` : "",
-      `<div data-inf-call>${inputLines(ask.input)}</div>`,
+      `<div data-inf-call>${inputLines(ask.input, listed.length > 1 ? askKey(ask) : undefined)}</div>`,
       "</details>",
       "</li>",
     ].join(""),

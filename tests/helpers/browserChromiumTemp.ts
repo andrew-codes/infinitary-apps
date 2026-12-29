@@ -24,7 +24,8 @@ import { join } from "node:path";
  * temporary files in the system's own folder whatever TMPDIR says.
  *
  * The run's global setup makes this folder and removes it once every browser
- * has closed, before the scan (./vitestGlobalSetup.ts).
+ * has closed, before the scan (./vitestGlobalSetup.ts; ../e2e/globalSetup.ts for
+ * the browsers a journey opens beside the app).
  */
 export const CHROMIUM_TEMP = "chromium-temp";
 

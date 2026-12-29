@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-welcome-release",
+      "reason": "Repo rule only: this repository's outside intake sender tells a reporter when part of a welcomed issue has shipped, without closing the issue. No app behavior changes."
+    }
+  ]
+}

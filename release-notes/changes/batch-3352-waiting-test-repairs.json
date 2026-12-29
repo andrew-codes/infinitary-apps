@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-3352-waiting-test-repairs",
+      "reason": "Changes only the project's own tests and one page on how they run: a crewmate's retried first prompt is compared whole, the check of which file a running Mac program runs starts a program macOS 15 accepts, and four long tests close their databases as they go, so they no longer fill the check machine's memory. Nothing in the app changes."
+    }
+  ]
+}

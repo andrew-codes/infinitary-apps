@@ -12,6 +12,8 @@ import { KeptRecord, keptText } from "../keptRecord";
  * - `checksum`: the download did not match its published checksum;
  * - `not-staged`: the downloaded archive could not be prepared to replace
  *   this copy (`MacUpdateNotStaged`);
+ * - `no-answer`: the native updater never said whether it could
+ *   (`MacUpdateNoAnswer`);
  * - `other`: none of these, so the words stay the general ones and only the
  *   record says what happened.
  */
@@ -21,6 +23,7 @@ export type MacUpdateFailureKind =
   | "refused"
   | "checksum"
   | "not-staged"
+  | "no-answer"
   | "other";
 
 export type MacUpdateFailure = {
@@ -37,6 +40,12 @@ export type MacUpdateFailure = {
  * since Squirrel's errors carry no code of their own.
  */
 export class MacUpdateNotStaged extends Error {}
+
+/**
+ * Squirrel gave no answer while staging an archive. Another try in the same
+ * run most likely gets none either, so the way on is opening the app again.
+ */
+export class MacUpdateNoAnswer extends Error {}
 
 /** A Chromium network error as Electron's net module words it, such as `net::ERR_CONNECTION_RESET`. */
 const NET_ERROR = /^net::(ERR_[A-Z0-9_]+)/;
@@ -69,6 +78,7 @@ export function macUpdateFailure(error: unknown, received: boolean): MacUpdateFa
       : undefined;
   const coded = code ? { code } : {};
   if (error instanceof MacUpdateNotStaged) return { kind: "not-staged", ...coded };
+  if (error instanceof MacUpdateNoAnswer) return { kind: "no-answer", ...coded };
   if (code === "ERR_CHECKSUM_MISMATCH") return { kind: "checksum", ...coded };
   const status = (error as { statusCode?: unknown }).statusCode;
   if (typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599)
@@ -96,6 +106,8 @@ export function macUpdateFailureWords(failure: MacUpdateFailure, otherwise: stri
       return m.updateDownloadChecksum();
     case "not-staged":
       return m.updateMacNotStaged();
+    case "no-answer":
+      return m.updateMacNoAnswer();
     case "other":
       return otherwise;
   }

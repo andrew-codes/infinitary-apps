@@ -9,6 +9,7 @@ import type { DiskTaskFolders } from "./diskFolders";
 import { READ_VOLUME } from "./diskVolumeProbe";
 import {
   DISCOVERY_STRANDED_LIMIT,
+  DISCOVERY_TIME_LIMIT_MS,
   DISK_RECHECK_MS,
   DiscoveryProbes,
   type DiskDiscovery,
@@ -16,6 +17,7 @@ import {
   DiskVolumeReader,
   type PathReading,
   pathAnswer,
+  threadDiscovery,
 } from "./diskVolumes";
 import { diskPaths } from "./diskWatch";
 
@@ -372,5 +374,68 @@ describe("discovery probes stuck in a read", () => {
       expect(answers?.get(folder)).toMatchObject({ freeBytes: expect.any(Number) });
     }
     expect(sent.slice(1).every((paths) => !paths.includes(stuck))).toBe(true);
+  });
+});
+
+/**
+ * Issue #789: on ARM64 Linux, Electron leaves about two memory mappings behind for each thread
+ * that ends, so a run at rest that started one for each 30-second recheck grew until it crashed.
+ * The time limit's clock is held, so a busy runner's slow thread is never taken for a stuck one.
+ */
+describe("the recheck's kept thread", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reads every later recheck afresh and starts no thread for it", async () => {
+    const home = scratchDir("infinitary-disk-kept-");
+    const later = join(home, "later");
+    const recheck = threadDiscovery();
+    await recheck([home]);
+    const threads = threadCounter();
+    try {
+      const reading = expect.objectContaining({ freeBytes: expect.any(Number) });
+      expect(await recheck([later, home])).toEqual(
+        new Map([
+          [later, null],
+          [home, reading],
+        ]),
+      );
+      mkdirSync(later);
+      expect(await recheck([later, home])).toEqual(
+        new Map([
+          [later, reading],
+          [home, reading],
+        ]),
+      );
+      expect(threads.take()).toBe(0);
+    } finally {
+      threads.stop();
+    }
+  });
+
+  it("gives the recheck after one past its time limit a new thread, then keeps that one", async () => {
+    const home = scratchDir("infinitary-disk-late-");
+    const other = join(home, "other");
+    mkdirSync(other);
+    const recheck = threadDiscovery();
+    await recheck([home]);
+    const threads = threadCounter();
+    try {
+      const late = recheck([home]);
+      // No answer can arrive before this turn ends, as when a mount stops answering.
+      vi.advanceTimersByTime(DISCOVERY_TIME_LIMIT_MS);
+      expect(await late).toEqual(new Map());
+      for (let round = 0; round < 3; round++)
+        expect((await recheck([other]))?.get(other)).toMatchObject({
+          freeBytes: expect.any(Number),
+        });
+      expect(threads.take()).toBe(1);
+    } finally {
+      threads.stop();
+    }
   });
 });

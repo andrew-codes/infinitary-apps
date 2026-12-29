@@ -220,6 +220,9 @@ export class CallPlayback {
     { pieces: { at: number; seconds: number }[]; cutAt?: number }
   >();
 
+  /** `onQuiet` hears each time everything queued has played to its end; speech that was cut says nothing. */
+  constructor(private readonly onQuiet?: () => void) {}
+
   /**
    * Opens the speakers' side of the call and starts the hum, and answers
    * whether the hum reached the sound device within `SPEAKERS_WAIT_MS`;
@@ -298,7 +301,9 @@ export class CallPlayback {
         this.replies.delete(old);
     }
     this.playing.add(source);
-    source.onended = () => this.playing.delete(source);
+    source.onended = () => {
+      if (this.playing.delete(source) && !this.speaking) this.onQuiet?.();
+    };
   }
 
   /** How much of `reply` was heard and how much of its sound came, in seconds; undefined before any came. */

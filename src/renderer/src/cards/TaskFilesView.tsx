@@ -1,3 +1,4 @@
+import { windowFrameText } from "@shared/browserFrames";
 import type { CardFile, SavedCardFiles, TaskFileRef } from "@shared/cardFiles";
 import { taskFileKey } from "@shared/cardFiles";
 import * as m from "@shared/i18n/messages.generated";
@@ -144,7 +145,7 @@ export function TaskFilesView({
                     openPicture({ index, pictures, cardId: group.card.id }, event.currentTarget)
                   }
                 >
-                  <img src={picture.src} alt="" draggable={false} />
+                  <img src={windowFrameText(picture.src)} alt="" draggable={false} />
                 </button>
               ))}
               {group.recordings.map((poster) => (
@@ -175,7 +176,7 @@ export function TaskFilesView({
                     )
                   }
                 >
-                  <img src={poster.src} alt="" draggable={false} />
+                  <img src={windowFrameText(poster.src)} alt="" draggable={false} />
                   <span className="play" aria-hidden="true">
                     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                       <path d="M5 3.5v9l7.5-4.5z" fill="currentColor" />

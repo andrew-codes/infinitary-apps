@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "personal-workspace-watch-split",
+      "reason": "Internal: the personal panel host's watch on its workspace (the folder watch, the clocks that back it up and the source scan) moves to its own file by owner; every behavior, word and test is kept and nothing a person sees changes."
+    }
+  ]
+}

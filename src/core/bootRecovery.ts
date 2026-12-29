@@ -139,6 +139,8 @@ export async function recoverAtBoot(options: {
   sweepRead: Promise<void>;
   now: () => number;
   broadcastEvent: (event: FmEvent) => void;
+  /** Tells the first mate of the unasked stop this start follows; absent after any other end. */
+  tellUnaskedStop?: (() => void) | undefined;
 }): Promise<void> {
   const { supervisor, inbox, now, broadcastEvent } = options;
   if (options.enteredSafeMode) {
@@ -171,6 +173,7 @@ export async function recoverAtBoot(options: {
   // first mate hears it, once per hold (docs/inbox.md, "A turn the app
   // stops under twice").
   supervisor.turns.tellCrashHolds();
+  options.tellUnaskedStop?.();
   void supervisor.watch.sweepInbox(now());
   // Wakes a previous version parked on the retired supervision lane still
   // name real work: hand them to the Firstmate rather than leaving them to

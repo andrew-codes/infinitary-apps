@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "use-on-every-request",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Use on now holds for pictures, videos and work on your other computers",
+      "body": "An account you limit to some projects with Use on is now left out everywhere for the rest. A crewmate on another project no longer makes a picture or a video with that account on your first mate's computer. A task whose models in use are all on accounts limited to other projects now waits and names its project, instead of running on a model you keep under Not in use. A quick question the app asks by itself goes to the next model in use whose account may take the project. Accounts on All projects work as before.",
+      "noPicture": "No screen changes: this is about which account a request uses.",
+      "noDocsSite": "The page on subscriptions already says an account limited to some projects takes no work from the others; this fix makes that hold everywhere.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

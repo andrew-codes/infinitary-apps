@@ -1,7 +1,41 @@
+diff --git a/dist/core/extensions/runner.js b/dist/core/extensions/runner.js
+index f1396e2920bbb72ac8e8f07bf3206a43916973b0..e18e613a14491e12a90d91474135a82a37e3e81f 100644
+--- a/dist/core/extensions/runner.js
++++ b/dist/core/extensions/runner.js	
+@@ -162,6 +162,20 @@ const noOpUIContext = {
+     getToolsExpanded: () => false,
+     setToolsExpanded: () => { },
+ };
++/** Marks a picture the app left in its session file, whose `data` reads it back (`onSavedEntry`). */
++const SAVED_PICTURE = Symbol.for("infinitary.savedPicture");
++/** A copy of the messages, holding the same saved picture blocks: copying one would read it into memory. */
++function cloneMessages(messages) {
++    const isSaved = (block) => typeof block === "object" && block !== null && SAVED_PICTURE in block;
++    return messages.map((message) => {
++        if (!Array.isArray(message.content) || !message.content.some(isSaved))
++            return structuredClone(message);
++        const { content, ...rest } = message;
++        const copied = structuredClone({ ...rest, content: content.map((block) => (isSaved(block) ? null : block)) });
++        copied.content = copied.content.map((block, index) => block ?? content[index]);
++        return copied;
++    });
++}
+ export class ExtensionRunner {
+     extensions;
+     runtime;
+@@ -1020,7 +1034,7 @@ export class ExtensionRunner {
+      */
+     async emitContext(messages) {
+         const ctx = this.createContext();
+-        let currentMessages = structuredClone(messages);
++        let currentMessages = cloneMessages(messages);
+         for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "context")) {
+             for (const handler of handlers) {
+                 try {
 diff --git a/dist/core/model-runtime.js b/dist/core/model-runtime.js
-index e10d046..b551a5e 100644
+index e10d046adfa26f0bfe696bebe409565a5fa3523a..b551a5e170321e310ffb9eade6a257f4d640e98d 100644
 --- a/dist/core/model-runtime.js
-+++ b/dist/core/model-runtime.js
++++ b/dist/core/model-runtime.js	
 @@ -187,9 +187,24 @@ export class ModelRuntime {
          this.snapshot = {
              ...this.snapshot,
@@ -45,3 +79,164 @@ index e10d046..b551a5e 100644
          };
      }
      registerProvider(providerId, config) {
+diff --git a/dist/core/session-manager.d.ts b/dist/core/session-manager.d.ts
+index 36dd4d1f6dbf758f241c0a95d676c4418be7e9ab..fb5a77b647b1abaa7edc982153e2e8e6fbbd642e 100644
+--- a/dist/core/session-manager.d.ts
++++ b/dist/core/session-manager.d.ts	
+@@ -215,6 +215,15 @@ export declare function findMostRecentSession(sessionDir: string, cwd?: string):
+ export type SessionListProgress = (loaded: number, total: number, 
+ /** Sessions loaded so far, sorted by activity. Present on periodic updates. */
+ partialSessions?: readonly SessionInfo[]) => void;
++/** An entry its session file holds: `line` starts at byte `offset`. */
++export interface SavedEntry {
++    entry: FileEntry;
++    file: string;
++    line: string | Buffer;
++    offset: number;
++}
++/** Hears of each entry once its session file holds it, loaded or appended. */
++export declare function onSavedEntry(listener: ((saved: SavedEntry) => void) | undefined): void;
+ /**
+  * Manages conversation sessions as append-only trees stored in JSONL files.
+  *
+diff --git a/dist/core/session-manager.js b/dist/core/session-manager.js
+index af9485d5f5c231c3e685695e58bfbef852b8bb66..4afe1e732712f8aba9314429407c96159d635888 100644
+--- a/dist/core/session-manager.js
++++ b/dist/core/session-manager.js	
+@@ -313,6 +313,16 @@ class SessionHeaderScanLimitError extends Error {
+         this.name = "SessionHeaderScanLimitError";
+     }
+ }
++let savedEntryListener;
++/**
++ * Hears of each entry once its session file holds it, loaded or appended: `{ entry, file, line, offset }`, `line` the
++ * file's own bytes or the text just written and `offset` the byte it starts at.
++ * The listener may leave parts of the entry in the file and read them back from there. A session of an older version
++ * is loaded unheard, since its file is about to be written again.
++ */
++export function onSavedEntry(listener) {
++    savedEntryListener = listener;
++}
+ function parseSessionEntryLine(line) {
+     if (!line.trim())
+         return null;
+@@ -330,33 +340,42 @@ export function loadEntriesFromFile(filePath) {
+     if (!existsSync(resolvedFilePath))
+         return [];
+     const entries = [];
+-    let pending = "";
++    // The line being read, as the bytes read of it so far, and where in the file it starts.
++    let pending = [];
++    let lineOffset = 0;
++    const take = () => {
++        const line = pending.length === 1 ? pending[0] : Buffer.concat(pending);
++        const entry = parseSessionEntryLine(line.toString("utf8"));
++        if (entry) {
++            entries.push(entry);
++            if (entries[0].type === "session" && entries[0].version >= CURRENT_SESSION_VERSION)
++                savedEntryListener?.({ entry, file: resolvedFilePath, line, offset: lineOffset });
++        }
++        return line.length;
++    };
+     const fd = openSync(resolvedFilePath, "r");
+     try {
+-        const decoder = new StringDecoder("utf8");
+-        const buffer = Buffer.allocUnsafe(SESSION_READ_BUFFER_SIZE);
+         while (true) {
++            const buffer = Buffer.allocUnsafe(SESSION_READ_BUFFER_SIZE);
+             const bytesRead = readSync(fd, buffer, 0, buffer.length, null);
+             if (bytesRead === 0)
+                 break;
+-            const text = decoder.write(buffer.subarray(0, bytesRead));
+-            // Only the new text is scanned, so a line longer than the read buffer is not rescanned per read.
++            const read = buffer.subarray(0, bytesRead);
++            // Only the new bytes are scanned, so a line longer than the read buffer is not rescanned per read.
+             let lineStart = 0;
+-            let newlineIndex = text.indexOf("\n", lineStart);
++            let newlineIndex = read.indexOf(10, lineStart);
+             while (newlineIndex !== -1) {
+-                const entry = parseSessionEntryLine(pending + text.slice(lineStart, newlineIndex));
+-                if (entry)
+-                    entries.push(entry);
+-                pending = "";
++                pending.push(read.subarray(lineStart, newlineIndex));
++                lineOffset += take() + 1;
++                pending = [];
+                 lineStart = newlineIndex + 1;
+-                newlineIndex = text.indexOf("\n", lineStart);
++                newlineIndex = read.indexOf(10, lineStart);
+             }
+-            pending += text.slice(lineStart);
++            if (lineStart < read.length)
++                pending.push(read.subarray(lineStart));
+         }
+-        pending += decoder.end();
+-        const finalEntry = parseSessionEntryLine(pending);
+-        if (finalEntry)
+-            entries.push(finalEntry);
++        if (pending.length > 0)
++            take();
+     }
+     finally {
+         closeSync(fd);
+@@ -368,7 +387,7 @@ export function loadEntriesFromFile(filePath) {
+     if (header.type !== "session" || typeof header.id !== "string") {
+         return [];
+     }
+-    if (pending)
++    if (pending.length > 0)
+         appendFileSync(resolvedFilePath, "\n");
+     return entries;
+ }
+@@ -829,8 +848,12 @@ export class SessionManager {
+             mkdirSync(dirname(this.sessionFile), { recursive: true });
+             const fd = openSync(this.sessionFile, "wx");
+             try {
++                let offset = 0;
+                 for (const e of this.fileEntries) {
+-                    writeFileSync(fd, `${JSON.stringify(e)}\n`);
++                    const line = `${JSON.stringify(e)}\n`;
++                    writeFileSync(fd, line);
++                    savedEntryListener?.({ entry: e, file: this.sessionFile, line, offset });
++                    offset += Buffer.byteLength(line);
+                 }
+             }
+             finally {
+@@ -839,7 +862,10 @@ export class SessionManager {
+             this.flushed = true;
+         }
+         else {
+-            appendFileSync(this.sessionFile, `${JSON.stringify(entry)}\n`);
++            const line = `${JSON.stringify(entry)}\n`;
++            const offset = existsSync(this.sessionFile) ? statSync(this.sessionFile).size : 0;
++            appendFileSync(this.sessionFile, line);
++            savedEntryListener?.({ entry, file: this.sessionFile, line, offset });
+         }
+     }
+     _appendEntry(entry) {
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index d5974722c7dad52f9ac83664a43dfc5f06848d3b..0ea83d50bc3218508fe2e110351251127edf6554 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts	
+@@ -18,7 +18,7 @@ export { DefaultPackageManager } from "./core/package-manager.ts";
+ export type { ResourceCollision, ResourceDiagnostic, ResourceLoader } from "./core/resource-loader.ts";
+ export { DefaultResourceLoader, loadProjectContextFiles } from "./core/resource-loader.ts";
+ export { AgentSessionRuntime, type AgentSessionRuntimeDiagnostic, type AgentSessionServices, type CreateAgentSessionFromServicesOptions, type CreateAgentSessionOptions, type CreateAgentSessionResult, type CreateAgentSessionRuntimeFactory, type CreateAgentSessionRuntimeResult, type CreateAgentSessionServicesOptions, createAgentSession, createAgentSessionFromServices, createAgentSessionRuntime, createAgentSessionServices, createBashTool, createCodingTools, createEditTool, createFindTool, createGrepTool, createLsTool, createPowerShellTool, createReadOnlyTools, createReadTool, createWriteTool, type PromptTemplate, } from "./core/sdk.ts";
+-export { type BranchSummaryEntry, buildContextEntries, buildSessionContext, buildSessionProjection, type CompactionEntry, type ContextEditableContent, type ContextEditEntry, CURRENT_SESSION_VERSION, type CustomEntry, type CustomMessageEntry, type FileEntry, getLatestCompactionEntry, type ModelChangeEntry, migrateSessionEntries, type NewSessionOptions, type ProjectedSessionEntry, parseSessionEntries, type SessionContext, type SessionEntry, type SessionEntryBase, type SessionHeader, type SessionInfo, type SessionInfoEntry, SessionManager, type SessionMessageEntry, type SessionProjection, type SessionTreeNode, sessionEntryToContextMessages, type ThinkingLevelChangeEntry, } from "./core/session-manager.ts";
++export { type BranchSummaryEntry, buildContextEntries, buildSessionContext, buildSessionProjection, type CompactionEntry, type ContextEditableContent, type ContextEditEntry, CURRENT_SESSION_VERSION, type CustomEntry, type CustomMessageEntry, type FileEntry, getLatestCompactionEntry, type ModelChangeEntry, migrateSessionEntries, type NewSessionOptions, onSavedEntry, type ProjectedSessionEntry, parseSessionEntries, type SessionContext, type SessionEntry, type SessionEntryBase, type SessionHeader, type SessionInfo, type SessionInfoEntry, SessionManager, type SessionMessageEntry, type SessionProjection, type SessionTreeNode, sessionEntryToContextMessages, type ThinkingLevelChangeEntry, } from "./core/session-manager.ts";
+ export { type CacheWarmingMode, type CompactionModelOverride, type CompactionSettings, type DefaultProjectTrust, type FullscreenExitOutput, type ImageSettings, type PackageSource, type QuietStartup, type RetrySettings, SettingsManager, type SettingsManagerCreateOptions, type TuiMode, } from "./core/settings-manager.ts";
+ export { formatSkillsForPrompt, type LoadSkillsFromDirOptions, type LoadSkillsResult, loadSkills, loadSkillsFromDir, type Skill, type SkillFrontmatter, } from "./core/skills.ts";
+ export { createSyntheticSourceInfo } from "./core/source-info.ts";
+diff --git a/dist/index.js b/dist/index.js
+index 592c645290d721f2d9ac5b854a1c2b4e9db069eb..dd34f4629ede05c1526430605880b42c581ef9df 100644
+--- a/dist/index.js
++++ b/dist/index.js	
+@@ -20,7 +20,7 @@ export { AgentSessionRuntime,
+ createAgentSession, createAgentSessionFromServices, createAgentSessionRuntime, createAgentSessionServices, createBashTool, 
+ // Tool factories (for custom cwd)
+ createCodingTools, createEditTool, createFindTool, createGrepTool, createLsTool, createPowerShellTool, createReadOnlyTools, createReadTool, createWriteTool, } from "./core/sdk.js";
+-export { buildContextEntries, buildSessionContext, buildSessionProjection, CURRENT_SESSION_VERSION, getLatestCompactionEntry, migrateSessionEntries, parseSessionEntries, SessionManager, sessionEntryToContextMessages, } from "./core/session-manager.js";
++export { buildContextEntries, buildSessionContext, buildSessionProjection, CURRENT_SESSION_VERSION, getLatestCompactionEntry, migrateSessionEntries, onSavedEntry, parseSessionEntries, SessionManager, sessionEntryToContextMessages, } from "./core/session-manager.js";
+ export { SettingsManager, } from "./core/settings-manager.js";
+ // Skills
+ export { formatSkillsForPrompt, loadSkills, loadSkillsFromDir, } from "./core/skills.js";

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batches-branch-and-places-split",
+      "reason": "Internal: the batch writer hands three owners their own files (the batch's branch where the project lives, a change's place in the line, and what a batch reads of its changes' tasks), with the same behavior and the same tests; nothing a person sees changes."
+    }
+  ]
+}

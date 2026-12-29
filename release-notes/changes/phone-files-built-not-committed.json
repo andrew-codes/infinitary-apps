@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-files-built-not-committed",
+      "reason": "Repo rule: the iPhone and Android apps' generated files are written by install and by every phone build instead of committed; the apps build from the same content, so nothing people see changes."
+    }
+  ]
+}

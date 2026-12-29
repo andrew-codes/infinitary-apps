@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "card-private-site-links",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "Cards open your private sites over plain http",
+      "body": "A link in a card or its thread to a site on your Private sites list now opens in your browser over http too, such as a preview another of your computers serves at http://macbook:8300/ once macbook is listed. It works on your computers, iPhone, iPad and Android device, and a site you remove stops opening at once. An address written as numbers still stays as words.",
+      "picture": {
+        "dark": "card-private-site-links-dark.webp",
+        "light": "card-private-site-links-light.webp",
+        "alt": "A crewmate's card saying the preview is up, with http://macbook:8300/ underlined as a link in its body and in its thread."
+      },
+      "docsSite": ["cards-and-decisions", "the-crews-browser", "integrations", "glossary"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

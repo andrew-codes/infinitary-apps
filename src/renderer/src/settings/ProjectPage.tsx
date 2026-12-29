@@ -65,6 +65,7 @@ import {
 } from "./projectsWords";
 import { RemoveProject } from "./RemoveProject";
 import { RowTitle } from "./RowTitle";
+import { ProjectRunsIn } from "./RunsIn";
 import { RunsOnControl, runsOnDescription } from "./RunsOn";
 import { ROW_GAP, SETTINGS_TOP_PAD_PX, SettingError } from "./settingRows";
 
@@ -796,6 +797,20 @@ function RepositorySettings({
           )
         }
       />
+      {!personal && repo.mergeNotes !== undefined && (
+        <PolicyRow
+          title={m.settingsProjectsMergeNotes()}
+          note={m.settingsProjectsMergeNotesDescription()}
+          wrapsBesideControl
+          control={
+            <Switch
+              checked={repo.mergeNotes}
+              aria-label={m.settingsProjectsMergeNotes()}
+              onChange={(mergeNotes) => onPatch({ mergeNotes })}
+            />
+          }
+        />
+      )}
       {!personal && repo.decisionCards !== undefined && (
         <PolicyRow
           title={DECISION_CARDS_WORDS.title}
@@ -843,6 +858,8 @@ function RepositorySettings({
     </>
   );
   const costLimit = !personal && repo.costLimit !== undefined;
+  // A home from before containers sends no value, and would refuse one.
+  const runsIn = !personal && repo.runsIn !== undefined;
   const tasks = (
     <>
       {computers && (
@@ -859,6 +876,19 @@ function RepositorySettings({
         />
       )}
       <SettingError error={runsOnError} surface="runs-on" />
+      {runsIn && (
+        <PolicyRow
+          title={m.settingsProjectsRunsIn()}
+          note={m.settingsProjectsRunsInDescription()}
+          control={
+            <ProjectRunsIn
+              repo={repo}
+              computers={computers}
+              onChoose={(runsIn) => onPatch({ runsIn })}
+            />
+          }
+        />
+      )}
       {costLimit && repo.costLimit !== undefined && (
         <PolicyRow
           title={PROJECT_COST_WORDS.title}
@@ -887,7 +917,7 @@ function RepositorySettings({
     <>
       <GroupLabel>{m.settingsProjectsChangesLabel()}</GroupLabel>
       {changes}
-      {(computers || costLimit || runsOnError || projectRows) && (
+      {(computers || runsIn || costLimit || runsOnError || projectRows) && (
         <>
           <GroupLabel>{m.settingsProjectsTasksLabel()}</GroupLabel>
           {tasks}
@@ -1084,7 +1114,7 @@ function ProjectDetails({ repo, withName }: { repo: RepoView; withName: boolean 
               fontSize: "var(--text-base)",
               color: "var(--fg-1)",
               background: "var(--surface-input)",
-              border: "1px solid var(--line-1)",
+              border: "1px solid var(--field-line, var(--line-1))",
               borderRadius: "var(--radius-m)",
               padding: "9px 14px",
               resize: "vertical",

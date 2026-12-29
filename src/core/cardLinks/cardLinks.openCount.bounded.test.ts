@@ -22,12 +22,15 @@ import { ShareServiceClient } from "./shareService";
 
 /**
  * INF-17263, from the captain's ask "can we grandfather my own first mate instance in, to have unlimited card shares?"
- * and docs/card-links.md, "The allowance". The rule: the app holds no count of open links exactly while the newest
- * answer about a new link said there is none and the first week is over; a number, an answer without the field or a
- * refusal for too many open links puts its own count back; any other refusal, an unreachable service or a restart
- * changes nothing. Bounded check: every sequence of up to three of the nine events below and one more Create link, from
- * each start, on the real `CardLinks` and `CardLinkStore` against the service's stand-in over HTTP. After every event
- * the allowance shown, the answer to the press and whether anything was sent must be what the rule says.
+ * and docs/card-links.md, "The allowance"; INF-18940, from the captain's words "unlimited plan means there's no
+ * first-week limit either". The rule: the app holds no count of open links and no first week exactly while the newest
+ * answer about a new link said there is no count; a number, an answer without the field or a refusal for too many open
+ * links puts its own allowance back; any other refusal, an unreachable service or a restart changes nothing. While it
+ * holds a count, it refuses a new link by itself only at the free ten: past the first week's three the service is asked,
+ * and a link asks for no more days than the allowance shown. Bounded check: every sequence of up to three of the nine
+ * events below and one more Create link, from each start, on the real `CardLinks` and `CardLinkStore` against the
+ * service's stand-in over HTTP. After every event the allowance shown, the answer to the press and the days each request
+ * asked for must be what the rule says.
  */
 
 /** What the service answers a Create link that reaches it. */
@@ -57,6 +60,16 @@ const STARTS = {
     open: CARD_LINK_FIRST_WEEK.links - 1,
     firstLinkAge: CARD_LINK_FIRST_WEEK.lengthMs - HOUR,
     lifted: false,
+  },
+  "the first week's last hour, at its number": {
+    open: CARD_LINK_FIRST_WEEK.links,
+    firstLinkAge: CARD_LINK_FIRST_WEEK.lengthMs - HOUR,
+    lifted: false,
+  },
+  "the first week's last hour, at the free number with the count lifted": {
+    open: CARD_LINK_ALLOWANCE.links,
+    firstLinkAge: CARD_LINK_FIRST_WEEK.lengthMs - HOUR,
+    lifted: true,
   },
   "after the week, one link under the number": {
     open: CARD_LINK_ALLOWANCE.links - 1,
@@ -89,7 +102,7 @@ const CARD: Card = cardSchema.parse({
   createdAt: Date.parse("2026-12-10T18:00:00Z"),
   taskId: "9e2a781e",
 });
-const CHOICES: ShareChoices = { show: [], hide: [], leaveOut: [], days: 7 };
+const CHOICES: ShareChoices = { show: [], hide: [], leaveOut: [], days: CARD_LINK_ALLOWANCE.days };
 const LOOK: ShareLook = { style: "body { margin: 0; color: var(--fg-1); }", language: "en" };
 
 const standIn = new ShareStandIn();
@@ -135,30 +148,29 @@ class Rule {
   }
 
   allowance(): Omit<CardLinkAllowance, "grows"> {
-    const { links, days } = this.weekOver ? CARD_LINK_ALLOWANCE : CARD_LINK_FIRST_WEEK;
-    return { inUse: this.open, links, days, ...(this.uncounted() ? { unlimited: true } : {}) };
+    const { links, days } =
+      this.lifted || this.weekOver ? CARD_LINK_ALLOWANCE : CARD_LINK_FIRST_WEEK;
+    return { inUse: this.open, links, days, ...(this.lifted ? { unlimited: true } : {}) };
   }
 
-  private uncounted(): boolean {
-    return this.weekOver && this.lifted;
-  }
-
-  press(answer: Answer): { result: string; sent: number } {
-    if (!this.uncounted() && this.open >= this.allowance().links)
-      return { result: "open-links", sent: 0 };
+  /** `sent` is the days each request for a new link asked for. */
+  press(answer: Answer): { result: string; sent: number[] } {
+    if (!this.lifted && this.open >= CARD_LINK_ALLOWANCE.links)
+      return { result: "open-links", sent: [] };
+    const sent = [this.allowance().days];
     if (answer === "too-many-open") {
       this.lifted = false;
-      return { result: "open-links", sent: 1 };
+      return { result: "open-links", sent };
     }
-    if (answer === "too-many-an-hour") return { result: "too-many", sent: 1 };
-    if (answer === "no-answer") return { result: "unreachable", sent: 1 };
+    if (answer === "too-many-an-hour") return { result: "too-many", sent };
+    if (answer === "no-answer") return { result: "unreachable", sent };
     this.open += 1;
     this.lifted = answer === "no-count";
-    return { result: "made", sent: 1 };
+    return { result: "made", sent };
   }
 }
 
-/** Runs one sequence and counts the presses made past the app's own number, and the ones the app itself refused at it. */
+/** Runs one sequence and counts the presses made past the number shown, and the ones the app itself refused. */
 async function check(
   start: Start,
   events: readonly Event[],
@@ -167,7 +179,7 @@ async function check(
   db.exec("DELETE FROM card_links; DELETE FROM card_link_fingerprint;");
   let clock = Date.now();
   let answer: Answer = "no-count";
-  let sent = 0;
+  let sent: number[] = [];
   let past = 0;
   let held = 0;
   const store = new CardLinkStore(db);
@@ -189,6 +201,7 @@ async function check(
       expiresAt: clock + 6 * 24 * HOUR,
       version: 1,
       showDecision: false,
+      preview: "none",
       decided: null,
       decidePending: false,
     });
@@ -199,7 +212,7 @@ async function check(
     });
   const fetcher: typeof fetch = async (input, init) => {
     if (init?.method !== "POST" || !String(input).endsWith("/v1/links")) return fetch(input, init);
-    sent += 1;
+    sent.push(Number(new Headers(init.headers).get("Share-Days")));
     if (answer === "no-answer") throw new TypeError("fetch failed");
     if (answer === "too-many-open") return refusal("open-links");
     if (answer === "too-many-an-hour") return refusal("links-per-hour");
@@ -234,25 +247,23 @@ async function check(
       rule.weekOver = true;
     } else if (event === "end-a-link") {
       const newest = store.open(clock)[0];
-      // The first week's start has two links, which three ends run out of.
+      // The first start has two links, which three ends run out of.
       if (newest) {
         expect(await links.end(newest.id), where).toMatchObject({ ok: true });
         rule.open -= 1;
       }
     } else {
       answer = event;
-      const before = sent;
+      sent = [];
       const cardId = `card-${presses++}`;
       const preview = links.preview(cardId, CHOICES, LOOK);
       if (!preview.ok) throw new Error(`${where}: preview refused: ${preview.refusal}`);
       const atNumber = rule.open >= rule.allowance().links;
       const made = await links.create(cardId, CHOICES, { ...LOOK, seen: preview.preview.digest });
       const expected = rule.press(event);
-      expect({ result: made.ok ? "made" : made.refusal, sent: sent - before }, where).toEqual(
-        expected,
-      );
+      expect({ result: made.ok ? "made" : made.refusal, sent }, where).toEqual(expected);
       if (atNumber && expected.result === "made") past += 1;
-      if (expected.sent === 0) held += 1;
+      if (expected.sent.length === 0) held += 1;
     }
     const { grows: _grows, ...shown } = links.view().allowance;
     expect(shown, `${where}, after ${event}`).toEqual(rule.allowance());
@@ -274,11 +285,11 @@ describe("the app's own count of open links", () => {
           held += seen.held;
           checked += 1;
         }
-      // 1 + 9 + 9² + 9³ sequences, counted so a narrowed loop fails; every start saw the app refuse at its number, and
-      // only the starts after the first week come near enough to ten links to pass it.
+      // 1 + 9 + 9² + 9³ sequences, counted so a narrowed loop fails; every start saw a link made past the number
+      // shown, and only the starts near ten links saw the app itself refuse one.
       expect(checked).toBe(1 + 9 + 81 + 729);
-      expect(held).toBeGreaterThan(0);
-      expect(past > 0).toBe(start.firstLinkAge >= CARD_LINK_FIRST_WEEK.lengthMs);
+      expect(past).toBeGreaterThan(0);
+      expect(held > 0).toBe(start.open >= CARD_LINK_ALLOWANCE.links - 1);
     },
     240_000,
   );

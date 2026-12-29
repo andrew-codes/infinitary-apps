@@ -184,3 +184,32 @@ it("answers a history with nothing in it, a limit beside an offset, and a next i
   expect((await tool.run({ next })).text).toBe(LIST_PAGING_RESTART);
   expect(await read({ next })).toBe(LIST_PAGING_RESTART);
 });
+
+// INF-17524: one agent's read of a history of megabytes held the main thread, which every window
+// and phone waits on, for as long as measuring and writing the whole of it took.
+it("gives the turn back at least every eight entries of a long history, at a millisecond an entry", async () => {
+  const entries = 400;
+  const tool = toolOver(
+    Array.from({ length: entries }, (_, index) => report(index + 1, 90)),
+    "timeline",
+  );
+  let elapsed = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => ++elapsed);
+  const turnsDuring = async (read: Promise<unknown>) => {
+    let turns = 0;
+    let reading = true;
+    const beat = () => {
+      turns++;
+      if (reading) setImmediate(beat);
+    };
+    setImmediate(beat);
+    await read;
+    reading = false;
+    return turns;
+  };
+  for (const asked of [{}, { limit: 100 }, { offset: 1 }]) {
+    const turns = await turnsDuring(tool.run({ key: "INF-88", field: "timeline", ...asked }));
+    expect(turns, JSON.stringify(asked)).toBeGreaterThanOrEqual(entries / 8);
+  }
+  clock.mockRestore();
+});

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "long-first-mate-conversation",
+      "kind": "fix",
+      "area": "firstmate",
+      "title": "A long first mate conversation no longer stops its replies",
+      "body": "Infinitary now reads a Claude conversation's saved history a piece at a time and no longer keeps its words in memory. Before, a first mate conversation that had grown very long could stop the first mate from answering, and took a great deal of memory each time Infinitary started.",
+      "noPicture": "Nothing on screen changes; the app keeps less in memory.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

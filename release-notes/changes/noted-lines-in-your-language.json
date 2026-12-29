@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "noted-lines-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Activity's Noted lines follow your language",
+      "body": "In Activity, most lines that open with \"Noted:\" now read wholly in the app's language, such as that a task moved to another computer, that a merge sent earlier went in, or that you changed a task's reasoning. The iPhone and Android apps show them in their language too. A few still say what they note in English. Before, only the word \"Noted\" was translated in nearly all of them.",
+      "noPicture": "Only the words of Activity lines change; no layout changes.",
+      "noDocsSite": "No docs site page lists the lines Activity notes about a task or says which language they are in.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

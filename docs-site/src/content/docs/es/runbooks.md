@@ -65,7 +65,8 @@ Siete empiezan desactivados hasta que los activas: **Batched pull requests**, **
   Cada respuesta o cierre espera tu clic, salvo que lo hayas permitido.
   También define qué puede proponer un tripulante que lee una incidencia y las opciones que te da su tarjeta, como **Dar la bienvenida a una solicitud de incorporación de cambios** en una idea: no se anota nada, y el tripulante pide responder, a la manera del proyecto, que una solicitud de incorporación de cambios es bienvenida.
   Consulta [Un paso que espera al trabajo](/es/tasks-and-crewmates/#a-step-that-waits-on-work).
-- **Heartbeat**: cuando un trabajo empieza a esperar sin nada que lo mencione, o tras un largo rato de calma, tu primer oficial revisa el trabajo en espera, lo hace avanzar o te pregunta una vez.
+- **Heartbeat**: cuando un trabajo empezado no avanza de verdad durante 2 horas, o tras un largo rato de calma, tu primer oficial mira qué lo frena, lo hace avanzar o te pregunta una vez.
+  Vuelve a mirarlo cada vez que esa espera se duplica, y nunca menciona un trabajo que aplazaste salvo que algo haya cambiado en él.
   Trae una automatización que puedes pausar en Configuración → **Automatización**, y desactivar el manual la quita.
 - **Self-improvement**: revisiones de cómo fue tu trabajo que proponen cambios en tu configuración, cada una en una tarjeta donde eliges qué pasa con cada hallazgo.
   Trae una revisión semanal de la tripulación los lunes por la mañana, y una tarjeta de planificación donde tu primer oficial ofrece a cada uno de tus proyectos de código una revisión de desarrollo, una revisión de arquitectura y un mantenimiento del backlog, cada uno en su propio día laborable.
@@ -81,6 +82,8 @@ Siete empiezan desactivados hasta que los activas: **Batched pull requests**, **
   Consulta [Migrar desde kunchenguid/firstmate](/es/from-firstmate/).
 - **Feedback**: escribe `/feedback` y unas palabras en cualquier cuadro de mensaje, y un tripulante redacta una incidencia para el creador de Infinitary que tú lees y publicas.
   Lleva datos sobre la app y tu sistema, nunca tus nombres, rutas ni proyectos.
+- **Compartir**: pulsa **Compartir** en un panel o manual que hiciste, o pídeselo a tu primer oficial, y un tripulante lo prepara para que cualquiera pueda agregarlo.
+  Una tarjeta muestra cada archivo y la ficha tal como serán públicos, y no se envía nada antes de que pulses **Compartir públicamente**.
 - **Advanced architecture**: traza un mapa de las partes de un proyecto y de cómo se conectan, y muestra lo que un cambio mueve en ese mapa.
   Es un experimento.
 - **Formal verification**: cuando un cambio crea o modifica una regla que debe cumplirse en todos los casos, como quién puede hacer qué o en qué orden pueden ocurrir las cosas, un tripulante comprueba esa regla contra el código real de tu proyecto, con el método más fuerte que encaje: una demostración, una comprobación de cada orden de eventos o de cada caso hasta un límite, o si no en muchos casos generados, y su tarjeta de fusión nombra la regla, cómo se comprobó y qué quedó sin comprobar.
@@ -144,6 +147,7 @@ Pide a tu primer oficial que agregue un manual desde una dirección web o una ca
 
 También puedes pedir uno de la lista pública de manuales que la gente comparte, como «Busca un manual para notas de standup».
 Tu primer oficial te ofrece lo que encuentra, y la tarjeta nombra entonces la cuenta de GitHub del autor y la versión de la lista.
+Configuración → **Comunidad** muestra la misma lista, con **Agregar** junto a cada uno.
 
 No se agrega nada hasta que respondes su tarjeta, titulada con el nombre del manual, como «¿Agregar Release notes?».
 La tarjeta nombra de dónde viene el manual, quién lo hizo, a qué llega y cualquier manual incluido que desactiva.
@@ -152,9 +156,9 @@ La tarjeta nombra de dónde viene el manual, quién lo hizo, a qué llega y cual
 - **No agregar** lo rechaza y borra lo que se obtuvo.
 
 Una tarjeta que apartas deja la oferta en espera.
-Una actualización de un manual agregado vuelve a preguntarte en el mismo tipo de tarjeta.
+Una actualización de un manual agregado vuelve a preguntarte, y [Actualizar o quitar lo que agregaste](/es/panels/#update-or-remove-what-you-added) dice cómo te enteras.
 
-Para quitar un manual agregado, pide a tu primer oficial que lo quite por su nombre.
+Para quitar un manual agregado, pulsa **Quitar** en su fila en **Configuración**, **Manuales**, o pide a tu primer oficial que lo quite por su nombre.
 Un manual incluido que desactivó se queda desactivado hasta que lo vuelvas a activar.
 
 Solo un manual incluido o uno tuyo trae automatizaciones, así que un manual agregado o un manual de un proyecto que las contenga muestra por qué, sin interruptor, y no guía a nadie.

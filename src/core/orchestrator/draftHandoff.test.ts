@@ -5,7 +5,7 @@ import { whichOf } from "../forge/forge";
 import { TaskService } from "../tasks/taskService";
 import { seedProject } from "../workspace/seedProject";
 import { createChangeDelivery } from "./changeDelivery";
-import { CHECK_WATCH_FAST_READS } from "./checkWatch";
+import { CHECK_WATCH_SLOW_MS, CHECK_WATCH_WHOLE_AFTER_MS } from "./checkWatch";
 
 // The approved review-only handoff: send once for the offered draft, never mint merge permission.
 // These are the adverse event orders from the design check, including a push during the ready write.
@@ -159,7 +159,8 @@ describe("the task's untracked draft sends only for review", () => {
   it("reads the full pending draft to discover a handoff, not on every watch tick", async () => {
     const h = fixture();
     h.forge.states = ["skipped"];
-    const watch = { head: h.forge.change!.headSha, since: 100, nextAt: 100, tries: 0 };
+    const now = Date.now();
+    const watch = { head: h.forge.change!.headSha, since: now, nextAt: now, tries: 0 };
     h.tasks.delivery.recordChangeEvidence(id, { ciWatch: watch });
     await h.service.checks.readWatched(id);
     expect(h.delivery().draftHandoff?.draft).toBe(true);
@@ -169,7 +170,8 @@ describe("the task's untracked draft sends only for review", () => {
     expect(h.delivery().draftHandoff?.asks).toBeUndefined();
     h.forge.asks = [{ name: "bob" }];
     h.tasks.delivery.recordChangeEvidence(id, {
-      ciWatch: { ...watch, tries: CHECK_WATCH_FAST_READS },
+      ciAt: now - CHECK_WATCH_SLOW_MS,
+      ciWatch: { ...watch, since: now - CHECK_WATCH_WHOLE_AFTER_MS },
     });
     await h.service.checks.readWatched(id);
     expect(h.delivery().draftHandoff?.asks).toEqual([{ name: "bob" }]);

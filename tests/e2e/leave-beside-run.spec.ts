@@ -7,6 +7,7 @@ import { runLabelOf } from "../../src/shared/codeNames";
 import { scratchDir } from "../helpers/scratchDirs";
 import { launchApp } from "./launch";
 import { startMockProvider } from "./mockProvider";
+import { joinByLink } from "./replacedPage";
 import {
   afterStandIn,
   type ServiceManagerStandIn,
@@ -108,9 +109,7 @@ test("Leave after joining from beside the command starts the app again, which st
         const invite = await pro.page.evaluate(() =>
           window.infinitary.devices.invite({ kind: "mac" }),
         );
-        await page.evaluate((link) => {
-          void window.infinitary.devices.join(link);
-        }, invite.link);
+        await joinByLink(page, invite.link);
         await expect(shownCard(page, OTHER_CARD)).toBeVisible({ timeout: 60_000 });
         await expect.poll(() => manager.running(LABEL), { timeout: 30_000 }).toBe(false);
       });

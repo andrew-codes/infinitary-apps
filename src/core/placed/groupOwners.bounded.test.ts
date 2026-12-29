@@ -396,6 +396,7 @@ describe("whose process group a run is", () => {
           const { line, holds, signals, saved: kept } = open([saved], rows, jobs);
           if (cancelled === "after it") {
             line.observe(reading, rows);
+            await line.written();
             expect(kept()[0]?.launch, named).toEqual(launch);
           }
           const cancel = line.forTask("task-a").cancel(saved.id);

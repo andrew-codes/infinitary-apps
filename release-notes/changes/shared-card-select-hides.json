@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "shared-card-select-hides",
+      "kind": "fix",
+      "area": "cards",
+      "title": "A shared card's question no longer shows a dropdown that counts no vote",
+      "body": "On the page a shared card's link opens, a question asked as a dropdown with words beside it showed the dropdown above its option buttons, and picking in the dropdown counted no vote. The page now shows only the buttons, which count the vote.",
+      "noPicture": "The dropdown is simply gone from above the option buttons, which look as before.",
+      "noDocsSite": "The shared card page already says a person votes on the card's options; this fix removes a dropdown that never voted.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

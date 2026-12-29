@@ -1,12 +1,13 @@
 import { formatTime } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
-import { checksUpdates, type UpdateStatus } from "@shared/update";
+import { checksUpdates, nothingNewerWords, type UpdateStatus } from "@shared/update";
 import {
   UPDATE_NOTICES,
   UPDATE_PROBLEMS,
   UPDATE_STEP_WORDS,
   UPDATE_WORDS,
   UPDATE_WORK_WORDS,
+  updateWorded,
 } from "@shared/updateWords";
 
 /**
@@ -78,7 +79,10 @@ export type UpdateStepPresses = {
   now: number;
 };
 
-const releasesPage: UpdateStepButton = { action: "release", label: UPDATE_WORDS.releasesPage };
+const releasesPage = (): UpdateStepButton => ({
+  action: "release",
+  label: UPDATE_WORDS.releasesPage,
+});
 
 /**
  * A copy run from source has no releases page: the way on after a failed
@@ -92,8 +96,9 @@ export function updateStep(
   pressed: UpdateStepPresses,
 ): UpdateStep | null {
   if (!status) return null;
+  const statusProblem = status.problem === undefined ? null : updateWorded(status.problem);
   if (!checksUpdates(status))
-    return { state: "unknown", line: status.problem ?? null, problem: true, primary: releasesPage };
+    return { state: "unknown", line: statusProblem, problem: true, primary: releasesPage() };
   const install = status.install;
   const installLabel = install?.restarts ? UPDATE_WORDS.restart : m.shellUpdateInstall();
   if (status.work?.state === "saving")
@@ -130,7 +135,7 @@ export function updateStep(
       percent: status.percent ?? 0,
       primary: { action: "install", label: installLabel, pending: UPDATE_WORDS.downloading },
     };
-  const problem = pressed.problem ?? status.problem ?? null;
+  const problem = pressed.problem === null ? statusProblem : updateWorded(pressed.problem);
   if (status.phase === "ready")
     return {
       state: "ready",
@@ -160,16 +165,16 @@ export function updateStep(
   if (status.problem === UPDATE_PROBLEMS.checkFailed)
     return {
       state: "check-failed",
-      line: UPDATE_PROBLEMS.checkFailed,
+      line: updateWorded(UPDATE_PROBLEMS.checkFailed),
       problem: true,
       primary: { action: "check", label: UPDATE_WORDS.retry, disabled: pressed.busy },
-      ...(fromSource(status) ? {} : { secondary: releasesPage }),
+      ...(fromSource(status) ? {} : { secondary: releasesPage() }),
     };
-  const found = status.notice ?? null;
+  const found = status.notice === undefined ? null : nothingNewerWords(status);
   return {
     state: "current",
-    line: status.problem ?? (found && checked ? `${found} ${checked}` : found),
-    problem: status.problem !== undefined,
+    line: statusProblem ?? (found && checked ? `${found} ${checked}` : found),
+    problem: statusProblem !== null,
     primary: { action: "check", label: UPDATE_WORDS.check, disabled: pressed.busy },
   };
 }
@@ -191,14 +196,14 @@ function offeredStep(
   const installLabel = install?.restarts ? UPDATE_WORDS.restart : m.shellUpdateInstall();
   const checkFailed = status.problem === UPDATE_PROBLEMS.checkFailed;
   // A failed check is the line's to say; only an install's problem changes the next step.
-  const problem = pressed.problem ?? (checkFailed ? null : read.problem);
+  const problem = checkFailed && pressed.problem === null ? null : read.problem;
   const check: UpdateStepButton = {
     action: "check",
     label: read.reading ? UPDATE_WORDS.checkingButton : UPDATE_WORDS.check,
     disabled: pressed.busy,
   };
   const found = checkFailed
-    ? `${UPDATE_PROBLEMS.checkFailed} ${stillAvailable(status, version)}`
+    ? `${updateWorded(UPDATE_PROBLEMS.checkFailed)} ${stillAvailable(status, version)}`
     : [available(status, version), read.checked].filter(Boolean).join(" ");
   // The version in the line opens its page; a source commit's only where that page exists.
   const linked = fromSource(status) && !status.releaseUrl ? {} : { version };
@@ -224,18 +229,19 @@ function offeredStep(
           state: "blocked",
           line: problem,
           problem: true,
-          primary: fromSource(status) ? check : releasesPage,
+          primary: fromSource(status) ? check : releasesPage(),
         };
   if (install)
     return {
       state: "available",
       line: `${found} ${
-        pressed.later ??
-        (install.restarts
-          ? UPDATE_STEP_WORDS.restarts
-          : install.asksPassword
-            ? UPDATE_STEP_WORDS.asksPassword
-            : UPDATE_STEP_WORDS.replaces)
+        pressed.later !== null
+          ? updateWorded(pressed.later)
+          : install.restarts
+            ? UPDATE_STEP_WORDS.restarts
+            : install.asksPassword
+              ? UPDATE_STEP_WORDS.asksPassword
+              : UPDATE_STEP_WORDS.replaces
       }`,
       problem: checkFailed,
       ...linked,

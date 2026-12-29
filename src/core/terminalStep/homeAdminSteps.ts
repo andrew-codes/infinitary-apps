@@ -15,11 +15,13 @@ import {
   parseRemoteLoginAddress,
   REMOTE_LOGIN_TIME_LIMIT_MS,
 } from "@shared/remoteLogin";
+import { tssCommand } from "@shared/secretSeal";
 import { type RequiredActionTerminal, TERMINAL_HOME_ID } from "@shared/terminalStep";
 import { askingView } from "../askedFromAView";
 import { readOwnHostKey } from "../devices/hostKey";
 import type { HostCapabilities } from "../host";
 import type { FseventsdCards } from "../placed/fseventsdCards";
+import type { SecretsSettings } from "../secrets/settings";
 import type { StandIns } from "../standIns";
 import type { UpdateChecker } from "../update/updateChecker";
 import type { TerminalSteps } from "./terminalSteps";
@@ -45,6 +47,7 @@ export class HomeAdminSteps {
       };
       standIns: Pick<StandIns, "ownSshPort" | "user" | "isolatedResources">;
       terminalSteps: Pick<TerminalSteps, "remote">;
+      secrets?: Pick<SecretsSettings, "windowStatus" | "tpmLockCurrent">;
       fileEvents: Pick<FseventsdCards, "remote">;
       updateChecker: Pick<UpdateChecker, "readPasswordFree">;
     },
@@ -61,11 +64,25 @@ export class HomeAdminSteps {
     user: string,
   ): Action | undefined | Promise<Action | undefined> {
     const { host, terminalSteps, showing, fileEvents, updateChecker } = this.options;
-    if ("card" in source && !showing(source.card)) return undefined;
     const line = (command: string, start: Action["start"]): Action => ({
       terminal: { command, on: [TERMINAL_HOME_ID] },
       start,
     });
+    // A Secrets lock belongs to the startup read, not to the persisted card stack.
+    if (source.kind === "restart" && source.tpmUser !== undefined) {
+      if (host.app.platform !== "linux" || source.tpmUser !== user) return undefined;
+      return this.options.secrets
+        ?.windowStatus(true)
+        .then(({ restartLock: lock }) =>
+          lock?.id === source.card &&
+          lock.seal === "access" &&
+          lock.setup?.kind === "tss" &&
+          lock.setup.user === user
+            ? line(tssCommand(user), () => () => {})
+            : undefined,
+        );
+    }
+    if ("card" in source && !showing(source.card)) return undefined;
     switch (source.kind) {
       case "terminal":
         return terminalSteps.remote(source);
@@ -137,6 +154,13 @@ export class HomeAdminSteps {
     const check = this.current(source, user);
     const action = check instanceof Promise ? await check : check;
     if (!action || !this.controls(view)) return changed;
+    if (
+      source.kind === "restart" &&
+      source.tpmUser !== undefined &&
+      (!this.options.secrets?.tpmLockCurrent(source.card) ||
+        [...this.runs.values()].some((run) => run.kind === "restart"))
+    )
+      return changed;
     const step: AdminStep = { source, terminal: action.terminal, user, platform, key };
     if (request.kind === "read") return { kind: "read", step };
     if (

@@ -78,7 +78,15 @@ function checking(read: number, paused: number | null): PanelBatchRepo {
       queued: false,
       stale: false,
       fixKeys: [],
-      checks: { head: HEAD, at: read, passed: 1, failed: 0, running: 2, failedNames: [] },
+      checks: {
+        head: HEAD,
+        at: read,
+        passed: 1,
+        failed: 0,
+        cancelled: 0,
+        running: 2,
+        failedNames: [],
+      },
       repair: null,
       awaitsFix: false,
       passed: false,
@@ -378,7 +386,15 @@ test("held batch states draw by who has the step and Review the fix brings its c
     open: {
       ...baseOpen,
       hold: { reason: "checks", at: ago(52), checks: [fullCheck], detail: null },
-      checks: { head: HEAD, at: NOW, passed: 77, failed: 1, running: 0, failedNames: [fullCheck] },
+      checks: {
+        head: HEAD,
+        at: NOW,
+        passed: 77,
+        failed: 1,
+        cancelled: 0,
+        running: 0,
+        failedNames: [fullCheck],
+      },
       ...over,
     },
   });
@@ -413,7 +429,15 @@ test("held batch states draw by who has the step and Review the fix brings its c
     heldRepo({
       passed: true,
       passedChecks: [fullCheck],
-      checks: { head: HEAD, at: NOW, passed: 73, failed: 1, running: 5, failedNames: [fullCheck] },
+      checks: {
+        head: HEAD,
+        at: NOW,
+        passed: 73,
+        failed: 1,
+        cancelled: 0,
+        running: 5,
+        failedNames: [fullCheck],
+      },
     }),
   );
   expect(host.querySelector("[data-batches-who]")?.getAttribute("data-batches-who")).toBe("passed");
@@ -590,7 +614,15 @@ test("a held batch whose checks ended draws no bar, failed names, fix lines or c
       hold: { reason: "checks", at: ago(14), checks: failed, detail: null },
       fixKeys: ["INF-10144"],
       checkingFix: { taskId: "t-rep", key: "INF-10144", title: "Repair" },
-      checks: { head: HEAD, at: NOW, passed: 75, failed: 9, running, failedNames: failed },
+      checks: {
+        head: HEAD,
+        at: NOW,
+        passed: 75,
+        failed: 9,
+        cancelled: 0,
+        running,
+        failedNames: failed,
+      },
       repair,
     },
   });
@@ -750,7 +782,7 @@ test("a held batch's early run with its fix says the checks run with it now, fai
       number: 895,
       hold: { reason: "checks", at: ago(97), checks: ["Browser tests (Linux)"], detail: null },
       fixKeys: ["INF-10806"],
-      checks: { head: run ? trialHead : HEAD, at: NOW, ...checks, failedNames: [] },
+      checks: { head: run ? trialHead : HEAD, at: NOW, ...checks, cancelled: 0, failedNames: [] },
       repair,
       checkingFix: run?.outcome === "running" ? fix : null,
       fixRun: run ? { ...fix, since: ago(31), ...run } : null,

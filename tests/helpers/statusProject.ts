@@ -7,9 +7,10 @@ import { root } from "./releaseWorkflows";
 import { scratchDir } from "./scratchDirs";
 
 /**
- * A scratch project that runs one of the branch check's holding-status scripts
- * (scripts/journey-status.ts, scripts/linux-package-status.ts) with real git,
- * against a GitHub on this computer.
+ * A scratch project that runs one of the branch check's kept-proof scripts
+ * (scripts/journey-status.ts, scripts/linux-package-status.ts,
+ * scripts/job-order-status.ts) with real git, against a GitHub on this
+ * computer.
  */
 
 type Posted = {
@@ -22,8 +23,10 @@ type Posted = {
 
 /** Which run the GitHub holds: a passing request at `proved` whose status `context` reads success. */
 export type Proof = { context: string; proved?: string; workflow: string };
+/** A GitHub that answers each read by its address alone; undefined is GitHub's 404. */
+export type Answers = { answer: (url: string) => unknown };
 
-function github({ context, proved, workflow }: Proof) {
+function github(proof: Proof | Answers) {
   const posted: Posted[] = [];
   const server: Server = createServer((request, response) => {
     let body = "";
@@ -32,6 +35,14 @@ function github({ context, proved, workflow }: Proof) {
     });
     request.on("end", () => {
       const url = request.url ?? "";
+      if ("answer" in proof) {
+        const answer = proof.answer(url);
+        response.statusCode = answer === undefined ? 404 : 200;
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify(answer ?? { message: "Not Found" }));
+        return;
+      }
+      const { context, proved, workflow } = proof;
       let answer: unknown = {};
       if (request.method === "POST")
         posted.push({ sha: url.split("/").pop() ?? "", ...JSON.parse(body) });
@@ -99,7 +110,8 @@ export async function statusStep(
   at: ReturnType<typeof statusProject>,
   script: string,
   args: string[],
-  proof: Proof,
+  proof: Proof | Answers,
+  env: Record<string, string> = {},
 ) {
   const { server, posted } = github(proof);
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -117,6 +129,7 @@ export async function statusStep(
         GITHUB_API_URL: `http://127.0.0.1:${port}`,
         GITHUB_REF_NAME: at.git("rev-parse", "--abbrev-ref", "HEAD"),
         GITHUB_OUTPUT: outputs,
+        ...env,
       },
     });
     child.on("exit", done);

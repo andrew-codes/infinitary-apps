@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import {
-  type AuthProvider,
   type CallToolResult,
   type Client,
   extractWWWAuthenticateParams,
@@ -11,7 +10,6 @@ import {
   StreamableHTTPClientTransport,
   type Tool,
   type Transport,
-  UnauthorizedError,
 } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import * as m from "@shared/i18n/messages.generated";
@@ -30,11 +28,10 @@ import {
   serverAllowed,
   toolDenied,
 } from "@shared/mcpPolicy";
-import { isSlackAddress, SLACK_USER_SCOPES } from "@shared/slack";
+import { isSlackAddress } from "@shared/slack";
 import { cutTextEnd } from "@shared/textCut";
-import { isXAddress, X_DATA_FENCE, X_NAME, X_SCOPES } from "@shared/x";
+import { isXAddress, X_DATA_FENCE, X_NAME } from "@shared/x";
 import { seatTool } from "../../../axi/appToolWords";
-import { type HttpCredential, httpSecretBroker } from "../../../secrets/httpBroker";
 import { type ProgramStarted, programSecretBroker } from "../../../secrets/programBroker";
 import type { KeyUnavailable, UseState } from "../../../secrets/requests";
 import { ANSWER_CHANGED, lookAtAction } from "../../answerWatch";
@@ -44,23 +41,20 @@ import {
   type IntegrationConnection,
   type IntegrationLook,
   IntegrationOutcomeUnknown,
-  type IntegrationSignInHandle,
 } from "../../binding";
 import { type HeldReason, serverBlockedWords, toolDeniedWords } from "../../heldWords";
 import { type IntegrationKeys, REDACTED } from "../../secrets";
+import { mcpCommandSwap } from "./commandSwap";
 import {
   followsLoopbackRule,
   guardedMcpFetch,
   guardedSignInFetch,
   holdMcpDestination,
-  McpAddressError,
   type McpFetch,
   readMcpDestination,
 } from "./guardedFetch";
 import {
   actionsOf,
-  clip,
-  clipStart,
   eventsOf,
   listed,
   MCP_READ_RESOURCE,
@@ -72,7 +66,9 @@ import {
 } from "./mcpActions";
 import type { McpIntegrationOptions } from "./mcpIntegrationOptions";
 import { mcpProgramKeys, namedRefs } from "./mcpProgramKeys";
-import { addClient, exchangeForm, keptAppSignIn, ownAppOf } from "./ownApp";
+import { McpConnectError, McpSignedOutError, unavailableWords, wordsOf } from "./mcpRefusals";
+import { isAddress, mcpSignIns, type PendingSignIn } from "./mcpSignIns";
+import { mcpOwnAppPlace } from "./ownAppPlace";
 import { findProgram } from "./program";
 import {
   factsOf,
@@ -80,20 +76,14 @@ import {
   McpRunsError,
   mcpService,
   parseRuns,
-  runsWithKeys,
+  runsWithKey,
   STAYS_ON_LINE,
   serverFacts,
 } from "./runs";
 import { serviceEventLooks, serviceOf } from "./serviceEvents";
-import {
-  expiryOf,
-  type McpChallenge,
-  McpSignInError,
-  SIGN_IN_REQUEST_MS,
-  signInToServer,
-} from "./signIn";
+import { appDestinationOf, type McpChallenge, SIGN_IN_REQUEST_MS } from "./signIn";
 import { rateWaits, SLACK_ABOUT } from "./slack";
-import { type McpSavedServer, type McpSavedSignIn, McpServerStore, McpSignInStore } from "./store";
+import { type McpSavedServer, McpServerStore } from "./store";
 import {
   callListedTool,
   declaresSame,
@@ -103,7 +93,7 @@ import {
   takeLists,
 } from "./toolCall";
 import { X_ABOUT } from "./x";
-import { X_KEPT, xAccountOf, xCredits } from "./xRow";
+import { X_KEPT, xCredits } from "./xRow";
 
 /**
  * MCP servers as integrations (docs/integrations.md, "MCP servers"; INF-775
@@ -136,10 +126,10 @@ import { X_KEPT, xAccountOf, xCredits } from "./xRow";
  * sign-in is signed in to in the person's browser as it is added from
  * Settings (`./signIn.ts`; docs/integrations.md, "MCP servers that sign
  * in"). Its lasting key is kept in Secrets and renewed there through the
- * sign-in broker below, which signing in is the consent for, so no renewal
- * asks; the access key lives only in the app's memory. A refused lasting
- * key, or a server that refuses a key just renewed, turns the row to
- * signed out until the person signs in again.
+ * sign-in broker in `./mcpSignIns.ts`, which signing in is the consent for,
+ * so no renewal asks; the access key lives only in the app's memory. A
+ * refused lasting key, or a server that refuses a key just renewed, turns
+ * the row to signed out until the person signs in again.
  */
 
 export {
@@ -149,21 +139,16 @@ export {
   READ_RESOURCE_DESCRIPTION,
 } from "./mcpActions";
 export type { McpIntegrationOptions } from "./mcpIntegrationOptions";
+export { McpConnectError, McpSignedOutError } from "./mcpRefusals";
 
 /** Five minutes unused stops a program; a rule that listens looks every minute, so it stays. */
 const IDLE_MS = 5 * 60_000;
 /** Changes kept for looks; a look whose cursor is older starts again from now. */
 const CHANGES_KEPT = 500;
-/** Lines of a failed program's own words shown when it stops before answering. */
-const STDERR_LINES = 4;
 /** The broker that starts a server with its kept keys, registered once with Secrets. */
 const MCP_BROKER = "mcp-server-keys";
 /** The longest line `mcp.json` keeps (`store.ts`). */
 const RUNS_LENGTH = 2048;
-/** The broker that renews and revokes a server's sign-in, registered once with Secrets. */
-const SIGN_IN_BROKER = "mcp-sign-in";
-/** An access key this close to running out is renewed before a request. */
-const RENEW_EARLY_MS = 30_000;
 /**
  * The wait for an address's answer to the version probe before it connects
  * the older way. The library's own wait is its 60 s request timeout, which a
@@ -177,9 +162,6 @@ const PROBE_WAIT_MS = 10_000;
  * own and stay unfenced.
  */
 export const MCP_DATA_FENCE = "mcp-data";
-
-/** One attempt's sign-in, made in the browser and not saved yet, with its access key. */
-type PendingSignIn = { record: McpSavedSignIn; token: string };
 
 /** A server's program or connection while it runs. */
 type Link = {
@@ -205,12 +187,6 @@ type Link = {
   /** It reaches X's MCP server, whose 429s hold one tool as Slack's do. */
   x?: true;
 };
-
-/** A server could not be reached or started; the message says why in the person's words. */
-export class McpConnectError extends Error {}
-
-/** A server's sign-in ended: the person signs in again in Settings. */
-export class McpSignedOutError extends McpConnectError {}
 
 export function mcpIntegration(
   options: McpIntegrationOptions,
@@ -277,32 +253,6 @@ export function mcpIntegration(
   const probeWaitMs = options.probeWaitMs ?? PROBE_WAIT_MS;
   const now = options.now ?? Date.now;
   const ownAppPort = options.ownAppPort ?? MCP_OWN_APP_PORT;
-  const signInStore = new McpSignInStore(options.root);
-  // Undefined when the file is there but not a list of sign-ins: then no
-  // sign-in is forgotten for seeming to have no server, and a later save
-  // leaves that file as it is.
-  const launchedSignIns = signInStore.read();
-  let signIns = launchedSignIns ?? [];
-  let leftUnreadable = false;
-  /** A sign-in just made, before its server is saved or it replaces the one before it. */
-  const pendingSignIns = new Map<string, McpSavedSignIn>();
-  /** Each signed-in server's access key, in the app's memory only. */
-  const access = new Map<string, { token: string; expiresAt?: number }>();
-  const renewing = new Map<string, Promise<void>>();
-  /**
-   * Sign-ins just removed or replaced, whose lasting key the broker revokes
-   * once more, with the network class their server was added under.
-   */
-  const forgetting = new Map<
-    string,
-    { signIn: McpSavedSignIn; name: string; network: NonNullable<McpSavedServer["network"]> }
-  >();
-  /**
-   * Sign-ins again with the person's own app whose code the broker trades
-   * for keys, adding the app's secret kept in Secrets: the sign-in it
-   * replaces, and the token address the server's documents name now.
-   */
-  const exchanging = new Map<string, { signIn: McpSavedSignIn; token: string }>();
   /**
    * What each web server's last 401 said about its sign-in, heard on any
    * request: a server that asks for a key only at a tool call names its
@@ -311,8 +261,6 @@ export function mcpIntegration(
    * addresses.
    */
   const challenges = new Map<string, McpChallenge>();
-  /** The network class each sign-in address the broker sends to was reached under. */
-  const brokerNetworks = new Map<string, NonNullable<McpSavedServer["network"]>>();
   // i18n-exempt: a service's name
   const slackWaits = rateWaits(now, "Slack");
   const xWaits = rateWaits(now, X_NAME);
@@ -329,21 +277,6 @@ export function mcpIntegration(
     store.write(next);
     servers = next;
   };
-  const saveSignIns = (next: McpSavedSignIn[]) => {
-    signIns = next;
-    if (launchedSignIns !== undefined) {
-      signInStore.write(signIns);
-      return;
-    }
-    // A sign-in made this run stays in memory. Writing it would replace
-    // every record the file held and this start could not see.
-    if (!leftUnreadable) {
-      leftUnreadable = true;
-      console.warn("[integrations] the MCP sign-ins file could not be read; leaving it as it is");
-    }
-  };
-  const signInOf = (id: string): McpSavedSignIn | undefined =>
-    pendingSignIns.get(id) ?? signIns.find((entry) => entry.id === id);
   const serverOf = (id: string): McpSavedServer => {
     const server = servers.find((entry) => entry.id === id);
     if (!server) throw new McpConnectError(`No MCP server ${id}.`);
@@ -513,462 +446,33 @@ export function mcpIntegration(
     if (servers.some((entry) => entry.id === id)) update(id, { health });
   };
 
-  /**
-   * The sign-in ended, or a web server never signed in to asked for one:
-   * the row says so, and every request refuses until the person signs in.
-   */
-  const signedOut = (id: string): McpSignedOutError => {
-    access.delete(id);
-    setHealth(id, "needs_reauth");
-    return new McpSignedOutError(
-      signInOf(id)
-        ? `${nameOf(id)} is signed out. Sign in again in Settings → Integrations.`
-        : `${nameOf(id)} asks for a sign-in. Sign in to it in Settings → Integrations.`,
-    );
-  };
-
-  /** A saved web server that has not signed in: one whose request is refused for want of a key asks for a sign-in (#1613). */
-  const signsInFirst = (id: string): boolean => {
-    const server = servers.find((entry) => entry.id === id);
-    return server !== undefined && !signInOf(id) && isAddress(server.runs);
-  };
-
-  /**
-   * A 401 that ends a request: from a signed-in server even with a key
-   * just renewed, or from a saved web server that has no sign-in. Either
-   * way the request never reached the tool.
-   */
-  const signedOutBy = (id: string, error: unknown): McpSignedOutError | undefined => {
-    if (error instanceof McpSignedOutError) return error;
-    if (!signInOf(id) && !signsInFirst(id)) return undefined;
-    if (
-      error instanceof UnauthorizedError ||
-      (SdkHttpError.isInstance(error) && error.status === 401)
-    )
-      return signedOut(id);
-    return undefined;
-  };
-
-  /** Two servers sending to one sign-in address under different classes: the strictest. */
-  const sendsUnder = (url: string, network: NonNullable<McpSavedServer["network"]>) => {
-    const href = new URL(url).href;
-    const sent = brokerNetworks.get(href);
-    brokerNetworks.set(href, sent && sent !== network ? "public" : network);
-  };
-
-  let signInRegistered = false;
-  /**
-   * The sign-in broker: a server's lasting key, in the renewal's
-   * refresh_token field or the revocation's token field, sent to the token
-   * or revocation address its sign-in named and nowhere else, with the
-   * client's own key where the sign-in gave one; and, signing in again with
-   * the person's own app, that app's kept secret added to the code's trade
-   * for keys, sent only to the token address saved with the sign-in.
-   * Signing in to the server in Settings is the consent, so it declares the
-   * app's own sign-in and Secrets runs each renewal, each such trade and the
-   * revoke at removal without asking (docs/secrets.md, "App sign-ins").
-   */
-  const registerSignIn = (keys: IntegrationKeys) => {
-    if (signInRegistered) return;
-    signInRegistered = true;
-    keys.registerBroker(
-      httpSecretBroker({
-        id: SIGN_IN_BROKER,
-        label: `${INTEGRATION_KIND_NAMES.mcp} sign-in`,
-        signIn: true,
-        resolve: (input) => {
-          if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
-          const { server: id, op } = input;
-          if (typeof id !== "string") return undefined;
-          if (op === "exchange") return exchangeRequest(id, input.form);
-          if (op !== "renew" && op !== "revoke") return undefined;
-          // Only a sign-in this binding holds; never a reference a caller made up.
-          const held = forgetting.get(id);
-          const signIn = op === "renew" ? signInOf(id) : held?.signIn;
-          const url = op === "renew" ? signIn?.token : signIn?.revoke;
-          if (!signIn?.key || !url) return undefined;
-          const name = op === "renew" ? nameOf(id) : (held?.name ?? nameOf(id));
-          const form: Record<string, string> =
-            op === "renew"
-              ? {
-                  grant_type: "refresh_token",
-                  ...(signIn.resource ? { resource: signIn.resource } : {}),
-                }
-              : { token_type_hint: "refresh_token" };
-          const credentials: Record<string, HttpCredential> = {
-            refresh: {
-              ref: signIn.key,
-              delivery: { kind: "form", name: op === "renew" ? "refresh_token" : "token" },
-            },
-          };
-          addClient(signIn, form, credentials);
-          const network = op === "renew" ? networkOf(id) : (held?.network ?? "public");
-          sendsUnder(url, network);
-          return {
-            url,
-            method: "POST",
-            headers: { accept: "application/json" },
-            form,
-            credentials,
-            operation:
-              op === "renew"
-                ? m.integrationsMcpRenewOperation({ name })
-                : m.integrationsMcpRevokeOperation({ name }),
-            read: false,
-            result:
-              op === "renew"
-                ? m.integrationsMcpRenewResult({ name })
-                : m.integrationsMcpRevokeResult(),
-          };
-        },
-        send: (url, init) =>
-          guardedSignInFetch(
-            brokerNetworks.get(url) ?? "public",
-            options.resolve,
-            restrict(),
-          )(url, {
-            ...init,
-            signal: AbortSignal.timeout(SIGN_IN_REQUEST_MS),
-          }),
-      }),
-    );
-  };
-
-  /**
-   * The code a sign-in again with the person's own app brought back, traded
-   * for keys with the app's secret from Secrets: only for a sign-in again
-   * this binding is making, only the fields such a trade sends, only back to
-   * its own return address, and only at the token address saved with the
-   * sign-in it replaces, whatever the server's documents name now.
-   */
-  const exchangeRequest = (id: string, sent: unknown) => {
-    const held = exchanging.get(id);
-    const form = held && exchangeForm(sent, held.signIn, mcpOwnAppReturn(ownAppPort), held.token);
-    if (!held || !form) return undefined;
-    const credentials: Record<string, HttpCredential> = {};
-    addClient(held.signIn, form, credentials);
-    const name = nameOf(id);
-    sendsUnder(held.token, networkOf(id));
-    return {
-      url: held.token,
-      method: "POST",
-      headers: { accept: "application/json" },
-      form,
-      credentials,
-      operation: m.integrationsMcpSignInOperation({ name }),
-      read: false,
-      result: m.integrationsMcpSignInResult({ name }),
-    };
-  };
-
-  /**
-   * A sign-in again with the person's own app: its code traded for keys
-   * through Secrets, which adds the app's secret the person gave at first.
-   */
-  const exchangeKept = async (
-    id: string,
-    name: string,
-    held: { signIn: McpSavedSignIn; token: string },
-    form: URLSearchParams,
-  ): Promise<Response> => {
-    const keys = options.keys;
-    if (!keys?.shown())
-      throw new McpSignInError(
-        `${name} keeps its app's secret in Secrets, which this computer does not offer.`,
-      );
-    registerSignIn(keys);
-    exchanging.set(id, held);
-    try {
-      const used = await keys.use({
-        id: randomUUID(),
-        reason: m.integrationsMcpSignInReason({ name }),
-        broker: SIGN_IN_BROKER,
-        input: { server: id, op: "exchange", form: Object.fromEntries(form) },
-      });
-      if (used.state === "completed" && used.result instanceof Response) return used.result;
-      throw new McpSignInError(
-        used.state === "unavailable"
-          ? `${name} could not finish its sign-in: ${unavailableWords(used.why, name, "sign-in")}`
-          : `${name} could not finish its sign-in with your app's secret.`,
-      );
-    } finally {
-      if (exchanging.get(id) === held) exchanging.delete(id);
-    }
-  };
-
-  /** Trade a server's lasting key for a new access key, inside Secrets; one renewal at a time. */
-  const renew = (id: string): Promise<void> => {
-    const running = renewing.get(id);
-    if (running) return running;
-    const made = (async () => {
-      const signIn = signInOf(id);
-      const name = nameOf(id);
-      if (!signIn?.key) throw signedOut(id);
-      const keys = options.keys;
-      if (!keys?.shown())
-        throw new McpConnectError(
-          `${name} keeps its sign-in in Secrets, which this computer does not offer, so it cannot connect here.`,
-        );
-      registerSignIn(keys);
-      const used = await keys.use({
-        id: randomUUID(),
-        reason: m.integrationsMcpRenewReason({ name }),
-        broker: SIGN_IN_BROKER,
-        input: { server: id, op: "renew" },
-      });
-      if (used.state === "unavailable") {
-        setHealth(id, "unavailable");
-        throw new McpConnectError(
-          `${name} could not renew its sign-in: ${unavailableWords(used.why, name, "sign-in")}`,
-        );
-      }
-      const response = used.state === "completed" ? used.result : undefined;
-      if (!(response instanceof Response)) {
-        setHealth(id, "unavailable");
-        throw new McpConnectError(`Could not reach ${name}'s sign-in to renew it.`);
-      }
-      const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-      const token =
-        typeof body.access_token === "string" && body.access_token ? body.access_token : undefined;
-      if (!response.ok || !token) {
-        // The sign-in refused the lasting key or the client itself: signed out there, or revoked.
-        if (response.status === 400 || response.status === 401) throw signedOut(id);
-        setHealth(id, "unavailable");
-        throw new McpConnectError(`${name}'s sign-in did not renew (status ${response.status}).`);
-      }
-      const expiresAt = expiryOf(body.expires_in, now());
-      access.set(id, { token, ...(expiresAt !== undefined ? { expiresAt } : {}) });
-      // A new lasting key replaces the old one in place, under its reference.
-      if (typeof body.refresh_token === "string" && body.refresh_token)
-        await keys.keepHidden({
-          ref: signIn.key,
-          label: `${name} sign-in`,
-          value: Buffer.from(body.refresh_token, "utf8"),
-        });
-    })().finally(() => {
-      renewing.delete(id);
-    });
-    renewing.set(id, made);
-    return made;
-  };
-
-  /**
-   * The key a signed-in server's requests carry: renewed before it runs
-   * out, and once more when the server refuses it; a refusal after that is
-   * the transport's, which `signedOutBy` reads as signed out.
-   */
-  const authOf = (id: string): AuthProvider => ({
-    token: async () => {
-      const held = access.get(id);
-      if (!held || (held.expiresAt !== undefined && held.expiresAt - now() < RENEW_EARLY_MS))
-        await renew(id);
-      return access.get(id)?.token;
-    },
-    onUnauthorized: async () => {
-      access.delete(id);
-      await renew(id);
-    },
+  const {
+    signIns,
+    signInsReadWhole,
+    saveSignIns,
+    signInOf,
+    pendingSignIns,
+    access,
+    signedOut,
+    signedOutBy,
+    authOf,
+    forgetSignIn,
+    noteWho,
+    signInFor,
+    dropPending,
+    givenApps,
+    stillNamed,
+  } = mcpSignIns(options, {
+    servers: () => servers,
+    nameOf,
+    networkOf,
+    setHealth,
+    reachOf,
+    restrict,
+    now,
+    ownAppPort,
   });
 
-  /**
-   * Tell the server's sign-in to forget a sign-in, as far as it offers and
-   * can be reached, then forget its keys here either way. An access key
-   * still in memory is revoked by itself; the lasting key through Secrets.
-   */
-  const forgetSignIn = async (
-    signIn: McpSavedSignIn,
-    network: NonNullable<McpSavedServer["network"]>,
-    token: string | undefined,
-    name = nameOf(signIn.id),
-  ) => {
-    const keys = options.keys;
-    if (signIn.revoke) {
-      if (token && signIn.clientAuth === "none")
-        await guardedSignInFetch(
-          network,
-          options.resolve,
-          restrict(),
-        )(signIn.revoke, {
-          method: "POST",
-          headers: { "content-type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            token,
-            token_type_hint: "access_token",
-            client_id: signIn.clientId,
-          }).toString(),
-          signal: AbortSignal.timeout(SIGN_IN_REQUEST_MS),
-        }).catch(() => undefined);
-      if (signIn.key && keys?.shown()) {
-        registerSignIn(keys);
-        forgetting.set(signIn.id, { signIn, name, network });
-        await keys
-          .use({
-            id: randomUUID(),
-            reason: m.integrationsMcpRevokeReason({ name }),
-            broker: SIGN_IN_BROKER,
-            input: { server: signIn.id, op: "revoke" },
-          })
-          .catch(() => undefined);
-        forgetting.delete(signIn.id);
-      }
-    }
-    if (keys)
-      for (const ref of [signIn.key, signIn.clientKey])
-        if (ref && !stillNamed(ref)) await keys.forgetHidden(ref).catch(() => false);
-  };
-
-  /**
-   * A Secrets entry a kept or pending sign-in still names, such as the
-   * person's own app's secret, which a sign-in again shares with the one
-   * it replaces.
-   */
-  const stillNamed = (ref: string) =>
-    [...signIns, ...pendingSignIns.values()].some(
-      (entry) => entry.key === ref || entry.clientKey === ref,
-    );
-
-  /** Who a sign-in at X's address is, read once as it is made, kept as the row's account. */
-  const noteWho = async (id: string, url: string, link: Link) => {
-    const pending = pendingSignIns.get(id);
-    if (!pending || !isXAddress(url)) return;
-    const account = await xAccountOf(link.client);
-    // In place: the attempt that made this record tells it from a later one by identity (`dropPending`).
-    if (account && pendingSignIns.get(id) === pending) pending.account = account;
-  };
-
-  /** Another row's kept app, which only a server at the same address may use again. */
-  const keptAppAt = (from: string, url: string): McpSavedSignIn => {
-    const signIn = keptAppSignIn(from, url, signIns, servers);
-    if (signIn) return signIn;
-    throw new McpConnectError(
-      "That app is not kept here for this server. Paste the app's Client ID instead.",
-    );
-  };
-
-  /**
-   * Sign in to the server saved at `url` in the person's browser, keep its keys -
-   * the lasting key and any client key in Secrets, the access key in
-   * memory - and hold the sign-in as pending under `id` until it is saved.
-   * It answers this attempt's own sign-in, which `dropPending` undoes.
-   */
-  const signInFor = async (
-    id: string,
-    name: string,
-    url: string,
-    network: NonNullable<McpSavedServer["network"]>,
-    challenge: McpChallenge,
-    handle: IntegrationSignInHandle,
-    /** The sign-in with the person's own app this one replaces, whose app it uses again. */
-    earlier?: McpSavedSignIn,
-  ): Promise<PendingSignIn> => {
-    const open = options.open;
-    const keys = options.keys;
-    if (!open || !keys?.shown())
-      throw new McpConnectError(
-        `${name} asks for a sign-in, which Infinitary keeps in Secrets. Secrets is not offered on this computer.`,
-      );
-    const choice = handle.app;
-    // Another row's app, used again for a second account: only one this
-    // binding keeps for a server at the same address, whose saved token
-    // address alone then receives the app's secret (`exchangeRequest`).
-    const reused = choice && "keptFrom" in choice ? keptAppAt(choice.keptFrom, url) : undefined;
-    const again = reused ?? (earlier?.ownApp ? earlier : undefined);
-    const app = ownAppOf(
-      choice && "clientId" in choice ? choice : undefined,
-      again,
-      (signIn, token, form) => exchangeKept(id, name, { signIn, token }, form),
-    );
-    const issued = await signInToServer({
-      name,
-      server: reachOf(url),
-      network,
-      challenge,
-      signal: handle.signal,
-      now,
-      ...(options.resolve ? { resolve: options.resolve } : {}),
-      restrictLoopback: restrict(),
-      ...(app ? { app } : {}),
-      appPort: ownAppPort,
-      ...(isSlackAddress(url)
-        ? { declared: SLACK_USER_SCOPES }
-        : isXAddress(url)
-          ? { declared: X_SCOPES }
-          : {}),
-      open: async (page, to, tokenHost) => {
-        await open(page, to);
-        handle.opened({ page, ...(tokenHost ? { tokenHost } : {}), again: () => open(page, to) });
-      },
-    });
-    const kept: string[] = [];
-    const keep = async (label: string, value: string) => {
-      const ref = await keys.keepHidden({ label, value: Buffer.from(value, "utf8") });
-      if (ref) kept.push(ref);
-      return ref;
-    };
-    const key = issued.refreshToken
-      ? await keep(`${name} sign-in`, issued.refreshToken)
-      : undefined;
-    const clientKey = issued.clientSecret
-      ? await keep(
-          `${name} sign-in app`,
-          issued.facts.clientAuth === "client_secret_basic"
-            ? Buffer.from(`${issued.facts.clientId}:${issued.clientSecret}`, "utf8").toString(
-                "base64",
-              )
-            : issued.clientSecret,
-        )
-      : undefined;
-    // A sign-in again with the person's app shares its secret's entry with the one it replaces.
-    const appKey = app?.kept ? again?.clientKey : clientKey;
-    const record: McpSavedSignIn = {
-      id,
-      ...issued.facts,
-      ...(appKey ? { clientKey: appKey } : {}),
-      ...(key ? { key } : {}),
-      signedInAt: now(),
-      ...(app ? { ownApp: true as const } : {}),
-    };
-    if ((issued.refreshToken && !key) || (issued.clientSecret && !clientKey)) {
-      for (const ref of kept) await keys.forgetHidden(ref).catch(() => false);
-      await forgetSignIn(
-        { ...record, key: undefined, clientKey: undefined },
-        network,
-        issued.accessToken,
-      );
-      throw new McpConnectError(
-        "Infinitary keeps a server's sign-in in Secrets, which is locked, not set up or cannot open now. Unlock or set it up in Settings → Secrets.",
-      );
-    }
-    // An attempt whose wait ended while it kept its keys never takes the
-    // pending sign-in a later attempt for the same server may hold by now.
-    if (handle.signal.aborted) {
-      await forgetSignIn(record, network, issued.accessToken);
-      handle.signal.throwIfAborted();
-    }
-    pendingSignIns.set(id, record);
-    access.set(id, {
-      token: issued.accessToken,
-      ...(issued.expiresAt !== undefined ? { expiresAt: issued.expiresAt } : {}),
-    });
-    return { record, token: issued.accessToken };
-  };
-
-  /**
-   * An attempt's sign-in that did not lead to a working server: the server
-   * forgets it too. A later attempt for the same server (Sign in again
-   * pressed twice) may hold `id`'s pending sign-in and access key by now,
-   * so only this attempt's own are let go.
-   */
-  const dropPending = async (
-    id: string,
-    network: NonNullable<McpSavedServer["network"]>,
-    mine: PendingSignIn | undefined,
-  ) => {
-    if (!mine || signIns.includes(mine.record)) return;
-    if (pendingSignIns.get(id) === mine.record) pendingSignIns.delete(id);
-    if (access.get(id)?.token === mine.token) access.delete(id);
-    await forgetSignIn(mine.record, network, mine.token);
-  };
   let registered = false;
   /**
    * The broker that starts a server with its kept keys: only a line the
@@ -1199,9 +703,9 @@ export function mcpIntegration(
   const { keepValues, forgetKept, moveKeys } = mcpProgramKeys({
     keysOf: () => options.keys,
     servers: () => servers,
-    signIns: () => signIns,
+    signIns,
     serversReadWhole: launched !== undefined,
-    signInsReadWhole: launchedSignIns !== undefined,
+    signInsReadWhole,
     adding,
     saveSignIns,
     update,
@@ -1213,14 +717,14 @@ export function mcpIntegration(
     name: nameOf,
     signedOut,
     network: networkOf,
-    account: (id) => signIns.find((entry) => entry.id === id)?.account,
+    account: (id) => signIns().find((entry) => entry.id === id)?.account,
     auth: (id) => (signInOf(id) && serverOf(id).health !== "needs_reauth" ? authOf(id) : undefined),
     credits,
   });
 
   const connectionOf = (server: McpSavedServer): IntegrationConnection => ({
     id: server.id,
-    account: signIns.find((entry) => entry.id === server.id)?.account ?? null,
+    account: signIns().find((entry) => entry.id === server.id)?.account ?? null,
     health: server.health,
     ...withHeld(heldByPolicy(server)),
     ...withFacts(serverFacts(server.runs)),
@@ -1233,7 +737,7 @@ export function mcpIntegration(
     ...(serviceOf(server) === "slack" ? { about: SLACK_ABOUT } : {}),
     ...(serviceOf(server) === "x" ? { about: X_ABOUT } : {}),
     ...eventsOf(server, serviceOf(server)),
-    ...(signIns.some((entry) => entry.id === server.id)
+    ...(signIns().some((entry) => entry.id === server.id)
       ? { signIn: true as const }
       : server.health === "needs_reauth" && isAddress(server.runs)
         ? { signIn: true as const, firstSignIn: true as const }
@@ -1245,6 +749,54 @@ export function mcpIntegration(
         : {}),
     ...(credits.has(server.id) ? { outOfCredits: true as const } : {}),
   });
+
+  const { editLine, giveKey, keyPlace } = mcpCommandSwap<Link>({
+    keys: () => options.keys,
+    keepValues,
+    forgetKept,
+    policyRefusal,
+    editing,
+    adding,
+    runsLength: RUNS_LENGTH,
+    connect,
+    serverOf,
+    save: (current, patch) =>
+      save(servers.map((entry) => (entry === current ? { ...entry, ...patch } : entry))),
+    replaceLink: (id, link) => {
+      const stopped = stop(id);
+      installLink(id, link);
+      return stopped;
+    },
+  });
+
+  /** Where a server's own app sends its secret, asked of the server as a sign-in again asks. */
+  const appDestination = async ({
+    id,
+    name,
+    address,
+    network,
+  }: Parameters<Parameters<typeof mcpOwnAppPlace>[0]["destination"]>[0]) => {
+    const server = reachOf(address);
+    const under = network ?? (await readMcpDestination(server, options.resolve, restrict())).mode;
+    // An id no server has: what this probe hears is never taken for a saved server's.
+    const probing = randomUUID();
+    let challenge: McpChallenge | undefined;
+    const probe = await connect({ id: probing, name, runs: address, network: under }, (heard) => {
+      challenge = heard;
+    }).catch(() => undefined);
+    challenges.delete(probing);
+    await probe?.client.close().catch(() => undefined);
+    const to = await appDestinationOf({
+      name,
+      server,
+      network: under,
+      challenge: challenge ?? (id === undefined ? undefined : challenges.get(id)) ?? {},
+      signal: AbortSignal.timeout(SIGN_IN_REQUEST_MS),
+      restrictLoopback: restrict(),
+      ...(options.resolve ? { resolve: options.resolve } : {}),
+    });
+    return { ...to, network: under };
+  };
 
   const binding: IntegrationBinding & {
     moveKeys: () => Promise<void>;
@@ -1263,7 +815,7 @@ export function mcpIntegration(
       return out;
     },
 
-    add: async (input, claim, signIn) => {
+    add: async (input, claim, signIn, key) => {
       const { name, runs: typed } = integrationMcpAddSchema.parse(input);
       // The id is held before anything waits, so an overlapping addition takes another.
       const id = freeId(name, servers, claim);
@@ -1277,6 +829,13 @@ export function mcpIntegration(
           throw new McpConnectError(
             "Runs names a key kept in Secrets: write the key itself, and Infinitary keeps it in Secrets for this server.",
           );
+        // A kept secret goes only to a program, and never beside a value typed on its line.
+        if (
+          key &&
+          (parsed.kind !== "program" ||
+            Object.keys(parsed.env).some((name) => !STAYS_ON_LINE.has(name)))
+        )
+          throw new McpConnectError(m.integrationsMcpEditUnavailable());
         // Before its keys are kept or anything is reached.
         const refused = policyRefusal(typed);
         if (refused) throw new McpConnectError(refused);
@@ -1294,7 +853,14 @@ export function mcpIntegration(
       try {
         let runs = typed;
         const keys = options.keys;
-        if (keys?.shown()) {
+        if (key) {
+          const ref = await key.keep(`${name}: ${key.variable}`);
+          if (!ref) throw new McpConnectError(m.integrationsMcpEditSecretsLocked());
+          kept = [ref];
+          runs = runsWithKey(typed, key.variable, ref);
+          if (runs.length > RUNS_LENGTH) throw new McpConnectError(m.integrationsMcpEditTooLong());
+          adding.set(id, { name, runs });
+        } else if (keys?.shown()) {
           const moved = await keepValues(keys, name, typed);
           if (!moved)
             throw new McpConnectError(
@@ -1356,7 +922,7 @@ export function mcpIntegration(
           if (pendingSignIns.has(id)) signIn?.signal.throwIfAborted();
           // The sign-in first: one left without its server is forgotten at the next start.
           const made = pendingSignIns.get(id);
-          if (made) saveSignIns([...signIns.filter((entry) => entry.id !== id), made]);
+          if (made) saveSignIns([...signIns().filter((entry) => entry.id !== id), made]);
           pendingSignIns.delete(id);
           save([
             ...servers,
@@ -1396,63 +962,42 @@ export function mcpIntegration(
         if (!Object.hasOwn(earlier.keys, name) || earlier.keys[name] !== ref)
           throw new McpConnectError(m.integrationsMcpEditForeignKey());
 
-      // The candidate has its own broker identity; probing it cannot replace the live link.
-      const candidateId = randomUUID();
       const line = [before.runs.trim().slice(0, earlier.assignmentsEnd), typed]
         .filter(Boolean)
         .join(" ");
-      const keys = options.keys;
-      // Before its keys are kept or the candidate starts.
-      const refused = policyRefusal(line);
-      if (refused) throw new McpConnectError(refused);
-      editing.set(id, candidateId);
-      adding.set(candidateId, { name: before.name, runs: line });
-      let kept: string[] = [];
-      let link: Link | undefined;
-      try {
-        const parsed = parseRuns(line);
-        const needsSecrets =
-          parsed.kind === "program" &&
-          Object.keys(parsed.env).some((key) => !STAYS_ON_LINE.has(key));
-        const moved =
-          needsSecrets && keys?.shown() ? await keepValues(keys, before.name, line) : undefined;
-        if (needsSecrets && !moved) throw new McpConnectError(m.integrationsMcpEditSecretsLocked());
-        kept = moved?.kept ?? [];
-        const runs = moved?.runs ?? runsWithKeys(line, {});
-        if (runs.length > RUNS_LENGTH) throw new McpConnectError(m.integrationsMcpEditTooLong());
-        if (runs === before.runs) return;
-        adding.set(candidateId, { name: before.name, runs });
-        link = await connect({ id: candidateId, name: before.name, runs });
-        const discovered = await listed(link.client);
-        const current = serverOf(id);
-        if (current.runs !== before.runs || editing.get(id) !== candidateId)
-          throw new McpConnectError(m.integrationsMcpEditChanged());
-        const lists = takeLists(link, discovered, current);
-        commit(() =>
-          save(
-            servers.map((entry) =>
-              entry === current ? { ...entry, runs, health: "ok", ...lists } : entry,
-            ),
-          ),
-        );
-        const stopped = stop(id);
-        installLink(id, link);
-        link = undefined;
-        kept = [];
-        await stopped;
-        if (keys) await forgetKept(keys, Object.values(earlier.keys));
-      } catch (error) {
-        // A candidate can print its environment before it answers.
-        throw error instanceof McpConnectError || error instanceof McpRunsError
-          ? error
-          : new McpConnectError(m.integrationsMcpEditCannotConnect());
-      } finally {
-        await link?.client.close().catch(() => undefined);
-        adding.delete(candidateId);
-        if (editing.get(id) === candidateId) editing.delete(id);
-        if (keys && kept.length > 0) await forgetKept(keys, kept);
-      }
+      await editLine(before, line, commit);
     },
+
+    keyField: mcpOwnAppPlace({
+      servers: () => servers,
+      signIns,
+      saveSignIns,
+      given: givenApps,
+      destination: appDestination,
+      addressOf: (runs) => {
+        try {
+          const parsed = parseRuns(runs);
+          return parsed.kind === "address" ? new URL(parsed.url).href : undefined;
+        } catch {
+          return undefined;
+        }
+      },
+      held: (runs, saved) => {
+        const held = saved && heldByPolicy(saved);
+        return held ? heldWords(saved, held) : policyRefusal(runs);
+      },
+      fetchUnder: (network) => guardedSignInFetch(network, options.resolve, restrict()),
+      returnTo: mcpOwnAppReturn(ownAppPort),
+      forget: async (ref) => {
+        if (!stillNamed(ref)) await options.keys?.forgetHidden(ref).catch(() => false);
+      },
+      keptIn: () => signInsReadWhole && options.keys?.shown() === true,
+      now,
+      changed: options.changed,
+    }),
+    giveKey,
+    keyPlace,
+    heldKeys: (id) => [...(namedRefs([serverOf(id)]) ?? [])],
 
     signInAgain: async (id, handle) => {
       const server = serverOf(id);
@@ -1464,7 +1009,7 @@ export function mcpIntegration(
       const held = heldByPolicy(server);
       if (held) throw new McpConnectError(heldWords(server, held));
       await stop(id);
-      const earlier = signIns.find((entry) => entry.id === id);
+      const earlier = signIns().find((entry) => entry.id === id);
       const earlierToken = access.get(id)?.token;
       // What the server asks for now, heard before any key is sent.
       let challenge: McpChallenge | undefined;
@@ -1485,7 +1030,7 @@ export function mcpIntegration(
           await noteWho(id, url, link);
           handle.signal.throwIfAborted();
           const made = pendingSignIns.get(id);
-          if (made) saveSignIns([...signIns.filter((entry) => entry.id !== id), made]);
+          if (made) saveSignIns([...signIns().filter((entry) => entry.id !== id), made]);
           pendingSignIns.delete(id);
           installLink(id, link);
           await refresh(id, link);
@@ -1520,15 +1065,16 @@ export function mcpIntegration(
       void stop(id);
       save(servers.filter((entry) => entry.id !== id));
       // Its sign-in goes with it: the server forgets it where it offers that, and Secrets either way.
-      const signIn = signIns.find((entry) => entry.id === id);
+      const signIn = signIns().find((entry) => entry.id === id);
       if (signIn) {
-        saveSignIns(signIns.filter((entry) => entry.id !== id));
+        saveSignIns(signIns().filter((entry) => entry.id !== id));
         const token = access.get(id)?.token;
         access.delete(id);
         await forgetSignIn(signIn, removed?.network ?? "public", token, removed?.name);
       }
       // Its keys go with it, unless another line names them.
       const keys = options.keys;
+      if (launched !== undefined) await givenApps.sweep(servers, now());
       if (!removed || !keys) return;
       // A line this build cannot read names none it can be sure of.
       const named = namedRefs([removed]);
@@ -1608,9 +1154,9 @@ export function mcpIntegration(
         const why = error instanceof Error ? error.message : String(error);
         if (refusedUnrun)
           // i18n-exempt: words served to the crew, which stay English
-          throw new McpConnectError(`it refused the headers, so nothing ran: ${why}`);
+          throw new McpConnectError(`it refused the headers, so nothing ran: ${why}`, why);
         // The call left for the server: whether its tool acted is not known.
-        throw new IntegrationOutcomeUnknown(why);
+        throw new IntegrationOutcomeUnknown(why, why);
       }
       // X passes its API's 402 on in the tool's own failed answer.
       return service === "x"
@@ -1663,7 +1209,10 @@ export function mcpIntegration(
       await Promise.all([...links.keys()].map((id) => stop(id)));
     },
 
-    moveKeys,
+    moveKeys: async () => {
+      await moveKeys();
+      if (launched !== undefined) await givenApps.sweep(servers, now());
+    },
 
     /** The policy changed: a server it now holds stops at once, and every row says where it stands. */
     policyChanged: async () => {
@@ -1697,14 +1246,6 @@ function isProbeTimeout(error: unknown, wait: number): boolean {
   return data?.timeout === wait;
 }
 
-function isAddress(line: string): boolean {
-  try {
-    return parseRuns(line).kind === "address";
-  } catch {
-    return false;
-  }
-}
-
 /** What a server's 401 said about its sign-in (RFC 9728 §5.1). */
 function challengeOf(response: Response): McpChallenge {
   const { resourceMetadataUrl, scope } = extractWWWAuthenticateParams(response);
@@ -1733,30 +1274,6 @@ function keptWords(
 }
 
 /**
- * Why Secrets could not hand over a kept key, each reason in its own words;
- * only a key that is really gone advises removing the server or signing in
- * again, so a working connection is never advised away.
- */
-function unavailableWords(
-  why: KeyUnavailable | undefined,
-  name: string,
-  gone: "remove" | "sign-in",
-): string {
-  switch (why) {
-    case "not-ready":
-      return m.integrationsMcpKeyNotReady();
-    case "locked":
-      return m.integrationsMcpKeyLocked();
-    case "gone":
-      return gone === "remove"
-        ? m.integrationsMcpKeyGoneRemove({ name })
-        : m.integrationsMcpKeyGoneSignIn({ name });
-    default:
-      return m.integrationsMcpKeyUnreadable();
-  }
-}
-
-/**
  * An id for a new server from its name: `mcp-` and the name's words, never
  * one in use or one `claim` refuses.
  */
@@ -1777,45 +1294,6 @@ function freeId(
   let id = base;
   for (let count = 2; taken.has(id) || !claim(id); count++) id = `${base}-${count}`;
   return id;
-}
-
-function wordsOf(error: unknown, link?: Link): string {
-  if (
-    error instanceof McpAddressError ||
-    error instanceof McpRunsError ||
-    error instanceof McpConnectError ||
-    error instanceof McpSignInError
-  )
-    return error.message;
-  if (
-    error instanceof UnauthorizedError ||
-    (SdkHttpError.isInstance(error) && [401, 403].includes(error.status))
-  )
-    return `The server asks for a sign-in, which an ${INTEGRATION_KIND_NAMES.mcp} added here cannot give yet.`;
-  if (SdkHttpError.isInstance(error) && error.status === 404)
-    return "Nothing answers at that address.";
-  // Slack answers 400 to every request from an app whose MCP switch is off.
-  if (link?.slack && SdkHttpError.isInstance(error) && error.status === 400)
-    return m.integrationsSlackMcpOff();
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  if (code === "ENOENT") return "That program could not be found on this computer.";
-  if (code && /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ALTNAME/.test(code))
-    return "The server's certificate could not be verified.";
-  if (
-    code &&
-    ["ECONNREFUSED", "ENOTFOUND", "EHOSTUNREACH", "ECONNRESET", "ETIMEDOUT"].includes(code)
-  )
-    return "The server could not be reached.";
-  // Its last few lines, since a program's last line alone is often only where its log went.
-  const said = (link?.stderr ?? "")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .slice(-STDERR_LINES)
-    .join(" ");
-  if (said) return `The program stopped before it answered. It said: ${clipStart(said, 400)}`;
-  const message = error instanceof Error ? error.message : String(error);
-  return `The server did not answer as an MCP server: ${clip(message, 200)}`;
 }
 
 const withHeld = (held: HeldReason | undefined) =>

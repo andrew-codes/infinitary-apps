@@ -1,3 +1,5 @@
+import { generateKeyPairSync } from "node:crypto";
+import { createServer as createPlainServer } from "node:http";
 import { connect as plainConnect } from "node:net";
 import { join } from "node:path";
 import { connect, createServer as createTlsServer } from "node:tls";
@@ -9,7 +11,8 @@ import { parsePairingLink } from "@shared/devices";
 import { endedCloseOf, endedCornerOf, endedLineOf } from "@shared/endedCard";
 import { type CoreInvokeChannel, isViewInvokeChannel, PROTOCOL_VERSION } from "@shared/ipc";
 import { publishedContract } from "@shared/publishedContract";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import WebSocket from "ws";
 import { connectClient } from "../../../tests/helpers/connectionClient";
 import {
   ANOTHER_USER,
@@ -21,6 +24,7 @@ import {
 } from "../../../tests/helpers/connectionHome";
 import { pausedDevice } from "../../../tests/helpers/pausedDevice";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { BrowserPairing } from "../browsers/browserPairing";
 import { claimLink, dialHome, HomeKeyMismatchError, type PairRefusedError } from "../devices/dial";
 import { createKeyIdentity } from "../devices/identity";
 import { DevicePairing, type DevicePairingOptions } from "../devices/pairing";
@@ -32,6 +36,7 @@ import {
   type ViewDeviceContact,
   type WorkDeviceContact,
 } from "./connection";
+import { FramePartsReader } from "./frameParts";
 
 /**
  * The connection with the real event bus, the real pairing over a scratch
@@ -1211,6 +1216,55 @@ describe("the home's connection", () => {
     expect(await refused({ tamper: { origin: "https://example.com" } })).toBe("refused: 403");
     expect(await refused({ tamper: { path: "/elsewhere" } })).toBe("refused: 404");
     expect(await refused({})).toBe("accepted");
+  });
+
+  // The careful review of the browser door: a browser's Leave takes it off the browsers list,
+  // so the home no longer admits its key, as Leave does for a computer.
+  it("takes a browser that leaves off the browsers list, and cuts it as unpaired", async () => {
+    const browsers = new BrowserPairing({
+      dir: join(scratchDir("infinitary-browsers-"), "browsers"),
+    });
+    onTestFinished(() => browsers.close());
+    const { code } = browsers.invite();
+    const claimed = browsers.claim({
+      code,
+      publicKey: generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+        .publicKey.export({ format: "der", type: "spki" })
+        .toString("base64url"),
+      name: "Chrome on a Mac",
+    });
+    if (!claimed.ok) throw new Error(`not paired: ${claimed.refused}`);
+    // As in the app, the local door keeps the connection running with no computer paired.
+    const at = await home({ browsers, localDoor: scratchDir("browser-leave-local-") });
+    await at.connection.settled();
+    // The browser door, which has checked the Origin, Host and key, hands the upgrade on.
+    const door = createPlainServer();
+    door.on("upgrade", (request, socket, head) =>
+      at.connection.acceptBrowser?.(request, socket, head, claimed.browserId),
+    );
+    await new Promise<void>((done) => door.listen(0, "127.0.0.1", done));
+    onTestFinished(() => new Promise<void>((done) => door.close(() => done())));
+    const address = door.address();
+    if (!address || typeof address === "string") throw new Error("the door has no port");
+
+    const socket = new WebSocket(`ws://127.0.0.1:${address.port}/`);
+    const closed = new Promise<number>((done) => socket.on("close", (code) => done(code)));
+    socket.on("open", () =>
+      socket.send(JSON.stringify({ t: "hello", protocolVersion: PROTOCOL_VERSION, as: "view" })),
+    );
+    const parts = new FramePartsReader();
+    await new Promise<void>((done) =>
+      socket.on("message", (data) => {
+        const frame = parts.read(data as Buffer);
+        if (frame === undefined || (JSON.parse(frame) as { t: string }).t !== "welcome") return;
+        socket.send(JSON.stringify({ t: "leave" }));
+        done();
+      }),
+    );
+    expect(await closed).toBe(CONNECTION_CLOSE.unpaired);
+    expect(browsers.list()).toEqual([]);
+    // The list's last save would otherwise make the scratch folder again after the test removed it.
+    await browsers.saved();
   });
 
   it("does not cut a device when the named address still binds the same set", async () => {

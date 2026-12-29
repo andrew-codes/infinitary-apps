@@ -91,7 +91,7 @@ export function flagComment(paths, { incomplete = false } = {}) {
     ].join("\n");
   return [
     MARK,
-    `This pull request edits files that decide which checks run, where they run, or what installs, so it is labeled \`${LABEL}\`. A maintainer reads these changes before approving any run of its checks:`,
+    `This pull request edits files that decide which checks run, where they run, or what installs, so it is labeled \`${LABEL}\`. A review reads these changes before any of its checks run, and a change in \`.github/\` also waits for a maintainer's approval:`,
     "",
     ...paths.map((path) => `- ${asCode(path)}`),
     ...(incomplete

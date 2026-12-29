@@ -9,6 +9,8 @@ import {
   demoSources,
   isPlayableDemoSource,
   isViewablePictureSource,
+  MAX_CARD_LIBRARY_BYTES,
+  MAX_CARD_PICTURE_BYTES,
   parseCardDataFileName,
   parseCardMediaFileName,
   parseCardPictureFileName,
@@ -16,8 +18,14 @@ import {
   playableSoundKind,
   soundSources,
 } from "@shared/cardPictures";
+import { cardLibraryNames } from "@shared/plugins/frameBodyGuard";
 import { describe, expect, it } from "vitest";
 import { MAP_DATA } from "../../../tests/helpers/architectureMap";
+import {
+  ADDING_ENGINE,
+  HARBOUR_LIBRARY,
+  keptLibraryName,
+} from "../../../tests/helpers/cardLibraryFixture";
 import {
   collection,
   projectFontBytes,
@@ -42,7 +50,6 @@ import {
   type CardPictureRoot,
   keepContentFile,
   keepPictureFile,
-  MAX_CARD_PICTURE_BYTES,
   MAX_DATA_FILE_BYTES,
   MAX_DEMO_BYTES,
   MAX_SOUND_CLIP_BYTES,
@@ -679,7 +686,7 @@ describe("verifyCardImages: demo recordings", () => {
     await writeFile(join(at.worktree, "shots", "demo.mp4"), padded);
     const before = (await copies(at)).length;
     await expect(verifyCardImages(pictures.join("") + demo("shots/demo.mp4"), at)).rejects.toThrow(
-      /pictures, recordings, sound clips, fonts and data files may total at most 64MB/,
+      /pictures, recordings, sound clips, fonts, data files, code and binary files may total at most 64MB/,
     );
     expect(await copies(at)).toHaveLength(before);
 
@@ -1098,7 +1105,7 @@ describe("verifyCardImages: project fonts", () => {
     await expect(
       verifyCardImages(pictures.join("") + preview(face("face.otf")), at),
     ).rejects.toThrow(
-      /pictures, recordings, sound clips, fonts and data files may total at most 64MB/,
+      /pictures, recordings, sound clips, fonts, data files, code and binary files may total at most 64MB/,
     );
     expect(await copies(at)).toHaveLength(before);
 
@@ -1204,5 +1211,117 @@ describe("verifyCardImages: data files", () => {
     await expect(verifyCardImages(mapCard("shots/good.json"), undefined)).rejects.toThrow(
       /Card data refused: there is no working copy here to name a data file from/,
     );
+  });
+});
+
+// INF-17658's plan, section 3, approved after the captain asked for tracking "analyzed by the card
+// code instead of our app code": a card names its own library and binary files as a website does,
+// and the host checks each, keeps its own copy and names that copy in the body.
+describe("verifyCardImages: code and binary files", () => {
+  const codeTag = (src: string) => `<script src="${src}"></script>`;
+  const binaryTag = (src: string) =>
+    `<script type="application/octet-stream" src="${src}"></script>`;
+
+  async function harbour() {
+    const at = await root();
+    await writeFile(join(at.worktree, "shots", "harbour.js"), HARBOUR_LIBRARY);
+    await writeFile(join(at.worktree, "shots", "engine.wasm"), ADDING_ENGINE);
+    return at;
+  }
+
+  it("keeps a library and an engine by their own bytes and rewrites only their src, once however each is named", async () => {
+    const at = await harbour();
+    const drawn = "<p>Six boats.</p><script>Harbour.start();</script>";
+    const { body } = await verifyCardImages(
+      codeTag("shots/harbour.js") +
+        codeTag("./shots/../shots/harbour.js") +
+        binaryTag("shots/engine.wasm") +
+        drawn,
+      at,
+    );
+    const code = keptLibraryName("t1", HARBOUR_LIBRARY, "js");
+    const engine = keptLibraryName("t1", ADDING_ENGINE, "bin");
+    expect(body).toBe(
+      codeTag(`app-frame://code/${code}`).repeat(2) +
+        binaryTag(`app-frame://binary/${engine}`) +
+        drawn,
+    );
+    expect(cardLibraryNames(body)).toEqual({ code: [code], binary: [engine] });
+    expect(await copies(at)).toEqual([code, engine].sort());
+    expect(await readFile(join(at.dir, code), "utf8")).toBe(HARBOUR_LIBRARY);
+    expect(await readFile(join(at.dir, engine))).toEqual(ADDING_ENGINE);
+  });
+
+  it("keeps a library saved with a byte order mark without it, since a script set as text would not skip one", async () => {
+    const at = await harbour();
+    await writeFile(join(at.worktree, "marked.js"), `\ufeff${HARBOUR_LIBRARY}`);
+    const { body } = await verifyCardImages(codeTag("marked.js"), at);
+    expect(cardLibraryNames(body).code).toEqual([keptLibraryName("t1", HARBOUR_LIBRARY, "js")]);
+  });
+
+  it("takes a file of 16 MB, and leaves one named by a web address as written", async () => {
+    const at = await harbour();
+    await writeFile(join(at.worktree, "model.task"), Buffer.alloc(16 * 1024 * 1024, 7));
+    const web = codeTag("https://cdn.example.com/tracker.js");
+    const { body } = await verifyCardImages(binaryTag("model.task") + web, at);
+    expect(cardLibraryNames(body).binary).toHaveLength(1);
+    expect(body).toContain(web);
+    await expect(verifyCardImages(web, undefined)).resolves.toEqual({ body: web, pictures: [] });
+  });
+
+  it("refuses a library or binary file it could not keep or run, naming why, and keeps none of the card", async () => {
+    const at = await harbour();
+    const outside = scratchDir("fm-card-outside-");
+    await writeFile(join(outside, "outside.js"), HARBOUR_LIBRARY);
+    await symlink(join(outside, "outside.js"), join(at.worktree, "linked.js"));
+    await mkdir(join(at.worktree, "folder.wasm"));
+    await mkdir(join(at.worktree, "closed"));
+    await writeFile(join(at.worktree, "closed", "auth.bin"), "kept private");
+    await writeFile(join(at.worktree, "empty.wasm"), "");
+    await writeFile(join(at.worktree, "big.bin"), Buffer.alloc(MAX_CARD_LIBRARY_BYTES + 1));
+    await writeFile(join(at.worktree, "latin.js"), Buffer.from('var a = "caf\xe9";', "latin1"));
+    await writeFile(join(at.worktree, "module.js"), "export const tide = 6;");
+
+    const guarded = { ...at, protectedPlaces: [join(at.worktree, "closed")] };
+    const cases: [string, RegExp][] = [
+      [codeTag(join(outside, "outside.js")), /Card code refused: src must be a path relative/],
+      [codeTag("linked.js"), /Card code refused: path must stay inside the task's working copy/],
+      [binaryTag("missing.wasm"), /Card binary file refused: file not found: missing.wasm/],
+      [binaryTag("folder.wasm"), /folder.wasm must be a regular file no larger than 16MB/],
+      [binaryTag("closed/auth.bin"), /closed\/auth.bin is in a place no card may copy from/],
+      [binaryTag("empty.wasm"), /Card binary file refused: empty.wasm is empty/],
+      [binaryTag("big.bin"), /big.bin must be a regular file no larger than 16MB/],
+      [codeTag("latin.js"), /Card code refused: latin.js is not UTF-8 text/],
+      [codeTag("module.js"), /module.js does not compile as a classic script .*bundle it into one/],
+      [
+        '<script type="module" src="shots/harbour.js"></script>',
+        /named by a module script, and a card's page loads no module/,
+      ],
+      ['<script defer src="shots/harbour.js"></script>', /leave defer off the script/],
+      ['<script src="shots/harbour.js" async></script>', /leave async off the script/],
+    ];
+    for (const [tag, refusal] of cases) {
+      await expect(
+        verifyCardImages(codeTag("shots/harbour.js") + tag, guarded),
+        tag,
+      ).rejects.toThrow(refusal);
+    }
+    expect(await copies(at)).toEqual([]);
+    await expect(verifyCardImages(codeTag("shots/harbour.js"), undefined)).rejects.toThrow(
+      /Card code refused: there is no working copy here to name a file from/,
+    );
+  });
+
+  it("counts them in the card's 64 MB with its pictures", async () => {
+    const at = await harbour();
+    for (const [index, name] of ["a.bin", "b.bin", "c.bin", "d.bin"].entries())
+      await writeFile(join(at.worktree, name), Buffer.alloc(MAX_CARD_LIBRARY_BYTES, index + 1));
+    const four = ["a.bin", "b.bin", "c.bin", "d.bin"].map(binaryTag).join("");
+    await expect(verifyCardImages(four, at)).resolves.toBeDefined();
+    const before = (await copies(at)).length;
+    await expect(verifyCardImages(four + codeTag("shots/harbour.js"), at)).rejects.toThrow(
+      /code and binary files may total at most 64MB/,
+    );
+    expect(await copies(at)).toHaveLength(before);
   });
 });

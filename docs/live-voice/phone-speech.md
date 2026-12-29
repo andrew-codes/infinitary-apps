@@ -10,8 +10,9 @@ It counts the pieces the home has not answered, and past a limit it drops new sp
   They are as many as left past the 20 so far, at most 20, and never more than the 60 had left: 10 after 70 pieces, and none after 80.
   After them a new piece leaves only when fewer than 20 wait.
 
-The home's answers are the phone's only word of what arrived, and they come in order behind whatever the home is sending the phone.
-A task board of a few megabytes holds them back for seconds while the home hears each piece on time.
+The home's answers are the phone's only word of what arrived, and the connection decides how soon they come.
+A phone and home that both know `call-between-parts` pass them between the parts of a long board (`docs/connection.md`, "Pacing and liveness"), so they come within about one window.
+From an older home they come behind whatever it is sending: a task board of a few megabytes holds them back for seconds while the home hears each piece on time.
 So while no answer comes the phone cannot tell a stalled upload from a long board, and it keeps sending.
 Speech is lost once either has lasted eight seconds with no answer.
 

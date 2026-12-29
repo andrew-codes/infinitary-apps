@@ -5,6 +5,7 @@ import { mergingClose } from "../storage/changeProjection";
 import { TaskService } from "../tasks/taskService";
 import type { CrewCore } from "./crewCore";
 import type { InterruptSource, TaskRuntime } from "./crewRuntime";
+import { questionsLostBy } from "./lostQuestions";
 import { describeStatus } from "./settleService";
 
 type SessionCalls = {
@@ -308,6 +309,7 @@ export class CrewStops {
       // so a triage wake would be set aside unread (WI-2), and a terminal
       // failure is the captain's to hear.
       const merged = mergingClose(this.core.options.tasks.get(task.id)?.closedReason);
+      const questions = questionsLostBy(this.core.options.tasks, task.id);
       this.core.hooks().notifyOp(
         {
           facts: {
@@ -315,6 +317,7 @@ export class CrewStops {
             task: { id: task.id, title: task.title },
             error: capWithOverflow(error ?? "unknown error", "task-failed"),
             ...(merged ? { merged: true as const } : {}),
+            ...(questions.length ? { questions } : {}),
           },
         },
         "agent",

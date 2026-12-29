@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import { basename, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { createVitest } from "vitest/node";
+import { SECOND_TRY } from "../scripts/batch-stop.mjs";
 import {
   DESKTOP_GROUPS,
   JOURNEY_GROUPS,
@@ -23,7 +25,6 @@ import {
   type MainRun,
   verifyPartlyCoveredMain,
 } from "../scripts/main-alpha-proof.mjs";
-import vitestConfig from "../vitest.config";
 import { E2E_PROJECTS } from "./e2e/lanes.ts";
 import { MAC_ONLY_TAG } from "./e2e/tags.ts";
 import { runJobNames } from "./helpers/ciJobNames";
@@ -93,30 +94,53 @@ describe("the signed channel workflow", () => {
     ).toBe("ubuntu-24.04");
   });
 
-  // The captain's end state, under INF-2508's card: "the e2e journey +
-  // browser tests should all run during the sweep batch" (INF-2505). The
-  // swept batch's sweep is this full check, whose browser test group
-  // installs the browser layer's Chromium and then runs every browser file.
-  it("runs every browser file in the swept batch's check", () => {
+  // INF-18909's approved split: the full batch runs the Browser project exactly
+  // once across two measured groups, each with Chromium and its own confirm.
+  it("runs every Browser file once across the batch's two groups", async () => {
     const batch = loadYamlFile(".github/workflows/batch-checks.yml") as Workflow;
     const sweep = jobOf(batch, "sweep");
     expect(sweep.uses).toBe("./.github/workflows/verify.yml");
-    const groups = verifyLinuxTests((sweep.with ?? {}) as Record<string, unknown>);
-    const steps = groups.find(({ name }) => name.includes("Browser tests"))?.steps ?? [];
-    const chromium = steps.findIndex(({ uses }) =>
-      uses?.endsWith("/.github/actions/browser-chromium"),
-    );
-    // The whole browser project, in one group of one part.
-    const everyBrowserFile = steps.findIndex(
-      ({ run }) =>
-        run === 'pnpm test --project browser --shard=1/1 2>&1 | tee "$RUNNER_TEMP/linux-tests.log"',
-    );
-    expect(chromium).toBeGreaterThanOrEqual(0);
-    expect(everyBrowserFile).toBeGreaterThan(chromium);
-    const projects = (vitestConfig.test?.projects ?? []).map((project) =>
-      typeof project === "object" && "test" in project ? project.test?.name : undefined,
-    );
-    expect(projects).toContain("browser");
+    const groups = verifyLinuxTests({
+      ...sweep.with,
+      trigger: workflowString(String(sweep.with?.trigger), { inputs: { trigger: "Merge batch" } }),
+    }).filter(({ name }) => name.startsWith("Merge batch · Browser tests"));
+    expect(groups.map(({ name }) => name)).toEqual([
+      "Merge batch · Browser tests (Linux; group 1/2)",
+      "Merge batch · Browser tests (Linux; group 2/2)",
+    ]);
+    const confirms: unknown = jobOf(verify, "linux-tests-confirm").strategy?.matrix?.group;
+    if (!Array.isArray(confirms))
+      throw new Error("Expected a literal list of Linux confirm groups");
+    const vitest = await createVitest("test", {
+      root,
+      project: ["browser"],
+      watch: false,
+    });
+    try {
+      const all = await vitest.globTestSpecifications();
+      expect(all.length).toBeGreaterThan(0);
+      const files = (specs: typeof all) => specs.map(({ moduleId }) => moduleId).toSorted();
+      const parts = [];
+      for (const { name, steps } of groups) {
+        expect(confirms).toContain(name.slice("Merge batch · ".length));
+        const chromium = steps.findIndex(({ uses }) =>
+          uses?.endsWith("/.github/actions/browser-chromium"),
+        );
+        const test = steps.findIndex(({ run }) =>
+          /^pnpm test --project browser --shard=\d+\/\d+ /.test(run ?? ""),
+        );
+        expect(chromium).toBeGreaterThanOrEqual(0);
+        expect(test).toBeGreaterThan(chromium);
+        const [, index, count] = /--shard=(\d+)\/(\d+)/.exec(steps[test]?.run ?? "") ?? [];
+        vitest.config.shard = { index: Number(index), count: Number(count) };
+        const part = await new vitest.config.sequence.sequencer(vitest).shard([...all]);
+        expect(part.length).toBeGreaterThan(0);
+        parts.push(...part);
+      }
+      expect(files(parts)).toEqual(files(all));
+    } finally {
+      await vitest.close();
+    }
   });
 
   it("runs each profile's lanes as one matrix, so an omitted lane is absent from the run, never skipped", () => {
@@ -192,6 +216,7 @@ describe("the signed channel workflow", () => {
       "upload",
       "publish",
       "published",
+      "second-look",
     ]);
     const runner = (name: string) =>
       workflowValue(lane["runs-on"] ?? "", { matrix: { lane: name }, inputs: {}, vars: {} });
@@ -476,7 +501,7 @@ describe("the signed channel workflow", () => {
     const linuxTests = verifyLinuxTests({}).flatMap(({ runs }) =>
       runs.filter((run) => run.startsWith("pnpm test ")),
     );
-    expect(linuxTests).toHaveLength(9);
+    expect(linuxTests).toHaveLength(TEST_GROUPS.length);
     for (const run of linuxTests)
       expect(run).toMatch(
         /^pnpm test( --project [\w-]+)+ --shard=\d+\/\d+ 2>&1 \| tee "\$RUNNER_TEMP\/linux-tests\.log"$/,
@@ -1258,11 +1283,11 @@ describe("an alpha from a push a batch partly covered", () => {
     );
     expect(full).toEqual(JOURNEY_GROUPS);
     // A name no lane has runs nothing and fails instead.
-    expect(() => selectLanes(["browser", "brwoser"])).toThrow("verify.yml has no lane brwoser.");
+    expect(() => selectLanes(["browser-1", "brwoser"])).toThrow("verify.yml has no lane brwoser.");
   });
 
   it("proves main from the batch's first-try lanes and main's own, and leaves the alpha the serial journeys", () => {
-    const { run, jobs } = mainRun(["browser"]);
+    const { run, jobs } = mainRun(["browser-1", "browser-2"]);
     const proof = verifyPartlyCoveredMain(
       run,
       jobs,
@@ -1279,9 +1304,10 @@ describe("an alpha from a push a batch partly covered", () => {
       journeys: false,
       missing: serialLanes,
     });
-    expect(proof.lanes.main).toEqual(["browser"]);
+    expect(proof.lanes.main).toEqual(["browser-1", "browser-2"]);
     expect(proof.lanes.alpha).toEqual(serialLanes);
-    expect(proof.lanes.batch).not.toContain("browser");
+    expect(proof.lanes.batch).not.toContain("browser-1");
+    expect(proof.lanes.batch).not.toContain("browser-2");
     expect(proof.lanes.batch).toContain("parallel");
     // A main run that did not rerun the lane its batch left is refused.
     const none = mainRun([]);
@@ -1296,7 +1322,7 @@ describe("an alpha from a push a batch partly covered", () => {
         recorded.tree,
       ),
     ).toThrow(
-      `Neither batch run ${recorded.run.id} on its first try nor main's run passed browser.`,
+      `Neither batch run ${recorded.run.id} on its first try nor main's run passed browser-1, browser-2.`,
     );
     // A batch run on other files proves nothing.
     expect(() =>
@@ -1314,7 +1340,7 @@ describe("an alpha from a push a batch partly covered", () => {
 
   it("runs only the journey lanes main's proof left, beside signing, and records where every lane passed", async () => {
     // The release's own proof step, reading the two runs from GitHub.
-    const { run, jobs } = mainRun(["browser"]);
+    const { run, jobs } = mainRun(["browser-1", "browser-2"]);
     const script = (jobOf(release, "resolve").steps ?? []).find(
       (candidate) => candidate.id === "main-proof",
     )?.with?.script;
@@ -1357,7 +1383,7 @@ describe("an alpha from a push a batch partly covered", () => {
       journeys: "false",
       journey_lanes: JSON.stringify(serialLanes),
     });
-    expect(summaries[0]).toContain(`main's run ${mainUrl} passed browser`);
+    expect(summaries[0]).toContain(`main's run ${mainUrl} passed browser-1, browser-2`);
 
     // The alpha's desktop checks run the serial journeys alone.
     const shown = runJobNames("release.yml", {
@@ -1405,7 +1431,7 @@ describe("an alpha from a push a batch partly covered", () => {
     const omitted = String(workflowValue(String(record?.env?.OMITTED), { needs: { resolve } }));
     expect(omitted).toMatch(
       new RegExp(
-        `^linux-checks, mac, mac-unit, unit-1, .* passed in batch run ${recorded.run.html_url} on its first try; browser passed in rolling main ${mainUrl}; not repeated here$`,
+        `^linux-checks, mac, mac-unit, unit-1, .* passed in batch run ${recorded.run.html_url} on its first try; browser-1, browser-2 passed in rolling main ${mainUrl}; not repeated here$`,
       ),
     );
   });
@@ -1414,21 +1440,27 @@ describe("an alpha from a push a batch partly covered", () => {
     const script = (jobOf(release, "resolve").steps ?? []).find(
       (candidate) => candidate.id === "verification",
     )?.with?.script;
-    const { run: main, jobs: mainJobs } = mainRun(["browser"]);
+    const { run: main, jobs: mainJobs } = mainRun(["browser-1", "browser-2"]);
     const alphaUrl = `https://github.com/${repository}/actions/runs/123`;
-    const promote = async (groups: number[]) => {
+    const updateCheck = "Apply published-alpha update (Mac; Apple silicon)";
+    const promote = async (
+      groups: number[],
+      updates: Record<string, string> = { [updateCheck]: "success" },
+    ) => {
       const lead = "Automatic alpha · ";
       const alphaJobs = [
         `${lead}Desktop checks / ${lead}Check verification request`,
         ...groups.map((group) => serialJob(lead, group)),
-        `${lead}Published-alpha update check / ${lead}Apply published-alpha update (Mac; Apple silicon)`,
+        ...Object.keys(updates).map(
+          (name) => `${lead}Published-alpha update check / ${lead}${name}`,
+        ),
       ].map((name, index) => ({
         id: index + 1,
         name,
         run_id: 123,
         run_attempt: 1,
         status: "completed",
-        conclusion: "success",
+        conclusion: updates[name.split(" · ").at(-1) ?? ""] ?? "success",
       }));
       const outputs: Record<string, string> = {};
       const failures: string[] = [];
@@ -1500,6 +1532,16 @@ describe("an alpha from a push a batch partly covered", () => {
       outputs: { required: "false", alpha_run: alphaUrl },
       failures: [],
     });
+    // An alpha whose update check failed once and passed on its second try
+    // published, so it promotes as any other.
+    const again = `${SECOND_TRY}${updateCheck}`;
+    expect(await promote(every, { [updateCheck]: "failure", [again]: "success" })).toEqual({
+      outputs: { required: "false", alpha_run: alphaUrl },
+      failures: [],
+    });
+    expect(
+      (await promote(every, { [updateCheck]: "failure", [again]: "failure" })).failures,
+    ).toEqual(["Alpha 1.2.3-alpha.130 cannot be promoted: it has no passing update check."]);
     expect((await promote(every.filter((group) => group !== 2))).failures).toEqual([
       `Alpha 1.2.3-alpha.130 cannot be promoted: neither its release run ${alphaUrl} nor the runs it reused passed linux-serial-2.`,
     ]);

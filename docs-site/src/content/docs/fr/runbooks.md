@@ -65,7 +65,8 @@ Sept restent désactivées jusqu’à ce que vous les activiez : **Demandes de 
   Chaque réponse ou fermeture attend votre clic, sauf si vous l’avez autorisée.
   Elle fixe aussi ce qu’un équipier qui lit un ticket peut proposer et les choix que vous donne sa carte, comme **Accueillir une demande de tirage** sur une idée : rien n’est classé, et l’équipier demande à répondre, à la manière du projet, qu’une demande de tirage est la bienvenue.
   Voir [Une étape qui attend du travail](/fr/tasks-and-crewmates/#a-step-that-waits-on-work).
-- **Battement de cœur** : quand un travail se met à attendre sans que rien ne le signale, ou après un long calme, votre second passe en revue le travail en attente, le fait avancer ou vous pose la question une fois.
+- **Battement de cœur** : quand un travail commencé n’avance pas vraiment pendant 2 heures, ou après un long calme, votre second regarde ce qui le retient, le fait avancer ou vous pose la question une fois.
+  Il regarde de nouveau chaque fois que cette attente double, et ne reparle jamais d’un travail que vous avez remis à plus tard, sauf si quelque chose y a changé.
   Elle apporte une automatisation que vous pouvez mettre en pause dans Réglages → **Automatisation**, et désactiver la procédure la retire.
 - **Auto-amélioration** : des revues du déroulement de votre travail qui proposent des changements à votre configuration, chacune sur une carte où vous choisissez ce qu’il advient de chaque constat.
   Elle apporte une revue hebdomadaire de l’équipage le lundi matin, et une carte de planification où votre second propose à chacun de vos projets de code une revue du développement, une revue de l’architecture et un entretien du backlog, chacune un jour de semaine différent.
@@ -81,6 +82,8 @@ Sept restent désactivées jusqu’à ce que vous les activiez : **Demandes de 
   Voir [Migrer depuis kunchenguid/firstmate](/fr/from-firstmate/).
 - **Avis** : tapez `/feedback` et quelques mots dans n’importe quelle zone de message, et un équipier rédige un ticket pour le créateur d’Infinitary, que vous lisez et publiez vous-même.
   Il contient des faits sur l’app et votre système, jamais vos noms, chemins ou projets.
+- **Partager** : appuyez sur **Partager** sur un panneau ou une procédure que vous avez créés, ou demandez à votre second, et un équipier les prépare pour que chacun puisse les ajouter.
+  Une carte montre chaque fichier et la fiche tels qu’ils seront publics, et rien n’est envoyé avant que vous appuyiez sur **Partager publiquement**.
 - **Architecture avancée** : cartographie les parties d’un projet et leurs liens, et montre ce qu’une modification déplace sur cette carte.
   C’est une expérimentation.
 - **Vérification formelle** : quand une modification crée ou change une règle qui doit tenir dans tous les cas, comme qui peut faire quoi ou dans quel ordre les choses peuvent arriver, un membre d’équipage vérifie cette règle sur le vrai code de votre projet, avec la méthode la plus forte qui convient : une preuve, une vérification de chaque ordre d’événements ou de chaque cas jusqu’à une limite, ou sinon à travers de nombreux cas générés, et sa carte de fusion nomme la règle, la manière dont elle a été vérifiée et ce qui reste non vérifié.
@@ -144,6 +147,7 @@ Demandez à votre second d’ajouter une procédure depuis une adresse web ou un
 
 Vous pouvez aussi en demander une de la liste publique des procédures que les gens partagent, par exemple « Trouve une procédure pour les notes de standup. »
 Votre second propose ce qu’il trouve, et la carte indique alors le compte GitHub de l’auteur et la version répertoriée.
+Réglages → **Communauté** montre la même liste, avec **Ajouter** à côté de chaque élément.
 
 Rien n’est ajouté tant que vous n’avez pas répondu à sa carte, intitulée du nom de la procédure, comme « Ajouter Notes de version ? ».
 La carte indique d’où vient la procédure, qui l’a créée, ce à quoi elle accède et toute procédure intégrée qu’elle désactive.
@@ -152,9 +156,9 @@ La carte indique d’où vient la procédure, qui l’a créée, ce à quoi elle
 - **Ne pas l’ajouter** la refuse et supprime ce qui a été récupéré.
 
 Une carte que vous mettez de côté garde l’offre en attente.
-Une mise à jour d’une procédure ajoutée vous demande de nouveau sur le même type de carte.
+Une mise à jour d’une procédure ajoutée vous demande de nouveau, et [Mettre à jour ou retirer ce que vous avez ajouté](/fr/panels/#update-or-remove-what-you-added) dit comment vous l’apprenez.
 
-Pour retirer une procédure ajoutée, demandez à votre second de la retirer en la nommant.
+Pour retirer une procédure ajoutée, appuyez sur **Retirer** sur sa ligne dans **Réglages**, **Procédures**, ou demandez à votre second de la retirer en la nommant.
 Une procédure intégrée qu’elle a désactivée reste désactivée jusqu’à ce que vous la réactiviez.
 
 Seule une procédure intégrée ou l’une des vôtres apporte des automatisations : une procédure ajoutée ou une procédure venue d’un projet qui en contient en indique donc la raison, sans interrupteur, et ne guide personne.

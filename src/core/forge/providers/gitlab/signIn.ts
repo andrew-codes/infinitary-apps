@@ -16,6 +16,7 @@ export function createGitLabServer(options: {
     kind: "gitlab",
     hosts: ["gitlab.com"],
     gitUser: "oauth2",
+    apiBaseFor: options.apiBaseFor,
     signIn: (host, applicationId) => ({
       ...(applicationId
         ? gitlabBrowserSignIn({

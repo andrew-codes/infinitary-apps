@@ -13,6 +13,7 @@ import { launchApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { readInMain } from "./mainProcess";
 import { expandDock, nowRow, openGroup, pressRow } from "./rails";
+import { joinByLink } from "./replacedPage";
 import { shownCard } from "./stack";
 import { pressKey, untilFocused } from "./windowKeys";
 
@@ -266,9 +267,7 @@ test("Run over SSH reviews the exact command by keyboard and records the remote 
       },
     });
     apps.push(view);
-    await view.page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(view.page, invite.link);
     await expect(view.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

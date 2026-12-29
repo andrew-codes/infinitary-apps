@@ -10,7 +10,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { commitServed } from "../scripts/registry/upkeep.mjs";
+import { commitServed } from "../scripts/registry/gone.mjs";
 import { scratchDir } from "./helpers/scratchDirs";
 
 const git = (cwd: string, ...args: string[]) =>

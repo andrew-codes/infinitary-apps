@@ -2,12 +2,15 @@ import type { Card, CardAction } from "@shared/cards";
 import { offeringKey, parseOfferingKey, providerLabel, type Slot } from "@shared/modelSlots";
 import type { SwitchLevel, SwitchMiss } from "@shared/modelSwitch";
 import { PLAN_CRITIQUE_SOURCE } from "@shared/planCritique";
+import { REVIEW_ADVICE_SOURCE } from "@shared/reviewAdvice";
 import { hasModelMenu, type ReviewModelPick, type ReviewModels } from "@shared/reviewModels";
 import type { WorkShape } from "@shared/routingPolicy";
 import type { TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import { briefCarriesPictures } from "./crewBrief";
 import type { CrewCore } from "./crewCore";
+import { reviewAvoids } from "./reviewAvoids";
+import { reviewedTaskOf } from "./reviewCard";
 import type { ReviewStart } from "./reviewerChoice";
 import { type ReviewPick, reviewPick } from "./reviewPick";
 import { switchedShape } from "./switchLines";
@@ -17,12 +20,14 @@ import { withBasisVerdict } from "./workShape";
 /** How long one card's standing-direction answer serves its menu again, so reopening it asks no model. */
 const DIRECTION_KEPT_MS = 120_000;
 
-/** What a review button's run is about: the planner Critique reads, or the builder Review carefully reads. */
+/** What a review button's run is about: the planner Critique reads, the builder Review carefully reads, or the builder whose findings Advise weighs. */
 type Subject = {
   task: TaskRecord;
   started: ReviewStart;
   shape: WorkShape;
   tag: "planned" | "built";
+  /** The reviewer whose card Advise is on, which the advice runs under. */
+  reviewerId?: string;
 };
 
 /**
@@ -78,6 +83,8 @@ export class ReviewModelMenu {
   private subject(card: Card, action: CardAction): Subject | undefined {
     if (!hasModelMenu(action) || !card.taskId) return undefined;
     const task = this.core.options.tasks.get(card.taskId);
+    // A closed reviewer's card stays up, and its Advise still reads the builder.
+    if (action.advise) return this.advised(card, task);
     if (!task || TaskService.isClosed(task)) return undefined;
     const critique = action.critique === true;
     return {
@@ -92,11 +99,34 @@ export class ReviewModelMenu {
     };
   }
 
+  private advised(card: Card, reviewer: TaskRecord | undefined): Subject | undefined {
+    const { tasks } = this.core.options;
+    const builderId = reviewedTaskOf(card, tasks);
+    const builder = builderId ? tasks.get(builderId) : undefined;
+    if (!reviewer || !builder || TaskService.isClosed(builder)) return undefined;
+    return {
+      task: builder,
+      started: "advice",
+      shape: withBasisVerdict(tasks, {
+        kind: "review",
+        kind_source: REVIEW_ADVICE_SOURCE,
+        basis: builder.id,
+      }),
+      tag: "built",
+      reviewerId: reviewer.id,
+    };
+  }
+
   /** The route a start of this review takes: another provider than the task's, and whether its brief carries pictures. */
   private route(subject: Subject) {
-    const avoidProvider = this.core.options.router?.servedProvider(subject.task.id);
     const images = briefCarriesPictures(this.core.options.tasks, subject.task.id, subject.shape);
-    return { ...(avoidProvider ? { avoidProvider } : {}), images };
+    return {
+      ...reviewAvoids(this.core.options.router, {
+        shape: subject.shape,
+        parentId: subject.reviewerId,
+      }),
+      images,
+    };
   }
 
   private menu(subject: Subject, prefer?: string) {
@@ -118,7 +148,7 @@ export class ReviewModelMenu {
    * kept a short while so reopening the menu asks again only later.
    */
   private async direction(subject: Subject): Promise<ReviewPick | undefined> {
-    const key = `${subject.task.id}:${subject.started}`;
+    const key = `${subject.task.id}:${subject.started}:${subject.reviewerId ?? ""}`;
     const kept = this.directions.get(key);
     const now = this.core.now();
     if (kept && now - kept.at < DIRECTION_KEPT_MS) return kept.pick;
@@ -140,12 +170,21 @@ export class ReviewModelMenu {
     if (!read) return undefined;
     const own = this.core.options.router?.servedChoice(subject.task.id)?.model;
     const ownKey = own ? offeringKey(own) : undefined;
+    const reviewed = subject.reviewerId
+      ? this.core.options.router?.servedChoice(subject.reviewerId)?.model
+      : undefined;
+    const reviewedKey = reviewed ? offeringKey(reviewed) : undefined;
     return switchLevels({
       placed: read.models.map(({ ref, slots, missKind }) => ({ ref, slots, miss: missKind })),
       pickAt: read.autoAt,
       modelName: (ref) => this.name(ref),
       providerName: providerLabel,
-      tag: (ref) => (offeringKey(ref) === ownKey ? subject.tag : undefined),
+      // A model that did both reads as the reviewer's, whose findings Advise weighs.
+      tag: (ref) => {
+        const key = offeringKey(ref);
+        if (key === reviewedKey) return "reviewed";
+        return key === ownKey ? subject.tag : undefined;
+      },
       direction: (auto) => direction?.key === offeringKey(auto),
     });
   }

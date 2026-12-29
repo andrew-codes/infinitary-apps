@@ -7,7 +7,7 @@ import type { TaskDetail } from "../../src/shared/tasks";
 import { scratchDir } from "../helpers/scratchDirs";
 import { openDevices } from "./deviceFixtures";
 import { seedRepo } from "./githubStub";
-import { type LaunchedApp, launchApp } from "./launch";
+import { type LaunchedApp, launchApp, SHORT_TICK } from "./launch";
 import { resizeWindow } from "./layout";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { regionShot } from "./pictures";
@@ -52,7 +52,7 @@ test.beforeEach(async () => {
   });
   seedHostedOrigins(db, userDataDir);
   db.close();
-  launched = await launchApp({ withMockProvider: true, userDataDir });
+  launched = await launchApp({ withMockProvider: true, userDataDir, env: SHORT_TICK });
 });
 
 test.afterEach(async () => {

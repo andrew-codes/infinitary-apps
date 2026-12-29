@@ -1,8 +1,6 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { hostEnv } from "../src/core/hostEnv";
 import {
   expectNothingOfTheSource,
   type Job,
@@ -11,8 +9,8 @@ import {
   SOURCE_ELECTRON,
   SOURCE_PNPM,
 } from "./helpers/releaseLocalActions";
-import { loadYamlFile } from "./helpers/releaseWorkflows";
-import { scratchDir } from "./helpers/scratchDirs";
+import { jobStarts, loadYamlFile } from "./helpers/releaseWorkflows";
+import { runWindowsTests } from "./helpers/windowsTestsStep";
 
 // release.yml's windows job calls windows.yml with the release's source
 // commit, which for a stable is its alpha's own commit, as it calls
@@ -21,11 +19,24 @@ import { scratchDir } from "./helpers/scratchDirs";
 // predates one of them still builds and checks its installer.
 
 const { jobs } = loadYamlFile(".github/workflows/windows.yml") as {
-  jobs: Record<string, Job>;
+  jobs: Record<string, Job & { if?: string }>;
 };
 
 describe("windows.yml's local actions in a stable built from an older alpha", () => {
-  for (const [name, job] of Object.entries(jobs)) {
+  const { "wait-for-batch": wait, ...windowsJobs } = jobs;
+
+  it("does not start the manual Windows queue wait in a stable release", () => {
+    expect(
+      jobStarts(
+        wait?.if ?? "true",
+        {
+          github: { workflow: "release", event_name: "workflow_dispatch" },
+        },
+        { success: true, failure: false, cancelled: false, always: true },
+      ),
+    ).toBe(false);
+  });
+  for (const [name, job] of Object.entries(windowsJobs)) {
     it(`finds every local action of its ${name} job in the workflow's own commit`, () => {
       const { workspace, actions } = runJob(job);
       expect(actions.length).toBeGreaterThan(0);
@@ -49,7 +60,7 @@ describe("windows.yml's local actions in a stable built from an older alpha", ()
   }
 
   it("restores the Electron download of the source it installs, not the workflow's", () => {
-    for (const [name, job] of Object.entries(jobs)) {
+    for (const [name, job] of Object.entries(windowsJobs)) {
       const { workspace, actions } = runJob(job);
       const pkg = packageJsonRead(workspace, actions, "electron-download");
       expect([name, pkg.devDependencies.electron]).toEqual([name, SOURCE_ELECTRON]);
@@ -57,7 +68,7 @@ describe("windows.yml's local actions in a stable built from an older alpha", ()
   });
 
   it("sets up the pnpm the source pins, not the workflow's", () => {
-    for (const [name, job] of Object.entries(jobs)) {
+    for (const [name, job] of Object.entries(windowsJobs)) {
       const { workspace, actions } = runJob(job);
       const pkg = packageJsonRead(workspace, actions, "pnpm");
       expect([name, pkg.packageManager]).toEqual([name, SOURCE_PNPM]);
@@ -68,7 +79,6 @@ describe("windows.yml's local actions in a stable built from an older alpha", ()
 // INF-17300's approved part: one file per Windows test, so two changes that
 // each add one never edit the same lines, and behaving as one step each did.
 describe("windows.yml's listed Windows tests", () => {
-  const listedRun = jobs.tests?.steps.find((step) => step.name === "Run each Windows-only test");
   const registry = "src/core/policy/readPolicy.registry.integration.test.ts";
 
   it("reads the entries from the workflow's own commit", () => {
@@ -78,28 +88,6 @@ describe("windows.yml's listed Windows tests", () => {
     ).toBe(true);
   });
 
-  const runListed = (entries: Record<string, string>, failing = "") => {
-    const folder = scratchDir("infinitary-windows-tests-");
-    const listed = join(folder, ".release-tooling/.github/windows-tests");
-    mkdirSync(listed, { recursive: true });
-    for (const [name, text] of Object.entries(entries)) writeFileSync(join(listed, name), text);
-    mkdirSync(join(folder, "bin"));
-    writeFileSync(
-      join(folder, "bin/pnpm"),
-      '#!/bin/sh\nprintf "pnpm %s\\n" "$*"\n[ "$4" != "$FAILING" ]\n',
-      { mode: 0o755 },
-    );
-    const result = spawnSync(
-      "bash",
-      ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", listedRun?.run ?? "exit 2"],
-      {
-        cwd: folder,
-        env: { ...hostEnv(), PATH: `${join(folder, "bin")}:${hostEnv().PATH}`, FAILING: failing },
-        encoding: "utf8",
-      },
-    );
-    return { status: result.status, lines: result.stdout.trim().split("\n") };
-  };
   const wrapper = "src/core/terminalStep/wrapper.integration.test.ts";
   const hooks = "src/core/hooks/hookRunner.integration.test.ts";
   // A Windows checkout may end a line with CRLF.
@@ -110,7 +98,7 @@ describe("windows.yml's listed Windows tests", () => {
   };
 
   it("runs each listed test alone under its name, in the order of the entry files", () => {
-    expect(runListed(three)).toEqual({
+    expect(runWindowsTests(three)).toMatchObject({
       status: 0,
       lines: [
         `::group::The hook runner (${hooks})`,
@@ -127,7 +115,7 @@ describe("windows.yml's listed Windows tests", () => {
   });
 
   it("fails at the first listed test that fails and names it", () => {
-    const run = runListed(three, registry);
+    const run = runWindowsTests(three, { results: { [registry]: "F" } });
     expect(run.status).toBe(1);
     expect(run.lines.at(-1)).toBe(`::error::The registry policy read failed (${registry})`);
     expect(run.lines).not.toContain(`pnpm exec vitest run ${wrapper}`);
@@ -137,6 +125,6 @@ describe("windows.yml's listed Windows tests", () => {
     ["no entry", {} as Record<string, string>],
     ["an entry with no test", { "policy.yml": "name: The registry policy read\n" }],
   ])("fails rather than pass with %s", (_kind, entries) => {
-    expect(runListed(entries).status).toBe(1);
+    expect(runWindowsTests(entries).status).toBe(1);
   });
 });

@@ -7,6 +7,7 @@ import { UPDATE_PROBLEMS } from "../../shared/updateWords";
 import { appPathsFor } from "../paths";
 import {
   cleanUpdateError,
+  MacUpdateNoAnswer,
   MacUpdateNotStaged,
   type UpdateFailureLine,
   UpdateFailureRecord,
@@ -127,6 +128,26 @@ describe("a followed version whose try failed", () => {
       }),
     ]);
     expect((await f.record())[0]).not.toHaveProperty("code");
+  });
+
+  // A MacBook's row said Restarting with no end and nothing said what would finish it.
+  it("says to quit and open the app again when macOS never answered the staging, and lets another try download anew", async () => {
+    const f = checker();
+    f.driver.install.mockRejectedValueOnce(new MacUpdateNoAnswer("No answer in 5 minutes."));
+    expect(await f.follow("0.8.4")).toEqual({ ok: true });
+    const answer = await f.installFollowed("0.8.4", () => true);
+    expect(answer).toEqual({ ok: false, problem: m.updateMacNoAnswer(), reopen: true });
+    expect(await f.updates.getStatus()).toMatchObject({
+      phase: "error",
+      problem: expect.stringContaining(
+        "Quit Infinitary on the computer that was updating and open it again",
+      ),
+    });
+    expect(await f.record()).toMatchObject([
+      { step: "install", kind: "no-answer", error: "No answer in 5 minutes." },
+    ]);
+    expect(await f.follow("0.8.4")).toEqual({ ok: true });
+    expect(f.driver.download).toHaveBeenCalledTimes(2);
   });
 
   it("keeps why its version's manifest could not be read, still saying only that", async () => {

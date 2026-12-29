@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "split-story-card-and-reconcile",
+      "reason": "Internal: a saved story's merge card and the settling of its uncertain publication move to their own files to keep changePresentations.ts under the size warning line; the app is unchanged."
+    }
+  ]
+}

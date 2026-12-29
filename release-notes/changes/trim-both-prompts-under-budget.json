@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "trim-both-prompts-under-budget",
+      "reason": "Internal text the first mate and crewmates read: moves conditional words into a command's help, removes repeats and shortens sentences, so both prompts fit their size budgets again. No screen, setting or visible behavior changes."
+    }
+  ]
+}

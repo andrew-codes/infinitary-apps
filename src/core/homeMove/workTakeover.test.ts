@@ -797,10 +797,12 @@ describe("the hand-over inside the arrive", () => {
         save = new HandOverStepLog(stepLog);
       }
       const cut = new Error("restarted here");
+      let registryWent = false;
       await handOver(
         at,
-        (index) => {
-          if (index === 12) throw cut;
+        (_index, step) => {
+          if (registryWent) throw cut;
+          registryWent = step.kind === "rename" && step.from === join(at.workDir, "accounts");
         },
         save,
       ).catch((caught: unknown) => {

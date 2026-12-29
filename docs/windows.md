@@ -170,6 +170,10 @@ and that place then needs Visual Studio's C++ build tools for the runtime files 
 `hosted` always takes the hosted machine.
 It installs, builds and packages the installer and the zip of the same app folder, unpacks the zip with Windows' own `tar.exe` and asks its `Infinitary.exe` for `work version`, keeps both on the run with their `SHA256SUMS` as the `windows-installer` artifact (a request keeps them as `windows-installer-<key>`, "Named journeys" below), and hands both lines of `SHA256SUMS` to a calling workflow as the `sums` output; only a release's upload job publishes them.
 Beside the build, on the same Windows, `tests` runs the Windows-only tests, so the fresh Windows 11 check starts once the installer is built; a failed test still fails the workflow, and so its caller's Windows check, and a batch's or a cut's stop cancels it with the build.
+An alpha cut's call passes `confirm_tests`,
+so a file that fails there runs three more rounds in the same job,
+which goes on with its list when they all pass ([alpha](alpha.md),
+"Failed alpha checks").
 A call that names `tests`, as a pushed branch's check does for the Windows-only tests its change reaches (`docs/testing.md`, "What a pull request runs"), builds nothing, so the fresh Windows 11 check skips too, and `tests` runs only the named files, each alone, every one though another failed.
 It runs `src/core/policy/readPolicy.registry.integration.test.ts`, which reads a policy from the machine's real registry (`docs/managed-policy.md`), `src/core/hooks/hookRunner.integration.test.ts`, which runs hooks whose program is missing under the real `cmd.exe` ([hooks](hooks.md), "Where it runs"), and `src/core/integrations/providers/mcp/windowsRuns.integration.test.ts`, which starts MCP servers from Runs lines written as a person on Windows writes them ([integrations](integrations.md), "MCP servers"); Each test the job runs is one file in `.github/windows-tests/` with its name, its test file and why it runs there, so a new test adds a file; `scripts/windows-paths.ts` counts those entries and the test files they name as the check's own, so a change to one runs the Windows check.
 It also runs `src/core/terminalStep/wrapper.integration.test.ts`, a terminal step's PowerShell wrapper under the real Windows PowerShell ([required actions](required-actions.md), "A step that runs in your terminal"), and `src/core/helper/updateTrial.windows.integration.test.ts`, which runs a Windows PC's own copy under the real Windows: the update's PowerShell watcher in every order of the trial's actors, a copy unpacked by `tar.exe` into an owner-only folder, and a script started outside the program that asked (`docs/helper.md`, "A Windows PC's own copy").
@@ -182,6 +186,7 @@ It takes the built-in task browser's pictures in a real Electron, one after anot
 It runs `src/main/host/panelCapture.windows.integration.test.ts` too ([personal panels](personal-panels.md), "Build, live").
 It photographs a docked personal panel in both themes in a real Electron, beside the app's window shown and minimized.
 It runs `src/main/crashFile.windows.integration.test.ts` too, where a run in a real Electron lets go of its crash files and Windows deletes the folder they are in (`docs/crash-file.md`).
+It runs `src/core/helper/windowsHeldTask.windows.integration.test.ts` too, the PowerShell that starts a PC's work while Windows holds the start back (`docs/helper/a-start-windows-holds-back.md`).
 It runs `src/core/placed/loadCancel.windows.integration.test.ts` too, which cancels a heavy run of a native program and one of a Git Bash script by its id through the real launcher under Git Bash and expects each to exit 143 with the ended line ([heavy runs](heavy-runs.md), "Cancelling a run").
 Every job first unpacks Git for Windows' portable build, pinned by its SHA-256, and put it first on their own steps' search path, so the job's bash, git and curl are that release's: the places' own Git 2.45.2 has a curl that refuses a plain download (exit 43), and the fresh machine has no Git.
 Each job's checkout then waits while GitHub refuses the job's token and checks out once more, as every checkout a release reaches does (`docs/testing.md`, "GitHub refusing a job's token"); the wait runs in that Git Bash, in the PowerShell job too.
@@ -198,6 +203,10 @@ With more than one round each job's name ends `; round N of M` and each round ke
 Its label says which queue the job waits in on the PC's Windows 11 places, from the caller's `queue` input: `shell-pc-win11-release` for a publishing release (`release.yml`), `shell-pc-win11-batch` for a merge batch (`batch-checks.yml`), and `shell-pc-win11` for every other run, a request and a release rehearsal included, as a rehearsal's Mac jobs keep their ordinary kinds (`docs/testing.md`, "Each Mac job's kind and size").
 A request that names an urgent, high or low `priority` waits in that priority's own queue instead, such as `shell-pc-win11-urgent` (`docs/testing.md`, "A check's place in line").
 The PC's placement service starts a waiting release job first, then a batch's, then the rest by priority, and each queue has a label of its own because among jobs that share a label GitHub gives a new runner the oldest one, whichever job the service started it for.
+After a requested installer is ready, a GitHub-hosted Ubuntu job looks for active merge batches before the request's fresh Windows 11 jobs enter their usual queues.
+It waits until each batch's two Windows 11 jobs have runners or no longer need them, including when a batch is cancelled, stops its Windows jobs or skips the installer.
+The wait adds up to about 35 minutes on the hosted runner, not counting GitHub's ordinary queue time; it takes no Windows 11 or Mac place.
+Publishing releases and release rehearsals bypass the wait and keep their usual queues.
 `vars.WINDOWS_CLEAN_RUNNER`, when set, names the one label every run's job asks for instead; the update check ("The update check") takes the same label.
 The machine must have a standard person signed in at its desktop with Explorer running, no Git installed, and a runner that runs as that person; it is removed when the job ends.
 The portable Git sits in the job's temporary folder and on its own steps' search path only, so the app, opened through Explorer, never sees it.
@@ -217,6 +226,15 @@ That journey checks, in order:
    That first window started no command, since a run could not have found Git then.
    Opened again from the Start menu, the window starts the command with no window through this person's Task Scheduler (`docs/run.md`, "On Windows"): the run's task runs `Infinitary.exe run --agent <label>` as this person in their session, its sign-in trigger off, and closing the window leaves that run going until a stop asked through the data folder ends it.
    `Infinitary.exe start-at-boot` then turns the task's sign-in trigger on and starts it, and `start-at-boot --off` takes the task away; Task Scheduler's own answer for that task, which a refused removal reads, is there before and not found after.
+   Windows then suspends that running command whole,
+   twice:
+   its guard,
+   at its real times,
+   wakes it once in the same process,
+   and when no wake helps ends it once,
+   and Task Scheduler starts it again (`docs/run.md`,
+   "When the system pauses it"),
+   which adds about eight minutes.
 4. Launched again with the mock provider and the `tests/windows/windowsCrew.ts` scenario, the app adds a small Node project whose origin is a bare copy elsewhere on the PC, so it runs on Automatic.
    Its task starts on the PC with none of Automatic's checks refusing it, the task's activity says Automatic chose this computer, and the PC's own reading is fresh with a memory figure.
    Its crewmate runs `git status`, `pnpm install`, one test file, a build and a task command in that Git's Git Bash, plus a task command by name from Windows PowerShell, each step printing its mark only when it succeeded.
@@ -246,6 +264,7 @@ That journey checks, in order:
    A port nobody answers is refused as SSH off; the check line names the server's own key, read by `ssh.exe`; after the yes, `ssh.exe` signs in with the person's own key, the home's door answers a one-use link, and the window joins, sets up the same task, and leaves the same way when the home removes it.
    The PC's first mate offers no add by address, since Windows' own ssh keeps no control connection.
    A run asked with `home_link`, a one-use link from a throwaway home on another computer, also has the window join that home over the network, run its work until that home removes the PC, and end it.
+   These steps are in `tests/windows/homeJoins.ts`.
 7. The removal entry's own command removes the app silently, as Settings does: the program, its removal entry and its Start menu entry are gone, and `%APPDATA%\infinitary` still holds the saved data.
 
 The card overlay's own job installs the checked installer, silently and without opening it, and runs `tests/windows/card-overlay-windows.spec.ts`, the card overlay's journey (`docs/card-overlay.md`, "On Windows").
@@ -272,6 +291,22 @@ The shared font notice is a desktop input, not a phone-only file; see [What a pu
 An unreadable change runs the check.
 It also runs on request (`workflow_dispatch`).
 An outside contributor's pull request that reaches Windows-relevant files builds the installer on GitHub's hosted `windows-2025` instead and skips this check, which waits for the next alpha's release check (`contributors.yml`; `docs/public-ci.md`, "Outside contributors").
+
+### A program that stopped answering
+
+A failed `installed-windows` journey keeps the work folder's `work.log`,
+its run note and,
+once the guard has written one,
+its `guard.log` in `on-failure.json`.
+Last,
+for each work run still going,
+it keeps what each thread waits on in `on-failure-stacks.json` and a small dump of their stacks in `on-failure-work-run-<pid>.dmp` (`keepStacks`, `tests/windows/windowsMachine.ts`).
+A dump that takes longer than a minute is given up,
+and `on-failure-stacks.json` says so.
+Open the dump with `cdb -z <dump>`,
+with Microsoft's symbol server and Electron's (`https://symbols.electronjs.org`) on the symbol path;
+`~*k` prints every thread's stack,
+and the first is the main one.
 
 ### Named journeys
 

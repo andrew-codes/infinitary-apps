@@ -29,11 +29,12 @@ import {
   replayedCpu,
   replayHelperCpuAvailable,
 } from "./placementCpu";
+import { failHomeReading } from "./placementMemory";
 import { promptInput } from "./prompt";
 import { served } from "./providerRequest";
 import { seedQuotaFixture } from "./quotaFixtures";
 import { openRecord, recordCard, recordFrame, showRecordTab } from "./rails";
-import { homeSchedulerOn, LOAD_RUN_READY, LOAD_RUN_RELEASE } from "./scenarios/loadRun";
+import { LOAD_RUN_READY, LOAD_RUN_RELEASE } from "./scenarios/loadRun";
 import { MOVED_RUN_MARKER, movedLoadRun } from "./scenarios/movedLoadRun";
 import { WAITING_RUN_GOES_ON, WAITING_RUN_MARKER, waitingRun } from "./scenarios/waitingRun";
 import { starterFor } from "./starters";
@@ -259,29 +260,6 @@ function closedNow(now: Date): WorkHours {
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     windows: [{ days: [0, 1, 2, 3, 4, 5, 6], from: hour * 60, to: ((hour + 1) % 24) * 60 }],
   };
-}
-
-/** This computer's memory reading fails until the returned function runs, so its line starts nothing. */
-async function failHomeReading(app: LaunchedApp): Promise<() => Promise<void>> {
-  await homeSchedulerOn(app.page);
-  await app.app.evaluate(() => {
-    const kept = globalThis as typeof globalThis & {
-      keptMemory?: typeof process.getSystemMemoryInfo;
-    };
-    kept.keptMemory = process.getSystemMemoryInfo;
-    process.getSystemMemoryInfo = () => {
-      throw new Error("Isolated unavailable load reading");
-    };
-  });
-  // The line goes by its last good reading until the next one fails, and a fast computer joins a run before that.
-  await expect.poll(async () => (await homeReading(app))?.status).toBe("unknown");
-  return () =>
-    app.app.evaluate(() => {
-      const kept = (
-        globalThis as typeof globalThis & { keptMemory?: typeof process.getSystemMemoryInfo }
-      ).keptMemory;
-      if (kept) process.getSystemMemoryInfo = kept;
-    });
 }
 
 /** The app's wall clock, which waits are counted on, runs `ms` ahead of the computer's from now on. */

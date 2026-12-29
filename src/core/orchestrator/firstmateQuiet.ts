@@ -7,8 +7,8 @@ type FeedNote = (event: { type: "firstmate_note"; text: string }) => void;
 /**
  * Watchdog signals over the orchestrator's own turn (P4 extension, captain
  * call with the empty-turn rewording): the crewmate thresholds, driven by
- * the supervisor's shared tick through the hooks. Escalation only - the
- * Firstmate is steer-only, so the card informs, never offers an interrupt.
+ * the supervisor's shared tick through the hooks. Escalation only: nothing
+ * here ends a turn, which only the captain's interrupt does.
  */
 export class FirstmateQuiet {
   private lastEventAt = 0;

@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { PROTOCOL_VERSION } from "@shared/ipc";
+import { type EffectivePolicy, NO_POLICY } from "@shared/managedPolicy";
 import { describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import {
@@ -275,5 +276,43 @@ describe("the home's personal instructions on a computer that runs work", () => 
     const system = await servedOn(at, 1);
     expect(system).toContain("The computer's own rule.");
     expect(system).toContain("<name>computer-rivets</name>");
+  });
+
+  // A home that has not heard this computer's policy, or one too old to
+  // read it, may still send the set: this computer's own key refuses it.
+  it("refuses the set and removes the one it kept while its own policy turns personal resources off", async () => {
+    computerHome();
+    const home = scratchDir("infinitary-personal-home-");
+    put(join(home, "AGENTS.md"), "The home's rule.\n");
+    let policy: EffectivePolicy = NO_POLICY;
+    const at = await placed({
+      homeChanges: ["personal-sync"],
+      personal: true,
+      policy: () => policy,
+    });
+    const set = new HomePersonalSet({
+      enabled: () => true,
+      saved: { get: () => undefined, set: () => {} },
+      now: () => Date.now(),
+      home,
+    });
+    const { files, version } = await set.read();
+    const keep = () =>
+      at.order("inf:session:personal", [
+        {
+          version: version.version,
+          since: version.since,
+          files: files.map((file) => ({ path: file.path, data: file.data.toString("base64") })),
+        },
+      ]);
+    expect((await keep()).personal.version).toBe(version.version);
+    expect(existsSync(join(at.dataDir, "personal", "current", "AGENTS.md"))).toBe(true);
+
+    policy = { ...NO_POLICY, disablePersonalResources: true };
+    await expect(keep()).rejects.toThrow(
+      "This computer's administrator turned off personal instructions and skills.",
+    );
+    expect(existsSync(join(at.dataDir, "personal"))).toBe(false);
+    expect((await at.order("inf:session:roster", [])).personal).toBeUndefined();
   });
 });

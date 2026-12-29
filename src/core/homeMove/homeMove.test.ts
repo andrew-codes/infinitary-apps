@@ -42,6 +42,7 @@ import type { CoreServices } from "../coreServices";
 import { readHomeNumber } from "../devices/homeNumber";
 import { DevicePairing } from "../devices/pairing";
 import type { CoreEventSink } from "../events";
+import { TASK_SEARCH_FILE } from "../paths";
 import { openDatabase } from "../storage/db";
 import { keptJobsAt, keptJobsFile, readKeptJobs } from "../tasks/keptJobs";
 import { seedTask } from "../tasks/seedTask";
@@ -1005,6 +1006,23 @@ describe("moving the first mate to a computer that runs work", () => {
     expect(handOvers).toEqual([null]);
     expect(outgoing.startHere().ok).toBe(false);
   }, 30_000);
+
+  // The word index holds the record's words in a file of its own, so it must
+  // not stay behind in a folder its record left (docs/task-record.md).
+  it("sets the word index aside with its record, and an undo puts it back", () => {
+    const to = destination();
+    ownRecord(to);
+    for (const suffix of ["", "-wal", "-shm"])
+      writeFileSync(join(to.homeData, `${TASK_SEARCH_FILE}${suffix}`), "the record's words");
+    const before = filesUnder(to.homeData);
+    setAsideRecord(to.homeData, "m1", ["joined"]);
+    const beside = filesUnder(to.homeData).filter(
+      (file) => file.includes(TASK_SEARCH_FILE) && !file.includes(MOVED_AWAY_DIR),
+    );
+    expect(beside).toEqual([]);
+    restoreAside(to.homeData, "m1", ["joined"]);
+    expect(filesUnder(to.homeData)).toEqual(before);
+  });
 
   it("puts back what a move set aside even where something was made again since, setting that aside in turn", () => {
     const to = destination();

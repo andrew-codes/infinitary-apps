@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "record-attention-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "The line at the top of a task's record reads in your language",
+      "body": "On your computer, the line a task's record leads with when something is wrong or it waits, such as Task failed, Waiting for Start or Waiting for your decision, and the sentence under it now read in the language you chose for the app, as they already did on your phone. So do the times in it, such as when a scheduled start was due, and why a task failed. Before, they read in English in every language.",
+      "noPicture": "The change is the language of the record's leading line and the sentence under it, which keep their place and look.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

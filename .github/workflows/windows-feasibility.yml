@@ -50,6 +50,8 @@ jobs:
         run: |
           pnpm install --frozen-lockfile 2>&1 | Tee-Object "$env:FM_WINDOWS_EVIDENCE/install.txt"
           exit $LASTEXITCODE
+        env:
+          INFINITARY_PHONE_FILES: skip
       - name: Attempt the unchanged source build
         id: build
         continue-on-error: true

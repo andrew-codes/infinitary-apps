@@ -104,12 +104,12 @@ describe("preparing a review of a pull request named by its number", () => {
       }),
     ).toBe("Merge review refused: skipRules goes with pull, the pull request's number.");
     expect(await service.checkTool.checkForCrew(task.id, { change: "ch-unknown" })).toMatch(
-      /^check_change refused: "ch-unknown" is not one of this task's changes; its changes are [0-9a-f]{8}\.$/,
+      /^infinitary-change-axi check refused: "ch-unknown" is not one of this task's changes; its changes are [0-9a-f]{8}\.$/,
     );
     const fresh = setup();
     insertTask(fresh.tasks);
     expect(await fresh.service.checkTool.checkForCrew("ab12cd34", { change: "ch-unknown" })).toBe(
-      "check_change refused: this task has no change record yet; leave change out.",
+      "infinitary-change-axi check refused: this task has no change record yet; leave change out.",
     );
   });
 
@@ -355,7 +355,7 @@ describe("the captain's click on an ordinary review", () => {
       ),
     ).toEqual({
       ok: false,
-      text: "Cannot merge: the pull request moved past the approved version. Declare its repair with check_change conflictRepair; the captain's approval is kept.",
+      text: "Cannot merge: the pull request moved past the approved version. Declare its repair with infinitary-change-axi check conflictRepair; the captain's approval is kept.",
       stop: "moved",
     });
     expect(
@@ -365,7 +365,7 @@ describe("the captain's click on an ordinary review", () => {
         guard({ head: MERGED, issuer: "autonomy" }),
       ),
     ).toMatchObject({
-      text: "Cannot merge: the pull request moved past the approved version. Declare its repair with check_change conflictRepair; the app's approval is kept.",
+      text: "Cannot merge: the pull request moved past the approved version. Declare its repair with infinitary-change-axi check conflictRepair; the app's approval is kept.",
       stop: "moved",
     });
     expect(forge.calls.some((call) => call.startsWith("putIn"))).toBe(false);

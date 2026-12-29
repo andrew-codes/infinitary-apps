@@ -5,7 +5,7 @@
  */
 
 import Database from "better-sqlite3";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { settingFrom } from "../../src/shared/envSettings.ts";
@@ -27,6 +27,31 @@ export function defaultUserDataDir(): string {
   // 3000's until the one-time move brings it to Infinitary's.
   const folders = userDataFoldersNewestFirst("release").map((folder) => join(appData, folder));
   return folders.find((folder) => existsSync(folder)) ?? join(appData, RELEASE_USER_DATA_FOLDER);
+}
+
+/**
+ * The app data folder whose account registry holds every one of `accountIds`, for a tool that
+ * opens those accounts: `INFINITARY_USER_DATA_DIR` alone when it is set, else the installed app's
+ * folder, then its `work/` folder, where a computer that runs another computer's work keeps its
+ * crew's accounts (docs/helper.md, "Where it keeps its data"). The refusal names each folder read.
+ */
+export function accountDataFolder(accountIds: readonly string[]): string {
+  const home = defaultUserDataDir();
+  const named = Boolean(settingFrom(process.env, "USER_DATA_DIR"));
+  const folders = named ? [home] : [home, join(home, "work")];
+  const found = folders.find((folder) => accountIds.every((id) => registryHolds(folder, id)));
+  if (found) return found;
+  throw new Error(
+    `No app data folder read here holds account ${[...new Set(accountIds)].join(" and ")}: read ${folders.join(" and ")}. ` +
+      "Name the folder that holds it with --user-data DIR or INFINITARY_USER_DATA_DIR",
+  );
+}
+
+function registryHolds(folder: string, accountId: string): boolean {
+  const file = join(folder, "accounts", "registry.json");
+  if (!existsSync(file)) return false;
+  const { accounts } = JSON.parse(readFileSync(file, "utf8")) as { accounts?: { id?: unknown }[] };
+  return Array.isArray(accounts) && accounts.some((account) => account?.id === accountId);
 }
 
 /**

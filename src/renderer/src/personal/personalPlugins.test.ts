@@ -195,6 +195,32 @@ describe("PersonalPlugins", () => {
     expect(host.sidePanels.list()).toEqual([]);
   });
 
+  // Outside issue #2052: a panel added from a person's folder that names no maker matches their own
+  // on every surface that reads these facts; Share still knows its files are not the workspace's.
+  it("titles an added panel that names no maker as the person's own, and one that names it by its maker", () => {
+    const host = new PluginHost();
+    new PersonalPlugins(host, () => {}).apply({
+      extensions: [
+        view({ id: "mine" }),
+        view({ id: "nameless", source: "installed" }),
+        view({ id: "named", source: "installed", by: "Acme" }),
+      ],
+    });
+    const read = Object.fromEntries(
+      host.sidePanels
+        .list()
+        .map(({ id, attribution, removal }) => [
+          id,
+          { attribution, maker: removal?.maker, source: removal?.source },
+        ]),
+    );
+    expect(read).toEqual({
+      mine: { attribution: null, maker: null, source: "yours" },
+      nameless: { attribution: null, maker: null, source: "installed" },
+      named: { attribution: "Acme", maker: "Acme", source: "installed" },
+    });
+  });
+
   it("registers a panel's cards, buttons and commands, and takes its cards off when it leaves", () => {
     const host = new PluginHost();
     const plugins = new PersonalPlugins(host, () => {});

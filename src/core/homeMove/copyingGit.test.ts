@@ -17,7 +17,8 @@ import {
 } from "../../../tests/helpers/homeMoveHarness";
 import { bundleNodeProcess } from "../../../tests/helpers/recordProcessBundle";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { HOME_ARRIVING_DIR } from "./arriving";
+import { ARRIVING_FILE, HOME_ARRIVING_DIR } from "./arriving";
+import type { CopyingGit } from "./copyingGit";
 import { ARRIVING_FILES } from "./record";
 
 // The move's git runs at the test run's own priority (docs/test-cohorts.md, "Budgets").
@@ -146,13 +147,20 @@ describe("when the destination's app stops while git copies a project", () => {
         for (const { pid } of groupOf()) process.kill(pid, "SIGKILL");
       });
       const clone = join(to.homeData, "fleet", "website");
+      const notedGit = () =>
+        (JSON.parse(readFileSync(join(dir, ARRIVING_FILE), "utf8")) as { copying?: CopyingGit })
+          .copying?.pid;
       await vi.waitFor(
         () => {
-          const seen = groupOf().map(({ args }) => args);
+          const seen = groupOf();
+          const copying = seen.filter(({ args }) => args.includes(` ${command} `));
           expect(
-            seen.some((args) => args.includes(` ${command} `)),
-            `the app ended with ${app.exitCode}, saying: ${said}\nits programs: ${seen.join("\n")}`,
-          ).toBe(true);
+            copying,
+            `the app ended with ${app.exitCode}, saying: ${said}\nits programs: ${seen.map(({ args }) => args).join("\n")}`,
+          ).not.toEqual([]);
+          // The app saves a git's number just after it starts it: stopped between the two, the app
+          // leaves a git its next start knows nothing of.
+          expect(copying.map(({ pid }) => pid)).toContain(notedGit());
           if (command === "clone") expect(existsSync(join(clone, "page-0.html"))).toBe(true);
         },
         { timeout: 10_000 },
@@ -186,7 +194,7 @@ describe("when the destination's app stops while git copies a project", () => {
     mkdirSync(dir, { recursive: true });
     const minuteAgo = Date.now() - 60_000;
     writeFileSync(
-      join(dir, "arriving.json"),
+      join(dir, ARRIVING_FILE),
       JSON.stringify({
         aside: false,
         homeNumber: null,

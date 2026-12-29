@@ -1,5 +1,5 @@
 import { statfsSync } from "node:fs";
-import { englishOf, said } from "@shared/i18n/said";
+import { type SaidPart, saidLine, saidPart } from "@shared/i18n/said";
 import type { LANDING_REFUSED_THERE } from "@shared/workCopyOrders";
 import type { TaskRecord } from "../storage/taskRecords";
 import { commitOf } from "./bundles";
@@ -23,8 +23,16 @@ export type LandingRefusalKind =
   | "allowance"
   | "placement";
 
-/** A rehearsal's refusal: its kind, and words saying why and what lets the move pass. */
-export type LandingRefusal = { kind: LandingRefusalKind; text: string };
+/**
+ * A rehearsal's refusal: its kind, and words saying why and what lets the
+ * move pass, with the fact they were worded from; a raw error's words and an
+ * older computer's have no fact.
+ */
+export type LandingRefusal = {
+  kind: LandingRefusalKind;
+  text: string;
+  said?: SaidPart | undefined;
+};
 
 /** A rehearsal's reading: a refusal, or nothing that refuses. */
 export type LandingCheck = { refused?: LandingRefusal };
@@ -52,11 +60,9 @@ export function diskFreeBytes(dir: string): number {
   return Number(stats.bavail) * Number(stats.bsize);
 }
 
-/** The words of a rehearsal refused for disk space where the work goes. */
-export function spaceWords(free: number, need: number): string {
-  return englishOf(
-    said("crewmateMoveRefusedSpace", { free: gigabytes(free), need: gigabytes(need) }),
-  );
+/** Why a rehearsal refuses for disk space where the work goes. */
+export function spaceSaid(free: number, need: number): SaidPart {
+  return saidPart("crewmateMoveRefusedSpace", { free: gigabytes(free), need: gigabytes(need) });
 }
 
 /** A size as a move writes it: gigabytes of 1024 cubed bytes to one place, whole megabytes or kilobytes below one. */
@@ -81,7 +87,7 @@ export async function unreadTipCheck(
 ): Promise<LandingCheck> {
   if (!head || !(await resolveCommit(repoDir, head))) return {};
   if ((await resolveCommit(repoDir, tip)) && (await isAncestor(repoDir, tip, head))) return {};
-  return { refused: { kind: "branch", text: leftoverHoldsMore(branch) } };
+  return { refused: { kind: "branch", ...saidLine(leftoverHoldsMore(branch)) } };
 }
 
 /**

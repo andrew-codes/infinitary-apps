@@ -386,7 +386,7 @@ describe("a start a spent allowance stops", () => {
     await first.started;
     await tick();
     expect(() => supervisor.cards.close(CARD, { kind: "firstmate" })).toThrow(
-      /app_change spent-start/,
+      /infinitary-app-axi change spent-start/,
     );
     expect(card()).toBeDefined();
   });

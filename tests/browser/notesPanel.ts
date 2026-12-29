@@ -8,7 +8,7 @@ import { freshHome, subscribed } from "./freshHome";
  * answers; every other mount is the fresh home's.
  */
 
-const NOTES: PersonalExtensionView = {
+export const NOTES: PersonalExtensionView = {
   id: "notes",
   source: "yours",
   by: null,

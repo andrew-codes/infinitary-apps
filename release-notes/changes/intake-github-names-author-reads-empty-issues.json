@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-github-names-author-reads-empty-issues",
+      "reason": "Changes only this repository's GitHub intake workflow scripts and agent prompts, which the app does not ship."
+    }
+  ]
+}

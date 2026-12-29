@@ -189,9 +189,18 @@ export function messageBesideSourcesRefusal(
 }
 
 /**
+ * The line saying why the first mate's last turn stopped. It is about the
+ * turn before and brings no work: it opens the very next turn, and neither
+ * lowers that turn's effort nor counts among its sources.
+ */
+export function tellsLastStop(row: Pick<InboxRow, "facts">): boolean {
+  return row.facts?.kind === "turn-resumed";
+}
+
+/**
  * The source an inbox row the turn reads is, other than a message of the
  * captain's: those are held by their saved message (`asks`). Every other
- * row is one, so a notice counts as much as a report does.
+ * row that brings work or news is one, so a notice counts as much as a report does.
  */
 export function heldReadOf(
   row: InboxRow,
@@ -200,7 +209,7 @@ export function heldReadOf(
   const facts = row.facts;
   // The answer-delivery retry serves a held message of the captain's again,
   // alone: it is that message's, never a source of its own.
-  if (facts?.kind === "answer-missing") return undefined;
+  if (facts?.kind === "answer-missing" || tellsLastStop(row)) return undefined;
   const name = nameOf(row, turnOrigin);
   if (row.origin === "captain") {
     if (facts?.kind === "captain-turn") {
@@ -220,8 +229,8 @@ export function heldReadOf(
     return { source: { kind: "act", words: row.text ?? "" }, turnOrigin, name };
   }
   // A row the captain did not send is never their click, though it carries a
-  // card's choice for filing: an answer-closed wake, the app's own pick among
-  // them, is a notice.
+  // card's choice for filing: an answer-closed or answer-chosen wake, the
+  // app's own pick among them, is a notice.
   if (row.origin === "scheduled")
     return {
       source: {

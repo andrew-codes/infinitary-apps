@@ -1,11 +1,6 @@
 import type { BrowserViewer } from "@core/browser/browserViews";
 import { previewArgsFor } from "@core/connection/automationCompatibility";
-import {
-  HOME_ADDED_ADDRESSES,
-  MCP_OWN_APPS,
-  SIGN_IN_ATTEMPTS,
-  X_INTEGRATION,
-} from "@core/connection/cardCompatibility";
+import { HOME_ADDED_ADDRESSES } from "@core/connection/cardCompatibility";
 import { contractChange, listsChange } from "@core/connection/contractChanges";
 import {
   BROWSER_FROM_ANY_VIEW,
@@ -28,7 +23,6 @@ import {
 } from "@core/tailscale/privateNetwork";
 import { AppFollowsHome } from "@core/update/appFollowsHome";
 import type { UpdateChecker } from "@core/update/updateChecker";
-import { WINDOW_DICTATION } from "@core/viewWindows";
 import {
   APP_FOLLOW_HOME_FIRST,
   APP_FOLLOWS_HOME,
@@ -45,7 +39,8 @@ import {
 import { HOME } from "@shared/deviceNames";
 import { type DeviceFold, splitDialAddress, type ThisMac } from "@shared/devices";
 import { replayedPointing } from "@shared/events";
-import { HOME_UPDATE_CHECKS, HOME_UPDATE_STATUS, homeUpdateSchema } from "@shared/homeUpdate";
+import { homeTakes } from "@shared/homeTakes";
+import { HOME_UPDATE_STATUS, homeUpdateSchema } from "@shared/homeUpdate";
 import * as m from "@shared/i18n/messages.generated";
 import {
   type CoreInvokeChannel,
@@ -67,6 +62,7 @@ import {
 } from "@shared/secrets";
 import { HOME_GOODBYE_LIVE } from "@shared/standby";
 import type { TailscaleStatus } from "@shared/tailscale";
+import { VIEW_PUSHES } from "@shared/viewPushes";
 import {
   answerKeyReminders,
   answerLocalTailscale,
@@ -98,7 +94,6 @@ import { skippedAnswersFor } from "./cardAnswerSkipped";
 import { pressInputFor } from "./cardPressInput";
 import { crewTranscriptArgsFor } from "./crewTranscriptHeld";
 import { HeardCards } from "./heardCards";
-import { homeCardReads } from "./homeCardReads";
 import { HomePages } from "./homePages";
 import { HomePictures } from "./homePictures";
 import { signInRequestForHome } from "./legacySignInChannels";
@@ -115,20 +110,11 @@ import { FollowedLook, ViewLook } from "./viewLook";
 import type { ViewNetworkOptions } from "./viewNetworkOptions";
 import { ViewNotices } from "./viewNotices";
 import { type TakeOverOutcome, ViewTakeOver, viewTakeOverWords } from "./viewTakeOver";
+import { ViewWorkHere } from "./viewWorkHere";
 import { OWN_LOOK, settingsNowWithLook } from "./windowLook";
 
-/** A reset of the first mate's computer asked from here (`home-reset.md`, docs/reset.md). */
-const HOME_RESET = contractChange("home-reset");
-const HOME_SETTINGS = contractChange("home-settings");
-const ADMIN_STEPS = contractChange("admin-steps");
-/** The first mate takes a whole set of pictures in one message (docs/composer.md, "Paste and limits"). */
-const PICTURE_SETS = contractChange("message-picture-sets");
-/** The first mate takes any attached file up to 25 MB together in one message (docs/composer.md, "Files"). */
-const ANY_FILES = contractChange("message-any-files");
-/** A panel's setting change from a view (`panel-settings-from-a-view.md`). */
-const PANEL_SETTINGS = contractChange("panel-settings-from-a-view");
-/** The first mate takes >25 MB file references up to 1 GB (`message-file-references.md`). */
-const FILE_REFERENCES = contractChange("message-file-references");
+const COMMUNITY_FIND = contractChange("community-find");
+const COMMUNITY_TABS = contractChange("community-tabs");
 const MOVE_FROM_A_VIEW = contractChange("move-from-a-view");
 /** Settings -> Secrets from a view (`secrets-from-a-view.md`). */
 const SECRETS_FROM_A_VIEW = contractChange("secrets-from-a-view");
@@ -173,49 +159,6 @@ const SECRETS_PAGE: ReadonlySet<CoreInvokeChannel> = new Set<CoreInvokeChannel>(
  * is on.
  */
 
-/**
- * The pushes a view shows, with what its Settings follow: a sign-in's steps,
- * the sign-ins where projects live, integrations, Diagnostics, and the
- * computers and phones with their sign-ins (`DEVICES_FROM_A_VIEW`). The
- * rest are the other Mac's own: its look, voice and panels.
- */
-export const VIEW_PUSHES: ReadonlySet<PushChannel> = new Set<PushChannel>([
-  "inf:event",
-  "inf:cards",
-  "inf:cards:thread",
-  "inf:quota",
-  "inf:models:changed",
-  "inf:tasks",
-  "inf:tasks:delta",
-  "inf:auth:prompt",
-  "inf:auth:notice",
-  "inf:forges",
-  "inf:integrations",
-  "inf:sharing",
-  // Settings -> Sharing lists the first mate's card links.
-  "inf:card-links",
-  // A shared card's corner counts the votes and notes from its link.
-  "inf:card-link-input",
-  "inf:devices",
-  "inf:devices:addresses",
-  "inf:home-move:progress",
-  "inf:standby:views",
-  "inf:devices:tailscale",
-  // The first mate's computer's administrator policy, for Settings' rows Set by your organization.
-  "inf:policy",
-  "inf:devices:tailscale:devices",
-  "inf:devices:nearby",
-  "inf:devices:sign-ins",
-  "inf:devices:sign-in",
-  "inf:computers:presence",
-  "inf:computers:resources",
-  // Settings -> Secrets follows the first mate's Secrets (`secrets-from-a-view`); the push carries no secret.
-  "inf:secrets:changed",
-  // The captain's panels, drawn here from the first mate's own files.
-  "inf:plugins:personal",
-  "inf:plugins:db",
-]);
-
 /** A panel being built shows only in a window on the first mate's own computer. */
 function withoutDrafts(payload: unknown): unknown {
   const snapshot = personalSnapshotSchema.safeParse(payload);
@@ -226,7 +169,6 @@ function withoutDrafts(payload: unknown): unknown {
 
 /** The home folds a Mac's two entries into one (`devices-fold.md`). */
 const DEVICES_FOLD = contractChange("devices-fold");
-const USAGE_TASK_SORT = contractChange("usage-task-sort");
 
 type Link = Pick<HomeLink, "start" | "invoke" | "state" | "leave" | "close"> &
   Partial<Pick<HomeLink, "reachAt" | "reachedAddress">>;
@@ -321,11 +263,12 @@ export type ViewBackendOptions = ViewNetworkOptions & {
    */
   workDir?: string;
   /**
-   * Each time the link to the other Mac is caught up, at the start too: a
-   * Mac that runs work checks its work half then (docs/view.md, "A Mac that
-   * runs work").
+   * Each time the other Mac answers this one as a computer on its list, at
+   * the start too: the link is caught up, or only its window was refused for
+   * Can control being off. A Mac that runs work checks its work half then
+   * (docs/view.md, "Setting its work up again").
    */
-  onConnected?: () => void;
+  onListed?: () => void;
   /** The other Mac's Fix it on this Mac's row: check the work half again. */
   onSetUpWork?: () => void;
   chooseBrowserFiles?: import("@core/host").HostTaskBrowser["chooseFiles"];
@@ -360,12 +303,17 @@ export type ViewBackendOptions = ViewNetworkOptions & {
 const WORK_SETUP = contractChange("work-setup");
 /** Newer saved work and a copy that was gone, in a work report (`work-setup-newer-work.md`). */
 const WORK_SETUP_NEWER = contractChange("work-setup-newer-work");
+/** Work Windows has not started, in a work report (`work-setup-not-started.md`). */
+const WORK_SETUP_NOT_STARTED = contractChange("work-setup-not-started");
 
-/** A work report as a home reads it: one from before hears neither newer saved work nor a copy that was gone. */
+/** A work report as a home reads it: one from before hears neither newer saved work, a copy that was gone, nor work Windows has not started. */
 function toldHome(
   report: WorkSetupReport,
   changes: Parameters<typeof listsChange>[0],
 ): WorkSetupReport {
+  // The nearest it knows: its line for a start the system refused says the work cannot start.
+  if (report.reason === "not-started" && !listsChange(changes, WORK_SETUP_NOT_STARTED))
+    return toldHome({ ...report, reason: "background-off" }, changes);
   if (listsChange(changes, WORK_SETUP_NEWER)) return report;
   const { copyGone: _gone, ...before } = report;
   return before.reason === "newer-work" ? { ...before, reason: "not-reached" } : before;
@@ -437,6 +385,12 @@ export class ViewBackend {
   private readonly taking: ViewTakeOver | null;
   /** What this Mac's own check last found of its work half (`workSetupFound`). */
   private workFound: WorkSetupReport | null = null;
+  /** The work beside a window refused for Can control being off, which hears no list. */
+  private readonly workHere: ViewWorkHere | null;
+  /** The other Mac answered this launch as to a computer on its list (`listed`). */
+  private heardListed = false;
+  /** The link's last word was that Can control is off, so only a new refusal is heard. */
+  private controlRefused = false;
   /** What the other Mac's list says of this Mac's work: whether it is in reach, and why not. */
   private workThere: { inReach: boolean; workSetup?: DeviceWorkSetup } | null = null;
   /** This app catching up with the other Mac's version (docs/view.md, "Following the home's version"). */
@@ -532,6 +486,16 @@ export class ViewBackend {
           })
         : null;
     this.taking?.watchReach();
+    this.workHere =
+      options.workDir && options.record.grant.kind === "mac"
+        ? new ViewWorkHere({
+            workDir: options.workDir,
+            deviceId: options.record.grant.deviceId,
+            host: () => this.homeAddress(),
+            platform: options.platform ?? hostPlatform(),
+            changed: () => this.changed(),
+          })
+        : null;
     this.follows = new AppFollowsHome({
       updates: options.updates,
       homeVersion: () => this.homeAppVersion(),
@@ -618,6 +582,7 @@ export class ViewBackend {
       onMoved: (moved) => {
         if (moved.to === options.record.grant.deviceId) options.onMovedHere?.();
       },
+      onSaveUnconfirmed: () => options.broadcast("inf:save:unconfirmed", {}),
       onPush: (channel, pushed, replayed) => {
         // The first mate's own cards name its computer where they say this computer.
         const payload =
@@ -731,7 +696,7 @@ export class ViewBackend {
         void this.approver.refresh();
         // A new connection: the other Mac forgot every watch with the last one.
         this.browsers.again();
-        options.onConnected?.();
+        this.heardAsListed();
         // A home on a newer version has this app follow it, while the window shows it.
         if (!this.background) this.follows.connected();
         if (options.localTailscale) this.sayTailscale(options.localTailscale.status());
@@ -840,32 +805,7 @@ export class ViewBackend {
       homeHearsWhileReading(state.homeVersion ?? undefined, state.homeChanges)
         ? { messagesWhileReading: true as const }
         : {}),
-      ...(homeAnswersUpdate(state.homeVersion, state.homeChanges)
-        ? { homeUpdates: true as const }
-        : {}),
-      ...(homeAnswersUpdate(state.homeVersion, state.homeChanges, HOME_UPDATE_CHECKS)
-        ? { homeUpdateChecks: true as const }
-        : {}),
-      ...(listsChange(state.homeChanges, MOVE_FROM_A_VIEW) ? { moveFromView: true as const } : {}),
-      ...(listsChange(state.homeChanges, HOME_RESET) ? { homeResets: true as const } : {}),
-      ...(listsChange(state.homeChanges, HOME_SETTINGS) ? { homeSettings: true as const } : {}),
-      ...(listsChange(state.homeChanges, ADMIN_STEPS) ? { adminSteps: true as const } : {}),
-      ...(listsChange(state.homeChanges, PICTURE_SETS) ? { pictureSets: true as const } : {}),
-      ...(listsChange(state.homeChanges, ANY_FILES) ? { anyFiles: true as const } : {}),
-      ...(listsChange(state.homeChanges, PANEL_SETTINGS) ? { panelSettings: true as const } : {}),
-      ...(listsChange(state.homeChanges, WINDOW_DICTATION)
-        ? { windowDictation: true as const }
-        : {}),
-      ...(listsChange(state.homeChanges, FILE_REFERENCES) ? { fileReferences: true as const } : {}),
-      ...(listsChange(state.homeChanges, SIGN_IN_ATTEMPTS)
-        ? { signInAttempts: true as const }
-        : {}),
-      ...(listsChange(state.homeChanges, MCP_OWN_APPS) ? { mcpOwnApps: true as const } : {}),
-      ...(listsChange(state.homeChanges, X_INTEGRATION) ? { xIntegration: true as const } : {}),
-      ...(listsChange(state.homeChanges, USAGE_TASK_SORT)
-        ? { homeUsageTaskSort: true as const }
-        : {}),
-      ...homeCardReads(state.homeVersion, state.homeChanges),
+      ...homeTakes(state.homeVersion, state.homeChanges),
       heardAt: state.heardAt,
       caughtUp: this.caughtUp,
       ...(this.linkBack > 0 ? { linkBack: this.linkBack } : {}),
@@ -877,15 +817,18 @@ export class ViewBackend {
       ...(this.options.carriedOn !== undefined
         ? { carriedOn: { at: this.options.carriedOn } }
         : {}),
-      ...(() => {
-        const workSetup = this.workSetup();
-        return workSetup ? { workSetup } : {};
-      })(),
+      ...(state.controlOff ? this.workHere?.reading() : this.workSetup()),
       ...(this.homeLacks(EVERY_VIEW_ASKS) ? { needsUpdateThere: true as const } : {}),
       ...(this.homeLacks(BROWSER_FROM_ANY_VIEW) ? { browserNeedsUpdateThere: true as const } : {}),
       ...(this.homeLacks(DEVICES_FROM_A_VIEW) ? { devicesNeedUpdateThere: true as const } : {}),
       ...(state.homeChanges !== null && !listsChange(state.homeChanges, SECRETS_FROM_A_VIEW)
         ? { secretsNeedUpdateThere: true as const }
+        : {}),
+      ...(state.homeChanges !== null && !listsChange(state.homeChanges, COMMUNITY_FIND)
+        ? { communityNeedsUpdateThere: true as const }
+        : {}),
+      ...(state.homeChanges !== null && !listsChange(state.homeChanges, COMMUNITY_TABS)
+        ? { communityTabsNeedUpdateThere: true as const }
         : {}),
       ...(this.homeLacks(SIGN_IN_RETURN) ? { returnsNeedUpdateThere: true as const } : {}),
       ...(() => {
@@ -1144,6 +1087,7 @@ export class ViewBackend {
     this.unsubLocalTailscale?.();
     this.unfollowNetwork?.();
     this.taking?.dispose();
+    this.workHere?.rest();
     // Only the shown link's follow is the updater's; one in the background stepped aside already.
     this.follows.dispose(!this.background);
     this.notices.stop();
@@ -1266,6 +1210,7 @@ export class ViewBackend {
    */
   workSetupFound(report: WorkSetupReport | null): void {
     this.workFound = report;
+    this.workHere?.checked(report);
     this.changed();
     const changes = this.link.state().homeChanges;
     if (!report || !listsChange(changes, WORK_SETUP)) return;
@@ -1281,12 +1226,26 @@ export class ViewBackend {
    * Mac has it in reach; otherwise why this Mac's own check could not set it
    * up, or why the other Mac finds it has not reached it.
    */
-  private workSetup(): DeviceWorkSetup | undefined {
-    if (this.record.grant.kind !== "mac" || this.workThere?.inReach) return undefined;
+  private workSetup(): { workSetup?: DeviceWorkSetup } {
+    if (this.record.grant.kind !== "mac" || this.workThere?.inReach) return {};
     if (this.workFound?.state === "blocked")
-      return { state: "blocked", reason: this.workFound.reason ?? "not-reached" };
-    if (this.workThere?.workSetup) return this.workThere.workSetup;
-    return this.workFound?.state === "starting" ? { state: "starting" } : undefined;
+      return { workSetup: { state: "blocked", reason: this.workFound.reason ?? "not-reached" } };
+    if (this.workThere?.workSetup) return { workSetup: this.workThere.workSetup };
+    return this.workFound?.state === "starting" ? { workSetup: { state: "starting" } } : {};
+  }
+
+  /**
+   * Whether the other Mac has this one on its list, as it said this launch:
+   * it welcomed the window, or refused it for Can control alone, which it
+   * does only to a computer it admitted.
+   */
+  listed(): boolean {
+    return this.heardListed && !this.link.state().removed;
+  }
+
+  private heardAsListed(): void {
+    this.heardListed = true;
+    this.options.onListed?.();
   }
 
   private heardDevices(payload: unknown): void {
@@ -1327,7 +1286,12 @@ export class ViewBackend {
     if (state.contact === "in-reach") this.foldOnce(state);
     // A replay cut short ends with the connection; the next welcome says again.
     if (state.contact === "lost" || state.contact === "closed") this.replaying = false;
+    const refused = state.controlOff === true && !this.controlRefused;
+    this.controlRefused = state.controlOff === true;
+    if (this.controlRefused) this.workHere?.watch();
+    else this.workHere?.rest();
     this.changed();
+    if (refused) this.heardAsListed();
   }
 
   /** Asks the fold once per view, of a home that lists it; a refusal leaves both entries as they are. */

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "replay-card-row-endings",
+      "reason": "The developer-only replay harness reads how a recorded card ended from the card row's typed ending where a recording has it, falling back to the chosen action's spelling for older recordings; the app itself does not change."
+    }
+  ]
+}

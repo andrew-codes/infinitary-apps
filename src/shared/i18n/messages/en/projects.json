@@ -6,8 +6,16 @@
     "one": "{count} task in {project} now builds locally, without a pull request.",
     "other": "{count} tasks in {project} now build locally, without a pull request."
   },
+  "projectsFolderCopyStranded": "The working copy at {copy} belongs to a project folder that is no longer at {folder}, so it was left as it is. If the folder moved, enter its new location in Settings → Projects.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "one": "{project} now uses its moved folder. {count} open task came with it.",
+    "other": "{project} now uses its moved folder. {count} open tasks came with it."
+  },
   "projectsFolderHoldsSignIns": "{path} holds the app's own sign-ins or keys, which are never copied: name a folder that does not hold them.",
   "projectsFolderIsFile": "{path} is a file, not a folder: name the project's folder.",
+  "projectsFolderLacksWork": "This folder does not hold the work of {tasks}, so nothing changed. Choose the folder that moved, not another copy of the project.",
+  "projectsFolderMoveFirst": "Move the project's folder first; changing its folder never moves files.",
   "projectsFolderNotBundled": "{path} could not be bundled: {reason}.",
   "projectsForgeAccountUpdate": "{name} must be updated before it can work on a project that uses one of several accounts on its code host.",
   "projectsHost": "the project's host",

@@ -136,7 +136,7 @@ const WAKES = {
 
 type Kind = keyof typeof WAKES;
 
-type Call = { origin?: string; ask_id?: string };
+type Call = { origin?: string; ask_id?: string | string[] };
 
 /** The calls a refusal offers after "Call again with", as a model reading it would make them. */
 function offeredCalls(refusal: string): Call[] {
@@ -145,6 +145,8 @@ function offeredCalls(refusal: string): Call[] {
     const origins = /^origin set to (?:one of )?(.+)$/.exec(way)?.[1];
     if (origins)
       return origins.split(", ").map((name) => ({ origin: name.replace(/ \(".*"\)$/, "") }));
+    const together = /^ask_id still set to all of (.+), with origin left out$/.exec(way)?.[1];
+    if (together) return [{ ask_id: together.split(", ") }];
     const messages = /^ask_id set to (?:one of )?(.+) for the captain's message$/.exec(way)?.[1];
     if (messages) return messages.split(", ").map((id) => ({ ask_id: id }));
     if (way === `ask_id "" for work that answers none of the captain's messages`)
@@ -271,6 +273,72 @@ describe("an origin the turn cannot name is refused with every source and the ca
       const answer = await textOf(f, "update_task", { task: target, cost_limit: "5", ...call });
       if (askId && call.ask_id === askId) expect(answer).toContain("now has a cost limit of $5");
       else expect({ call, answer }).toEqual({ call, answer: CAPTAINS_WORDS_ONLY });
+    }
+    f.session.emitTurnEnd("Done.");
+    f.session.resolveNextPrompt();
+    await tick();
+  });
+
+  // INF-18950: a refusal that named one message made the first mate drop the
+  // ask its correction changes.
+  it.each([
+    ["an earlier message and one the turn holds", true],
+    ["earlier messages alone", false],
+  ])("offers a steer that names %s only calls that pass", async (_, namesHeld) => {
+    const f = setup({ silent: true, seedTasks: SEEDS });
+    const send = async (text: string) => {
+      await f.agent.converse(text);
+      f.session.readSteers();
+      await tick();
+      const id = f.tasks.capture.listAsks().find((ask) => ask.text === text)?.id;
+      if (!id) throw new Error("The message opened no ask");
+      return id;
+    };
+    const earlier: string[] = [];
+    for (const text of ["tidy the backlog", "start with the oldest"]) {
+      earlier.push(await send(text));
+      // Work filed for a message keeps it open, so a later turn may still name it.
+      await textOf(f, "spawn_crewmate", {
+        title: text,
+        goal: "It is tidy",
+        ask_id: earlier.at(-1),
+      });
+      await tick();
+    }
+    const running = f.tasks.list().find((task) => task.title === "tidy the backlog")?.id ?? "";
+    f.session.emitTurnEnd("Filed.");
+    f.session.resolveNextPrompt();
+    await tick();
+    new InboxStore(f.db).enqueueWake(
+      FIRSTMATE_RECIPIENT,
+      WAKES.report.wake() as never,
+      WAKES.report.origin,
+      WAKES.report.ref,
+    );
+    f.agent.pokeInbox();
+    await vi.advanceTimersByTimeAsync(3_100);
+    await tick();
+    const held = await send(WORDS);
+    const named = namesHeld ? [...earlier, held] : earlier;
+    const steer = (n: number) => ({ task_id: running, message: `Steer ${n}` });
+
+    const refusal = await refusalOf(f, "steer_crewmate", {
+      ...steer(0),
+      ask_id: named,
+      origin: "NOPE-9",
+    });
+
+    const offered = offeredCalls(refusal);
+    expect(offered.flatMap((call) => (call.ask_id ? [call.ask_id] : []))).toEqual([
+      namesHeld ? named : held,
+    ]);
+    for (const [n, call] of offered.entries()) {
+      expect(await refusalOf(f, "steer_crewmate", { ...steer(n + 1), ...call })).toBe(
+        "steer_crewmate was not refused",
+      );
+      expect(JSON.stringify(f.tasks.eventsOfKinds(running, ["steered"]))).toContain(
+        `Steer ${n + 1}`,
+      );
     }
     f.session.emitTurnEnd("Done.");
     f.session.resolveNextPrompt();

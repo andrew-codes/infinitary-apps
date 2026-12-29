@@ -1,14 +1,14 @@
 import { type FeedLine, reportSummary, taskFeedKind } from "@shared/feed";
 import { formatNumber } from "@shared/i18n/format";
-import type { MessageName } from "@shared/i18n/messages.generated";
 import {
   englishOf,
   type Said,
   said,
   saidLine,
+  saidNoted,
   saidPart,
-  saidPartSchema,
   saidSchema,
+  wordSaid,
 } from "@shared/i18n/said";
 import { slotSchema } from "@shared/modelSlots";
 import {
@@ -34,7 +34,7 @@ import type { TaskService } from "./taskService";
  * Firstmate's failed turn) still persist through `activity_events`; the
  * two are merged by time.
  *
- * Task lines carry only the update ("Started", "Reported: summary") and
+ * Task lines carry only the update ("Started", a report's own summary) and
  * the task key separately; both Activity and the update above the input
  * paint that key before the text. Long titles never crowd out the update.
  * Lines are derived from the record instead of a runtime event, so the feed
@@ -84,34 +84,14 @@ export function savedSaid(value: unknown): Said | undefined {
 }
 
 /**
- * Why a merge did not happen, as its note's fact, against the same line opened
- * with "Noted:". The reason is itself a message and a fact fills its blanks one
- * level deep (docs/i18n.md, "Saved facts"), so `feedNoted` cannot hold these.
+ * A note's line, opened with "Noted:" in the reader's language: worded from the
+ * fact its writer saved, or as it was written when it saved none or one this
+ * catalog cannot word, such as a message a later version added.
  */
-const NOTED_MERGE_ENDS: Partial<Record<string, MessageName>> = {
-  recordNoteMergeKeptEndedApp: "feedNotedMergeKeptEndedApp",
-  recordNoteMergeKeptEndedCaptain: "feedNotedMergeKeptEndedCaptain",
-  recordNoteMergeKeptEndedDirection: "feedNotedMergeKeptEndedDirection",
-  recordNoteMergeQueuedEndedToo: "feedNotedMergeQueuedEndedToo",
-  keptEndedChanged: "feedNotedMergeEndedChanged",
-  keptEndedChangedDirections: "feedNotedMergeEndedChangedDirections",
-  keptEndedChangedSelf: "feedNotedMergeEndedChangedSelf",
-};
-
-/** The notes among them whose blanks hold only words, which `feedNoted` can hold. */
-const NOTED_MERGE_FAILURES: ReadonlySet<string> = new Set<MessageName>([
-  "recordNoteMergeTookNotIn",
-  "recordNoteMergeTookNotInPeriod",
-]);
-
-/** A merge reason's note opened with "Noted:" in the reader's language, or undefined for any other note. */
-function notedMergeReason(fact: Said | undefined): Said | undefined {
-  if (!fact) return undefined;
-  const ended = NOTED_MERGE_ENDS[fact.m];
-  if (ended) return { ...fact, m: ended };
-  if (!NOTED_MERGE_FAILURES.has(fact.m)) return undefined;
-  const part = saidPartSchema.safeParse(fact);
-  return part.success ? said("feedNoted", { text: part.data }) : undefined;
+function notedLine(note: Said | undefined, words: string): Said {
+  return note && wordSaid(note) !== undefined
+    ? saidNoted(note)
+    : said("feedNoted", { text: words });
 }
 
 /** The fold a timeline event's feed line belongs to, if any (`recentFeed`). */
@@ -267,8 +247,7 @@ export function taskFeedLine(record: FeedSubject, event: TaskEvent): FeedLine | 
       else if (text(data.servedModel) || data.feedLine === true) {
         fact = savedSaid(data.said);
         written = fact ? undefined : event.text;
-      } else
-        fact = notedMergeReason(savedSaid(data.said)) ?? said("feedNoted", { text: event.text });
+      } else fact = notedLine(savedSaid(data.said), event.text);
       break;
     }
     // The delivery lines are authored from the facts the event carries, not

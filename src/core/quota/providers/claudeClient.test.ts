@@ -52,6 +52,7 @@ it("reads the account’s client windows only while the store is free", async ()
               ...options,
               cwd: dir,
               env: { HOME: dir },
+              network: async () => ({}),
               factory: ({ options }) => ({
                 [CLAUDE_USAGE_READ]: async () => {
                   reads.push(options.env?.CLAUDE_CONFIG_DIR);

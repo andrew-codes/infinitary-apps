@@ -15,6 +15,7 @@ export function askOf(waiting: ModelSwitch): MoveAsk {
     ...(waiting.offered ? { offered: waiting.offered } : {}),
     ...(waiting.keepCrashHold ? { keepCrashHold: true as const } : {}),
     ...(waiting.carryOn ? { carryOn: true as const } : {}),
+    ...(waiting.offRefused ? { offRefused: true as const } : {}),
     ...(waiting.ranOut ? { ranOut: waiting.ranOut } : {}),
   };
 }

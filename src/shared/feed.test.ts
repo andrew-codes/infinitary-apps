@@ -266,6 +266,14 @@ describe("whether an event changes Activity", () => {
     { type: "device_reset_removal", deviceId: "air", name: "MacBook Air", outcome: "stayed" },
     { type: "device_signed_in", deviceId: "air", who: "Sam", provider: "Claude" },
     { type: "device_signed_out", deviceId: "air", who: "Sam", provider: "Claude" },
+    { type: "stop_unasked", held: false },
+    {
+      type: "server_silent",
+      outcome: "woken",
+      silentMs: 95_000,
+      deviceId: "air",
+      name: "MacBook Air",
+    },
     { type: "turn_failed", taskId: FIRSTMATE_SESSION_ID, error: "overloaded" },
   ];
   // The task event kept off Activity, the first mate's paused failure, a

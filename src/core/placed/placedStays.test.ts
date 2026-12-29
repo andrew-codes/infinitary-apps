@@ -9,8 +9,10 @@ import {
   MODEL,
   model,
   PROVIDER,
+  placeAtHome,
   placedWorldHooks,
   type Step,
+  savedPlaceAtHome,
   world,
 } from "../../../tests/helpers/placedWorld";
 import { changesWithout } from "../connection/contractChanges";
@@ -101,7 +103,7 @@ describe("a task's stay (INF-15979)", () => {
     expect(home.tasks.placement.stayOf(TASK)).toEqual({ stay: 2, on: at.deviceId });
     // The computer keeps the stay its home named with what it holds of the task.
     expect(new PlacedTasks(at.dataDir).state(TASK).stay).toBe(2);
-    const place = new PlacedLedger(crewmatePlacedDir(home.paths, TASK)).place();
+    const place = await savedPlaceAtHome(home, at.deviceId, TASK);
 
     // A report from the conversation of the stay that ended is refused, saying which passes.
     await expect(
@@ -123,7 +125,7 @@ describe("a task's stay (INF-15979)", () => {
         events: [{ seq: 98_371, at: Date.now(), event: { type: "background_work_changed" } }],
       }),
     ).resolves.toEqual({ through: 98_371, kept: 98_371 });
-    expect(new PlacedLedger(crewmatePlacedDir(home.paths, TASK)).place()).toEqual(place);
+    expect(placeAtHome(home, TASK)).toEqual(place);
 
     // The computer refuses an order of the stay that ended before doing anything.
     await expect(
@@ -164,7 +166,7 @@ describe("a task's stay (INF-15979)", () => {
     // And the home's place of stay 2 there, past every event the new stay sends (INF-14980).
     const earlier = new PlacedLedger(crewmatePlacedDir(home.paths, TASK));
     earlier.keepStay(2);
-    earlier.keepPlace(98_371, 98_371);
+    await earlier.keepPlace(98_371, 98_371);
 
     await moveTo(home, at.deviceId);
     await turn(home, "Make the border blue there.", "Made the border blue there.");

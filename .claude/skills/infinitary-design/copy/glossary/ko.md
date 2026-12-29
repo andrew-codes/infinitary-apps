@@ -19,6 +19,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | action (an integration action) | 동작 | Kept apart from 작업 (task) |
 | administrative template (Windows) | 관리 템플릿 | Windows's own Korean name in the Group Policy editor. |
 | administrator password | 관리자 암호 | The account password for sudo, not a password to sign in over SSH. |
+| advice (on a review's findings) | 조언 | The Advise button: "조언". |
 | agent plugins | 에이전트 플러그인 | Only the plugins turned on in the person's coding agent; a panel stays 패널. |
 | AI-powered agent (what Google's Gmail and Calendar servers serve) | AI 기반 에이전트 | "AI 에이전트" for AI agents in general. |
 | Allow for this task (secrets approval button) | 이 작업에 허용 | Lets any program in one task use the secret until the task closes. |
@@ -44,17 +45,22 @@ Particles after a filled value are avoided by word order, or written in the pair
 | bot (a Discord bot) | 봇 | Discord's own Korean word; 봇 토큰 for its token. |
 | branch | 분기 | GitHub's Korean docs say 분기; the main branch is 기본 분기 |
 | bring up to date | 최신 상태로 맞추다 | Replaces rebase and conflict; "conflicts with newer work" is 더 새로운 작업과 겹쳐요 |
+| browser (a web browser paired with the first mate) | 브라우저 | The button that pairs one is '웹 브라우저에서 조작', the feature's one name. |
 | budget (an account's spending budget) | 예산, 지출 예산 | An amount in US dollars per day, week or month; the menu item and command say 지출 예산. Kept apart from 사용 한도 (a plan's allowance). |
 | builder (the crewmate whose change a review reads) | 빌더 | The crewmate whose change a review reads; 빌더의 제공자. |
 | built in place | 그 자리에서 만듦 | |
+| cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | 캐시 표시 | |
 | Calendar, Drive, Docs, Sheets (Google's products) | 캘린더, 드라이브, 문서, 스프레드시트 | Google's own Korean names; Gmail stays Gmail. |
 | call (a voice call with the first mate) | 통화 | Kept apart from 호출, one request an integration sends. |
 | call (one request an integration action sends) | 호출 | "호출을 중지". |
+| camera (a computer's own, which a card may ask for) | 카메라 | |
 | Can run your first mate, Runs your first mate (a computer's switches) | 일등항해사를 실행할 수 있음; 일등항해사를 실행 중 | Same verb as the runner's fixed reason. |
 | Cancel move (a task's move that waits) | 옮기기 취소 | The record's button while the move waits. |
 | captain | 선장, 선장님 | 선장님 when addressed in a sentence, 선장 in a label or the feed |
 | card | 카드 | |
 | certificate | 인증서 | An organization CA certificate in the custom API form |
+| certificate (the HTTPS certificate Tailscale gives a computer's name) | 인증서 | "HTTPS 인증서", as the Tailscale rows already say. |
+| certificate log (public, where certificates are recorded) | 인증서 로그 | "공개 인증서 로그". |
 | Chat (card button) | 채팅 | Pages name it as the button shows. |
 | CI's queue (where a check run waits) | CI 대기열 | As the app says it: "CI 대기열에서 대기 중". |
 | claim (recorded claim) | 주장 | "Recorded claim" is 기록된 주장 |
@@ -117,6 +123,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | frame (a frame inside a web page) | 프레임 | In the administrator guide's section on the crew's browser. |
 | Full access | 전체 권한 | a Crew actions mode |
 | gate | 관문 | What work passes before it merges; kept apart from 검사 |
+| Graphics chip | 그래픽 칩 | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | 그룹 정책 | Windows's own Korean name. |
 | guest (an anonymous viewer of a shared card) | 게스트 | "게스트 3". |
 | guidance (words held for a crewmate) | 안내 |  |
@@ -150,6 +157,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | land, ship | (not used) | 병합 instead |
 | Leave (a device) | 나가기 | "{name} left." is {name} 컴퓨터가 나갔어요. |
 | level (premium / high / medium / low) | 수준 | Settings → Models places; "Reset model slots" is 모델 수준 재설정, never 슬롯 |
+| license (a shared runbook's or panel's) | 라이선스 | |
 | link (a shared card's web link) | 링크 | |
 | live validation | 실제 검증 | Trying the change for real; kept apart from the checks |
 | live voice / live voice model | 실시간 음성 / 실시간 음성 모델 | Settings → Intelligence's section for speech-to-speech models such as Grok Voice and Gemini Live. |
@@ -168,7 +176,9 @@ Particles after a filled value are avoided by word order, or written in the pair
 | merge queue (the host's own) | 병합 대기열 | |
 | Merges on its own / Asks first | 알아서 병합 / 먼저 물어봄 | |
 | message box / main message | 메시지 상자 / 메인 메시지 칸 | |
+| microphone | 마이크 | |
 | middle half (Usage, Cost per task) | 가운데 절반 | The band between the quarter and three-quarter marks of a week's tasks. |
+| Mine (Community's tab, and the mark on the person's own item) | 만든 항목 | What the person made, whether or not it is shared; the mark on one item in Find is "내가 만듦". |
 | model | 모델 | |
 | Models board | 모델 보드 | The board of models under Intelligence in Settings |
 | mount (a FUSE file system's, on Linux) | 마운트 | "마운트 한도" for FUSE's limit. |
@@ -186,6 +196,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | Override (a merge card's state where your words pass a hold) | 보류 넘기기 | Names what your words do: pass a hold (보류). |
 | Overruled (the Wrapped number) | 추천 변경 | |
 | pace (the crew's work, to a budget) | 작업 속도를 조절하다 | "정한 금액에 맞춰 작업 속도를 조절해요". |
+| pair / paired (a browser with the first mate) | 페어링 | "페어링된 브라우저". |
 | panel | 패널 | |
 | part (of a program) | 부분 | "Part of" is 상위 작업 |
 | passcode (iOS) | 암호 | iOS's own word. |
@@ -203,6 +214,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | PR #N | PR #N | Kept as written, in mono |
 | preset | 프리셋 | |
 | priority: urgent / high / normal / low (a task's) | 긴급 / 높음 / 보통 / 낮음 | The record's Priority cell, the priority mark's label and Tasks' By priority headers; normal shows only as a header. |
+| private window (a browser's) | 비공개 창 | As Safari and Chrome's Korean name it. |
 | project | 프로젝트 | |
 | project files (a repository's .infinitary folder) | 프로젝트 파일 | The docs site page and glossary entry; the folder name stays `.infinitary`. |
 | prompt (a task's) | 요청 | "Task prompt" is 작업 요청 |
@@ -250,17 +262,21 @@ Particles after a filled value are avoided by word order, or written in the pair
 | Runbooks | 런북 | |
 | runner (a CI's machine that runs checks) | 실행기 | GitHub's Korean docs. |
 | Runs on | 실행 위치 | |
+| sample (a voice's, under Hear it) | 샘플 | "들어 보기" is Hear it. |
 | Save secret / Don't save (an ask for a secret) | 비밀 정보 저장 / 저장 안 함 | The ask card's buttons; never the word for keep. |
 | saved reset (a provider's, refills the allowance) | 저장된 재설정 | ChatGPT's saved resets for Codex, counted with 개; Infinitary uses one only when the person chooses Use a saved reset, through Codex. |
 | Secrets | 비밀 정보 | |
 | Secrets approvals (the phone's Settings row) | 비밀 정보 승인 | Under This phone. |
+| section (of a card) | 섹션 | A heading, folded section, question or figure of a card, as Go to a section lists them. |
 | send back (a change out of a batch) | 돌려보내다 | 이유와 함께 돌려보내기 |
 | server (a Discord server) | 서버 | Discord's own Korean word. |
 | session, transcript | (not used) | 대화 instead |
 | Set by your organization | 조직에서 설정함 | Settings → General's heading on a managed computer. |
 | Settings | 설정 | |
+| sign (a commit), signing key | 서명, 서명 키 | "서명된 커밋" |
 | sign-in / sign in | 로그인 / 로그인하다 | Korean software uses 로그인 for both the noun and the verb |
 | squash (the host's merge method) | 스쿼시 | GitHub's Korean docs. |
+| Stable, Alpha (the update channels) | 안정, 알파 | Quoted in a sentence: “안정” 채널. |
 | standing reply (your words kept on a task, which pass its holds) | 유효한 답장 | |
 | start | 시작 | |
 | Start now (a task's or a card's button) | 지금 시작 |  |
@@ -275,14 +291,18 @@ Particles after a filled value are avoided by word order, or written in the pair
 | tablet | 태블릿 | An iPad or an Android tablet. |
 | tag (a name a project gives one commit, such as v1.2.0) | 태그 | Git's word, as Korean developer tools say it; the sentence names commits or patterns, which keeps it apart from a task's tag. |
 | tag (a project's name for a kind of task) | 태그 | The app's own word and the usual Korean software loanword, never 라벨; no plural form. "Tag a task" is 작업에 태그를 붙이다, taking one off is 태그를 떼다, "By tag" is 태그별. |
+| tailnet (a person's Tailscale network) | Tailscale 네트워크 | Never "tailnet", as the Tailscale rows already say. |
+| Take back (a listing the person shared) | 내리기 | Ends the listing only; copies people added stay, so it never reads as deleting. |
 | task | 작업 | |
 | task board | 작업 보드 | 보드 alone for the board itself. |
 | task key (a project's task numbering, "INF") | 작업 키 | The project's own key is 프로젝트의 키 |
+| task status (Backlog / Queued / Starting / Working / Idle / Interrupted / Waiting on you / Done / Dropped) | 백로그 / 대기열 / 시작하는 중 / 작업 중 / 대기 / 중간에 멈춤 / 선장님을 기다림 / 완료 / 중단됨 | The word beside a task's status mark, on the desktop and the phone alike. |
 | tenant (a Microsoft Entra tenant) | 테넌트 | Microsoft's own Korean word; in the administrator guide's section on the crew's browser. |
 | test call (when a live voice model is picked) | 테스트 통화 | One short call that sends fixed words, not the person's voice. |
 | Text size; Text Size, Control Center (iOS's own names) | 텍스트 크기; 텍스트 크기, 제어 센터 | iOS's own Korean names for the control. |
 | the checks (passed / failed / running) | 검사 (통과 / 실패 / 실행 중) | GitHub's Korean docs call checks 검사; "batch check" is 일괄 검사 |
 | the record (a task's record) | 기록, 작업 기록 | |
+| Theme look: corners, lines, glow, quiet text, scroll bar | 모서리, 선, 빛, 보조 텍스트, 스크롤 막대 | What a person's own theme sets beside its colors. |
 | Theme: Device / Dark / Light | 테마: 기기 설정 / 다크 / 라이트 |  |
 | this computer | 이 컴퓨터 | Also replaces "this machine". Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). |
 | This phone, This iPad (the phone's Settings side) | 이 휴대폰; 이 iPad | The side of the phone's Settings for the device's own settings; the other side is First mate. |
@@ -299,6 +319,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | Use this client for an AI-powered agent (Google Cloud's checkbox) | “Use this client for an AI-powered agent” | Google's console shows its own translation, which the app cannot check, so the label stays English in quotes. |
 | user (another user account on this computer) | 사용자 | "as {user}" is "{user}(으)로", as in "다른 사용자로 실행" |
 | version | 버전 | Replaces SHA and hash |
+| video generation, video (Settings > Intelligence list) | 동영상 생성, 동영상 | A video a crewmate makes as part of its work; a card's own recording keeps the demo words. |
 | vote (on a shared card's options) | 투표, 표 | A count takes 표 with no space: "{count}표". |
 | waiting on others (sub-line under Working) | 다른 사람을 기다림 | |
 | Waiting on you (board lane) | 선장님을 기다림 | |

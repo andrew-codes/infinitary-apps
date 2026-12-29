@@ -1,3 +1,4 @@
+import { windowFrameText } from "@shared/browserFrames";
 import { CARD_FILE_PIECE_BYTES } from "@shared/cardFiles";
 import {
   type FileView,
@@ -19,11 +20,13 @@ import {
   NO_DRAG,
   tabRing,
   useViewerFade,
+  useViewerKeys,
   VIEWER_ICON,
   ViewerShell,
 } from "../design/cards/ViewerShell";
 import { fixedKeys } from "../design/core/fixedKeys";
 import { IconButton } from "../design/core/IconButton";
+import { postToFrame } from "../plugins/frames/postToFrame";
 import { setDemoSounding, stopAnyCardSound } from "./playingSound";
 
 /**
@@ -135,8 +138,7 @@ export function FileViewer({
   }, []);
 
   const post = useCallback((message: FileViewToFrame, transfer: Transferable[] = []) => {
-    // The frame's origin is opaque, so no origin names it; its window does.
-    frameRef.current?.contentWindow?.postMessage(message, "*", transfer);
+    postToFrame(frameRef.current?.contentWindow, message, transfer);
   }, []);
   const command = useCallback(
     (asked: FileViewCommand) => post({ type: "command", command: asked }),
@@ -223,24 +225,19 @@ export function FileViewer({
     [close, view, pages, media, failed, command, pressPlay, seek],
   );
 
-  useEffect(() => {
-    if (leaving) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      const over =
-        event.target instanceof HTMLElement ? event.target.closest('[role="dialog"]') : null;
-      if (over && over !== dialogRef.current) return;
-      if (event.key === "Tab") {
-        if (tabRing(event, dialogRef.current)) event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-      if (!onKey(event.key, event.shiftKey, event.target)) return;
-      event.preventDefault();
+  useViewerKeys(leaving, (event) => {
+    const over =
+      event.target instanceof HTMLElement ? event.target.closest('[role="dialog"]') : null;
+    if (over && over !== dialogRef.current) return;
+    if (event.key === "Tab") {
+      if (tabRing(event, dialogRef.current)) event.preventDefault();
       event.stopPropagation();
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [leaving, onKey]);
+      return;
+    }
+    if (!onKey(event.key, event.shiftKey, event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
 
   // What the frame says, from its own window alone and only in the bridge's shapes.
   useEffect(() => {
@@ -383,7 +380,7 @@ export function FileViewer({
           <iframe
             ref={frameRef}
             data-file-view-frame={view.kind}
-            src={view.url}
+            src={windowFrameText(view.url)}
             sandbox={FRAME_SANDBOX}
             allow={FRAME_ALLOW_WITH_SOUND}
             title={name}

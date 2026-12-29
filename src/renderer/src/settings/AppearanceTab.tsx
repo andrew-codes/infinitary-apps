@@ -1,4 +1,3 @@
-import { HERE } from "@shared/deviceNames";
 import { currentLanguage } from "@shared/i18n/current";
 import { formatNumber } from "@shared/i18n/format";
 import { ownLanguageName, SOURCE_LANGUAGE } from "@shared/i18n/languages";
@@ -196,7 +195,7 @@ export function AppearanceTab() {
           data-own-look=""
           style={{ margin: "-4px 0 12px", fontSize: "var(--text-sm)", color: "var(--fg-2)" }}
         >
-          {m.settingsAppearanceOwnLook({ place: HERE.this, computer: thisMac.name })}
+          {m.settingsAppearanceOwnLook({ place: m.placeThisComputer(), computer: thisMac.name })}
         </p>
       )}
       <div style={{ display: "flex", flexDirection: "column", gap: ROW_GAP }}>

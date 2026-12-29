@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { BatchChange } from "@shared/batches";
 import { describe, expect, it, vi } from "vitest";
 import {
   AT,
+  answersInTurn,
   change,
   type Host,
   host,
@@ -57,25 +58,22 @@ const SOON = 500;
  * up by itself: a call its own limit ended never lets it get that far.
  */
 function goesSilent(at: Host, after: number, times = Number.MAX_SAFE_INTEGER): () => boolean {
-  const root = dirname(at.bare);
-  const calls = join(root, "calls");
-  const gaveUp = join(root, "gave-up");
-  const script = join(root, "host.sh");
-  mkdirSync(calls);
-  writeFileSync(
-    script,
-    [
-      "#!/bin/sh",
-      `n=$(ls "${calls}" | wc -l)`,
-      `: > "${calls}/$$"`,
-      `if [ "$n" -ge ${after} ] && [ "$n" -lt ${Math.min(after + times, Number.MAX_SAFE_INTEGER)} ]; then sleep ${(SOON * 10) / 1000}; : > "${gaveUp}"; exit 1; fi`,
-      `exec git "$1" "${at.bare}"`,
-      "",
-    ].join("\n"),
-  );
-  run(at.home, "config", "protocol.ext.allow", "always");
-  run(at.home, "remote", "set-url", "origin", `ext::sh ${script.replaceAll(" ", "% ")} %s`);
+  const gaveUp = join(dirname(at.bare), "gave-up");
+  answersInTurn(at, turns(after, times), `sleep ${(SOON * 10) / 1000}; : > "${gaveUp}"; exit 1`);
   return () => existsSync(gaveUp);
+}
+
+/**
+ * The place the project lives drops the connection on `times` calls after the first `after`,
+ * as an interrupted network does: git exits 128, as it does for a branch that is not there.
+ */
+function dropsCalls(at: Host, after: number, times = Number.MAX_SAFE_INTEGER): void {
+  answersInTurn(at, turns(after, times), "exit 1");
+}
+
+/** The shell's test for `times` calls after the first `after`. */
+function turns(after: number, times: number): string {
+  return `[ "$n" -ge ${after} ] && [ "$n" -lt ${Math.min(after + times, Number.MAX_SAFE_INTEGER)} ]`;
 }
 
 describe("combining approved changes at home", () => {
@@ -1640,6 +1638,76 @@ describe("a place the project lives that stops answering", () => {
     expect(result.members.map((member) => member.taskId)).toEqual([approved.taskId]);
   });
 
+  // Intent: outside request #978, a bug being fixed: one dropped fetch read as "its pushed branch
+  // is no longer at the approved version", so a held batch refused a good fix for a branch nobody
+  // moved. A branch reads as moved only when the place the project lives says so.
+  it("fetches a change's branch again when its connection drops, and carries the change", async () => {
+    const at = host();
+    const approved = change(at, PARSER);
+    dropsCalls(at, 1, 1);
+
+    const result = await combine({
+      repoDir: at.home,
+      defaultBranch: "main",
+      changes: [approved],
+      at: AT,
+    });
+    expect(result.leftOut).toEqual([]);
+    expect(result.members.map((member) => member.taskId)).toEqual(["task-parser"]);
+  });
+
+  it("ends the combine, leaving no change out, while the connection keeps dropping", async () => {
+    const at = host();
+    const approved = change(at, PARSER);
+    dropsCalls(at, 1);
+
+    await expect(
+      combine({ repoDir: at.home, defaultBranch: "main", changes: [approved], at: AT }),
+    ).rejects.toMatchObject({ code: 128 });
+  });
+
+  it("carries a stacked change when the fetch of the branch it builds on drops once", async () => {
+    const at = host();
+    const parser = change(at, PARSER);
+    const stacked: BatchChange = {
+      ...change(at, {
+        taskId: "task-zones",
+        title: "feat(parser): name the time zone in errors",
+        files: { "src/zones.ts": "export const zone = 'UTC';\n" },
+        from: parser.head,
+        approvedAt: 3_000,
+      }),
+      base: parser.branch,
+    };
+    // The default branch and both changes' own branches are read; the next call drops.
+    dropsCalls(at, 3, 1);
+
+    const result = await combine({
+      repoDir: at.home,
+      defaultBranch: "main",
+      changes: [parser, stacked],
+      at: AT,
+    });
+    expect(result.leftOut).toEqual([]);
+    expect(result.members.map((member) => member.taskId)).toEqual(["task-parser", "task-zones"]);
+  });
+
+  it("still leaves out a change whose branch is gone, and carries the rest", async () => {
+    const at = host();
+    const approved = change(at, PARSER);
+    const exported = change(at, EXPORT);
+    run(at.work, "push", "--quiet", "origin", `:refs/heads/${approved.branch}`);
+
+    const result = await combine({
+      repoDir: at.home,
+      defaultBranch: "main",
+      changes: [approved, exported],
+      at: AT,
+    });
+    expect(result.leftOut).toEqual([{ change: approved, reason: LEFT_OUT_WORDS.moved }]);
+    expect(result.members.map((member) => member.taskId)).toEqual(["task-export"]);
+  });
+
   it("ends the combine too when the branch a stacked change builds on never answers", async () => {
     const at = host();
     const parser = change(at, PARSER);
@@ -1710,14 +1778,16 @@ describe("a place the project lives that stops answering", () => {
     run(at.work, "push", "origin", "origin/infinitary-batch/7c41:refs/heads/main");
     const gaveUp = goesSilent(at, 0);
 
-    const landed = await landedCommits({
-      repoDir: at.home,
-      defaultBranch: "main",
-      members: result.members,
-      timeoutMs: SOON,
-    });
-
-    expect([...landed.values()]).toEqual([undefined]);
+    // Naming none would record the change as landed nowhere for good (INF-18540): the merge is
+    // read again instead (batches.deliveredVersion.test.ts).
+    await expect(
+      landedCommits({
+        repoDir: at.home,
+        defaultBranch: "main",
+        members: result.members,
+        timeoutMs: SOON,
+      }),
+    ).rejects.toMatchObject({ killed: true });
     expect(gaveUp()).toBe(false);
   });
 });

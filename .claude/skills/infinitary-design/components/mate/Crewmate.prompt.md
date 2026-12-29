@@ -78,7 +78,7 @@ The row never wraps and nothing in it runs past the panel: a pull request's numb
 The iPhone and Android keep the number whole in an order of their own, since their level badge never shortens (INF-17238): the model's name down to its label's width, then the change's label over its value, then the name down to its ellipsis alone, and only then the checks' words with their time, each ending in an ellipsis.
 A check the app cannot read keeps the warning dot and says `cannot read all checks`; its reason is the record's.
 A value the record cannot say leaves its cell out; the strip is absent until the task has a model, a change, a checks reading or a priority other than normal.
-The reasoning, its footnote, the check counts, how long ago the checks finished and each watch's next read are the task record's alone.
+The reasoning, its footnote, the check counts, how long ago the checks finished and each named watch are the task record's alone.
 These are the shared task facts (`components/now/NowPanel`, Shared task facts): the task record shows the same values with the details above, and places its full strip just above its action bar.
 A level is never a bare word in the panel: it is the badge.
 The status, the task title, the project, the tags and a program's counts wrap in full.

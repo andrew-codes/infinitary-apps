@@ -1,0 +1,44 @@
+2026-12-28T06:57:17.2374273Z      [33m[2m✓[22m[39m leaves every byte of it and says where the folder was: relative links, every head, with and without edits [33m 6930[2mms[22m[39m
+2026-12-28T06:57:17.2375017Z 
+2026-12-28T06:57:17.2376113Z [2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+2026-12-28T06:57:17.2376909Z [2m      Tests [22m [1m[32m24 passed[39m[22m[90m (24)[39m
+2026-12-28T06:57:17.2377520Z [2m   Start at [22m 06:55:40
+2026-12-28T06:57:17.2378521Z [2m   Duration [22m 96.33s[2m (transform 48.82s, setup 7.83s, import 1.86s, tests 86.25s, environment 0ms)[22m
+2026-12-28T06:57:17.2380202Z 
+2026-12-28T06:57:17.5272213Z ##[endgroup]
+2026-12-28T06:57:17.5968136Z ##[group]Add a panel with no maker from a Windows folder (src/core/plugins/folderPanel.windows.integration.test.ts)
+2026-12-28T06:57:22.3150821Z 
+2026-12-28T06:57:22.3152996Z [1m[30m[46m RUN [49m[39m[22m [36mv4.1.12 [39m[90mD:/a/infinitary-apps/infinitary-apps[39m
+2026-12-28T06:57:22.3153738Z 
+2026-12-28T06:57:55.5587060Z 
+2026-12-28T06:57:55.5589541Z [31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+2026-12-28T06:57:55.5590041Z 
+2026-12-28T06:57:55.5591549Z [41m[1m FAIL [22m[49m [30m[42m unit [49m[39m src/core/plugins/folderPanel.windows.integration.test.ts[2m > [22ma panel from a person's own Windows folder[2m > [22mis added with no maker, from a card naming the whole folder
+2026-12-28T06:57:55.5593975Z  [31m❯[39m [30m[42m unit [49m[39m src/core/plugins/folderPanel.windows.integration.test.ts [2m([22m[2m1 test[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 5175[2mms[22m[39m
+2026-12-28T06:57:55.5613127Z [31m[1mError[22m: Test timed out in 5000ms.
+2026-12-28T06:57:55.5614595Z [31m     [31m×[31m is added with no maker, from a card naming the whole folder[39m[33m 5148[2mms[22m[39m
+2026-12-28T06:57:55.5647374Z If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".[39m
+2026-12-28T06:57:55.5648063Z 
+2026-12-28T06:57:55.5649468Z [36m [2m❯[22m src/core/plugins/folderPanel.windows.integration.test.ts:[2m17:3[22m[39m
+2026-12-28T06:57:55.5650375Z [2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+2026-12-28T06:57:55.5651169Z     [90m 15|[39m  */[39m
+2026-12-28T06:57:55.5651734Z [2m      Tests [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+2026-12-28T06:57:55.5652936Z     [90m 16|[39m describe.runIf(process.platform === "win32")("a panel from a person's …
+2026-12-28T06:57:55.5653678Z [2m   Start at [22m 06:57:24
+2026-12-28T06:57:55.5654610Z     [90m 17|[39m   it("is added with no maker, from a card naming the whole folder", as…
+2026-12-28T06:57:55.5655741Z [2m   Duration [22m 31.37s[2m (transform 67.72s, setup 12.90s, import 12.17s, tests 5.18s, environment 0ms)[22m
+2026-12-28T06:57:55.5656788Z     [90m   |[39m   [31m^[39m
+2026-12-28T06:57:55.5657048Z 
+2026-12-28T06:57:55.5657716Z     [90m 18|[39m     [35mconst[39m h [33m=[39m [35mawait[39m [34mharness[39m()[33m;[39m
+2026-12-28T06:57:55.5658121Z 
+2026-12-28T06:57:55.5658615Z     [90m 19|[39m     [35mtry[39m {
+2026-12-28T06:57:55.5687267Z ##[error]Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/core/plugins/folderPanel.windows.integration.test.ts:17:3
+
+
+2026-12-28T06:57:55.5697381Z 
+2026-12-28T06:57:55.5697829Z [31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯[22m[39m
+2026-12-28T06:57:55.5698152Z 
+2026-12-28T06:58:01.5466335Z ##[endgroup]
+2026-12-28T06:58:01.5469398Z ##[error]Add a panel with no maker from a Windows folder failed (src/core/plugins/folderPanel.windows.integration.test.ts)

@@ -1,0 +1,11 @@
+reviewed ar/iphone-and-ipad.md #what-it-shows read=10cef18585d2d677 lines=9b9059c8
+reviewed de/iphone-and-ipad.md #what-it-shows read=10cef18585d2d677 lines=9b9059c8
+reviewed es/iphone-and-ipad.md #what-it-shows read=10cef18585d2d677 lines=9b9059c8
+reviewed fr/iphone-and-ipad.md #what-it-shows read=10cef18585d2d677 lines=9b9059c8
+reviewed ja/iphone-and-ipad.md #what-it-shows read=10cef18585d2d677 lines=9b9059c8
+reviewed ko/iphone-and-ipad.md #what-it-shows read=10cef18585d2d677 lines=9b9059c8
+reviewed pt-br/iphone-and-ipad.md #what-it-shows read=10cef18585d2d677 lines=9b9059c8
+reviewed ru/iphone-and-ipad.md #what-it-shows read=10cef18585d2d677 lines=9b9059c8
+reviewed vi/iphone-and-ipad.md #what-it-shows read=10cef18585d2d677 lines=9b9059c8
+reviewed zh-hans/iphone-and-ipad.md #what-it-shows read=10cef18585d2d677 lines=9b9059c8
+reviewed zh-hant/iphone-and-ipad.md #what-it-shows read=10cef18585d2d677 lines=9b9059c8

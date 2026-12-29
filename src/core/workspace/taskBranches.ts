@@ -1,8 +1,9 @@
 import { existsSync, realpathSync } from "node:fs";
 import { BATCH_BRANCH_PREFIX } from "@shared/batches";
-import { englishOf, said } from "@shared/i18n/said";
+import { type SaidPart, saidPart } from "@shared/i18n/said";
+import { SaidError } from "@shared/i18n/saidError";
 import { defaultBranchName, isAncestor, resolveCommit } from "./changeReading";
-import { git, withWorktreeFiles } from "./git";
+import { configMatching, git, withWorktreeFiles } from "./git";
 
 /**
  * A task's branch (docs/architecture.md, "A task's branch"): how a new one
@@ -25,6 +26,9 @@ export const TASK_BRANCH_PREFIX = "fm/task-";
 
 /** The per-branch git setting that names the task a branch belongs to. */
 const MARK = "infinitaryTask";
+
+/** Every task's mark, as a pattern for `configMatching`. */
+export const TASK_MARKS = `^branch\\..*\\.${MARK.toLowerCase()}$`;
 
 /**
  * The branch a working copy is made on when no name reaches it: a computer
@@ -205,7 +209,7 @@ async function branchLeftUnmarked(
  * for its move (docs/helper.md, "Moving a started task"), read without
  * changing it: `takes` its tip when the task may take it at `head`, as it
  * belongs to no other task, is checked out in no working copy and holds no
- * commit `head` lacks; `refused` in words saying what lets the move pass;
+ * commit `head` lacks; `refused` as the fact that says what lets the move pass;
  * `unread` its tip while `head` is not in `repoDir` yet, or not known, so
  * whether it holds a commit the task lacks is for whoever holds `head` to read.
  */
@@ -214,19 +218,15 @@ export async function leftoverBranchReading(
   taskId: string,
   branch: string,
   head: string | undefined,
-): Promise<{ takes: string } | { refused: string } | { unread: string }> {
+): Promise<{ takes: string } | { refused: SaidPart } | { unread: string }> {
   const ref = `refs/heads/${branch}`;
   const owner = await taskOfBranch(repoDir, branch);
   if (owner && owner !== taskId)
-    return {
-      refused: englishOf(said("crewmateMoveRefusedBranchOtherTask", { branch })),
-    };
+    return { refused: saidPart("crewmateMoveRefusedBranchOtherTask", { branch }) };
   const copies = await git(repoDir, ["worktree", "list", "--porcelain"]);
   // i18n-exempt: Git’s porcelain output uses the literal field name branch in every locale.
   if (copies.split("\n").includes(`branch ${ref}`))
-    return {
-      refused: englishOf(said("crewmateMoveRefusedBranchCheckedOut", { branch })),
-    };
+    return { refused: saidPart("crewmateMoveRefusedBranchCheckedOut", { branch }) };
   const old = await git(repoDir, ["rev-parse", "--verify", `${ref}^{commit}`]);
   if (old === head) return { takes: old };
   if (!head || !(await resolveCommit(repoDir, head))) return { unread: old };
@@ -235,8 +235,8 @@ export async function leftoverBranchReading(
 }
 
 /** A moving task's branch name there holds a commit the task lacks. */
-export function leftoverHoldsMore(branch: string): string {
-  return englishOf(said("crewmateMoveRefusedBranchHoldsMore", { branch }));
+export function leftoverHoldsMore(branch: string): SaidPart {
+  return saidPart("crewmateMoveRefusedBranchHoldsMore", { branch });
 }
 
 /**
@@ -252,9 +252,9 @@ export async function takeLeftoverBranch(
   head: string,
 ): Promise<void> {
   const reading = await leftoverBranchReading(repoDir, taskId, branch, head);
-  if ("refused" in reading) throw new Error(reading.refused);
+  if ("refused" in reading) throw new SaidError(reading.refused);
   // Its work's commits arrive before its working copy is made: a head still missing holds nothing the branch has.
-  if ("unread" in reading) throw new Error(leftoverHoldsMore(branch));
+  if ("unread" in reading) throw new SaidError(leftoverHoldsMore(branch));
   if (reading.takes === head) return;
   // The old value makes git refuse a branch that changed since it was read.
   await git(repoDir, ["update-ref", `refs/heads/${branch}`, head, reading.takes]);
@@ -364,21 +364,20 @@ export async function unmarkTaskBranch(repoDir: string, branch: string): Promise
  * each marked branch, and each `fm/task-<id>` branch by its name. A mark
  * whose branch is gone is not one. Empty when the folder is no repository.
  */
-export async function taskBranches(
-  repoDir: string,
-  signal?: AbortSignal,
-): Promise<{ branch: string; taskId: string }[]> {
-  let heads: string;
-  try {
-    heads = await git(
-      repoDir,
-      ["for-each-ref", "--format=%(refname)", "refs/heads"],
-      signal ? { signal } : {},
-    );
-  } catch (error) {
-    if (signal) throw error;
-    return [];
-  }
+export async function taskBranches(repoDir: string): Promise<{ branch: string; taskId: string }[]> {
+  const heads = await headsIn(repoDir).catch(() => undefined);
+  if (heads === undefined) return [];
+  const settings = await configMatching(repoDir, TASK_MARKS).catch(() => new Map());
+  return taskBranchesAmong(heads, settings);
+}
+
+const headsIn = (repoDir: string, limitMs?: number): Promise<string> =>
+  git(repoDir, ["for-each-ref", "--format=%(refname)", "refs/heads"], limitMs ? { limitMs } : {});
+
+function taskBranchesAmong(
+  heads: string,
+  settings: ReadonlyMap<string, readonly string[]>,
+): { branch: string; taskId: string }[] {
   const found = new Map<string, string>();
   const existing = new Set<string>();
   for (const ref of heads.split("\n")) {
@@ -388,8 +387,13 @@ export async function taskBranches(
     if (branch.startsWith(TASK_BRANCH_PREFIX))
       found.set(branch, branch.slice(TASK_BRANCH_PREFIX.length));
   }
-  for (const [branch, taskId] of await marks(repoDir, signal))
-    if (existing.has(branch)) found.set(branch, taskId);
+  const suffix = `.${MARK.toLowerCase()}`;
+  for (const [key, values] of settings) {
+    if (!key.startsWith("branch.") || !key.endsWith(suffix)) continue;
+    const branch = key.slice("branch.".length, -suffix.length);
+    const taskId = values.findLast(Boolean);
+    if (taskId && existing.has(branch)) found.set(branch, taskId);
+  }
   return [...found].map(([branch, taskId]) => ({ branch, taskId }));
 }
 
@@ -403,33 +407,24 @@ export async function taskOfBranch(repoDir: string, branch: string): Promise<str
 }
 
 /** The branch the repository holds for a task: its marked branch, or `fm/task-<id>`. */
-export async function branchOfTask(
-  repoDir: string,
-  taskId: string,
-  signal?: AbortSignal,
-): Promise<string> {
-  const found = (await taskBranches(repoDir, signal)).find((entry) => entry.taskId === taskId);
-  return found?.branch ?? defaultTaskBranch(taskId);
+export async function branchOfTask(repoDir: string, taskId: string): Promise<string> {
+  return (await markedTaskBranch(repoDir, taskId)) ?? defaultTaskBranch(taskId);
 }
 
-async function marks(repoDir: string, signal?: AbortSignal): Promise<Map<string, string>> {
-  const out = await git(
-    repoDir,
-    ["config", "--null", "--get-regexp", `^branch\\..*\\.${MARK.toLowerCase()}$`],
-    { trim: false, ...(signal ? { signal } : {}) },
-  ).catch((error: unknown) => {
-    if (signal && (error as { code?: number }).code !== 1) throw error;
-    return "";
-  });
-  const found = new Map<string, string>();
-  const suffix = `.${MARK.toLowerCase()}`;
-  for (const entry of out.split("\0")) {
-    const newline = entry.indexOf("\n");
-    if (newline < 0) continue;
-    const key = entry.slice(0, newline);
-    const value = entry.slice(newline + 1);
-    if (!key.startsWith("branch.") || !key.endsWith(suffix) || !value) continue;
-    found.set(key.slice("branch.".length, -suffix.length), value);
-  }
-  return found;
+/**
+ * `branchOfTask` for a caller that reads `TASK_MARKS` among settings of its
+ * own, so one git reads them all. A git that fails fails this, where
+ * `branchOfTask` takes it for no mark.
+ */
+export async function branchOfTaskFrom(
+  repoDir: string,
+  taskId: string,
+  settings: Promise<ReadonlyMap<string, readonly string[]>>,
+  limitMs: number,
+): Promise<string> {
+  const [heads, read] = await Promise.all([headsIn(repoDir, limitMs), settings]);
+  return (
+    taskBranchesAmong(heads, read).find((entry) => entry.taskId === taskId)?.branch ??
+    defaultTaskBranch(taskId)
+  );
 }

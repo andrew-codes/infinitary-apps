@@ -1,6 +1,6 @@
 import { ANTIGRAVITY_PROVIDER_ID } from "@shared/antigravity";
 import type { CutOff } from "@shared/authFailure";
-import type { QuotaSnapshotView, QuotaWindowView } from "@shared/quota";
+import { learnsCredits, type QuotaSnapshotView, type QuotaWindowView } from "@shared/quota";
 import { boundsNothing, classifyProviderWindows } from "@shared/quotaSignals";
 import type { HoldSeen } from "../pi/accountVault";
 
@@ -39,6 +39,37 @@ export function spentAllowanceOf(
     resetsAt: limiting.resetsAtMs,
     leftPercent: limiting.percentRemaining ?? 0,
   };
+}
+
+/**
+ * The same for a provider whose refusal can mean several of its meters are
+ * spent at once (OpenCode Go's 5-hour, weekly and monthly): the spent one
+ * that resets last, since the account serves again only once each has. A
+ * meter read as spent stays spent until its reset, so a last-known reading
+ * counts. With none read as spent yet the reading lags the refusal, and the
+ * limiting window stands in until one is.
+ */
+export function latestSpentOf(
+  snapshot: QuotaSnapshotView | null | undefined,
+  accountId: string,
+  now: number,
+): SpentAllowance | undefined {
+  const view = snapshot?.providers.find((entry) => entry.accountId === accountId);
+  return latestSpentWindow(view?.windows ?? [], now) ?? spentAllowanceOf(snapshot, accountId, now);
+}
+
+export function latestSpentWindow(
+  windows: readonly QuotaWindowView[],
+  now: number,
+): SpentAllowance | undefined {
+  let latest: SpentAllowance | undefined;
+  for (const window of windows) {
+    if (window.percentRemaining === undefined || window.percentRemaining > 0) continue;
+    if (window.resetsAtMs === undefined || window.resetsAtMs <= now) continue;
+    if (!latest || window.resetsAtMs > latest.resetsAt)
+      latest = { window, resetsAt: window.resetsAtMs, leftPercent: window.percentRemaining };
+  }
+  return latest;
 }
 
 /**
@@ -84,9 +115,9 @@ export function roomOf(windows: readonly QuotaWindowView[]): SensedRoom {
 
 /**
  * The reading a provider's spent-allowance refusal is held against, for a
- * cut-off that names no reset. xAI's 402 and the protocol's `refusal` stop,
- * which the Antigravity program does not send, report that shape; Claude's
- * refusal without a reset stays unheld, as it is.
+ * cut-off that names no reset. xAI's 402, OpenCode Go's refusals and the
+ * protocol's `refusal` stop, which the Antigravity program does not send,
+ * report that shape; Claude's refusal without a reset stays unheld, as it is.
  */
 export function heldAgainst(
   cutOff: CutOff,
@@ -96,6 +127,7 @@ export function heldAgainst(
   now: number,
 ): SpentAllowance | undefined {
   if (cutOff.class !== "no_headroom" || cutOff.resetsAt !== undefined) return undefined;
+  if (providerId && learnsCredits(providerId)) return latestSpentOf(snapshot, accountId, now);
   if (providerId !== "xai" && providerId !== ANTIGRAVITY_PROVIDER_ID) return undefined;
   return spentAllowanceOf(snapshot, accountId, now);
 }
@@ -166,8 +198,8 @@ export type SpentAllowanceSeams = {
 
 /**
  * Record a typed cut-off a session observed. A spent allowance that names no
- * reset (xAI's 402 or an Antigravity `refusal` stop) is held until the reset of the
- * limiting window of the account's latest reading, and that window reads 0%
+ * reset (xAI's 402, an OpenCode Go refusal or an Antigravity `refusal` stop) is held
+ * until the reset the account's latest reading names (`heldAgainst`), and that window reads 0%
  * left until then, the way a Claude refusal is laid over its meter - otherwise
  * the hold alone would not keep this Mac's routing away. With no reset to hold
  * against the vault keeps it an ordinary failed turn. Either hold keeps what

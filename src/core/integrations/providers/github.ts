@@ -33,11 +33,15 @@ export type GithubIntegrationGateway = {
     taskId: string,
     input: GithubReadInput,
     through: "account" | { host: string },
+    /** The captain's click on its approval card sends it. */
+    clicked?: boolean,
   ) => Promise<string>;
   write: (
     taskId: string,
     input: GithubWriteInput,
     through: "account" | { host: string },
+    /** The captain's click on its approval card sends it. */
+    clicked?: boolean,
   ) => Promise<string>;
   /**
    * The github_read or github_write call that makes a task's call at once, or
@@ -50,15 +54,15 @@ export type GithubIntegrationGateway = {
     through: "account" | { host: string },
   ) => Promise<string | undefined>;
   /** The first mate's read: it has no task, so its calls count as the seat's own. */
-  readAsSeat: (input: GithubReadInput, signIn?: string) => Promise<string>;
+  readAsSeat: (input: GithubReadInput, signIn?: string, clicked?: boolean) => Promise<string>;
   /**
    * The first mate's change, once the integration's approval let it run
    * (INF-1108): its calls count as the seat's own, under the same guards.
    */
-  writeAsSeat: (input: GithubWriteInput, signIn?: string) => Promise<string>;
+  writeAsSeat: (input: GithubWriteInput, signIn?: string, clicked?: boolean) => Promise<string>;
   /**
    * A panel's read and change (docs/integrations.md, "Panels"): a panel is
-   * no task and no seat, so its calls spend no allowance. Without them a
+   * no task and no seat, so its calls take no share of the calls left. Without them a
    * panel's call is refused.
    */
   readAsPanel?: (panel: string, input: GithubReadInput, signIn?: string) => Promise<string>;
@@ -335,6 +339,7 @@ export function githubIntegration(
       : {}),
     check: (connection) => options.signIns.checkNow(keyOf(connection)),
     remove: (connection) => options.signIns.signOut(keyOf(connection)),
+    hearsClicks: true,
     insteadOfAsking: async (connection, _action, input, taskId) =>
       options.gateway.ownCall?.(
         taskId,
@@ -359,15 +364,24 @@ export function githubIntegration(
         return {
           text:
             caller.kind === "task"
-              ? await options.gateway.read(caller.taskId, read, through(key))
-              : await options.gateway.readAsSeat(read, signIn(key)),
+              ? await options.gateway.read(caller.taskId, read, through(key), caller.clicked)
+              : await options.gateway.readAsSeat(read, signIn(key), caller.clicked),
         };
       }
       return {
         text:
           caller.kind === "task"
-            ? await options.gateway.write(caller.taskId, input as GithubWriteInput, through(key))
-            : await options.gateway.writeAsSeat(input as GithubWriteInput, signIn(key)),
+            ? await options.gateway.write(
+                caller.taskId,
+                input as GithubWriteInput,
+                through(key),
+                caller.clicked,
+              )
+            : await options.gateway.writeAsSeat(
+                input as GithubWriteInput,
+                signIn(key),
+                caller.clicked,
+              ),
       };
     },
   };

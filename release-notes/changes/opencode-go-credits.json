@@ -1,0 +1,24 @@
+{
+  "entries": [
+    {
+      "id": "opencode-go-credits",
+      "kind": "feature",
+      "area": "subscriptions",
+      "title": "OpenCode Go can keep going on your OpenCode balance",
+      "body": "When an OpenCode Go account uses up its allowance, the account's Keep going on credits switch lets your first mate and crew carry on with your OpenCode balance, after every included allowance. It is off until you turn it on. OpenCode does not say whether Use balance is on for your account, so if it is off or your balance is used up, OpenCode refuses and the work waits for the reset; press Refresh in Settings to try again. Offers to keep going on credits, for Claude and Codex too, now name the day an allowance comes back.",
+      "picture": {
+        "dark": "opencode-go-credits-dark.webp",
+        "light": "opencode-go-credits-light.webp",
+        "alt": "A card saying an OpenCode Go account has used up its allowance until a day in January, offering Keep waiting and Keep going on credits"
+      },
+      "docsSite": [
+        "subscriptions-and-quota",
+        "troubleshooting"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

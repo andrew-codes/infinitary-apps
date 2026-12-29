@@ -10,6 +10,7 @@ import {
   secretsNamed,
 } from "../../src/shared/secrets";
 import type { LaunchedApp } from "./launch";
+import { joinByLink } from "./replacedPage";
 import { crewUse, launchSecrets, type SecretsJourneyGlobal, secretsArea } from "./secretsHarness";
 import { settingsSection } from "./settings";
 import { shownCard } from "./stack";
@@ -42,48 +43,52 @@ for (const fromHome of [false, true])
     try {
       const homeView = () => pro.page.evaluate(() => window.infinitary.secrets.view());
       for (const label of [CALENDAR, UNTOUCHED]) {
-        const keep = await pro.app.evaluate(async (_electron, label) => {
-          const ref = label === "Planning calendar" ? "planning-calendar" : "release-calendar";
-          const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
-          const secrets = fixture.core.services.secrets;
-          await secrets.put({
-            label,
-            ref,
-            value: "isolated-planning-token",
-            expectedVersion: 0,
-            expectedRevision: null,
-            environment: "",
-          });
-          secrets.registerBroker(
-            fixture.httpBroker({
-              id: ref,
-              label,
-              resolve: () => ({
-                url: "https://www.googleapis.com/calendar/v3/calendars/primary/events",
-                method: "POST",
-                read: false,
-                credentials: {
-                  access: {
-                    ref,
-                    delivery: { kind: "header", name: "authorization", prefix: "Bearer " },
-                  },
+        const keep = await pro.app.evaluate(
+          (_electron, label) =>
+            (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+              const ref = label === "Planning calendar" ? "planning-calendar" : "release-calendar";
+              const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
+              const secrets = core.services.secrets;
+              await secrets.put({
+                label,
+                ref,
+                value: "isolated-planning-token",
+                expectedVersion: 0,
+                expectedRevision: null,
+                environment: "",
+              });
+              secrets.registerBroker(
+                fixture.httpBroker({
+                  id: ref,
+                  label,
+                  resolve: () => ({
+                    url: "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+                    method: "POST",
+                    read: false,
+                    credentials: {
+                      access: {
+                        ref,
+                        delivery: { kind: "header", name: "authorization", prefix: "Bearer " },
+                      },
+                    },
+                    operation: "Add a planning meeting",
+                    result: "Calendar response to the trusted owner only",
+                  }),
+                  send: async () => new Response(JSON.stringify({ id: "planning-meeting" })),
+                }),
+              );
+              return secrets.broker(
+                {
+                  id: `${ref}-meeting`,
+                  reason: "Add the reviewed meeting",
+                  broker: ref,
+                  input: { calendar: "primary" },
                 },
-                operation: "Add a planning meeting",
-                result: "Calendar response to the trusted owner only",
-              }),
-              send: async () => new Response(JSON.stringify({ id: "planning-meeting" })),
+                "",
+              );
             }),
-          );
-          return secrets.broker(
-            {
-              id: `${ref}-meeting`,
-              reason: "Add the reviewed meeting",
-              broker: ref,
-              input: { calendar: "primary" },
-            },
-            "",
-          );
-        }, label);
+          label,
+        );
         expect(keep.state).toBe("waiting");
         const title = SECRET_APPROVAL_CARD_WORDS.title(secretsNamed([label]), null);
         await pressKey(
@@ -108,9 +113,7 @@ for (const fromHome of [false, true])
       );
       air = await launchSecrets({ env: { INFINITARY_DEVICE_NAME: AIR } });
       const page = air.page;
-      await page.evaluate((link) => {
-        void window.infinitary.devices.join(link);
-      }, invite.link);
+      await joinByLink(page, invite.link);
       await expect(page.locator("[data-remote-control]")).toHaveAttribute(
         "data-remote-control",
         "in-reach",
@@ -154,11 +157,13 @@ for (const fromHome of [false, true])
         .toString("base64");
       await pro.app.evaluate(
         (_electron, { key, label }) =>
-          (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets.enroll({
-            device: "planning-phone",
-            label,
-            key,
-          }),
+          (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn((core) =>
+            core.services.secrets.enroll({
+              device: "planning-phone",
+              label,
+              key,
+            }),
+          ),
         { key, label: PHONE },
       );
       await pressKey(

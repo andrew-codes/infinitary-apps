@@ -37,6 +37,8 @@ jobs:
           printf 'systemProp.org.gradle.internal.repository.%s\n' \
             "max.tentatives=$MAX_TENTATIVES" "initial.backoff=$INITIAL_BACKOFF_MS" >> "$home/gradle.properties"
       - uses: ./.github/actions/android-tailscale
+      # Gradle reads the phone's generated files, which git does not hold.
+      - uses: ./.github/actions/phone-files
       - name: Build the app and sample capture driver
         working-directory: android
         run: |

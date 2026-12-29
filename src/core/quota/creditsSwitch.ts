@@ -1,12 +1,15 @@
 import {
-  clockTime,
+  type CreditsOffered,
+  clockDay,
   creditsOfferOf,
+  learnsCredits,
   type QuotaCreditState,
   type QuotaProviderView,
   type QuotaSnapshotView,
   savedResetsNow,
   servedProviderOf,
 } from "@shared/quota";
+import type { AccountVault } from "../pi/accountVault";
 import { effectiveFromProvider, limitingResetOf } from "./catalog";
 
 /**
@@ -16,21 +19,31 @@ import { effectiveFromProvider, limitingResetOf } from "./catalog";
  * credits, its credits ran out, or they answer again.
  */
 
-export function stampSwitch(
-  row: QuotaProviderView,
-  keepsGoing: (accountId: string) => boolean,
-): QuotaProviderView {
-  const { keepGoingOnCredits: _was, ...rest } = row;
-  return row.accountId && keepsGoing(row.accountId) ? { ...rest, keepGoingOnCredits: true } : rest;
+/**
+ * What the vault holds of an account's credits, as every row is stamped
+ * with it: its switch while no refusal is held, and what its provider's
+ * answers taught where its reading says nothing.
+ */
+export type CreditsHeld = Pick<AccountVault, "servesOnCredits" | "learnedCredits">;
+
+export function stampSwitch(row: QuotaProviderView, held: CreditsHeld): QuotaProviderView {
+  const { keepGoingOnCredits: _was, credits: read, ...rest } = row;
+  // A learned state is laid on afresh, so one whose hold ended never stays
+  // on a saved reading.
+  const credits = learnsCredits(row.provider)
+    ? row.accountId && held.learnedCredits(row.accountId)
+    : read;
+  return {
+    ...rest,
+    ...(credits ? { credits } : {}),
+    ...(row.accountId && held.servesOnCredits(row.accountId) ? { keepGoingOnCredits: true } : {}),
+  };
 }
 
-export function stampSnapshot(
-  snapshot: QuotaSnapshotView,
-  keepsGoing: (accountId: string) => boolean,
-): QuotaSnapshotView {
+export function stampSnapshot(snapshot: QuotaSnapshotView, held: CreditsHeld): QuotaSnapshotView {
   return {
     ...snapshot,
-    providers: snapshot.providers.map((row) => stampSwitch(row, keepsGoing)),
+    providers: snapshot.providers.map((row) => stampSwitch(row, held)),
   };
 }
 
@@ -75,15 +88,20 @@ export class CreditsWatch {
       if (!accountId) continue;
       const before = this.seen.get(accountId);
       const state = row.credits?.state;
+      // Where the reading never says the credits answer, only a paid
+      // request served past it does.
       const spending =
-        row.status === "ok" && !row.stale && effectiveFromProvider(row, now).onCredits === true;
+        row.status === "ok" &&
+        !row.stale &&
+        effectiveFromProvider(row, now).onCredits === true &&
+        (!learnsCredits(row.provider) || row.credits?.inUse === true);
       this.seen.set(accountId, { spending, state });
       if (!before || !this.switchOn(accountId)) continue;
       if (spending && !before.spending) {
         const reset = limitingResetOf(row, now);
         lines.push(
           `${named(row)} is spending credits now: its allowance is used up${
-            reset !== undefined ? ` until ${clockTime(reset)}` : ""
+            reset !== undefined ? ` until ${clockDay(reset, now)}` : ""
           }.`,
         );
       }
@@ -106,7 +124,7 @@ export type CreditsOffer = {
   name: string;
   resetsAt?: string;
   /** Absent when only its saved resets are offered. */
-  credits?: { usedPercent?: number; balance?: string };
+  credits?: CreditsOffered;
   /** Saved resets that would apply now, when its provider says so (docs/quota.md, "Saved resets"). */
   savedResets?: { provider: string; count: number };
 };
@@ -143,7 +161,7 @@ export function creditsOffers(
     offers.push({
       accountId,
       name: nameOf(row),
-      ...(reset !== undefined ? { resetsAt: clockTime(reset) } : {}),
+      ...(reset !== undefined ? { resetsAt: clockDay(reset, now) } : {}),
       ...(credits ? { credits } : {}),
       ...(savedResets !== undefined
         ? { savedResets: { provider: row.provider, count: savedResets } }

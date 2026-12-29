@@ -1,0 +1,130 @@
+Analysis of sampling node (pid 87772) every 10 milliseconds
+Process:         node [87772]
+Path:            /usr/bin/node
+Load Address:    0x102098000
+Identifier:      node
+Version:         0
+Code Type:       ARM64
+Platform:        macOS
+Parent Process:  zsh [87000]
+Target Type:     live task
+
+Date/Time:       2026-12-26 06:06:04.996 -0800
+Launch Time:     2026-12-26 06:05:54.508 -0800
+OS Version:      macOS 27.2 (26B123)
+Report Version:  7
+Analysis Tool:   /usr/bin/sample
+
+Physical footprint:         11.6M
+Physical footprint (peak):  11.6M
+Idle exit:                  untracked
+----
+
+Call graph:
+    85 Thread_949174090   DispatchQueue_1: com.apple.main-thread  (serial)
+    + 85 start  (in dyld) + 6652  [0x1945c4d7c]
+    +   85 node::Start(int, char**)  (in node) + 604  [0x102156468]
+    +     85 node::NodeMainInstance::Run()  (in node) + 268  [0x1021f08c8]
+    +       85 node::SpinEventLoopInternal(node::Environment*)  (in node) + 248  [0x10209db44]
+    +         84 uv_run  (in node) + 408  [0x102ff5948]
+    +         ! 84 uv__io_poll  (in node) + 784  [0x1030094a0]
+    +         !   84 kevent  (in libsystem_kernel.dylib) + 8  [0x194659fcc]
+    +         1 uv_run  (in node) + 1304  [0x102ff5cc8]
+    +           1 uv__run_timers  (in node) + 116  [0x102ff2288]
+    +             1 node::Environment::RunTimers(uv_timer_s*)  (in node) + 536  [0x1021296ac]
+    +               1 v8::Function::Call(v8::Isolate*, v8::Local<v8::Context>, v8::Local<v8::Value>, int, v8::Local<v8::Value>*)  (in node) + 492  [0x1023b3fe0]
+    +                 1 v8::internal::Execution::Call(v8::internal::Isolate*, v8::internal::DirectHandle<v8::internal::Object>, v8::internal::DirectHandle<v8::internal::Object>, v8::base::Vector<v8::internal::DirectHandle<v8::internal::Object> const>)  (in node) + 120  [0x10253f544]
+    +                   1 v8::internal::(anonymous namespace)::Invoke(v8::internal::Isolate*, v8::internal::(anonymous namespace)::InvokeParams const&)  (in node) + 1652  [0x10253fbe0]
+    +                     1 Builtins_JSEntry  (in node) + 176  [0x103016570]
+    +                       1 Builtins_JSEntryTrampoline  (in node) + 172  [0x1030168cc]
+    +                         1 ???  (in <unknown binary>)  [0x125f45530]
+    +                           1 ???  (in <unknown binary>)  [0x125f46970]
+    +                             1 Builtins_CallApiCallbackGeneric  (in node) + 152  [0x10301a818]
+    +                               1 node::timers::BindingData::SlowGetLibuvNow(v8::FunctionCallbackInfo<v8::Value> const&)  (in node) + 64  [0x1022da1f8]
+    +                                 1 node::BaseObject::pointer_data()  (in node) + 24  [0x1020b1790]
+    85 Thread_949174091: DelayedTaskSchedulerWorker
+    + 85 thread_start  (in libsystem_pthread.dylib) + 8  [0x194693cd0]
+    +   85 _pthread_start  (in libsystem_pthread.dylib) + 136  [0x194698ce4]
+    +     85 node::WorkerThreadsTaskRunner::DelayedTaskScheduler::Run()  (in node) + 352  [0x10222c76c]
+    +       85 uv_run  (in node) + 408  [0x102ff5948]
+    +         85 uv__io_poll  (in node) + 784  [0x1030094a0]
+    +           85 kevent  (in libsystem_kernel.dylib) + 8  [0x194659fcc]
+    85 Thread_949174092: V8Worker
+    + 85 thread_start  (in libsystem_pthread.dylib) + 8  [0x194693cd0]
+    +   85 _pthread_start  (in libsystem_pthread.dylib) + 136  [0x194698ce4]
+    +     85 node::(anonymous namespace)::PlatformWorkerThread(void*)  (in node) + 472  [0x102229e10]
+    +       85 node::TaskQueue<node::TaskQueueEntry>::Locked::BlockingPop()  (in node) + 64  [0x10222c990]
+    +         85 uv_cond_wait  (in node) + 40  [0x103004570]
+    +           85 _pthread_cond_wait  (in libsystem_pthread.dylib) + 980  [0x1946991b4]
+    +             85 __psynch_cvwait  (in libsystem_kernel.dylib) + 8  [0x19465750c]
+    85 Thread_949174093: V8Worker
+    + 85 thread_start  (in libsystem_pthread.dylib) + 8  [0x194693cd0]
+    +   85 _pthread_start  (in libsystem_pthread.dylib) + 136  [0x194698ce4]
+    +     85 node::(anonymous namespace)::PlatformWorkerThread(void*)  (in node) + 472  [0x102229e10]
+    +       85 node::TaskQueue<node::TaskQueueEntry>::Locked::BlockingPop()  (in node) + 64  [0x10222c990]
+    +         85 uv_cond_wait  (in node) + 40  [0x103004570]
+    +           85 _pthread_cond_wait  (in libsystem_pthread.dylib) + 980  [0x1946991b4]
+    +             85 __psynch_cvwait  (in libsystem_kernel.dylib) + 8  [0x19465750c]
+    85 Thread_949174094: V8Worker
+    + 85 thread_start  (in libsystem_pthread.dylib) + 8  [0x194693cd0]
+    +   85 _pthread_start  (in libsystem_pthread.dylib) + 136  [0x194698ce4]
+    +     85 node::(anonymous namespace)::PlatformWorkerThread(void*)  (in node) + 472  [0x102229e10]
+    +       85 node::TaskQueue<node::TaskQueueEntry>::Locked::BlockingPop()  (in node) + 64  [0x10222c990]
+    +         85 uv_cond_wait  (in node) + 40  [0x103004570]
+    +           85 _pthread_cond_wait  (in libsystem_pthread.dylib) + 980  [0x1946991b4]
+    +             85 __psynch_cvwait  (in libsystem_kernel.dylib) + 8  [0x19465750c]
+    85 Thread_949174095: V8Worker
+    + 85 thread_start  (in libsystem_pthread.dylib) + 8  [0x194693cd0]
+    +   85 _pthread_start  (in libsystem_pthread.dylib) + 136  [0x194698ce4]
+    +     85 node::(anonymous namespace)::PlatformWorkerThread(void*)  (in node) + 472  [0x102229e10]
+    +       85 node::TaskQueue<node::TaskQueueEntry>::Locked::BlockingPop()  (in node) + 64  [0x10222c990]
+    +         85 uv_cond_wait  (in node) + 40  [0x103004570]
+    +           85 _pthread_cond_wait  (in libsystem_pthread.dylib) + 980  [0x1946991b4]
+    +             85 __psynch_cvwait  (in libsystem_kernel.dylib) + 8  [0x19465750c]
+    85 Thread_949174096: SignalInspector
+    + 85 thread_start  (in libsystem_pthread.dylib) + 8  [0x194693cd0]
+    +   85 _pthread_start  (in libsystem_pthread.dylib) + 136  [0x194698ce4]
+    +     85 node::inspector::(anonymous namespace)::StartIoThreadMain(void*)  (in node) + 56  [0x102301cc0]
+    +       85 uv_sem_wait  (in node) + 24  [0x1030043ec]
+    +         85 semaphore_wait_trap  (in libsystem_kernel.dylib) + 8  [0x194653b9c]
+    85 Thread_949174097: libuv-worker
+    + 85 thread_start  (in libsystem_pthread.dylib) + 8  [0x194693cd0]
+    +   85 _pthread_start  (in libsystem_pthread.dylib) + 136  [0x194698ce4]
+    +     85 worker  (in node) + 268  [0x102ff1ab8]
+    +       85 uv__fs_work  (in node) + 272  [0x102ff83ec]
+    +         85 open  (in libsystem_kernel.dylib) + 64  [0x19465f960]
+    +           85 __open  (in libsystem_kernel.dylib) + 8  [0x194654680]
+    85 Thread_949174098: libuv-worker
+    + 85 thread_start  (in libsystem_pthread.dylib) + 8  [0x194693cd0]
+    +   85 _pthread_start  (in libsystem_pthread.dylib) + 136  [0x194698ce4]
+    +     85 worker  (in node) + 392  [0x102ff1b34]
+    +       85 uv_cond_wait  (in node) + 40  [0x103004570]
+    +         85 _pthread_cond_wait  (in libsystem_pthread.dylib) + 980  [0x1946991b4]
+    +           85 __psynch_cvwait  (in libsystem_kernel.dylib) + 8  [0x19465750c]
+    85 Thread_949174099: libuv-worker
+    + 85 thread_start  (in libsystem_pthread.dylib) + 8  [0x194693cd0]
+    +   85 _pthread_start  (in libsystem_pthread.dylib) + 136  [0x194698ce4]
+    +     85 worker  (in node) + 392  [0x102ff1b34]
+    +       85 uv_cond_wait  (in node) + 40  [0x103004570]
+    +         85 _pthread_cond_wait  (in libsystem_pthread.dylib) + 980  [0x1946991b4]
+    +           85 __psynch_cvwait  (in libsystem_kernel.dylib) + 8  [0x19465750c]
+    85 Thread_949174100: libuv-worker
+      85 thread_start  (in libsystem_pthread.dylib) + 8  [0x194693cd0]
+        85 _pthread_start  (in libsystem_pthread.dylib) + 136  [0x194698ce4]
+          85 worker  (in node) + 392  [0x102ff1b34]
+            85 uv_cond_wait  (in node) + 40  [0x103004570]
+              85 _pthread_cond_wait  (in libsystem_pthread.dylib) + 980  [0x1946991b4]
+                85 __psynch_cvwait  (in libsystem_kernel.dylib) + 8  [0x19465750c]
+
+Total number in stack (recursive counted multiple, when >=5):
+        10       _pthread_start  (in libsystem_pthread.dylib) + 136  [0x194698ce4]
+        10       thread_start  (in libsystem_pthread.dylib) + 8  [0x194693cd0]
+        7       __psynch_cvwait  (in libsystem_kernel.dylib) + 0  [0x194657504]
+        7       _pthread_cond_wait  (in libsystem_pthread.dylib) + 980  [0x1946991b4]
+        7       uv_cond_wait  (in node) + 40  [0x103004570]
+
+Sort by top of stack, same collapsed (when >= 5):
+        __psynch_cvwait  (in libsystem_kernel.dylib)        595
+        kevent  (in libsystem_kernel.dylib)        169
+        __open  (in libsystem_kernel.dylib)        85
+        semaphore_wait_trap  (in libsystem_kernel.dylib)        85

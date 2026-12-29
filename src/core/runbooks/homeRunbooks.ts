@@ -58,6 +58,7 @@ export async function startHomeRunbooks({
     () => !policy.current().effective.disablePersonalResources,
     () => policy.current().effective.runbooks,
     (computer) => pluginRecords.blocked(computer),
+    { stopped: () => pluginRecords.stopped(), view: (id) => pluginRecords.view(id) },
   );
   // Runbooks from a project's own folder (docs/runbooks.md, "From a project"); the project files' reader reads them.
   const projectRunbooks = new ProjectRunbooks({

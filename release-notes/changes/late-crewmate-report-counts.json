@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "late-crewmate-report-counts",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A crewmate's slow report counts",
+      "body": "When a crewmate's report took longer to arrive than the turn that sent it, the task stayed at work with no report, and messages to it waited. The report now counts as soon as it arrives, and the task takes its next message. This happened to crewmates on every model provider except Claude.",
+      "noPicture": "The report and the task's row look as they always do; the change is that they appear.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

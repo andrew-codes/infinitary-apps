@@ -1,6 +1,7 @@
 import { Worker } from "node:worker_threads";
 import { settingFrom } from "@shared/envSettings";
 import { isAlphaVersion } from "@shared/semver";
+import { KOFFI_GATE_SOURCE } from "./koffiGate";
 import { NATIVE_SAMPLER_SOURCE } from "./nativeSample";
 import { READY_OF_SOURCE, READY_SAMPLE_MS, READY_SAMPLER_SOURCE } from "./readyTime";
 import { RECORD_WRITER_SOURCE } from "./recordWriter";
@@ -13,6 +14,13 @@ import { SYSTEM_READER_SOURCE } from "./systemReader";
  * script of any size comes from.
  */
 
+/**
+ * How long before the line the watchdog asks for the call path. Its look comes
+ * up to a few milliseconds late on a busy computer, and a stall that ended by
+ * then was never asked: INF-21502 found 36 such stalls of 50 to 60 ms among an
+ * alpha's newest 500, 34 of them of 50 to 53 ms.
+ */
+const ASK_EARLY_MS = 5;
 /** How long the watchdog waits for a call path after the stall ended before writing the line without one. */
 const LATE_NAMES_MS = 1_000;
 /** How often the whole computer's memory state is read (./systemReader.ts), besides once as each stall begins. */
@@ -59,19 +67,21 @@ export function isFreezeRecorderEnabled(build: {
  * no message. The main thread posts a heartbeat only when it ends a silence
  * near the line, carries a changed window state or is its first, with
  * `process.threadCpuUsage()`, the step runs since the heartbeat before it and
- * that heartbeat's readings. The watchdog looks when a silence would reach
- * the line, and on a silence that reaches it asks the main thread once for
- * its call path. The main thread answers
+ * that heartbeat's readings. The watchdog looks a few milliseconds before a
+ * silence would reach the line and asks the main thread once for its call
+ * path, then looks again at the line: a silence that ends before it writes
+ * nothing and its answer is dropped. The main thread answers
  * where it is running, reading its stack frames and nothing else: a
  * debugger pause, which this used, read every frame's scopes on the main
  * thread and added tens of milliseconds to the stall it named (INF-4535).
- * The incident start goes to the record right after asking for names, in the
- * same turn, and completion adds the
+ * The incident start goes to the record as the silence reaches the line,
+ * never waiting for the answer, and completion adds the
  * processor time when the next heartbeat arrives, and the stall's length as
  * the gap between the two heartbeats' stamps, so nothing the watchdog does
- * after noticing it counts in it. A gap the watchdog did not see while it
- * lasted, such as one just past the line, is written
- * complete with no call path when its ending heartbeat arrives. Completion
+ * after noticing it counts in it. A gap the watchdog did not see reach the
+ * line, such as one just past it, is written complete when its ending
+ * heartbeat arrives, with the call path asked before the line, if any.
+ * Completion
  * also adds the main thread's garbage
  * collections that heartbeat says ran since the one before, and the
  * process's page faults, resident memory, file system reads and voluntary
@@ -91,16 +101,20 @@ export function isFreezeRecorderEnabled(build: {
  * main thread, such as a stuck disk, can hold those too, and a held watchdog
  * asks for nothing. A watchdog look that came the line or more past its due
  * time means the whole process or computer paused, such as for sleep, and the
- * main thread's silence until then is no freeze.
+ * main thread's silence until then is no freeze. Node ends the threads it
+ * started along with it, so whoever ends it first closes the ready thread's
+ * gate (./koffiGate.ts): the recorder before `terminate()`, which runs none of
+ * this code, and its own "exit" listener when it fails.
  */
 export const WATCHDOG_SOURCE = String.raw`
 const { parentPort, Worker, workerData } = require("node:worker_threads");
 const inspector = require("node:inspector");
 const os = require("node:os");
 const { randomUUID } = require("node:crypto");
-const { lateMs, systemMs, nativeAfterMs, readyEveryMs, samplerSource, writerSource, readerSource, readySource,
-  armed } = workerData;
+const { askEarlyMs, lateMs, systemMs, nativeAfterMs, readyEveryMs, samplerSource, writerSource, readerSource,
+  readySource, armed } = workerData;
 ${READY_OF_SOURCE}
+${KOFFI_GATE_SOURCE}
 
 // Milliseconds on the process's monotonic clock, which every thread reads
 // alike and which stops while the computer sleeps. The main thread stamps
@@ -179,6 +193,9 @@ let tickWall = Date.now();
 let lastSleep = null;
 let stall = null;
 let capturing = null;
+// The silence whose call path was asked for before it reached the line, by the
+// heartbeat it follows. It is a stall only once it reaches the line.
+let early = null;
 // The native samples asked for and the lines of the stalls long enough for
 // one, by the heartbeat the stall followed. A sample and its stall's end reach
 // this thread in either order, so each waits here for the other.
@@ -221,7 +238,10 @@ const wallAt = (stamp) => new Date(Date.now() - (monoNow() - stamp)).toISOString
 function look(now) {
   const away = now - Math.max(lookAt, dueAt);
   lookAt = now;
-  if (record !== null && !stall && away >= record.thresholdMs) pausedAt = now;
+  if (record !== null && !stall && away >= record.thresholdMs) {
+    pausedAt = now;
+    forgetEarly();
+  }
 }
 
 // The steps a step mark says were running or unsettled, if any.
@@ -377,9 +397,37 @@ function capture(target) {
     target.frames = read.frames;
     target.readAt = msOf(BigInt(read.at));
     if (read.frames.length) Atomics.store(record.beatClock, BEAT_SLOT.pathRead, target.beat);
-    if (target.endedAt === undefined) persistStarted(target);
-    else write(target);
+    if (target.endedAt !== undefined) write(target);
+    else if (target === stall) persistStarted(target);
   });
+}
+
+// The stall of the silence after a heartbeat, with what was asked early for it.
+function stallAfter(beat) {
+  if (!early || early.beat !== beat) return { beat };
+  const asked = early;
+  early = null;
+  return asked;
+}
+
+// The silence asked about ended before the line, so an answer still on its way
+// names nothing and holds up no other question.
+function forgetEarly() {
+  if (early && capturing === early) capturing = null;
+  early = null;
+}
+
+// How long a silence lasts before it is asked about.
+const askMs = () => Math.max(1, record.thresholdMs - askEarlyMs);
+
+// Asks a few milliseconds before the line, so a stall that ends just past it
+// was asked while it stood, even where this thread looks late.
+function askEarly(beat) {
+  if (!early || early.beat !== beat) {
+    forgetEarly();
+    early = { beat };
+  }
+  if (early.captureRequestedAt === undefined) capture(early);
 }
 
 function sampleOf(beat) {
@@ -456,7 +504,7 @@ function takeRecord(given) {
   }
   if (readySupported) {
     readySampler = startHelper(readySource, { beatClock: record.beatClock, atSlot: BEAT_SLOT.at, slots: readySlots,
-      everyMs: readyEveryMs, koffiPath: record.koffiPath }, () => {});
+      everyMs: readyEveryMs, koffiPath: record.koffiPath, koffiGate: record.koffiGate }, () => {});
     if (!readySampler) Atomics.store(readySlots, READY_SLOT.failed, 1n);
   }
 }
@@ -480,6 +528,11 @@ function end(done, at, message, probe) {
   else done.timer = setTimeout(() => write(done), lateMs);
 }
 
+// Runs when this thread fails, before Node ends the threads it started.
+process.on("exit", () => {
+  if (record) closeKoffi(record.koffiGate);
+});
+
 parentPort.on("message", (message) => {
   const now = monoNow();
   look(now);
@@ -491,8 +544,8 @@ parentPort.on("message", (message) => {
     // is no stall's, so the first look measures from here.
     tickAt = monoNow();
     tickWall = Date.now();
-    dueAt = tickAt + record.thresholdMs;
-    setTimeout(watch, record.thresholdMs);
+    dueAt = tickAt + askMs();
+    setTimeout(watch, askMs());
     return;
   }
   // A step mark or a finished pass is not a heartbeat.
@@ -514,12 +567,12 @@ parentPort.on("message", (message) => {
     if (before) readingsBefore(done, before);
     end(done, at, message, probe);
   } else if (record && before && at - Math.max(msOf(before.at), pausedAt) >= record.thresholdMs) {
-    // A gap the watchdog did not see while it lasted, such as by looking just
-    // before the line: complete at once, with what stood as it began. It
+    // A gap the watchdog did not see reach the line, such as by looking just
+    // before it: complete at once, with what stood as it began. It
     // may already have noticed the next stall by then, which goes on: a
     // heartbeat from before a stall never ends it.
     const startedAt = Math.max(msOf(before.at), pausedAt);
-    const done = { incidentId: randomUUID(), at: wallAt(startedAt), startedAt, beat: before.at };
+    const done = Object.assign(stallAfter(before.at), { incidentId: randomUUID(), at: wallAt(startedAt), startedAt });
     if (windowState) done.window = windowState;
     readingsBefore(done, before);
     const loadAvg = readLoadAvg();
@@ -532,9 +585,11 @@ parentPort.on("message", (message) => {
   beatHeard = true;
 });
 
-// Looks the moment the main thread's silence would reach the line, and at
-// least once each line's length, so a stall at rest costs one look per line
-// rather than one every few milliseconds.
+// Looks the moment the main thread's silence is due its early question and
+// again as it would reach the line, so a main thread at rest costs a look about
+// every 40 ms rather than one every few milliseconds. It never sleeps longer
+// than a silence takes to be due, a stall going on or not, so the silence right
+// after a stall is asked about in time too.
 function watch() {
   const now = monoNow();
   const wall = Date.now();
@@ -545,20 +600,24 @@ function watch() {
   tickAt = now;
   tickWall = wall;
   look(now);
-  let next = record.thresholdMs;
+  let next = askMs();
   if (!stall && beatHeard) {
     const beat = heard();
     const since = Math.max(msOf(beat), pausedAt);
     const silentMs = now - since;
     if (silentMs >= record.thresholdMs) begin(since, beat);
-    else next = Math.ceil(record.thresholdMs - silentMs);
+    else if (silentMs >= askMs()) {
+      askEarly(beat);
+      next = Math.ceil(record.thresholdMs - silentMs);
+    } else next = Math.ceil(askMs() - silentMs);
   }
   dueAt = now + next;
   setTimeout(watch, next);
 }
 
 function begin(since, beat) {
-  stall = { incidentId: randomUUID(), at: wallAt(since), startedAt: since, beat };
+  stall = Object.assign(stallAfter(beat), { incidentId: randomUUID(), at: wallAt(since), startedAt: since });
+  forgetEarly();
   if (windowState) stall.window = windowState;
   // The start notes the newest heartbeat's speed from the shared memory; the
   // heartbeat that ends the stall carries every reading of the one before it,
@@ -570,10 +629,9 @@ function begin(since, beat) {
   if (loadAvg) stall.loadAvg = loadAvg;
   const step = stepOf(stepMark);
   if (step) stall.step = step;
-  // The start's line follows the request in this same turn, before any
-  // answer or heartbeat can be handled: native waits may never answer the
-  // request, and the whole process may end before another heartbeat.
-  capture(stall);
+  // The start's line never waits for the answer: native waits may never
+  // answer the request, and the whole process may end before another heartbeat.
+  if (stall.captureRequestedAt === undefined) capture(stall);
   if (readySampler) readySampler.postMessage(beat);
   persistStarted(stall);
   if (reader) reader.postMessage("read");
@@ -594,6 +652,7 @@ function startWatchdog(wait: boolean): Worker | undefined {
     worker = new Worker(WATCHDOG_SOURCE, {
       eval: true,
       workerData: {
+        askEarlyMs: ASK_EARLY_MS,
         lateMs: LATE_NAMES_MS,
         systemMs: SYSTEM_READING_MS,
         nativeAfterMs: NATIVE_SAMPLE_AFTER_MS,

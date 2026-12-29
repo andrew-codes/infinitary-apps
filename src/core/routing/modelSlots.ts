@@ -138,6 +138,14 @@ export type ModelSlotsOptions = {
   now?: () => number;
 };
 
+type RoutableLevels = {
+  models: SlottedRef[];
+  note: string;
+  placed?: true;
+  /** What routing stands on: the person's placed models, or the fallback rung when none is available. */
+  rung: RoutingRung;
+};
+
 /**
  * The label a Settings row gives one served model: a custom API model by its
  * own id, else the quota catalog's label, the runtime's name, or its id.
@@ -223,14 +231,25 @@ export class ModelSlots {
    * carries the slot routing will walk. `placed` is set only when the slots
    * are the person's own record, never a rung of the fallback: only models a
    * person placed take turns (INF-3782).
+   *
+   * `leftOut` is what else those sign-ins serve but Use on keeps from the
+   * work: the rung is chosen with those models in, so leaving out every
+   * placed one never brings in a model placed at no level, and they are
+   * answered apart, never among `models`.
    */
-  routable(available: PiModelRef[]): {
-    models: SlottedRef[];
-    note: string;
-    placed?: true;
-    /** What routing stands on: the person's placed models, or the fallback rung when none is available. */
-    rung: RoutingRung;
-  } {
+  routable(
+    available: PiModelRef[],
+    leftOut: readonly PiModelRef[] = [],
+  ): RoutableLevels & { leftOut?: SlottedRef[] } {
+    if (leftOut.length === 0) return this.ladder(available);
+    const levels = this.ladder([...available, ...leftOut]);
+    const usable = new Set(available.map(offeringKey));
+    const [models, out]: [SlottedRef[], SlottedRef[]] = [[], []];
+    for (const model of levels.models) (usable.has(offeringKey(model)) ? models : out).push(model);
+    return { ...levels, models, leftOut: out };
+  }
+
+  private ladder(available: PiModelRef[]): RoutableLevels {
     const assigned = this.slottedOf(available);
     if (assigned.length > 0) {
       return {

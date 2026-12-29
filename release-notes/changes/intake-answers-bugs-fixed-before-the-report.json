@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-answers-bugs-fixed-before-the-report",
+      "reason": "Internal: this repository's own intake method now answers outside bugs whose fix did not come from the report, and reviews pull requests that conflict with main; the app and its users see no change."
+    }
+  ]
+}

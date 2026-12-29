@@ -66,15 +66,24 @@ const messagesPolicy: AnthropicMessagesCompat = {
 };
 
 /**
- * What a model may ask for. A profile's snapshot says it; a Messages model with
- * no profile may use Pi's short cache, the one setting its adapter always honors.
+ * What a model may ask for. A profile's snapshot says it; a model with no
+ * profile may use the short cache where its protocol has a way to ask for it.
+ * A Chat line whose reasoning was found or stated is one with no profile, and
+ * its snapshot's own list is not read: snapshots saved before Chat offered
+ * Short say none, and changing them would cost every such line its check.
  */
 export function customCacheRetentions(
   protocol: CustomApiProtocol,
-  capabilities?: Pick<CustomCapabilities, "cacheRetentions">,
+  capabilities?: Pick<CustomCapabilities, "cacheRetentions" | "profile">,
 ): CacheRetention[] {
-  if (capabilities) return capabilities.cacheRetentions;
-  return customUnprofiledRetentions(protocol);
+  if (!capabilities || (protocol === "openai-completions" && !isCatalogProfile(capabilities)))
+    return customUnprofiledRetentions(protocol);
+  return capabilities.cacheRetentions;
+}
+
+/** Whether a snapshot came from a catalog profile, not from reasoning a file stated or Find found. */
+export function isCatalogProfile({ profile }: Pick<CustomCapabilities, "profile">): boolean {
+  return profile !== STATED_PROFILE && !profile.startsWith(DISCOVERED_PROFILE);
 }
 
 /**
@@ -257,8 +266,9 @@ function isOpenRouterAddress(address: string): boolean {
  * The reasoning a connection file states for a model with no profile, in a
  * profile's own snapshot shape, so the check, the model menu and the actual
  * request read it the same way. Only the reasoning and history settings the
- * file names change the app's own request policy; the server's short cache
- * is offered on the formats whose adapter honors it, never the long one.
+ * file names change the app's own request policy. The snapshot is part of the
+ * line's check, so its cache list stays as it was first saved, and
+ * `customCacheRetentions` says what a Chat line may ask for.
  */
 export function customStatedCapabilities(
   protocol: CustomApiProtocol,
@@ -272,7 +282,7 @@ export function customStatedCapabilities(
           { ...chatPolicy, supportsReasoningEffort: true }
         : responsesPolicy;
   const capabilities: CustomCapabilities = {
-    profile: stated.discovered ? `discovered:${stated.discovered}` : STATED_PROFILE,
+    profile: stated.discovered ? `${DISCOVERED_PROFILE}${stated.discovered}` : STATED_PROFILE,
     reasoning: true,
     ...(stated.thinkingLevelMap ? { thinkingLevelMap: { ...stated.thinkingLevelMap } } : {}),
     compat: { ...base, ...stated.compat } as CustomCapabilities["compat"],
@@ -296,6 +306,8 @@ export function isUnprofiledCustomModel(model: { baseUrl: string; reasoning: boo
 
 /** The profile name a file's stated reasoning is saved under; no catalog profile has it. */
 export const STATED_PROFILE = "connection-file";
+/** What the profile name of reasoning Find found starts with, before the way it found. */
+const DISCOVERED_PROFILE = "discovered:";
 
 function snapshotOf(source: Model<CustomApiProtocol>, profile: string): CustomCapabilities {
   const protocol = source.api;
@@ -415,6 +427,12 @@ export function customPiModel(input: {
         : input.protocol === "openai-completions"
           ? {
               ...(input.capabilities ? compat : chatPolicy),
+              // How Pi asks a server in front of Claude to cache, sent only
+              // when the line's retention is not None. Added here, not in the
+              // saved snapshot, for the same reason as the strict flag.
+              ...(input.capabilities && isCatalogProfile(input.capabilities)
+                ? {}
+                : { cacheControlFormat: "anthropic" as const }),
               ...(maxTokensField ? { maxTokensField } : {}),
               supportsStore: false,
               supportsUsageInStreaming: true,

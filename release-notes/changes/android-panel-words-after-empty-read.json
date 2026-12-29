@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-panel-words-after-empty-read",
+      "reason": "On Android a panel, in the Panels tab or as a panel's card on Home, and a card's own body have their accessibility rebuilt as an empty part is given its first content, so TalkBack finds the buttons and words drawn there even when it had read the part while it was empty; no Android build is released to anyone yet, so nobody using Infinitary can see it."
+    }
+  ]
+}

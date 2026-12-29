@@ -5,7 +5,7 @@ import { BROWSER_PAY_STEP, UNKNOWN_OUTCOME_WORDS } from "../../shared/taskBrowse
 import { BROWSER_COMMAND } from "../browser/commandWords";
 import { BROWSER_KEYS } from "../browser/keys";
 import { HIDDEN_VALUE_WORDS, REF_PATTERN } from "../browser/outline";
-import { type AppToolWordsMode, appTool } from "./appToolWords";
+import { appTool } from "./appToolWords";
 import type { AxiArguments, AxiCommand, TaskAxiCli } from "./cli";
 import type { BrowserOp, BrowserOpInput, BrowserReply, ChannelAnswer } from "./protocol";
 
@@ -46,18 +46,14 @@ const REF_ARG = new RegExp(`^@?\\[?(${REF_PATTERN})\\]?$`, "i");
  * view and the click's help, where a site's one-time letter or receipt is
  * reached and downloaded. The prompt line carries the payment rule too.
  */
-export function browserRules(mode?: AppToolWordsMode) {
-  return {
-    signIn: `A sign-in you did not expect, or on another site: never sign in yourself; ask the captain on a card with ${appTool("emit_card", mode)} browser_handoff`,
-    payment: `Never press the last step of a purchase or booking yourself, such as Pay or Place order: ask the captain on a card with ${appTool("emit_card", mode)} browser_handoff that reviews it`,
-    review: `That review names what the captain commits to, read from the page now - for a trip the route, dates and times with time zones, passengers, seller, total and currency, baggage and fare rules - with anything uncertain and what changed; label the step, such as ${BROWSER_PAY_STEP}, beside one such as Stop here. If the page does not confirm the captain's last step, the outcome is unknown: never submit, reload or resend it; check where the site lists it; ask the captain. ${UNKNOWN_OUTCOME_WORDS} If the price or terms change after a review, stop and review again: an earlier choice does not cover them`,
-    signedIn:
-      "This browser may show the captain's account: keep only the results the task needs, never passwords, codes or card numbers; a screenshot needs --reason",
-    document: `A document the task must keep, such as a confirmation letter or receipt: before submitting, read how the site delivers it and name on the review card any choice that loses a mailed copy or later access; once offered, download it at once (it lands in your evidence folder) and open it before other work, since the site's page can expire while the tab stays open; a screenshot does not replace it; if it is lost, ${appTool("report", mode)} needs_firstmate naming it, even while a card of yours waits`,
-  } as const;
-}
-
-export const BROWSER_RULES = browserRules("tools");
+export const BROWSER_RULES = {
+  signIn: `A sign-in you did not expect, or on another site: never sign in yourself; ask the captain on a card with ${appTool("emit_card")} browser_handoff`,
+  payment: `Never press the last step of a purchase or booking yourself, such as Pay or Place order: ask the captain on a card with ${appTool("emit_card")} browser_handoff that reviews it`,
+  review: `That review names what the captain commits to, read from the page now - for a trip the route, dates and times with time zones, passengers, seller, total and currency, baggage and fare rules - with anything uncertain and what changed; label the step, such as ${BROWSER_PAY_STEP}, beside one such as Stop here. If the page does not confirm the captain's last step, the outcome is unknown: never submit, reload or resend it; check where the site lists it; ask the captain. ${UNKNOWN_OUTCOME_WORDS} If the price or terms change after a review, stop and review again: an earlier choice does not cover them`,
+  signedIn:
+    "This browser may show the captain's account: keep only the results the task needs, never passwords, codes or card numbers; a screenshot needs --reason",
+  document: `A document the task must keep, such as a confirmation letter or receipt: before submitting, read how the site delivers it and name on the review card any choice that loses a mailed copy or later access; once offered, download it at once (it lands in your evidence folder) and open it before other work, since the site's page can expire while the tab stays open; a screenshot does not replace it; if it is lost, ${appTool("report")} needs_firstmate naming it, even while a card of yours waits`,
+} as const;
 
 function invalid(message: string, help: string[] = []): never {
   throw new AxiError(message, "VALIDATION_ERROR", help);
@@ -250,10 +246,8 @@ async function ask<Op extends BrowserOp>(
 }
 
 /** The table, command by command (docs/axi-commands.md has it as a list). */
-export function browserCommands(
-  mode?: AppToolWordsMode,
-): Record<string, AxiCommand<BrowserConnection>> {
-  const rules = browserRules(mode);
+export function browserCommands(): Record<string, AxiCommand<BrowserConnection>> {
+  const rules = BROWSER_RULES;
   const openRules = [rules.signIn];
   return {
     open: command(
@@ -570,9 +564,7 @@ export function browserCommands(
   };
 }
 
-export const BROWSER_COMMANDS: Record<string, AxiCommand<BrowserConnection>> = browserCommands(
-  "tools",
-);
+export const BROWSER_COMMANDS: Record<string, AxiCommand<BrowserConnection>> = browserCommands();
 
 /**
  * The home view (AXI's content first): the page as it is now with how to
@@ -598,10 +590,10 @@ function homeView(reply: BrowserReply): string {
       browser: reply.answer.text,
       help: [
         `\`${BROWSER_COMMAND} open <url>\` opens a page`,
-        browserRules().signIn,
-        browserRules().payment,
-        browserRules().review,
-        browserRules().document,
+        BROWSER_RULES.signIn,
+        BROWSER_RULES.payment,
+        BROWSER_RULES.review,
+        BROWSER_RULES.document,
       ],
     });
   }
@@ -614,7 +606,7 @@ function homeView(reply: BrowserReply): string {
   return renderReply(
     "snapshot",
     reply,
-    [browserRules().signIn, browserRules().payment, browserRules().review, browserRules().document],
+    [BROWSER_RULES.signIn, BROWSER_RULES.payment, BROWSER_RULES.review, BROWSER_RULES.document],
     true,
   );
 }

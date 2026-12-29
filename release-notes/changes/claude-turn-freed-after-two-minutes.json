@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "claude-turn-freed-after-two-minutes",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "A Claude crewmate hears you during a long command",
+      "body": "A command that runs longer than two minutes no longer keeps a Claude crewmate from reading your messages. Claude Code moves the command to the background, where it keeps running, and the crewmate goes on and hears when it ends. This needs Claude Code 2.1.354 or newer on the computer the crewmate works on; with an older one, a message waits for the command as before.",
+      "noPicture": "Nothing on screen changes; a crewmate reads a message sooner.",
+      "noDocsSite": "The Tasks and crewmates page already says a working crewmate takes your words in while it works, and that stays so.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

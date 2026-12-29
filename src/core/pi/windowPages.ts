@@ -1,5 +1,5 @@
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { type ReviewWindow, reviewWindowWords } from "@shared/reviewWindow";
+import { type ReviewWindow, reviewWindowWords, WINDOW_SEARCH_ORDER } from "@shared/reviewWindow";
 import { windowPagePrintsWhole } from "../axi/appToolAnswers";
 import { TASK_AXI_COMMAND } from "../axi/appToolRegistry";
 import { ANSWER_WHOLE_MAX_CHARACTERS } from "../session/answerFiles";
@@ -30,6 +30,7 @@ export function fitsWindowPage(text: string): boolean {
 export async function packWindowPage(
   count: number,
   render: (count: number) => string,
+  fits: (text: string) => boolean = fitsWindowPage,
 ): Promise<{ count: number; text: string }> {
   if (count === 0) return { count: 0, text: render(0) };
   let low = 1;
@@ -37,7 +38,7 @@ export async function packWindowPage(
   while (low < high) {
     await nextTurn();
     const mid = Math.ceil((low + high) / 2);
-    if (fitsWindowPage(render(mid))) low = mid;
+    if (fits(render(mid))) low = mid;
     else high = mid - 1;
   }
   await nextTurn();
@@ -66,9 +67,14 @@ export function windowRowThatFits(row: TaskQueryRow, around: (row: unknown) => s
   return { ...kept, omitted };
 }
 
-/** A window page of tasks: the window, the summary on its first page, then its rows. */
+/**
+ * A window page of tasks: the window, the summary on its first page, then its
+ * rows. A window searched with text orders its rows as a text search does
+ * (`selectTasks`), so its heading says that order instead of newest first.
+ */
 export function renderWindowTasks(input: {
   window: ReviewWindow;
+  searched?: boolean;
   total: number;
   from: number;
   rows: readonly unknown[];
@@ -83,7 +89,7 @@ export function renderWindowTasks(input: {
         `, rows ${input.from + 1} to ${input.from + input.rows.length}`;
   return [
     // i18n-exempt: served to the crew in English
-    `${input.total} task${input.total === 1 ? "" : "s"} updated from ${since} to ${until}${shown}, newest first:`,
+    `${input.total} task${input.total === 1 ? "" : "s"} updated from ${since} to ${until}${shown}, ${input.searched ? WINDOW_SEARCH_ORDER : "newest first"}:`,
     ...(input.summary ? [`summary: ${JSON.stringify(input.summary, null, 2)}`] : []),
     JSON.stringify(input.rows, null, 2),
     ...(input.more ? [input.more] : []),

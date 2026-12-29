@@ -115,7 +115,7 @@ export function CardFindField() {
         height: 28,
         paddingInlineStart: "var(--space-2)",
         background: "var(--surface-input)",
-        border: "1px solid var(--line-1)",
+        border: "1px solid var(--field-line, var(--line-1))",
         borderRadius: "var(--radius-m)",
       }}
     >

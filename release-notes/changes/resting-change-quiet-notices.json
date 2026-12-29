@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "resting-change-quiet-notices",
+      "kind": "fix",
+      "title": "An approved change waiting to merge stays quiet after an update",
+      "body": "When an app update, or a change in its instructions, reopened the conversation of an approved change that waits to merge, its crewmate spent a model turn being told nothing was needed. One failed read of its checks, such as a network failure, did the same, or opened a repair that found nothing to fix. Both are now one line on the task's timeline, and the app keeps reading the checks and merges once they pass. A failed check still opens a repair.",
+      "area": "crewmates",
+      "noPicture": "Nothing new to show: the task's timeline gains one line where a crewmate's turn used to be.",
+      "noDocsSite": "No docs site page describes how an approved change rests while it waits to merge.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

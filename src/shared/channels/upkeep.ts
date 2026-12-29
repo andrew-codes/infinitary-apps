@@ -9,10 +9,16 @@ import {
 import { decisionModelIdSchema, decisionsSettingsSchema, decisionsViewSchema } from "../decisions";
 import { decisionUseRequestSchema } from "../decisionUses";
 import { homeUpdateSchema } from "../homeUpdate";
-import { keptFilesComputersSchema, keptFilesLengthSchema, keptFilesViewSchema } from "../keptFiles";
+import {
+  keptFilesComputersSchema,
+  keptFilesLengthSchema,
+  keptFilesSavedSchema,
+  keptFilesViewSchema,
+} from "../keptFiles";
 import { releaseNotesViewSchema, shownReleaseNoteSchema, starViewSchema } from "../releaseTracking";
 import { resetScopeSchema } from "../reset";
 import { keptOutsideDataSchema, outsideDataDeletedSchema } from "../savedOutsideData";
+import { setAsideRemoveSchema, setAsideViewSchema } from "../setAside";
 import {
   presenceSettingsSchema,
   updateChannelSchema,
@@ -239,7 +245,8 @@ export const upkeepChannels = {
     request: z.tuple([]),
     response: starViewSchema,
   },
-  // The person opened the project's page, from any window: main asks it, no page does.
+  // The person opened the project's page, from any window: the desktop's main process asks it, or a
+  // paired browser's page (`src/web/standIns.ts`); the window's own code never does.
   "inf:star:opened": {
     effect: "change",
     surface: "core",
@@ -371,7 +378,7 @@ export const upkeepChannels = {
     surface: "core",
     reach: "views",
     request: z.tuple([keptFilesLengthSchema]),
-    response: keptFilesViewSchema,
+    response: keptFilesSavedSchema,
   },
   /** Deletes every kept working file for good. */
   "inf:retention:kept-files:remove": {
@@ -392,5 +399,26 @@ export const upkeepChannels = {
     reach: "views",
     request: z.tuple([]),
     response: keptFilesComputersSchema,
+  },
+  /**
+   * What moves of the first mate, and joins of the work beside it, set aside
+   * instead of deleting (docs/devices.md, "What a move set aside"): each
+   * folder on the first mate's computer and on each computer in reach that
+   * lists `set-aside-records.md`.
+   */
+  "inf:retention:set-aside:get": {
+    effect: "read",
+    surface: "core",
+    reach: "views",
+    request: z.tuple([]),
+    response: setAsideViewSchema,
+  },
+  /** Removes one of those folders for good; refused while something still needs it. */
+  "inf:retention:set-aside:remove": {
+    effect: "change",
+    surface: "core",
+    reach: "views",
+    request: z.tuple([setAsideRemoveSchema]),
+    response: setAsideViewSchema,
   },
 } as const satisfies Record<string, ChannelDeclaration>;

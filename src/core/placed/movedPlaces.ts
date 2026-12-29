@@ -79,7 +79,7 @@ export class MovedPlaces {
   }
 }
 
-type PlaceTasks = Pick<TaskService, "listActive" | "placement">;
+type PlaceTasks = Pick<TaskService, "listActiveWithLinePlaces" | "placement">;
 
 /**
  * The places due on that computer's line, null for the home's own, as lengths
@@ -92,7 +92,7 @@ export function placesDueOn(
   now: number,
 ): LoadPlace[] {
   const there = computerId ?? RUNS_ON_THIS_MAC;
-  return tasks.listActive().flatMap((record) => {
+  return tasks.listActiveWithLinePlaces().flatMap((record) => {
     const move = record.shape?.computer_move;
     if (move?.phase === "waiting" || move?.phase === "moving") return [];
     return (record.shape?.line_places ?? []).flatMap((place) =>
@@ -115,7 +115,7 @@ export function placesDueOn(
 export function placesHeld(tasks: PlaceTasks, ids: readonly string[]): void {
   if (ids.length === 0) return;
   const named = new Set(ids);
-  for (const record of tasks.listActive()) {
+  for (const record of tasks.listActiveWithLinePlaces()) {
     const mine = (record.shape?.line_places ?? []).filter((place) => named.has(place.id));
     if (mine.length > 0)
       tasks.placement.linePlacesGiven(

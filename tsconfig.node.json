@@ -28,6 +28,7 @@
   },
   "include": [
     "src/core/**/*.ts",
+    "worker-environments/**/*.ts",
     "src/main/**/*.ts",
     "src/preload/**/*.ts",
     "src/shared/**/*.ts",
@@ -36,6 +37,8 @@
     "scripts/**/*.ts",
     // The docs site's languages; its scripts and checks read them here (docs/docs-site.md, "Languages").
     "docs-site/languages.ts",
+    // The line on a change no stable holds; the What's new script and its tests read it here (docs/docs-site.md, "The line on a change no stable holds").
+    "docs-site/not-in-stable.ts",
     "tests/**/*.ts",
     // A built-in runbook panel's compiled words; its journey reads the words it expects there.
     "resources/runbooks/*/panel/messages.generated.ts",
@@ -47,6 +50,8 @@
     // Framework-free consumers joined to the real card/task producers in readyWaiting.test.
     // The Activity panel's project focus rule, which the phone's parity fixtures run (scripts/generate-phone-scene.ts).
     "src/panels/activity/feedRows.ts",
+    // The phone card page's own hash, pure arithmetic a unit test holds to the platform's.
+    "ios/Infinitary/CardRuntime/sha256.ts",
     "src/renderer/src/cards/recordFooter.ts",
     "src/renderer/src/cards/cardFileWords.ts",
     "src/renderer/src/cards/taskTimeWords.ts",
@@ -156,6 +161,10 @@
     // A call's turns as the window places them, checked beside the first mate's
     // computer's own turn rule (tests/call-turn-rounds.bounded.test.ts).
     "src/renderer/src/call/callTurns.ts",
+    // The rows above the message box, which the phones' call turns are generated from
+    // (scripts/generate-phone-call-turns.ts).
+    "src/renderer/src/app/strip.ts",
+    "src/renderer/src/app/promptGeometry.ts",
     "src/renderer/src/design/core/wholeWords.ts",
     "src/renderer/src/personal/panelBoundaryWords.ts",
     "src/renderer/src/plugins/panelTasks.ts",
@@ -166,9 +175,17 @@
     // Numbers the e2e specs read from their owner: the frame watchdog's pace
     // and misses, and the knowledge graph's camera steps.
     "src/renderer/src/plugins/frames/frameController.ts",
+    "src/renderer/src/plugins/frames/frameControllerDeps.ts",
+    "src/renderer/src/capture/captureGate.ts",
+    "src/renderer/src/plugins/frames/frameBirth.ts",
+    "src/renderer/src/plugins/frames/frameCapture.ts",
+    "src/renderer/src/plugins/frames/frameQuestions.ts",
+    "src/renderer/src/plugins/frames/frameValues.ts",
+    "src/renderer/src/plugins/frames/frameFind.ts",
     "src/renderer/src/app/draftSync.ts",
     "src/renderer/src/plugins/frames/frameLink.ts",
     "src/renderer/src/plugins/frames/frameSubscriptions.ts",
+    "src/renderer/src/plugins/frames/namedCardFile.ts",
     "src/renderer/src/plugins/frames/storeSeen.ts",
     "src/panels/knowledge/graph.ts",
     // The stack the views draw, which the card places' bounded check compares
@@ -188,6 +205,7 @@
     // apart from tests/fixtures/personal, which the desktop journeys copy whole.
     "tests/fixtures/phone-panels/**/*",
     "tests/fixtures/personal-skills/**/*",
+    "tests/fixtures/personal-offers/**/*",
     "tests/fixtures/frame-realm/**/*",
     "tests/fixtures/personal-lint/**/*",
     // The panel-cards fixtures are panel folders the host compiles at e2e

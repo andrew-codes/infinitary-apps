@@ -22,7 +22,7 @@ import { GitHubForge } from "./githubForge";
 /**
  * INF-688, filed from INF-621: a crewmate read verify run 39510653486's
  * failed linux-checks job with read_workflow, had comparison evidence and
- * the captain's word for the one flake rerun, and check_change refused the
+ * the captain's word for the one flake rerun, and infinitary-change-axi check refused the
  * diagnosis because no failing head/check was observed: the task had no
  * pull request yet. The run and its jobs are GitHub's own answers for that
  * run, read on Oct 20 (actors, repository, links and passing steps
@@ -199,7 +199,7 @@ async function setup(delivery: "direct-pr" | "local-only" = "direct-pr", operati
   const readWorkflow = bindTool(READ_WORKFLOW_TOOL, {
     onReadWorkflow: (input) => evidence.read("proof", input),
   });
-  // An operation's session binds check_change to the run's own record (INF-2146).
+  // An operation's session binds infinitary-change-axi check to the run's own record (INF-2146).
   const checkChange = bindTool(CHECK_CHANGE_TOOL, {
     onCheckChange: async (input) =>
       operation
@@ -301,7 +301,7 @@ describe("a workflow run read without a pull request (INF-688)", () => {
     expect(f.ledger()?.rerun?.startedAt).toBe(Date.parse("2026-10-20T23:44:00Z"));
     // It has no pull request to read, review or repair.
     expect(await f.checkChange({ pull: 12 })).toContain(
-      "check_change refused: this task makes an effect and ships no change",
+      "infinitary-change-axi check refused: this task makes an effect and ships no change",
     );
     expect(await f.checkChange({})).toContain("this task has no pull request");
   });

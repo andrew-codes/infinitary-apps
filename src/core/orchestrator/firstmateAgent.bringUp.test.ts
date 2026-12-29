@@ -34,9 +34,9 @@ describe("the first mate brings up the card the captain names", () => {
     const context = decodeContext(agent.buildContextBlock());
     const note = String(context.open_cards_note);
     expect(note).toContain(
-      "app_change show-card or card-aside with value.cardId set to a card_id from open_cards",
+      "infinitary-app-axi change show-card or card-aside with value.cardId set to a card_id from open_cards",
     );
-    expect(note).toContain("open_work search");
+    expect(note).toContain("infinitary-task-axi open-work search");
     expect(note).toContain("ask which, naming the two or three closest titles");
     // The note sits beside the rows it points into.
     const keys = Object.keys(context);

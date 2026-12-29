@@ -44,14 +44,18 @@ test("a crewmate's ask is kept from Infinitary's own card by keys alone", async 
   const { app, page, userDataDir } = launched;
   try {
     // Only the closed facade, as the local task channel grants it.
-    const shell = await app.evaluate((_electron, task) => {
-      const services = (globalThis as SecretsJourneyGlobal).secretsJourney.core.services;
-      if (!services.taskCommands) throw new Error("No task channel in the isolated app.");
-      services.tasks.create({ ...task, prompt: task.title, repoId: null });
-      return services.taskCommands.grant("secret-ask-proof", {
-        secrets: services.secrets.commandFor({ task: task.id }),
-      });
-    }, TASK);
+    const shell = await app.evaluate(
+      (_electron, task) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn((core) => {
+          const services = core.services;
+          if (!services.taskCommands) throw new Error("No task channel in the isolated app.");
+          services.tasks.create({ ...task, prompt: task.title, repoId: null });
+          return services.taskCommands.grant("secret-ask-proof", {
+            secrets: services.secrets.commandFor({ task: task.id }),
+          });
+        }),
+      TASK,
+    );
     const [bin] = shell.path;
     if (!bin) throw new Error("The task channel supplied no command folder.");
     const secrets = JSON.stringify([{ name: KEY.name, place: KEY.place }, { name: HOOK.name }]);
@@ -126,14 +130,16 @@ test("a crewmate's ask is kept from Infinitary's own card by keys alone", async 
     await pressKey(hookField, "Enter");
     await expect(card).toHaveCount(0);
 
-    const kept = await app.evaluate(async () => {
-      const services = (globalThis as SecretsJourneyGlobal).secretsJourney.core.services;
-      return (await services.secrets.view()).entries.map((entry) => ({
-        label: entry.label,
-        environment: entry.environment ?? "",
-        version: entry.version,
-      }));
-    });
+    const kept = await app.evaluate(() =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+        const services = core.services;
+        return (await services.secrets.view()).entries.map((entry) => ({
+          label: entry.label,
+          environment: entry.environment ?? "",
+          version: entry.version,
+        }));
+      }),
+    );
     expect(kept).toEqual(
       expect.arrayContaining([
         { label: KEY.name, environment: KEY.place, version: 1 },
@@ -170,14 +176,18 @@ test("another Mac's window keeps the first mate's ask over the connection", asyn
   const { app, page, userDataDir } = launched;
   const views: Awaited<ReturnType<typeof connectClient>>[] = [];
   try {
-    const answer = await app.evaluate(async (_electron, key) => {
-      const services = (globalThis as SecretsJourneyGlobal).secretsJourney.core.services;
-      return services.secrets.askToKeep(null, {
-        id: "deploy-key",
-        reason: "Deploy the site to staging",
-        secrets: [{ name: key.name, place: key.place }],
-      });
-    }, KEY);
+    const answer = await app.evaluate(
+      (_electron, key) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          const services = core.services;
+          return services.secrets.askToKeep(null, {
+            id: "deploy-key",
+            reason: "Deploy the site to staging",
+            secrets: [{ name: key.name, place: key.place }],
+          });
+        }),
+      KEY,
+    );
     expect(answer).toEqual({ ask: "deploy-key", state: "waiting" });
     const title = SECRET_ASK_CARD_WORDS.title([KEY.name], false);
     await expect(shownCard(page, title)).toBeVisible();
@@ -226,14 +236,16 @@ test("another Mac's window keeps the first mate's ask over the connection", asyn
       ]),
     ).toEqual({ kept: false, words: SECRET_ASK_CARD_WORDS.gone });
 
-    const kept = await app.evaluate(async () => {
-      const services = (globalThis as SecretsJourneyGlobal).secretsJourney.core.services;
-      return (await services.secrets.view()).entries.map((entry) => [
-        entry.label,
-        entry.environment ?? "",
-        entry.version,
-      ]);
-    });
+    const kept = await app.evaluate(() =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+        const services = core.services;
+        return (await services.secrets.view()).entries.map((entry) => [
+          entry.label,
+          entry.environment ?? "",
+          entry.version,
+        ]);
+      }),
+    );
     expect(kept).toEqual([[KEY.name, KEY.place, 1]]);
     for (const { file, text } of savedText(userDataDir))
       expect(text, file).not.toContain(KEY.value);

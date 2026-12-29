@@ -10,6 +10,7 @@ import type {
   ForgeSignInFlow,
   ForgesView,
 } from "@shared/forges";
+import type { ModelCheck } from "@shared/modelCheck";
 import type { ProviderView } from "@shared/providers";
 import { CLAUDE_PROVIDER_ID, isOneActiveProvider, keepsOneAccount } from "@shared/providers";
 import type { QuotaSnapshotView, RoutingSettings } from "@shared/quota";
@@ -81,6 +82,8 @@ export type HomeComputerOptions = {
     refusedForLimit: () => readonly LimitRefusal[];
   };
   upkeep: HomeUpkeep;
+  /** Check for new models on one of its own accounts (`AccountStore.checkAccount`). */
+  checkModels: (accountId: string) => Promise<ModelCheck>;
   /** Read at each change: the first-run gate starts after the port does. */
   firstRun: () => { reconcile: () => unknown };
   now: () => number;
@@ -121,6 +124,7 @@ export function homeComputer(options: HomeComputerOptions): Computer {
       fresh: said,
       set: (change) => setHere(options, change),
       checkReader: (command) => options.homeQuota.checkReader(command),
+      checkModels: (accountId) => options.checkModels(accountId),
       add: (providerId, type, addOptions, bridge) =>
         addHere(options, providerId, type, addOptions, bridge),
       signIn: (accountId, signInOptions, bridge) =>

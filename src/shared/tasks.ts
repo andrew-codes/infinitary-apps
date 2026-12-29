@@ -1,11 +1,12 @@
 import { z } from "zod";
-import type { taskLifecycleOpSchema } from "./cards";
+import type { Card, CardThread, taskLifecycleOpSchema } from "./cards";
 import { checkSnapshotSchema } from "./checkSnapshot";
 import { taskCostViewSchema } from "./costLimit";
 import { CREW_STOP_OWNERS } from "./crewStopOwners";
 import { decisionCardsSchema } from "./decisionCards";
 import { recordDeliveryFactSchema } from "./deliveryFacts";
 import { computerReachSchema } from "./devices";
+import { reportSecretMarkSchema } from "./hiddenSecrets";
 import { saidPartSchema, saidSchema } from "./i18n/said";
 import { liveValidationSummarySchema } from "./liveValidationSummary";
 import { modelChoiceSchema } from "./modelChoice";
@@ -23,9 +24,10 @@ import { deliverableSchema } from "./routingPolicy";
 import { projectTagViewSchema, taskTagViewSchema } from "./tags";
 import { taskBrowserFactSchema } from "./taskBrowser";
 import { taskCardHoldsShape } from "./taskFiles";
+import { taskMatchSchema } from "./taskMatch";
 import { taskPlanSchema } from "./taskPlan";
 import { effectiveTaskPoliciesSchema, taskRunsOnSchema } from "./taskPolicies";
-import { taskTimeSchema } from "./taskTime";
+import { taskTimeSchema, unsplitTimeSchema } from "./taskTime";
 import { taskWaitSchema } from "./taskWaits";
 import { timelineReadingSchema } from "./timeline";
 import { workPostureSchema } from "./workPosture";
@@ -408,6 +410,8 @@ export const computerMoveViewSchema = z.object({
   /** `waitingFor`'s facts in the same order, for a window to word in its own language. */
   waitingForSaid: z.array(saidSchema).optional(),
   problem: z.string().optional(),
+  /** The fact `problem` was worded from; absent for one saved before it kept its fact. */
+  problemSaid: saidSchema.optional(),
   /**
    * A waiting move whose computer went out of reach: what stays behind if
    * it moves without that computer now, in one line, and the destination
@@ -439,10 +443,17 @@ export const moveDestinationSchema = z.object({
   name: z.string(),
   /** Absent when it can take the task now. */
   unavailable: z.string().optional(),
-  /** The fact `unavailable` was worded from; absent for a reason that is English alone. */
+  /** The fact `unavailable` was worded from; absent from a home before it sent one for each reason. */
   unavailableSaid: saidSchema.optional(),
 });
 export type MoveDestination = z.infer<typeof moveDestinationSchema>;
+
+/** A move refused, in the words an agent reads, and the fact a window words in its own language. */
+const moveRefusedSchema = z.object({
+  ok: z.literal(false),
+  text: z.string().min(1),
+  said: saidSchema.optional(),
+});
 
 /** Where a started task could move: where it runs now, and every other computer. */
 export const moveOptionsSchema = z.discriminatedUnion("ok", [
@@ -458,9 +469,16 @@ export const moveOptionsSchema = z.discriminatedUnion("ok", [
     leftBehind: z.string().optional(),
     leftBehindSaid: saidSchema.optional(),
   }),
-  z.object({ ok: z.literal(false), text: z.string().min(1) }),
+  moveRefusedSchema,
 ]);
 export type MoveOptions = z.infer<typeof moveOptionsSchema>;
+
+/** What a task's move, or its cancel, answers. */
+export const moveAnswerSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), text: z.string() }),
+  moveRefusedSchema,
+]);
+export type MoveAnswer = z.infer<typeof moveAnswerSchema>;
 
 /**
  * A stop the crew declared (INF-10347's plan, part crew-stop): the task's
@@ -668,8 +686,9 @@ const taskViewShape = {
   /** Reachable shown ready decision on a live task; not durable attention/holds. */
   waitingCardId: z.string().nullable(),
   /**
-   * Its plan card away for its critique (docs/delivery-rigor.md, "Critiquing
-   * a plan"): off the stack and not the captain's turn, though opening it
+   * Its plan card away for its critique, or its reviewer's Review finding
+   * card away for advice (docs/delivery-rigor.md, "Critiquing a plan" and
+   * "Advising on review findings"): off the stack and not the captain's turn, though opening it
    * brings it forward now (`inf:cards:show`). Absent otherwise.
    */
   awayCardId: z.string().optional(),
@@ -713,8 +732,9 @@ const taskViewShape = {
   filingNew: z.boolean().optional(),
   /**
    * A crew filing waiting in the backlog (docs/task-graph.md, "The quiet
-   * ledger"), derived at read: `unread` before the first mate's verdict,
-   * `yours` after it, with that verdict. Absent on any other row, and from
+   * ledger"), derived at read: `unread` while the first mate owes it a
+   * reading, `yours` once it waits for the captain's Start, with the first
+   * mate's verdict when they gave one. Absent on any other row, and from
    * an older home.
    */
   crewFiling: z
@@ -729,6 +749,8 @@ const taskViewShape = {
     .object({
       line: z.string(),
       since: z.number().optional(),
+      /** When it starts, while a set start time is all it waits for; `line` says that time. */
+      starts: z.number().optional(),
       /** The wait's saved fact, which a display in another language words with `since`. Absent on older waits. */
       said: saidPartSchema.optional(),
     })
@@ -774,6 +796,10 @@ export const TASK_KEYS_PER_READ = 500;
 
 export const taskViewSchema: z.ZodObject<TaskViewShape> = z.object(taskViewShape);
 export type TaskView = z.infer<typeof taskViewSchema>;
+
+/** A row a search of earlier work found (`inf:tasks:search`), with why; an older home sends no `match`. */
+export const foundTaskViewSchema = taskViewSchema.extend({ match: taskMatchSchema.optional() });
+export type FoundTaskView = z.infer<typeof foundTaskViewSchema>;
 
 /**
  * Open work that has never started. The record's Drop task is offered only
@@ -1069,6 +1095,12 @@ export type TaskCardRow = z.infer<typeof taskCardRowSchema>;
 const taskDetailObject = taskViewSchema.extend({
   cost: taskCostViewSchema.optional(),
   /**
+   * The key of the task it is part of (`parentId`), so its page names that
+   * task without reading its whole record. Absent on a task that is part of
+   * none, and from an older home.
+   */
+  parentKey: z.string().optional(),
+  /**
    * Its parts, each as its Tasks row reads it, in the order they were filed
    * (INF-6805's plan, item 1). Absent on a task with none, and from an
    * older home.
@@ -1150,6 +1182,8 @@ const taskDetailObject = taskViewSchema.extend({
   cards: z.array(taskCardRowSchema),
   /** The whole timeline, as recorded. */
   events: z.array(taskEventViewSchema),
+  /** Where the task's saved reports hide a secret (docs/private-details.md, "Hidden secrets"). */
+  hiddenInReports: z.array(reportSecretMarkSchema).optional(),
   /** The timeline condensed for reading (the record's Activity; the popup audit, A8). */
   activityLog: z.array(taskActivityRowSchema),
   /** Every retained source, including evidence, opened read-only from its exact reference. */
@@ -1157,9 +1191,18 @@ const taskDetailObject = taskViewSchema.extend({
   /**
    * Where the task's time went, worked out at this read from the records the
    * app keeps (the Timeline tab, docs/task-record.md "Where a task's time
-   * went"). Absent from an older home.
+   * went"), with all of its wait before a start as Waiting in line: the
+   * clock a view that does not know `splitTime` draws. Absent from an older
+   * home.
    */
-  time: taskTimeSchema.optional(),
+  time: unsplitTimeSchema.optional(),
+  /**
+   * The same time with that wait told apart: other work held it, it waited
+   * for Start, or it stood in line. Beside `time` and not in it, since a
+   * view refuses a clock with a lane it does not know. Absent from an older
+   * home, where a view draws `time`.
+   */
+  splitTime: taskTimeSchema.optional(),
   /**
    * The last sentence the crewmate wrote in its session, with its time
    * (`CrewActions.said`): its Now line between its notes (INF-557). Absent
@@ -1173,7 +1216,8 @@ const taskDetailObject = taskViewSchema.extend({
   plan: taskPlanSchema.nullable(),
   /**
    * How a closed row closed: when, and the words recorded with the close
-   * (a drop's reason) when there were any beyond the reason's own word.
+   * (a drop's reason) when there were any beyond the reason's own word, with
+   * the fact they were worded from where the app wrote them (`noteSaid`).
    * A close as done adds the delivery facts it recorded (`facts`), and
    * `onWord` when the captain's own word asked it (INF-3169's plan, piece
    * 3); both are absent on any other close, and from an older home.
@@ -1182,6 +1226,7 @@ const taskDetailObject = taskViewSchema.extend({
     .object({
       at: z.number(),
       note: z.string().nullable(),
+      noteSaid: saidSchema.optional(),
       facts: z.array(recordDeliveryFactSchema).optional(),
       onWord: z.literal(true).optional(),
     })
@@ -1215,6 +1260,12 @@ const taskDetailObject = taskViewSchema.extend({
   issue: z.object({ number: z.number().int().positive(), url: z.string() }).optional(),
   /** Present only while Drop task applies. The footer confirms these lists. */
   dropEffects: dropEffectsSchema.optional(),
+  /**
+   * The cards still asking the captain that go down unanswered with an open
+   * task, oldest first, which Drop task's question names. Absent when none
+   * does, and from an older home (`task-detail-open-questions.md`).
+   */
+  openQuestions: z.array(z.object({ id: z.string(), title: z.string() })).optional(),
   /**
    * The task's own browser on this Mac, as the captain reads it
    * (docs/task-browser.md, "The view"); absent while it never had one, and
@@ -1434,6 +1485,39 @@ export function boardDeltaMovesRecord(
       (link) => link.fromId === id || link.toId === id,
     )
   );
+}
+
+/**
+ * Whether the open cards, pushed whole as `cards`, may have moved the record
+ * of task `id` (`tasks.detail`) since `before`, the ones pushed last: one of
+ * its own - filed under the task, or listed by the held record, as a decision
+ * about it that names no task is - came, changed or left. A pushed card says
+ * whether the captain saw it (`Card.seen`, `Card.currentUpdateSeen`), so a
+ * sighting the record lists changes it too. With no record held or no
+ * earlier push heard, every push may.
+ *
+ * Any card on the stack changing pushes them all, about once a minute on a
+ * busy computer, almost always for another task's card.
+ */
+export function cardsMoveRecord(
+  cards: readonly Card[],
+  before: readonly Card[] | undefined,
+  id: string,
+  held: Pick<TaskDetail, "cards"> | undefined,
+): boolean {
+  if (!held || !before) return true;
+  const listed = new Set(held.cards.map((card) => card.id));
+  const own = (all: readonly Card[]) =>
+    JSON.stringify(all.filter((card) => card.taskId === id || listed.has(card.id)));
+  return own(cards) !== own(before);
+}
+
+/** Whether a card's thread, pushed as a line lands on it, is of a card the held record lists. */
+export function threadMovesRecord(
+  thread: CardThread,
+  held: Pick<TaskDetail, "cards"> | undefined,
+): boolean {
+  return !held || held.cards.some((card) => card.id === thread.cardId);
 }
 
 /**

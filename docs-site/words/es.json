@@ -7,7 +7,7 @@
   "keyboard.description": "Cada comando que puedes ejecutar desde el teclado en Infinitary, y sus teclas en cada preajuste en una Mac y en Linux o Windows.",
   "keyboard.intro": "Todo en Infinitary funciona desde el teclado.\nTab se mueve entre los controles, y las flechas se mueven dentro de una lista.\nEn una pregunta de una tarjeta, <kbd>⌘Enter</kbd> (<kbd>Ctrl+Enter</kbd> en Linux y Windows) envía tus respuestas y las palabras del campo de respuesta como respuesta, sin elegir.",
   "keyboard.search.heading": "Búsqueda de comandos",
-  "keyboard.search": "Presiona <kbd>⌘K</kbd> en una Mac, o <kbd>Ctrl+K</kbd> en Linux y Windows, para abrir la búsqueda de comandos.\nEscribe unas palabras, elige un comando con las flechas y presiona Enter.\nCada comando de esta página está ahí, con su tecla al lado, incluidos los que no tienen tecla.\nAl escribir también encontrarás tarjetas abiertas por palabras de su título, del título de su tarea, del proyecto, de la clave de tarea o del autor, aunque escribas otra forma de la palabra.\nElige **Ir a una tarjeta** para ver las tarjetas abiertas sin filtro.\nAl escribir también encontrarás un ajuste por su nombre o por palabras como bandeja o tema, y Enter abre Ajustes en ese ajuste.\nElige **Buscar un ajuste** para ver solo los ajustes.",
+  "keyboard.search": "Presiona <kbd>⌘K</kbd> en una Mac, o <kbd>Ctrl+K</kbd> en Linux y Windows, para abrir la búsqueda de comandos.\nEscribe unas palabras, elige un comando con las flechas y presiona Enter.\nCada comando de esta página está ahí, con su tecla al lado, incluidos los que no tienen tecla.\nSe abre con los comandos que puedes ejecutar ahora; los que no, aparecen cuando tus palabras los encuentran, con el motivo.\nAl escribir también encontrarás tarjetas abiertas por palabras de su título, del título de su tarea, del proyecto, de la clave de tarea o del autor, aunque escribas otra forma de la palabra.\nElige **Ir a una tarjeta** para ver las tarjetas abiertas sin filtro.\nElige **Ir a una sección de esta tarjeta** para ver los encabezados, las secciones plegadas, las preguntas y las figuras de la tarjeta en pantalla, y Enter va a la que elijas.\nAl escribir también encontrarás un ajuste por su nombre o por palabras como bandeja o tema, y Enter abre Ajustes en ese ajuste.\nElige **Buscar un ajuste** para ver solo los ajustes.",
   "keyboard.presets.heading": "Preajustes",
   "keyboard.presets": "Infinitary trae conjuntos de teclas llamados preajustes: {presets}.\nUna instalación nueva empieza con {preset}.\nCon cualquier preajuste, Infinitary se abre con el cursor en el cuadro de mensaje, así que las primeras teclas que presionas escriben tu mensaje.\nLegacy solo se ofrece si usabas Infinitary antes de que existieran los preajustes.\nElige un preajuste en **Configuración**, en **Teclado**.",
   "keyboard.change.heading": "Cambiar una tecla",
@@ -25,5 +25,10 @@
   "keyboard.scope.window": "En cualquier lugar de la ventana",
   "keyboard.scope.message-field": "En el mensaje principal y en la respuesta de una tarjeta",
   "keyboard.scope.main-message": "En el mensaje principal",
-  "share.imageAlt": "«Tu propio estudio de IA» junto al primer oficial de Infinitary, un cubo luminoso con dos ojos"
+  "share.imageAlt": "«Tu propio estudio de IA» junto al primer oficial de Infinitary, un cubo luminoso con dos ojos",
+  "notInStable.line": "Aún no está en ninguna versión estable: {change}. Consulta {link}.",
+  "notInStable.several": "Aún no están en ninguna versión estable (consulta {link}):",
+  "notInStable.alpha": "{change} (en alfa desde {version})",
+  "notInStable.unreleased": "{change} (en ninguna versión cuando se publicó esta página)",
+  "notInStable.link": "Estable o alfa"
 }

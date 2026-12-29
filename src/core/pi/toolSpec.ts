@@ -1,6 +1,6 @@
 import { type Tool, type ToolCall, validateToolArguments } from "@earendil-works/pi-ai";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { type JsonSchema, validateToolArgs } from "../session/toolArgs";
+import { coerceLikePi, type JsonSchema, validateToolArgs } from "../session/toolArgs";
 import { type BoundTool, toolContent } from "../session/tools";
 
 /**
@@ -10,55 +10,6 @@ import { type BoundTool, toolContent } from "../session/tools";
  * `src/core/session/tools.ts`; the Claude generator is `claudeToolOf`
  * (`src/core/claude/claudeTaskTools.ts`).
  */
-
-function allowsNull(schema: JsonSchema): boolean {
-  if (schema.type === "null") return true;
-  if (Array.isArray(schema.type) && schema.type.includes("null")) return true;
-  const members = schema.anyOf ?? schema.oneOf;
-  return Boolean(members?.some((member) => member.type === "null"));
-}
-
-/**
- * Mirror pi-schema's coercion rules on a failed call before handing it to
- * `validateToolArgs`, so a value Pi itself accepts after coercion (such as
- * `null` on an optional field, `"42"` for a number, `"true"` for a boolean,
- * or a single item for a list) is never reported as a fault alongside real ones.
- */
-function coerceLikePi(schema: JsonSchema, value: unknown): unknown {
-  if (value === null || value === undefined) return value;
-  const type = Array.isArray(schema.type)
-    ? schema.type.find((entry) => entry !== "null")
-    : schema.type;
-  if (type === "object" && typeof value === "object" && !Array.isArray(value)) {
-    const props = schema.properties;
-    if (!props) return value;
-    const required = new Set(schema.required ?? []);
-    const out: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-      const prop = props[key];
-      if (entry === null && prop && !required.has(key) && !allowsNull(prop)) continue;
-      out[key] = prop ? coerceLikePi(prop, entry) : entry;
-    }
-    return out;
-  }
-  if (type === "array") {
-    const list = Array.isArray(value) ? value : [value];
-    return schema.items ? list.map((item) => coerceLikePi(schema.items as JsonSchema, item)) : list;
-  }
-  if (
-    (type === "number" || type === "integer") &&
-    typeof value === "string" &&
-    value.trim() !== ""
-  ) {
-    const n = Number(value);
-    if (Number.isFinite(n)) return n;
-  }
-  if (type === "boolean" && typeof value === "string") {
-    if (value === "true") return true;
-    if (value === "false") return false;
-  }
-  return value;
-}
 
 /**
  * A tool's parameters without their `title` labels. A label names a field in a command's call

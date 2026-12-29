@@ -19,6 +19,7 @@ The plural forms are "one", "many" and "other"; "many" repeats the "other" wordi
 | account | conta | |
 | administrative template (Windows) | modelo administrativo | Windows' own Brazilian word; the Group Policy editor's folder is “Modelos Administrativos”. |
 | administrator password | Senha de administrador | The account password for sudo, not a password to sign in over SSH. |
+| advice (on a review's findings) | conselho | The Advise button: "Aconselhar". |
 | agent plugins | plugins de agente | Only the plugins turned on in the person's coding agent; a panel stays "painel". |
 | AI-powered agent (what Google's Gmail and Calendar servers serve) | agente com IA | "agentes de IA" for AI agents in general. |
 | Allow for this task (secrets approval button) | Permitir nesta tarefa | Lets any program in one task use the secret until the task closes. |
@@ -46,13 +47,17 @@ The plural forms are "one", "many" and "other"; "many" repeats the "other" wordi
 | budget (an account's spending budget) | orçamento, orçamento de gastos | An amount in US dollars per day, week or month; kept apart from "franquia" (a plan's allowance) and "limite de custo". |
 | builder (the crewmate whose change a review reads) | quem construiu a mudança | The crewmate whose change a review reads; "o provedor de quem construiu a mudança". |
 | built in place | feito no local | |
+| cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | marca de cache | |
 | Calendar, Drive, Docs, Sheets (Google's products) | Agenda, Drive, Documentos, Planilhas | Google's own Brazilian names; Gmail stays Gmail. |
 | call (a voice call with the first mate) | ligação | The Brazilian everyday word for a phone call, kept apart from "chamada", one request an integration sends. |
 | call (one request an integration action sends) | chamada | "O {place} parou a chamada". |
+| camera (a computer's own, which a card may ask for) | câmera | Feminine. |
 | Can run your first mate, Runs your first mate (a computer's switches) | Pode executar seu imediato; Executa seu imediato | Same verb as the runner's fixed reason. |
 | Cancel move (a task's move that waits) | Cancelar mudança | The record's button while the move waits. |
 | captain | capitão | The usual word a ship's crew uses; masculine default form, see Register; lowercase in the middle of a sentence, also as a form of address. |
 | card | cartão | |
+| certificate (the HTTPS certificate Tailscale gives a computer's name) | certificado | "certificado HTTPS", as the Tailscale rows already say. |
+| certificate log (public, where certificates are recorded) | registro de certificados | "registros públicos de certificados". |
 | Chat (card button) | Chat | The established word in Brazilian software; pages name it as the button shows. |
 | CI's queue (where a check run waits) | fila do seu CI | As the app says it: “aguardando na fila do seu CI”; CI is masculine. |
 | claim (a recorded relationship) | afirmação | "Afirmação registrada". |
@@ -117,6 +122,7 @@ The plural forms are "one", "many" and "other"; "many" repeats the "other" wordi
 | Full access | Acesso total | a Crew actions mode |
 | gate | crivo | What work passes before it merges: "passar por um crivo"; never "verificações", which are the checks. |
 | Got it / Done | Entendi / Concluído | |
+| Graphics chip | chip gráfico | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | Política de Grupo | Windows' own Brazilian word. |
 | guest (an anonymous viewer of a shared card) | convidado | "Convidado 3"; masculine default. |
 | guidance (words held for a crewmate) | orientação |  |
@@ -147,6 +153,7 @@ The plural forms are "one", "many" and "other"; "many" repeats the "other" wordi
 | Knowledge (the panel) | Conhecimento | The panel's name: "Abrir Conhecimento", "o Conhecimento". |
 | land, ship (avoided) | mesclar | |
 | level (a model's slot) | nível | "slot" is never said: "Níveis dos modelos", "seu modelo mais barato com nível". |
+| license (a shared runbook's or panel's) | Licença | |
 | link (a shared card's web link) | link | |
 | live validation | validação ao vivo | Trying the change for real; kept apart from the checks. |
 | live voice / live voice model | voz ao vivo / modelo de voz ao vivo | Settings → Intelligence's section for speech-to-speech models such as Grok Voice and Gemini Live. |
@@ -165,7 +172,9 @@ The plural forms are "one", "many" and "other"; "many" repeats the "other" wordi
 | merge queue (the host's own) | fila de mesclagem | |
 | Merges on its own / Asks first | Mescla por conta própria / Pergunta antes | |
 | message box / main message | caixa de mensagem / mensagem principal | |
+| microphone | microfone | Masculine. |
 | middle half (Usage, Cost per task) | metade central | The band between the quarter and three-quarter marks of a week's tasks. |
+| Mine (Community's tab, and the mark on the person's own item) | Meus | What the person made, whether or not it is shared; the mark on one item in Find is "Meu". |
 | model | modelo | |
 | mount (a FUSE file system's, on Linux) | montagem | "limite de montagens" for FUSE's limit. |
 | Move to a computer (the button on a task's record) | Mover para um computador | Opens the picker beside Mover para; its confirm button is Mover. |
@@ -199,6 +208,7 @@ The plural forms are "one", "many" and "other"; "many" repeats the "other" wordi
 | preset (keyboard) | predefinição | As in Apple's Brazilian Portuguese. |
 | priority: urgent / high / normal / low (a task's) | Urgente / Alta / Normal / Baixa | The record's Priority cell, the priority mark's label and Tasks' By priority headers; normal shows only as a header. |
 | private sites; signed-in sites | sites privados; sites com login | Settings → Secrets and the browser page use the same words. |
+| private window (a browser's) | janela privada | "fora de uma janela privada". |
 | project | projeto | |
 | project files (a repository's .infinitary folder) | arquivos do projeto | The docs site page and glossary entry; the folder name stays `.infinitary`. |
 | prompt (an automation's) | pedido | What the first mate is told on a schedule, as in "Pedido da tarefa". |
@@ -243,17 +253,21 @@ The plural forms are "one", "many" and "other"; "many" repeats the "other" wordi
 | Runbooks | Manuais | |
 | runner (a CI's machine that runs checks) | executor | GitHub's Portuguese docs say "executor". |
 | Runs on | Roda em | |
+| sample (a voice's, under Hear it) | amostra | "Ouvir" is Hear it. |
 | Save secret / Don't save (an ask for a secret) | Salvar segredo / Não salvar | The ask card's buttons; never the word for keep. |
 | saved reset (a provider's, refills the allowance) | redefinição salva | ChatGPT's saved resets for Codex; Infinitary uses one only when the person chooses Use a saved reset, through Codex. |
 | Secrets | Segredos | The Settings section's name. |
 | Secrets approvals (the phone's Settings row) | Aprovações de Segredos | Under This phone. |
+| section (of a card) | seção | A heading, folded section, question or figure of a card, as Go to a section lists them. Feminine. |
 | send back (a change out of a batch) | devolver | "Devolver com um motivo"; the change "volta" to its crewmate. |
 | server (a Discord server) | servidor | Discord's own Brazilian word. |
 | server, address (a custom API's) | servidor, endereço | Said only where English names the person's own server and its address. |
 | session (avoided in sentences) | conversa | "sessão" survives only as the crewmate's log name and a search word. |
 | Settings | Ajustes | Follows Apple's Brazilian Portuguese; macOS's own is "Ajustes do Sistema". |
+| sign (a commit), signing key | assinar, chave de assinatura | "commits assinados". |
 | sign-in / sign in | login, fazer login | "seu login do GitHub", "faça login de novo". |
 | squash (the host's merge method) | squash | Kept as GitHub's method name. |
+| Stable, Alpha (the update channels) | Estável, Alfa | Quoted in a sentence, as in: no canal “Estável”. |
 | standing reply (your words kept on a task, which pass its holds) | resposta permanente | Feminine. |
 | start | iniciar, começar | |
 | Start now (a task's or a card's button) | Começar agora | As the card and the batches panel say it; the Now panel's board says "Iniciar agora". |
@@ -270,16 +284,20 @@ The plural forms are "one", "many" and "other"; "many" repeats the "other" wordi
 | tablet | tablet | Masculine ("o tablet"); an iPad or an Android tablet. |
 | tag (a name a project gives one commit, such as v1.2.0) | tag | Kept as Git says it, feminine ("uma tag"); a task's tag stays "etiqueta", so the two never meet. |
 | tag (a project's name for a kind of task) | etiqueta | The app's own word ("Etiquetas", "Sem etiqueta", "Por etiqueta"); plain Portuguese, never "tag". Feminine, plural "etiquetas"; the verb is "etiquetar", and a task "leva" a tag ("as tarefas que a levam"). |
+| tailnet (a person's Tailscale network) | sua rede Tailscale | Never "tailnet", as the Tailscale rows already say. |
+| Take back (a listing the person shared) | Retirar | Ends the listing only; copies people added stay, so it never reads as deleting. |
 | Take control / Return control (browser) | Assumir o controle / Devolver o controle | Matches the command "Assumir ou devolver o controle do navegador". |
 | task | tarefa | Feminine, so feed lines agree: "Iniciada", "Concluída", "Mesclada". |
 | task board / its lanes | quadro de tarefas / Aguardando você, Backlog, Na fila, Trabalhando, Concluídas · 7 d | |
+| task status (Backlog / Queued / Starting / Working / Idle / Interrupted / Waiting on you / Done / Dropped) | Backlog / Na fila / Iniciando / Trabalhando / Ociosa / Interrompida / Aguardando você / Concluída / Abandonada | The word beside a task's status mark, on the desktop and the phone alike. |
 | tenant (a Microsoft Entra tenant) | locatário | Microsoft's own Portuguese word ("restrições de locatário"); in the administrator guide's section on the crew's browser. |
 | test call (a live voice model's) | ligação de teste | The one short call that checks a live voice model when it is picked. |
 | Text size; Text Size, Control Center (iOS's own names) | Tamanho do texto; Tamanho do Texto, Central de Controle | iOS's own Portuguese names for the control. |
 | the checks | as verificações | "As verificações passaram", "As verificações falharam", "As verificações estão em execução"; their state alone agrees in the feminine plural, a run started by hand under the same label too: "aprovadas", "canceladas", "puladas", "com falha". |
 | the record (a task's record) | o registro, registro da tarefa | |
+| Theme look: corners, lines, glow, quiet text, scroll bar | cantos, linhas, brilho, texto secundário, barra de rolagem | What a person's own theme sets beside its colors. |
 | Theme: Device / Dark / Light | Tema: Dispositivo / Escuro / Claro |  |
-| this computer | este computador | Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). |
+| this computer | este computador | Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). A blank it fills never follows "de" or "em", which join "este" into "deste" and "neste": it stands as subject or object, or after "para", "com" or "que" ("deixa {from} e passa para {to}", "continua com {computer}"); a blank that leads a sentence holds "Este computador", since a computer's name fills the same blank. |
 | This phone, This iPad (the phone's Settings side) | Este celular; Este iPad | The side of the phone's Settings for the device's own settings; the other side is First mate. |
 | thread (a card's) | conversa | "conversa do cartão". |
 | time zone | fuso horário | As Settings → Automation names it. |
@@ -295,6 +313,7 @@ The plural forms are "one", "many" and "other"; "many" repeats the "other" wordi
 | Use this client for an AI-powered agent (Google Cloud's checkbox) | “Use this client for an AI-powered agent” | Google's console shows its own translation, which the app cannot check, so the label stays English in quotes. |
 | user (another user account on this computer) | usuário | "as {user}" is "como {user}", as in "Rodando como outro usuário". |
 | version (replaces SHA, hash) | versão | Feminine, and a bare {version} takes the article: "a {version}", "uma versão mais nova". |
+| video generation, video (Settings > Intelligence list) | geração de vídeos, vídeo | A video a crewmate makes as part of its work; a card's own recording keeps the demo words. |
 | vote (on a shared card's options) | voto, votar | Voting is "a votação". |
 | waiting on others (sub-line under Working) | aguardando outras pessoas | |
 | warm working copy | cópia de trabalho já preparada |  |

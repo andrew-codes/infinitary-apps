@@ -1,0 +1,8 @@
+# The guard outside a server (docs/run.md, "When the system pauses it"):
+# real Node programs suspended through Windows' own call are resumed,
+# one held through every resume is ended once, one let go before its end
+# goes on, and a stuck, a busy and a debugged one are left alone. It
+# writes only throwaway folders under the runner account's temporary
+# folder and ends every program it starts.
+name: Wake and end a server Windows holds
+test: src/core/silence/guardProcess.integration.test.ts

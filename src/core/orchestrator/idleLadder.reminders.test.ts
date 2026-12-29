@@ -14,6 +14,7 @@ import {
   fakeCrewmate,
   fakeCrewTimersEachTest,
   intentOf,
+  reopensRecorded,
 } from "../../../tests/helpers/crewHarness";
 import {
   failTurn,
@@ -412,11 +413,12 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
 
   it("a job past its bound earns one wake naming it, and stops counting as moving", async () => {
     let started = clock.now;
-    const { crewmate, ops, sorts, taskId, at, idleSince } = await stopped({
+    const { crewmate, ops, sorts, taskId, at, idleSince, answersJobAsk } = await stopped({
       hasRunningJobs: () => true,
       oldestRunningJob: () => ({ jobId: "poll-1", command: "gh run watch", startedAt: started }),
     });
     started = idleSince;
+    await answersJobAsk();
     await at(JOB_BOUND_MS - 1);
     expect(ops.filter((line) => line.includes("background job running"))).toHaveLength(0);
     await at(JOB_BOUND_MS);
@@ -504,8 +506,8 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
   });
 
   it("after a restart it reads an idle record that never reported, and nudges it on its saved clock", async () => {
-    const crewmate = fakeCrewmate();
-    const { supervisor, tasks, ops, sorts } = clockedSetup(crewmate);
+    const { open, prompts } = reopensRecorded();
+    const { supervisor, tasks, ops, sorts } = clockedSetup(fakeCrewmate(), { open });
     const quiet = seedTask(tasks, {
       id: "never-reported",
       title: "Never reported",
@@ -526,9 +528,9 @@ describe("the idle ladder (idle crew recovery, docs/report-sort.md)", () => {
     clock.now = boot + STALL_WAKE_MS;
     supervisor.watch.reconcileIdle(clock.now);
     // Two conversations open again at once, each on turns of its own (`onConversationTurn`).
-    await vi.waitFor(() => expect(crewmate.promptCalls).toHaveLength(2));
+    await vi.waitFor(() => expect(prompts()).toHaveLength(2));
     await settle();
-    expect(crewmate.promptCalls).toEqual([IDLE_NUDGE_TEXT, IDLE_NUDGE_TEXT]);
+    expect(prompts()).toEqual([IDLE_NUDGE_TEXT, IDLE_NUDGE_TEXT]);
     expect(sorts.map((sort) => [sort.taskId, sort.rule])).toEqual([
       [quiet.id, "idle-nudge"],
       [reported.id, "idle-nudge"],

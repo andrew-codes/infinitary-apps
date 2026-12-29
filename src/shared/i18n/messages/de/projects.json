@@ -6,8 +6,16 @@
     "one": "{count} Aufgabe in {project} wird jetzt lokal erledigt, ohne Pull Request.",
     "other": "{count} Aufgaben in {project} werden jetzt lokal erledigt, ohne Pull Request."
   },
+  "projectsFolderCopyStranded": "Die Arbeitskopie unter {copy} gehört zu einem Projektordner, der nicht mehr unter {folder} liegt, daher blieb sie, wie sie ist. Wenn der Ordner verschoben wurde, gib seinen neuen Ort unter Einstellungen → Projekte ein.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "one": "{project} nutzt jetzt den verschobenen Ordner. {count} offene Aufgabe ist mitgekommen.",
+    "other": "{project} nutzt jetzt den verschobenen Ordner. {count} offene Aufgaben sind mitgekommen."
+  },
   "projectsFolderHoldsSignIns": "{path} enthält eigene Anmeldungen oder Schlüssel der App, die nie kopiert werden: Nenne einen Ordner, der sie nicht enthält.",
   "projectsFolderIsFile": "{path} ist eine Datei, kein Ordner: Nenne den Ordner des Projekts.",
+  "projectsFolderLacksWork": "Dieser Ordner enthält die Arbeit von {tasks} nicht, daher wurde nichts geändert. Wähle den verschobenen Ordner, nicht eine andere Kopie des Projekts.",
+  "projectsFolderMoveFirst": "Verschieb zuerst den Ordner des Projekts; hier den Ordner zu ändern verschiebt nie Dateien.",
   "projectsFolderNotBundled": "{path} konnte nicht gebündelt werden: {reason}.",
   "projectsForgeAccountUpdate": "{name} muss aktualisiert werden, bevor er an einem Projekt arbeiten kann, das eines von mehreren Konten auf seinem Code-Host verwendet.",
   "projectsHost": "der Host des Projekts",

@@ -33,8 +33,8 @@ import {
   forgeSignInFlowSchema,
   forgesViewSchema,
 } from "../forges";
+import { integrationActionNameSchema } from "../integrationActionName";
 import {
-  integrationActionNameSchema,
   integrationAddHowSchema,
   integrationClientFileSchema,
   integrationConfigureSchema,

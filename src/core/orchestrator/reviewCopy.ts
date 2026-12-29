@@ -1,4 +1,5 @@
 import { isHostAssessment } from "@shared/planCritique";
+import { isReviewAdvice } from "@shared/reviewAdvice";
 import type { CrewMachines } from "../placed/crewMachines";
 import { openedByTask, otherChangeNumbers, otherChangeRepoId } from "../storage/changeProjection";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -20,15 +21,34 @@ export function readsBuilder(
 }
 
 /**
+ * The version a review-kind task's working copy starts at and the task whose
+ * copy holds it: a review's builder at its assigned version, or, for the
+ * advice on a reviewer's findings, that reviewer's builder at the version the
+ * findings read. Undefined for any other task, which starts on its own base.
+ */
+export function readsVersion(
+  record: Pick<TaskRecord, "parentId" | "shape" | "delivery"> | undefined,
+  tasks: { get(id: string): { parentId?: string | null } | undefined },
+): { task: string; headSha: string } | undefined {
+  const headSha = record?.delivery?.headSha;
+  if (!headSha || !record?.parentId) return undefined;
+  if (readsBuilder(record)) return { task: record.parentId, headSha };
+  if (!isReviewAdvice(record.shape)) return undefined;
+  const builder = tasks.get(record.parentId)?.parentId;
+  return builder ? { task: builder, headSha } : undefined;
+}
+
+/**
  * The version a task's working copy started on that is another task's work,
  * which the holds on closing it never count as its own: a review's builder
- * version its latest assignment named (`delivery.headSha`), or the approved
+ * version its latest assignment named (`delivery.headSha`), the version the
+ * advice on its findings reads, or the approved
  * version of an earlier part a part started on (`shape.built_on.head`,
  * docs/task-graph.md, "A part that starts at approval"). Undefined for any
  * other task, whose copy starts on the main line.
  */
 export function startedVersion(record: TaskRecord): string | undefined {
-  if (readsBuilder(record)) return record.delivery?.headSha;
+  if (readsBuilder(record) || isReviewAdvice(record.shape)) return record.delivery?.headSha;
   return record.shape?.built_on?.head;
 }
 

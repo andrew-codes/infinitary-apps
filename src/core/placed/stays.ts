@@ -129,6 +129,6 @@ export function rosterStays(
  */
 export function rosterRowOfStay(row: PlacedRosterTask, held: number | undefined): PlacedRosterTask {
   if (held === undefined || row.stay === undefined || row.stay === held) return row;
-  const { state: _state, running: _running, accountId: _accountId, ...rest } = row;
+  const { state: _state, running: _running, accountId: _accountId, kept: _kept, ...rest } = row;
   return { ...rest, open: false, closed: false, seq: 0 };
 }

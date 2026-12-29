@@ -8,6 +8,7 @@ import { type ConnectionGuardHandle, startConnectionGuard } from "@core/browser/
 import type { HostBrowserOpen, InstalledBrowser } from "@core/host";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { chromiumTempEnv } from "../../../../tests/helpers/browserChromiumTemp";
+import { NO_CLIPBOARD } from "../../../../tests/helpers/chromeEngineSite";
 import { scratchDir } from "../../../../tests/helpers/scratchDirs";
 import { type ChromeEngine, createChromeEngine } from "./chromeEngine";
 import { findInstalledBrowser } from "./findChrome";
@@ -101,12 +102,7 @@ function engine(browser: InstalledBrowser, executable: string | undefined): Chro
     profileDir: join(dir, "profile"),
     downloadsDir: join(dir, "downloads"),
     env: chromiumTempEnv,
-    clipboard: {
-      readText: () => "",
-      keep: () => undefined,
-      clear: () => undefined,
-      empty: () => true,
-    },
+    clipboard: NO_CLIPBOARD,
     log: () => undefined,
   });
   engines.push(made);

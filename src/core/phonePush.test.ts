@@ -705,6 +705,24 @@ describe("PhonePushes withdrawals", () => {
     expect(w.problems).toEqual([]);
   });
 
+  // The closing note a kept question replaces left the phone once it was read.
+  it("withdraws an ended card standing in for a closing note once read, and not before", async () => {
+    const w = withdrawing();
+    await w.push(FOOTER);
+    const ended = {
+      by: "host" as const,
+      note: true as const,
+      at: 5_000_100,
+      line: "INF-12 failed before you answered.",
+    };
+    w.pushes.observe([stageCard(FOOTER, { ended })]);
+    await w.pushes.settled();
+    expect(w.withdrawals()).toEqual([]);
+    w.pushes.observe([stageCard(FOOTER, { ended, currentUpdateSeen: true })]);
+    await w.pushes.settled();
+    expect(w.withdrawals()).toEqual([[FOOTER]]);
+  });
+
   it("withdraws answered, ended and gone cards too, newest first, and never an unseen one", async () => {
     const w = withdrawing();
     await w.push(FOOTER, LOGIN, VENUE, DOCS);
@@ -1201,7 +1219,8 @@ describe("the phone sender beside a window that has the focus", () => {
           openAsThePhone(phone.key, phonePushRelayRequestSchema.parse(JSON.parse(post.body)).sealed)
             .cardId,
       );
-    return { someoneHere, arrive, pushed };
+    const show = (cards: Card[]) => notifier.observe(cards);
+    return { someoneHere, arrive, pushed, show };
   }
 
   it("pushes at once when its own program reads nobody, and holds while it reads someone", () => {
@@ -1214,6 +1233,22 @@ describe("the phone sender beside a window that has the focus", () => {
     expect(pushed()).toEqual(["card-nobody-at-the-window"]);
     someoneHere.own(false);
     expect(pushed()).toEqual(["card-nobody-at-the-window", "card-someone-at-the-window"]);
+  });
+
+  it("holds an ended card standing in for its task's closing note until nobody is there, and drops one read or closed meanwhile", () => {
+    const { someoneHere, pushed, show } = focusedNotifiers();
+    const ended = (id: string, currentUpdateSeen = false) =>
+      stageCard(id, {
+        seen: true,
+        currentUpdateSeen,
+        ended: { by: "host", note: true, at: 2, line: "INF-12 was dropped before you answered." },
+      });
+    someoneHere.own(true);
+    show([ended("card-closed-there"), ended("card-read-there"), ended("card-left-up")]);
+    show([ended("card-read-there", true), ended("card-left-up")]);
+    expect(pushed()).toEqual([]);
+    someoneHere.own(false);
+    expect(pushed()).toEqual(["card-left-up"]);
   });
 
   it("stays quiet while focused where its own program reads nothing", () => {

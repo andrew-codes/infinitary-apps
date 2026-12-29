@@ -70,6 +70,19 @@ describe("a fold inside a running turn", () => {
     },
   );
 
+  // INF-16001's approved plan, answer `rules`: a task's folders ride its messages, so its prompt is
+  // the same for every task, and a summary that drops them leaves the rest of the turn none.
+  it("names the task's folders with the line, so the turn it goes on with still has them", async () => {
+    const { h, crewmate, taskId, folds } = await foldingTask();
+    const evidence = `Your evidence folder is ${join(h.paths.crewmatesDir, taskId, "evidence")}`;
+    expect(crewmate.servedPrompts.at(-1)).toContain(evidence);
+    crewmate.emit({ type: "request_started" });
+    crewmate.emit({ type: "context_compacted", turn: "goes-on" });
+    await tick();
+    expect(folds()).toHaveLength(1);
+    expect(folds()[0]?.text).toContain(evidence);
+  });
+
   it("steers the line ahead of the steers still queued where the session can", async () => {
     const { crewmate, folds } = await foldingTask();
     const first: string[] = [];

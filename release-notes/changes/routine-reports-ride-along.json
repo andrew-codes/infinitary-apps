@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "routine-reports-ride-along",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Routine crew reports use less of your allowance",
+      "body": "While your first mate is busy, a crew report that asks nothing of it now goes along with its next turn instead of starting one of its own. It waits two minutes at most after your first mate's last turn, and three waiting reports go together at once. Questions, finished work, failures and answers your first mate asked for still reach it right away.",
+      "noPicture": "No screen changes: only when your first mate reads a routine report.",
+      "noDocsSite": "The docs site does not say when a crew report reaches the first mate, so nothing on a page became untrue.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

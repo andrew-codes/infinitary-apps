@@ -1,6 +1,7 @@
 import type { ChangeFileStat } from "@shared/changeFileStat";
 import { DeviceOutOfReachError } from "../connection/connection";
 import { checkFile } from "../knowledge/sources";
+import { CopyHoldsUnreadFiles } from "../workspace/taskClone";
 import { holdsUnmergedWork, type UnmergedWork } from "../workspace/unmergedWork";
 import type { KeptWork } from "../workspace/workspaceService";
 
@@ -109,8 +110,9 @@ export type ComputerCopiesSide = {
   take: (taskId: string, kept: KeptWork, repoDir: string) => Promise<void>;
   /**
    * Removes the copy, which holds no work beyond `kept` (the commit the
-   * home holds, or null for none): refuses with `CopyHoldsUnkeptWork`, or
-   * over the link with that computer's words, when it does.
+   * home holds, or null for none): refuses with `CopyHoldsUnkeptWork` or
+   * `CopyHoldsUnreadFiles` when it does, or over the link with
+   * `CopyKeptThere`.
    */
   retire: (taskId: string, kept: string | null) => Promise<void>;
   /**
@@ -153,6 +155,13 @@ export class CopyHoldsUnkeptWork extends Error {
 }
 
 /**
+ * Another computer refused to remove a copy, in that computer's words: it
+ * stays. Its own error crosses the link as words alone, so the side that
+ * asked says that they are a refusal.
+ */
+export class CopyKeptThere extends Error {}
+
+/**
  * The check every side makes before it deletes a copy: `unkept` is the
  * one reading (`unmergedWork`) taken against the commit the home holds.
  */
@@ -175,9 +184,10 @@ export type CopyRetirement =
  * repository `home` names, and only then is the copy removed, by a side
  * that checks first it holds nothing beyond the kept commit. No step
  * guesses: a save that fails, or a copy holding work the save did not,
- * keeps the copy as it was; a kept commit with no repository at the home
- * keeps it too. A step that fails on the way, as over a link, throws, and
- * the copy stays until the next try, a save cut off by the link included.
+ * keeps the copy as it was, as does another computer's refusal to remove
+ * it; a kept commit with no repository at the home keeps it too. A step
+ * that fails on the way, as over a link, throws, and the copy stays until
+ * the next try, a save or a removal cut off by the link included.
  */
 export async function retireCopy(
   side: ComputerCopiesSide,
@@ -204,7 +214,12 @@ export async function retireCopy(
   try {
     await side.retire(taskId, kept?.sha ?? null);
   } catch (caught) {
-    if (caught instanceof CopyHoldsUnkeptWork) return { outcome: "kept", reason: caught.message };
+    if (
+      caught instanceof CopyHoldsUnkeptWork ||
+      caught instanceof CopyHoldsUnreadFiles ||
+      caught instanceof CopyKeptThere
+    )
+      return { outcome: "kept", reason: caught.message };
     throw caught;
   }
   return { outcome: "removed", kept };

@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { setCurrentLanguage } from "../../shared/i18n/current";
 import { type ManagedPolicy, PolicyLocked, policyOf, UNMANAGED } from "../../shared/managedPolicy";
 import type { UpdateChannel } from "../../shared/update";
 import { UPDATE_LATER, UPDATE_NOTICES, UPDATE_PROBLEMS } from "../../shared/updateWords";
@@ -117,6 +118,29 @@ describe("INF-640 Mac update consent and channel ownership", () => {
       expect(f.driver.install).not.toHaveBeenCalled();
     },
   );
+
+  // Intent: the approved plan for outside request #679. The first mate's facts
+  // carry the channel and its offer every turn, "with no network read per turn".
+  it("tells the followed channel and its found offer without asking the release source", async () => {
+    const f = fixture("0.5.0-alpha.9");
+    expect(f.checker.known()).toEqual({ channel: "alpha", offered: null });
+    expect(f.driver.check).not.toHaveBeenCalled();
+    await f.checker.getStatus();
+    expect(f.checker.known()).toEqual({ channel: "alpha", offered: "0.5.0-alpha.10" });
+    // The window beside a first mate that a command started saves the choice from its own process.
+    writeFileSync(
+      join(f.dataRoot, UPDATE_CHANNEL_MARKER),
+      JSON.stringify({ schemaVersion: 1, channel: "stable" }),
+    );
+    expect(f.checker.known()).toEqual({ channel: "stable", offered: null });
+    expect(f.driver.check).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no version that is not newer than the running one", async () => {
+    const f = fixture("0.5.0-alpha.10");
+    await f.checker.getStatus();
+    expect(f.checker.known()).toEqual({ channel: "alpha", offered: null });
+  });
 
   it("keeps the explicit channel and saved work during the old-cask handover", async () => {
     const root = scratchDir("inf-mac-old-cask-");
@@ -550,6 +574,25 @@ describe("an offered update on a direct Mac copy", () => {
     });
   });
 
+  // The ask: the update's problems read in the app's language. The window recognizes a failed
+  // check by its sentence, so that one leaves here as it is in every language.
+  it("words a failed install in the app's language, and keeps a failed check recognizable", async () => {
+    setCurrentLanguage("de");
+    try {
+      const f = clocked();
+      f.driver.check.mockRejectedValueOnce(new Error("offline"));
+      expect((await f.checker.checkNow()).problem).toBe("Updates could not be checked.");
+      f.driver.download.mockRejectedValueOnce(new Error("no such archive"));
+      expect(await f.checker.install()).toEqual({
+        ok: false,
+        problem:
+          "Das Update konnte nicht installiert werden. Versuche es erneut oder lade das Disk-Image von der Release-Seite herunter.",
+      });
+    } finally {
+      setCurrentLanguage("en");
+    }
+  });
+
   it("installs the newest version, read when Update and restart is pressed", async () => {
     const f = clocked();
     await f.checker.getStatus();
@@ -939,6 +982,7 @@ describe("a Mac copy whose organization locks the update channel", () => {
     });
     expect((await f.checker.getStatus()).channelLock).toBeUndefined();
     admin.lock("stable");
+    expect(f.checker.known()).toEqual({ channel: "stable", offered: null });
     expect(await f.checker.getStatus()).toMatchObject({
       channel: "stable",
       latestVersion: "0.4.1",

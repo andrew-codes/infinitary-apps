@@ -28,10 +28,16 @@ import { scratchDir } from "./helpers/scratchDirs";
 const { jobs } = loadYamlFile(".github/workflows/linux-packages.yml") as {
   jobs: Record<string, Job>;
 };
-// The jobs that check anything out; mark-the-change-proved only writes a
-// request's status, and a release never runs it.
+// The jobs that check out a commit they name or run a local action;
+// mark-the-change-proved only writes a request's status, and a release never
+// runs it. A checkout that names no commit, as read-first-tries', takes the
+// workflow's own, so it holds nothing of the older source.
 const sourced = Object.entries(jobs).filter(([, job]) =>
-  job.steps.some((step) => /^(actions\/checkout@|\.\/)/.test(step.uses ?? "")),
+  job.steps.some(
+    (step) =>
+      step.uses?.startsWith("./") ||
+      (step.uses?.startsWith("actions/checkout@") && step.with?.ref !== undefined),
+  ),
 );
 
 describe("linux-packages.yml's local actions in a stable built from an older alpha", () => {

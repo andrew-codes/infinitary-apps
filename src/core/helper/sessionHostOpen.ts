@@ -5,15 +5,15 @@ import { crewSpeedSchema } from "@shared/crewSpeed";
 import * as m from "@shared/i18n/messages.generated";
 import { NO_POLICY } from "@shared/managedPolicy";
 import type { PlacedEvent, PlacedSpec, PlacedState, WorkOrderResponse } from "@shared/work";
-import { isBridgedAppTool } from "../axi/appToolRegistry";
-import { appToolWordsFor, servedAsTools, splitAppCommands } from "../axi/appToolSwitch";
-import { withAppToolWords } from "../axi/appToolWords";
 import { heldCommandTool, READER_RECORD_REFUSALS } from "../axi/crewCommandTool";
+import { splitAppCommands } from "../axi/servedAppCommands";
 import { contractChange, listsChange } from "../connection/contractChanges";
+import { containedOpen } from "../environments/containedOpen";
 import { withTaskGitKey } from "../hostEnv";
 import { crewmateBuild, crewmateContractStamp, crewmateResume } from "../orchestrator/crewSession";
-import { crewmateToolsFor } from "../pi/crewmateTaskTools";
+import { CREWMATE_TOOLS } from "../pi/crewmateTaskTools";
 import { sessionPolicy } from "../policy/sessionPolicy";
+import { CREW_GUIDE_TOOL_NAME } from "../prompts/crewGuides";
 import { sourceContext, sourceIdentity } from "../selfSource/resolve";
 import { serveAnswerFiles } from "../session/answerFiles";
 import { SESSION_COMPACTION } from "../session/compaction";
@@ -68,7 +68,7 @@ type OpenHost = {
   readonly now: () => number;
   readonly outbox: Pick<SessionHostOutbox, "writeOut">;
   readonly jobEnds: Pick<JobEnds, "clientEnded" | "clientNamed">;
-  readonly updates: Pick<UpdateSaves<Held>, "carriedOn">;
+  readonly updates: Pick<UpdateSaves<Held>, "carriedOn" | "holding">;
   readonly home: SessionHostAsks;
   readonly secrets: Pick<SessionHostSecrets, "usesOf">;
   log(line: string): void;
@@ -239,19 +239,18 @@ export class SessionHostOpen {
                 : {}),
             })
           : undefined;
-      // Served commands, the home's prompt names them, and so do the tools'
-      // descriptions their help reads and the grant its command processes
-      // render in (docs/axi-commands.md, "The switch").
-      // With no task channel to carry them, or for an unsafe data reader, which
-      // has no shell, the home asks for a command tool over them instead
-      // (docs/axi-commands.md, "With no task channel").
+      // The home's prompt names the app's tools as commands, run in the shell
+      // through this computer's task channel, or, with no channel to carry them
+      // and for an unsafe data reader, which has no shell, through a command
+      // tool over them (docs/axi-commands.md, "With no task channel").
       const commandTool = spec.appCommandTool === true;
-      const commands =
-        commandTool ||
-        (spec.appCommands === true &&
-          !spec.fenced &&
-          this.options.commands?.grantAppTools !== undefined);
-      const words = appToolWordsFor(commands);
+      if (!commandTool && (spec.appCommands !== true || spec.fenced))
+        // i18n-exempt: read by a home on an older version, in its own log and its first mate's words
+        throw new Error(
+          "The computer where the first mate lives runs an older Infinitary, which serves a crewmate its tools in a way this computer no longer takes. Update Infinitary there.",
+        );
+      if (!commandTool && this.options.commands?.grantAppTools === undefined)
+        throw new Error("This computer has no task channel to carry the app's commands.");
       const hosted = conversationHostedTools(this.options, spec, {
         ask: (channel, args) =>
           this.host.home.call(held, channel, { callId: randomUUID(), ...args }),
@@ -264,58 +263,55 @@ export class SessionHostOpen {
           bindTools(
             (
               this.options.tools ??
-              crewmateToolsFor(words).filter(
-                (tool) => FORWARDED_TOOLS.has(tool.name) || hosted.runsHere(tool.name),
+              CREWMATE_TOOLS.filter(
+                (tool) =>
+                  FORWARDED_TOOLS.has(tool.name) ||
+                  hosted.runsHere(tool.name) ||
+                  tool.name === CREW_GUIDE_TOOL_NAME,
               )
             ).filter((tool) => spec.tools.includes(tool.name)),
             {
               ...toolCallbacks(this.host.home.asks(held), folders, this.options),
               ...(granted?.browser ? { browser: granted.browser } : {}),
               ...hosted.callbacks,
+              ...(spec.fenced ? { fenced: true as const } : {}),
+              // Named in `spec.tools` only by a home whose prompt leaves the texts to it.
+              guides: true,
             },
           ),
         ),
         folders.temp,
       );
-      const split = commands ? splitAppCommands(bound) : undefined;
+      const split = splitAppCommands(bound);
       const appHome = listsChange(this.options.homeChanges?.(), TASK_COMMAND_FACTS)
         ? (command: string) => this.host.home.taskCommandFacts(held, command)
         : undefined;
       // A reader's answers reach it whole, since its fence refuses the temporary
-      // folder, and its bare command shows no task state, as a reader on tools reads none.
-      const heldTool =
-        split && commandTool
-          ? heldCommandTool(
-              {
-                tools: split.commands,
-                files: !spec.fenced,
-                shell: !spec.fenced,
-                ...(appHome && !spec.fenced ? { home: appHome } : {}),
-                ...(spec.fenced ? { refused: READER_RECORD_REFUSALS } : {}),
-              },
-              folders.work,
-            )
-          : undefined;
+      // folder, and its bare command shows no task state.
+      const heldTool = commandTool
+        ? heldCommandTool(
+            {
+              tools: split.commands,
+              files: !spec.fenced,
+              shell: !spec.fenced,
+              ...(appHome && !spec.fenced ? { home: appHome } : {}),
+              ...(spec.fenced ? { refused: READER_RECORD_REFUSALS } : {}),
+            },
+            folders.work,
+          )
+        : undefined;
       const carried = !heldTool
         ? []
         : spec.fenced
           ? [heldTool]
           : serveAnswerFiles([heldTool], folders.temp);
-      const tools = split ? [...split.kept, ...carried] : servedAsTools(bound);
+      const tools = [...split.kept, ...carried];
       // Grant the forwarded bound app tools to this computer's AxiChannel so
       // the bridged task commands work here too (panel tools stay home-only);
       // commands its command tool runs are granted to no shell.
-      const bridged =
-        spec.fenced || commandTool
-          ? []
-          : split
-            ? split.commands
-            : bound.filter((tool) => isBridgedAppTool(tool.name));
       const appShell =
-        bridged.length > 0
-          ? withAppToolWords(words, () =>
-              this.options.commands?.grantAppTools?.(held.task, bridged, appHome),
-            )
+        !commandTool && split.commands.length > 0
+          ? this.options.commands?.grantAppTools?.(held.task, split.commands, appHome)
           : undefined;
       // Its git reaches a code host only through this computer's endpoint,
       // with this task's own key (docs/forge.md, "Crew git through the app").
@@ -370,10 +366,15 @@ export class SessionHostOpen {
         ...(personal ? { personalRoot: personal.root } : {}),
         ...(noClaudePluginSkills ? { noClaudePluginSkills: true as const } : {}),
         ...(noRepositorySkills ? { noRepositorySkills: true as const } : {}),
+        projectFilesSkipped: (files) => {
+          held.skippedProjectFiles = files;
+        },
         builtins: "coding",
         // The fence this computer's own factories build, as the home's (`fenced-reader.md`).
         ...(spec.fenced ? { fenced: true as const } : {}),
+        ...(spec.runsIn ? { runsIn: spec.runsIn } : {}),
         tools,
+        ...(split.commands.length > 0 ? { appCommands: split.commands } : {}),
         ...(hosted.providerSearch !== undefined ? { providerSearch: hosted.providerSearch } : {}),
         ...(commitName
           ? { shell: withCommitName(baseShell, commitName) }
@@ -403,9 +404,17 @@ export class SessionHostOpen {
           this.host.home.call(held, channel, fields, signal),
         ),
       };
+      held.skippedProjectFiles = undefined;
       let session: ModelSession;
       try {
-        session = await factory.open(sessionSpec);
+        session = await factory.open(
+          await containedOpen(this.options.environments, sessionSpec, [
+            folders.evidence,
+            folders.temp,
+            folders.cardBodies,
+            folders.sourceCards,
+          ]),
+        );
       } catch (caught) {
         personal?.release();
         throw caught;
@@ -464,10 +473,13 @@ export class SessionHostOpen {
               this.host.record(held, { type: "background_work_changed", count: event.count });
               // A client that ended (`count` unknown) took what it ran with it.
               if (event.count === undefined) this.host.jobEnds.clientEnded(held.task);
-              else if (!held.state.closed) this.host.jobEnds.clientNamed(held.task, event.tasks);
+              else if (!held.state.closed)
+                this.host.jobEnds.clientNamed(held.task, event.tasks, this.host.updates.holding);
               this.host.tellWorking();
               return;
             }
+            // Cut by the save of a computer that is stopping: `close` ends it as interrupted.
+            if (event.type === "continuation_ended" && this.host.stopped()) return;
             this.host.record(held, event);
             // A turn its crewmate carries on by itself while the save holds stops too.
             if (event.type === "continuation_started") this.host.updates.carriedOn(held);

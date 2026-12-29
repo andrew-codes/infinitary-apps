@@ -1,3 +1,4 @@
+import InfinitaryKit
 import SwiftUI
 
 /// The card pane's sections, each a view with a name of its own, though the pane still draws them all.
@@ -19,22 +20,30 @@ struct PhoneCardBack: View {
 
 struct PhoneCardBar: View {
     let pane: PhoneCardPane
-    var body: some View { pane.measuredBar }
+    var body: some View { if pane.desk.built >= .bar { pane.measuredBar } }
 }
 
 struct PhoneCardHeadRest: View {
     let pane: PhoneCardPane
-    var body: some View { pane.headRest }
+    var body: some View { if pane.desk.built >= .head { pane.headRest } }
 }
 
 struct PhoneCardContent: View {
     let pane: PhoneCardPane
-    var body: some View { pane.content }
+    var body: some View { if pane.desk.built >= .body { pane.content } }
 }
 
 struct PhoneCardFoot: View {
     let pane: PhoneCardPane
-    var body: some View { pane.measuredFoot }
+    var body: some View {
+        if pane.desk.built >= .foot {
+            // A foot with no choices keeps its height as the pane becomes whole, so no measure shapes the frame then;
+            // one with choices is measured before this runs.
+            pane.measuredFoot.onChange(of: pane.desk.built == .whole) { _, whole in
+                if whole { DispatchQueue.main.async { pane.shapeFrame() } }
+            }
+        }
+    }
 }
 
 struct PhoneCardBackFoot: View {
@@ -51,5 +60,26 @@ struct PhoneCardReplyField: View {
 struct PhoneCardChoices: View {
     let pane: PhoneCardPane
     let back: Bool
-    var body: some View { pane.choiceRow(back: back) }
+    var body: some View { if pane.desk.built == .whole { pane.choiceRow(back: back) } }
+}
+
+/// The head's first line under the bar: whose pull request it is, the model and the risk, or no line at all.
+struct PhoneCardHeadChips: View {
+    let card: PhoneCard
+
+    var body: some View {
+        let theirs = PhoneTheirs.of(card.value)
+        if card.modelChip != nil || card.value["risk"]["declared"] != .null || theirs != nil {
+            PhoneFlowRow(spacing: PhoneTheme.space2, wrapOversize: theirs != nil || card.author == "firstmate" && card.modelChip != nil) {
+                if let theirs { PhoneTheirsChip(theirs: theirs) }
+                if let model = card.modelChip {
+                    Text(model).font(PhoneFont.micro).foregroundStyle(PhoneTheme.secondary)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .overlay { Capsule().strokeBorder(PhoneTheme.line) }
+                        .accessibilityIdentifier("card-model")
+                }
+                if card.value["risk"]["declared"] != .null { PhoneRiskDots(declared: card.value["risk"]["declared"]) }
+            }
+        }
+    }
 }

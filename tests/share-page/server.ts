@@ -156,6 +156,8 @@ export type ShareServers = {
 export async function startShareServers(bundle: string, service?: string): Promise<ShareServers> {
   const standIn = new ShareStandIn();
   const hits: Hit[] = [];
+  /** How many milliseconds `frame.html`'s end waits after its script has gone out, as on a slow connection. */
+  let frameEndLate = 0;
   const page = createServer((request, response) => {
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
     if (path.startsWith("/v1/")) {
@@ -166,6 +168,13 @@ export async function startShareServers(bundle: string, service?: string): Promi
     const pause = /^\/stand-in\/pause\/([A-Za-z0-9_-]{22})$/.exec(path);
     if (pause?.[1] && request.method === "POST") {
       standIn.pause(pause[1]);
+      response.writeHead(204);
+      response.end();
+      return;
+    }
+    const late = /^\/stand-in\/frame-end-late\/(\d{1,4})$/.exec(path);
+    if (late?.[1] && request.method === "POST") {
+      frameEndLate = Number(late[1]);
       response.writeHead(204);
       response.end();
       return;
@@ -209,7 +218,18 @@ export async function startShareServers(bundle: string, service?: string): Promi
   });
   const frame = createServer((request, response) => {
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
-    if (path === "/frame.html") return serveFile(bundle, "frame.html", response, path);
+    if (path === "/frame.html") {
+      if (!frameEndLate) return serveFile(bundle, "frame.html", response, path);
+      const text = readFileSync(join(bundle, "frame.html"), "utf8");
+      const cut = text.indexOf("</script>") + "</script>".length;
+      response.writeHead(200, {
+        "Content-Type": TYPES[".html"] ?? "",
+        ...headersFor(readFileSync(join(bundle, "_headers"), "utf8"), path),
+      });
+      response.write(text.slice(0, cut));
+      setTimeout(() => response.end(text.slice(cut)), frameEndLate);
+      return;
+    }
     if (path === "/check.html") return serveFile(bundle, "check.html", response, path);
     if (path === "/turnstile-stand-in.js") {
       response.writeHead(200, { "Content-Type": TYPES[".js"] ?? "" });

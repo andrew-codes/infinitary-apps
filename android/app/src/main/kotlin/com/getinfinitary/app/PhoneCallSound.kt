@@ -23,6 +23,8 @@ import android.os.SystemClock
 import com.getinfinitary.kit.PhoneCallAudio
 import com.getinfinitary.kit.PhoneCallOpening
 import com.getinfinitary.kit.PhoneCallOutput
+import com.getinfinitary.kit.PhoneCallPlayback
+import com.getinfinitary.kit.PhoneCallPlayed
 import com.getinfinitary.kit.PhoneCallTrack
 import com.getinfinitary.kit.PhoneContract
 import com.getinfinitary.kit.PhoneError
@@ -44,8 +46,8 @@ class PhoneCallSound(context: Context, private val ask: suspend () -> Boolean) :
     private val main = Handler(Looper.getMainLooper())
     /** The call's sound from the moment it starts to open, so `stop` reaches one that is still opening. */
     private var open: OpenSound? = null
-    /** When what has been queued so far has played out, on the clock that runs since the phone started. */
-    private var playedOutAt = 0L
+    /** What has been queued so far, on the clock that runs since the phone started. */
+    private val playback = PhoneCallPlayback()
 
     override suspend fun allowed(): Boolean = ask()
 
@@ -59,23 +61,24 @@ class PhoneCallSound(context: Context, private val ask: suspend () -> Boolean) :
         }
     }
 
-    override fun play(pcm: ByteArray) {
-        val length = pcm.size / 2 * 1000L / PhoneContract.callAudioOutRate
-        playedOutAt = maxOf(playedOutAt, SystemClock.elapsedRealtime()) + length
+    override fun play(pcm: ByteArray, reply: String?) {
+        playback.play(pcm, reply, SystemClock.elapsedRealtime())
         open?.play(pcm)
     }
 
-    override fun cut() { playedOutAt = 0; open?.cut() }
+    override fun played(reply: String): PhoneCallPlayed? = playback.played(reply, SystemClock.elapsedRealtime())
+
+    override fun cut() { playback.cut(SystemClock.elapsedRealtime()); open?.cut() }
 
     override fun stop() {
-        playedOutAt = 0
+        playback.clear()
         val sound = open ?: return
         open = null
         sound.silence()
         opener.executor.execute(sound::close)
     }
 
-    override val speaking: Boolean get() = SystemClock.elapsedRealtime() < playedOutAt
+    override val speaking: Boolean get() = playback.speaking(SystemClock.elapsedRealtime())
     override val level: Double get() = open?.level ?: 0.0
 
     private companion object {

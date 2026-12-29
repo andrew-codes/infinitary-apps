@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "community-item-pages",
+      "kind": "feature",
+      "area": "settings",
+      "title": "See what is in a shared runbook or panel before you add it",
+      "body": "Each item in Settings, Community opens on a page of its own. A runbook's page shows when the first mate uses it, which crew get it, and each skill, card part, panel and file. A panel's shows what it reads, uses, changes and keeps. Both show every version with its day, and more by the same person.",
+      "docsSite": [
+        "settings"
+      ],
+      "picture": {
+        "dark": "community-item-pages-dark.webp",
+        "light": "community-item-pages-light.webp",
+        "alt": "A shared runbook's page in Community, with its skills, card parts, panel, versions and Add"
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

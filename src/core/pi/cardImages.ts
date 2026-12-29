@@ -13,17 +13,22 @@ import {
 } from "node:fs";
 import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { Script } from "node:vm";
 import {
+  CARD_BINARY_TYPE,
   CARD_DATA_TYPE,
   CARD_MEDIA_TYPES,
   CARD_SOUND_TYPES,
   CARD_TYPEFACE_TYPES,
   type CardDemoKind,
+  type CardLibraryKind,
   type CardPictureExtension,
   type CardSoundKind,
   type CardTypefaceExtension,
   cardDataFileName,
   cardDataUrl,
+  cardLibraryFileName,
+  cardLibraryUrl,
   cardMediaFileName,
   cardMediaUrl,
   cardPictureFileName,
@@ -31,11 +36,15 @@ import {
   cardTypefaceFileName,
   cardTypefaceUrl,
   isPictureTaskId,
+  MAX_CARD_LIBRARY_BYTES,
+  MAX_CARD_PICTURE_BYTES,
 } from "@shared/cardPictures";
 import type { CardDemo, CardPicture } from "@shared/cards";
 import { hasHook, hasHookClass, hookAttributes, hookValue } from "@shared/codeNames";
+import { scriptKind } from "@shared/plugins/frameBodyGuard";
+import { guardScript } from "@shared/plugins/frameWebRtc";
 import { Parser } from "htmlparser2";
-import type { ProtectedPlaces } from "../files/fileReach";
+import { isProtectedFile, type ProtectedPlaces } from "../files/fileReach";
 import { readFont } from "../fontFormat";
 import { isGif, MAX_GIF_DEMO_BYTES, readDemoGif } from "../gifFormat";
 import { type PictureFormat, type PictureSize, readPicture } from "../pictureFormat";
@@ -103,13 +112,23 @@ import { fontFaceUrls } from "./fontFaces";
  * the frame scheme serves it and a frame loads nothing by it: the body's own
  * script asks the bridge for the text (`inf.data`). One named by a URL is
  * left as written.
+ *
+ * A card's own code library and binary files (docs/card-authoring.md "Code
+ * and binary files by reference") are markup too: a classic `<script
+ * src="<path>">` names a JavaScript file, and a `<script
+ * type="application/octet-stream" src="<path>">` a binary file such as an
+ * engine or a model. The host checks each is within
+ * `MAX_CARD_LIBRARY_BYTES`, and that a library is UTF-8 text that compiles
+ * as a classic script, which it never runs; copies each beside the pictures
+ * under a name its own bytes give it; and rewrites only that `src`. The page
+ * runs a library's kept text by its own hash, and reads a binary file's
+ * bytes through the bridge (`inf.bytes`). One named by a URL is left as
+ * written, and loads nothing.
  */
 
 export const MAX_PICTURE_BYTES = 8 * 1024 * 1024;
 /** The largest demo recording a card may play; a GIF's own cap is `MAX_GIF_DEMO_BYTES`. */
 export const MAX_DEMO_BYTES = 16 * 1024 * 1024;
-/** The only cap on a card's pictures and recordings: their total size. There is no count cap. */
-export const MAX_CARD_PICTURE_BYTES = 64 * 1024 * 1024;
 
 /** The attribute that makes a figure a demo, naming its recording. */
 export const DEMO_ATTRIBUTE = "data-inf-demo";
@@ -137,7 +156,16 @@ export const DEMO_UNPLAYED_WORDS = "did not play back";
 
 /** What the probe decoded: the size Chromium shows (0 × 0 for a sound clip) and how long it plays. */
 export type MediaProbeResult =
-  | { ok: true; width: number; height: number; durationMs: number }
+  | {
+      ok: true;
+      width: number;
+      height: number;
+      durationMs: number;
+      /** The recording's middle frame as a JPEG `data:` URL, when a poster was asked for. */
+      poster?: string;
+      /** The start, middle and end pictures as base64 JPEG, when `stills` asked for them. */
+      stills?: string[];
+    }
   | { ok: false; reason: string };
 
 /**
@@ -149,6 +177,10 @@ export type MediaProbeResult =
 export type MediaProbe = (recording: {
   bytes: Buffer;
   contentType: (typeof CARD_MEDIA_TYPES)["mp4" | CardSoundKind];
+  /** Also answer a frame, for a recording that came with no poster of its own. */
+  poster?: true;
+  /** Also answer the pictures it decoded, which a crewmate's new clip shows (docs/video-generation.md). */
+  stills?: true;
 }) => Promise<MediaProbeResult>;
 
 /** The largest project font a card may name; it counts toward the card's total with its pictures. */
@@ -196,6 +228,8 @@ export type CardPictureRoot = {
    * working copy.
    */
   evidenceDir?: string;
+  /** Closed places on this computer (`protectedPlaces`): no library or binary file is copied from one. */
+  protectedPlaces?: ProtectedPlaces;
   /** The host's decoder for demo recordings; absent, a card that names one is refused. */
   probe?: MediaProbe;
   /** The host's font loader for project fonts; absent, a card that names one is refused. */
@@ -212,6 +246,7 @@ export function cardPictureRoot(spec: {
   cwd?: string;
   picturesDir?: string;
   evidenceDir?: string;
+  protectedPlaces?: ProtectedPlaces;
   mediaProbe?: MediaProbe;
   typefaceProbe?: TypefaceProbe;
 }): CardPictureRoot | undefined {
@@ -221,6 +256,7 @@ export function cardPictureRoot(spec: {
         dir: spec.picturesDir,
         taskId: spec.taskId,
         ...(spec.evidenceDir ? { evidenceDir: spec.evidenceDir } : {}),
+        ...(spec.protectedPlaces ? { protectedPlaces: spec.protectedPlaces } : {}),
         ...(spec.mediaProbe ? { probe: spec.mediaProbe } : {}),
         ...(spec.typefaceProbe ? { typefaceProbe: spec.typefaceProbe } : {}),
       }
@@ -325,10 +361,18 @@ type Found = {
   styles: { start: number; end: number }[];
   /** Each `<script type="application/json">` that names its data by `src`. */
   data: FoundTag[];
+  /** Each `<script src>` a browser would run, a library when it names a path. */
+  code: FoundTag[];
+  /** Each `<script type="application/octet-stream">` that names a binary file by `src`. */
+  binary: FoundTag[];
 };
 
 function isDataScript(attribs: Record<string, string>): boolean {
   return (attribs.type ?? "").trim().toLowerCase() === CARD_DATA_TYPE;
+}
+
+function isBinaryScript(attribs: Record<string, string>): boolean {
+  return (attribs.type ?? "").trim().toLowerCase() === CARD_BINARY_TYPE;
 }
 
 /** Every `<img>` in the body, in order, each tagged with its group, and every demo figure. */
@@ -343,6 +387,8 @@ function findImages(body: string): Found {
     soundInside: false,
     styles: [],
     data: [],
+    code: [],
+    binary: [],
   };
   // Open figures, innermost last: whether each is a group, where it starts, its demo, and whether it is a sound clip.
   const figures: { group: boolean; start: number; demo?: FoundDemo; sound?: boolean }[] = [];
@@ -361,12 +407,19 @@ function findImages(body: string): Found {
           return;
         }
         if (name === "script") {
-          if (isDataScript(attribs) && attribs.src !== undefined)
-            found.data.push({
-              start: parser.startIndex,
-              end: parser.endIndex + 1,
-              attribs: Object.entries(attribs),
-            });
+          if (attribs.src === undefined) return;
+          const into = isDataScript(attribs)
+            ? found.data
+            : isBinaryScript(attribs)
+              ? found.binary
+              : scriptKind(attribs)
+                ? found.code
+                : undefined;
+          into?.push({
+            start: parser.startIndex,
+            end: parser.endIndex + 1,
+            attribs: Object.entries(attribs),
+          });
           return;
         }
         const isDemo = hasHook(attribs, "demo");
@@ -860,6 +913,84 @@ async function readDataFile(src: string, file: string): Promise<VerifiedData> {
   return { src, file, bytes };
 }
 
+/** A code library or binary file, read once: its real file, the bytes its copy holds and its kind. */
+type VerifiedLibrary = { file: string; bytes: Buffer; kind: CardLibraryKind };
+
+// i18n-exempt: refusal words served only to the model that emits the card
+const CODE_REFUSED = "Card code refused";
+// i18n-exempt: refusal words served only to the model that emits the card
+const BINARY_REFUSED = "Card binary file refused";
+
+/** Which refusal words a library's kind takes. */
+const LIBRARY_REFUSED: Record<CardLibraryKind, string> = { js: CODE_REFUSED, bin: BINARY_REFUSED };
+
+/** The advice every refusal of a library's form ends with. */
+// i18n-exempt: refusal words served only to the model that emits the card
+const BUNDLE_ADVICE =
+  "bundle it into one classic script file, such as with esbuild --bundle --format=iife, and name that file.";
+
+/**
+ * One library or binary file, checked as its own file: a contained regular
+ * file outside every closed place, within `MAX_CARD_LIBRARY_BYTES` and not
+ * empty. A library's bytes are its text without a byte order mark, which a
+ * script set as text would not skip, and it compiles as the page will run
+ * it, guard included, so one that never could run is refused here in words
+ * instead of failing in front of the reader. The bytes read here are the
+ * ones counted and copied.
+ */
+async function readLibrary(
+  src: string,
+  file: string,
+  kind: CardLibraryKind,
+  places: ProtectedPlaces | undefined,
+): Promise<VerifiedLibrary> {
+  const what = LIBRARY_REFUSED[kind];
+  const tooLarge = () =>
+    new Error(
+      `${what}: ${src} must be a regular file no larger than ${MAX_CARD_LIBRARY_BYTES / 1024 / 1024}MB; ${kind === "js" ? "leave out the parts the card does not use" : "use a smaller build or split it in two"}.`,
+    );
+  if (places && (await isProtectedFile(file, places)))
+    throw new Error(`${what}: ${src} is in a place no card may copy from.`);
+  const info = await stat(file);
+  if (!info.isFile() || info.size > MAX_CARD_LIBRARY_BYTES) throw tooLarge();
+  const bytes = await readFile(file);
+  if (bytes.length > MAX_CARD_LIBRARY_BYTES) throw tooLarge();
+  if (bytes.length === 0) throw new Error(`${what}: ${src} is empty.`);
+  if (kind === "bin") return { file, bytes, kind };
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error(`${what}: ${src} is not UTF-8 text.`);
+  }
+  try {
+    new Script(guardScript("classic", text), { filename: basename(src) });
+  } catch (error) {
+    throw new Error(
+      `${what}: ${src} does not compile as a classic script (${error instanceof Error ? error.message : String(error)}); ${BUNDLE_ADVICE}`,
+    );
+  }
+  return { file, bytes: Buffer.from(text, "utf8"), kind };
+}
+
+/**
+ * Refuses the ways of writing a library's tag that could not mean what they
+ * say: a module, whose imports nothing could load, and `async` or `defer`,
+ * since a library always runs in its place, before the scripts after it.
+ */
+function refuseLoadedOtherwise(tag: FoundTag, src: string): void {
+  const attribs = Object.fromEntries(tag.attribs);
+  if (scriptKind(attribs) === "module")
+    throw new Error(
+      `${CODE_REFUSED}: ${src} is named by a module script, and a card's page loads no module; ${BUNDLE_ADVICE}`,
+    );
+  const late = ["async", "defer"].find((name) => Object.hasOwn(attribs, name));
+  if (late)
+    throw new Error(
+      `${CODE_REFUSED}: leave ${late} off the script that names ${src}; a card's library runs in its place, before the scripts after it.`,
+    );
+}
+
 /**
  * Keeps `bytes` at `file`, a name drawn from those bytes: a file there that
  * already holds exactly them is left alone, and anything else is replaced
@@ -936,7 +1067,7 @@ export function restoreKeptCopy(
 }
 
 /**
- * The name a font's or a data file's copy is kept under: the task, then 32
+ * The name a font's, a data file's or a library's copy is kept under: the task, then 32
  * hex of the bytes' own SHA-256, as `keepPictureFile` names a picture - so
  * the same file keeps one name in every version of a card, and a revision
  * that leaves it alone leaves its markup alone too.
@@ -1080,8 +1211,20 @@ export async function verifyCardImages(
   const data = found.data
     .map((tag) => ({ tag, src: attribute(tag, "src")?.trim() ?? "" }))
     .filter(({ src }) => src !== "" && !isUrl(src));
-  if (named.length === 0 && fonts.length === 0 && data.length === 0 && sounds.length === 0)
+  const libraries = (["js", "bin"] as const).flatMap((kind) =>
+    (kind === "js" ? found.code : found.binary)
+      .map((tag) => ({ tag, kind, src: attribute(tag, "src")?.trim() ?? "" }))
+      .filter(({ src }) => src !== "" && !isUrl(src)),
+  );
+  if (
+    named.length === 0 &&
+    fonts.length === 0 &&
+    data.length === 0 &&
+    sounds.length === 0 &&
+    libraries.length === 0
+  )
     return { body, pictures: [] };
+  for (const { tag, kind, src } of libraries) if (kind === "js") refuseLoadedOtherwise(tag, src);
   if (!root) {
     throw new Error(
       sounds.length > 0
@@ -1090,7 +1233,9 @@ export async function verifyCardImages(
           ? "Card picture refused: there is no working copy here to name a picture from; draw the figure in the body instead."
           : fonts.length > 0
             ? "Card font refused: there is no working copy here to name a font file from; draw the body in the app's own typefaces."
-            : `${DATA_REFUSED}: there is no working copy here to name a data file from; put the data in the body instead.`,
+            : data.length > 0
+              ? `${DATA_REFUSED}: there is no working copy here to name a data file from; put the data in the body instead.`
+              : `${LIBRARY_REFUSED[(libraries[0] as { kind: CardLibraryKind }).kind]}: there is no working copy here to name a file from; write the card's own code in the body instead.`,
     );
   }
   if (
@@ -1105,14 +1250,16 @@ export async function verifyCardImages(
           ? "Card picture refused: this task cannot keep pictures."
           : fonts.length > 0
             ? "Card font refused: this task cannot keep font files."
-            : `${DATA_REFUSED}: this task cannot keep data files.`,
+            : data.length > 0
+              ? `${DATA_REFUSED}: this task cannot keep data files.`
+              : `${LIBRARY_REFUSED[(libraries[0] as { kind: CardLibraryKind }).kind]}: this task cannot keep files.`,
     );
   }
 
   const homes = "tasks" in root ? firstmateHomes(await resolvedTasks(root)) : await ownHomes(root);
   const tooMuch = () =>
     new Error(
-      `Card picture refused: a card's pictures, recordings, sound clips, fonts and data files may total at most ${MAX_CARD_PICTURE_BYTES / 1024 / 1024}MB; show fewer or smaller ones.`,
+      `Card picture refused: a card's pictures, recordings, sound clips, fonts, data files, code and binary files may total at most ${MAX_CARD_PICTURE_BYTES / 1024 / 1024}MB; show fewer or smaller ones.`,
     );
   const verified = new Map<number, Verified>();
   let total = 0;
@@ -1184,6 +1331,22 @@ export async function verifyCardImages(
       if (total > MAX_CARD_PICTURE_BYTES) throw tooMuch();
     }
     dataFiles.set(src, read);
+  }
+  // Each library once per kind, however many scripts name it and however its path is spelled.
+  const libraryFiles = new Map<string, VerifiedLibrary>();
+  const libraryKey = (kind: CardLibraryKind, name: string) => `${kind}:${name}`;
+  const librarySources = new Map<string, VerifiedLibrary>();
+  for (const { src, kind } of libraries) {
+    if (librarySources.has(libraryKey(kind, src))) continue;
+    const file = await homes.contain(src, LIBRARY_REFUSED[kind]);
+    let read = libraryFiles.get(libraryKey(kind, file));
+    if (!read) {
+      read = await readLibrary(src, file, kind, root.protectedPlaces);
+      libraryFiles.set(libraryKey(kind, file), read);
+      total += read.bytes.length;
+      if (total > MAX_CARD_PICTURE_BYTES) throw tooMuch();
+    }
+    librarySources.set(libraryKey(kind, src), read);
   }
 
   const made = new Set<string>();
@@ -1308,6 +1471,23 @@ export async function verifyCardImages(
       keepContentFile(join(owner.dir, cardDataFileName(id)), read.bytes);
       url = cardDataUrl(id);
       dataCopies.set(read.file, url);
+    }
+    edits.push({
+      start: tag.start,
+      end: tag.end,
+      text: rewrittenStartTag("script", tag, new Map([["src", url]])),
+    });
+  }
+  const libraryCopies = new Map<VerifiedLibrary, string>();
+  for (const { tag, src, kind } of libraries) {
+    const read = librarySources.get(libraryKey(kind, src)) as VerifiedLibrary;
+    let url = libraryCopies.get(read);
+    if (!url) {
+      const owner = await place(read.file);
+      const id = contentId(owner.taskId, read.bytes);
+      keepContentFile(join(owner.dir, cardLibraryFileName(id, kind)), read.bytes);
+      url = cardLibraryUrl(id, kind);
+      libraryCopies.set(read, url);
     }
     edits.push({
       start: tag.start,

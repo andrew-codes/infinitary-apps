@@ -54,6 +54,7 @@ function adapterReplying(replies: string[]) {
     availableModels: () => [{ provider: "xai", id: "grok-cheap", slot: "low" }],
     quotaModels: () => CATALOG,
     selectAccount: () => "acct_a",
+    managed: () => true,
     flagshipAccountId: () => null,
     runtimeFor: async () => RUNTIME,
     baseRuntime: RUNTIME,

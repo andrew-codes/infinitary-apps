@@ -7,7 +7,6 @@ import {
   batchBase,
   before,
   chooseRequest,
-  deviceParts,
   diffHunks,
   GENERATED_CARD_WORDS,
   GENERATED_CONTRACT,
@@ -307,11 +306,11 @@ describe("phone selection repeat accounting", () => {
   });
 });
 
-// INF-4241 piece 9 (the captain's "The middle rule: today's rule, plus the short Duo and iPad passes when the change
-// edits the phone app's screens"): a change to a hand-written Swift file in the phone app's folder runs the iPad's and
-// the Duo's whole short passes beside the iPhone's reached parts. The changes are real ones merged to main: the four in
+// DOP-535 (the captain's "Nearby parts, plus every part once a day on main"): a change to a hand-written Swift file in the
+// phone app's folder runs the parts near it on the iPad and the Duo too, each on the devices its row names, in place of
+// INF-4241's every part those devices' rows name. The changes are real ones merged to main: the four in
 // app-screens.json by their paths, read by git, and the recorded fixtures above with their test edits.
-describe("the short Duo and iPad passes on a branch request", () => {
+describe("the Duo and iPad passes of a branch request", () => {
   const recorded = (
     JSON.parse(readFileSync("tests/fixtures/phone-changes/app-screens.json", "utf8")) as {
       changes: { commit: string; subject: string; paths: string[] }[];
@@ -330,13 +329,8 @@ describe("the short Duo and iPad passes on a branch request", () => {
     const reach = partReach(reasons, testDiff, Object.keys(testFiles), (path) => testFiles[path]);
     const parts = requestedParts(reasons, reach).map(({ part }) => part);
     const screens = appScreenEdits(paths).length > 0;
-    const plan = requestDevicePlan(parts, reach, { screens });
-    return {
-      parts,
-      ...plan,
-      ipad: deviceParts("ipad", parts, plan.iphoneOnly, screens),
-      duo: deviceParts("duo", parts, plan.iphoneOnly, screens),
-    };
+    const { ipadParts: ipad, duoParts: duo, ...plan } = chooseRequest(parts, reach, { screens });
+    return { parts, ...plan, ipad, duo, reach };
   }
   it("counts a hand-written Swift file in the app's folder, never a regenerated file or translated words", () => {
     // A card's web view beside the regenerated card words and card host.
@@ -355,34 +349,29 @@ describe("the short Duo and iPad passes on a branch request", () => {
     // A UI test edit is the parts' own test code, not the app's screens.
     expect(appScreenEdits(pathsOf("cd98a3e86"))).toEqual([]);
   });
-  it("adds each other device's whole short pass when the change edits the app's screens", () => {
-    // The stars change reaches only the rest part on the iPhone: INF-4326 moved the weak link checks out of the
-    // app-hosted tests its regenerated test data sits beside.
+  it("runs a screen change's nearby parts on the devices their rows name, and no other part there", () => {
+    // The stars change reaches only the rest part, whose row names the iPad and not the Duo.
     const stars = request("4d8b7b20e6");
     expect(stars.parts).toEqual(["rest"]);
-    expect(stars.devices).toEqual(["duo", "ipad", "iphone"]);
-    expect(stars.ipad).toEqual(devicePartNames("ipad"));
-    expect(stars.duo).toEqual(devicePartNames("duo"));
-    // The iPad's job runs each part of its short pass once; the iPhone's job runs only what the change reaches.
-    expect(
-      phonePasses(["ipad"], { parts: stars.ipad }).map(({ part, round }) => `${part} ${round}`),
-    ).toEqual(devicePartNames("ipad").map((part) => `${part} 1`));
-    expect(
-      new Set(
-        phonePasses(["iphone"], { parts: stars.parts, iphoneOnly: stars.iphoneOnly }).map(
-          ({ part }) => part,
-        ),
-      ),
-    ).toEqual(new Set(stars.parts));
-    // A change reaching every part with the iPad's own parts left to the iPhone gets the short passes too.
-    for (const commit of ["2dbbedc52", "a6c8f4334a"]) {
-      const screens = request(commit);
-      expect(screens.devices).toEqual(["duo", "ipad", "iphone"]);
-      expect([screens.ipad, screens.duo]).toEqual([
-        devicePartNames("ipad"),
-        devicePartNames("duo"),
-      ]);
-    }
+    expect(stars.devices).toEqual(["ipad", "iphone"]);
+    expect([stars.ipad, stars.duo]).toEqual([["rest"], []]);
+    // Settings' sheet, which 19 parts open, the fold part among them.
+    const sheet = "ios/Infinitary/InfinitaryApp/PhoneSettingsSheet.swift";
+    const reach = partReach([sheet], "", [], () => undefined);
+    const parts = requestedParts([sheet], reach).map(({ part }) => part);
+    const plan = chooseRequest(parts, reach, { screens: true });
+    expect([...plan.ipadParts].sort()).toEqual([
+      "big-home",
+      "cards-swipe",
+      "join-read",
+      "move-reach",
+      "panels",
+      "rest",
+      "sample",
+      "settings-pages",
+      "talk-compose",
+    ]);
+    expect(plan.duoParts).toEqual(["fold"]);
   });
   it("keeps today's rule for a change that edits no screen", () => {
     for (const commit of ["c6212e4851", "7ca44510bb", "e3be41f53", "cd98a3e86"]) {
@@ -826,15 +815,27 @@ describe("the approved phone-check cuts", () => {
     expect(requestedParts([path], reach).map(({ part }) => part)).toEqual(expected);
   });
 
-  it("keeps the owners of shared production files and refuses missing ownership", () => {
+  it("runs the core set for a shared production file and refuses missing ownership", () => {
     const shared = "ios/Infinitary/InfinitaryApp/PhoneStyle.swift";
     const file = readFileSync(shared, "utf8");
     expect(file.length).toBeGreaterThan(0);
     const reach = partReach([shared], "", [], () => undefined);
-    expect(requestedParts([shared], reach).map(({ part }) => part)).toEqual(
-      phoneFileOwners(shared),
-    );
     expect(phoneFileOwners(shared)).toEqual(PHONE_PARTS.map(({ name }) => name));
+    // The captain's approved set on DOP-535.
+    expect(
+      requestedParts([shared], reach)
+        .map(({ part }) => part)
+        .sort(),
+    ).toEqual([
+      "cards-form",
+      "cards-merge",
+      "cards-swipe",
+      "join-read",
+      "panels",
+      "settings-pages",
+      "talk-compose",
+      "task-files",
+    ]);
     // Removing an actual file's owner is precisely the missing-owner failure.
     const moved = shared.replace("PhoneStyle", "PhoneStyleMoved");
     expect(unownedPhoneFiles([shared, moved])).toEqual([moved]);
@@ -1141,8 +1142,29 @@ describe("INF-3379's recorded phone requests", () => {
       repeat: true,
       repeatTests: ["InfinitaryUITests/PhoneJourney/testKeyboardWaysOut"],
     });
-    // Ordinary coverage stays as broad as the shared files make it.
-    expect(parts.map(({ part }) => part)).toEqual(EVERY_PART);
+    // Only shared files reach these, outside the core set, so they wait for the full run.
+    const kept = parts.map(({ part }) => part);
+    expect(EVERY_PART.filter((part) => !kept.includes(part))).toEqual([
+      "task-updates-bottom",
+      "task-updates-middle",
+      "task-updates-finish",
+      "task-updates-start",
+      "task-updates-finish-middle",
+      "task-updates-open-done",
+      "task-updates-short",
+      "task-updates-finish-short",
+      "project-filter",
+      "project-filter-cards",
+      "tasks-rest",
+      "scene-drift",
+      "body-field",
+      "card-questions",
+      "panels-files",
+      "panels-folded",
+      "call",
+      "weak-link",
+      "sent-rows",
+    ]);
   });
 
   it("reads INF-1109's request from its merge point with main, not its older base", () => {

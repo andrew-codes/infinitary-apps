@@ -25,6 +25,7 @@ export const SIGNED_SECRET_SETTINGS = "signed-secret-settings" as ContractChange
 
 export const SIGNED_SECRET_UPKEEP = "signed-secret-upkeep" as ContractChangeName;
 export const LINUX_SEALED_SECRETS = "linux-sealed-secrets" as ContractChangeName;
+export const LINUX_TPM_ACCESS = "linux-tpm-access" as ContractChangeName;
 
 export const PAIRED_SECRET_COPY = "paired-secret-copy" as ContractChangeName;
 

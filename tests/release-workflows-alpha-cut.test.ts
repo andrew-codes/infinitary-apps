@@ -308,9 +308,10 @@ describe("an alpha with nothing new to build", () => {
     display_title?: string;
   };
   /**
-   * The gate step's own script, against GitHub's answers and the
-   * desktop-changes reading: `runs` are the rolling alphas main started,
-   * `requested` the release runs dispatched by hand.
+   * The gate step's own script, against GitHub's answers, the
+   * desktop-changes reading and the workflow files main changed since:
+   * `runs` are the rolling alphas main started, `requested` the release runs
+   * dispatched by hand.
    */
   const runGate = async (
     runs: Run[],
@@ -318,6 +319,7 @@ describe("an alpha with nothing new to build", () => {
     desktop: { previous: string | null; changed: string[] },
     paused = "",
     requested: Run[] = [],
+    moved: string[] = [],
   ) => {
     const script = gate?.with?.script;
     expect(typeof script).toBe("string");
@@ -334,9 +336,11 @@ describe("an alpha with nothing new to build", () => {
     const commands: string[][] = [];
     const reads: string[] = [];
     const childProcess = {
-      execFileSync: (_command: string, args: string[]) => {
+      execFileSync: (command: string, args: string[]) => {
         commands.push(args);
-        return JSON.stringify(desktop);
+        return command === "bash"
+          ? moved.map((path) => `${path}\n`).join("")
+          : JSON.stringify(desktop);
       },
     };
     const github = hookedClient({
@@ -454,7 +458,23 @@ describe("an alpha with nothing new to build", () => {
         "--source",
         "29ff10079a",
       ],
+      [`${root}/scripts/workflow-files-moved.sh`, "29ff10079a"],
     ]);
+  });
+
+  // Alpha run 52354145963 was built and signed, then refused its tag: main's workflow files had changed.
+  it("ends green when main's workflow files changed since its source, naming them", async () => {
+    const moved = [".github/workflows/ci.yml", ".github/workflows/release.yml"];
+    const behind = await runGate(
+      [],
+      {},
+      { previous: "0.6.2-alpha.81", changed: ["src/main/app.ts"] },
+      "",
+      [],
+      moved,
+    );
+    expect(behind.skip).toBe("true");
+    for (const named of ["29ff10079a", ...moved]) expect(behind.summary).toContain(named);
   });
 
   /**
@@ -531,7 +551,10 @@ describe("an alpha with nothing new to build", () => {
       expect(jobs[511][0]?.name).toBe("Requested alpha rehearsal · Select source and version");
       expect(result.skip).toBe("false");
       expect(result.reads).toEqual(["release.yml"]);
-      expect(result.commands).toHaveLength(1);
+      expect(result.commands.map(([script]) => script)).toEqual([
+        `${root}/scripts/release-notes.ts`,
+        `${root}/scripts/workflow-files-moved.sh`,
+      ]);
     });
   });
 
@@ -669,7 +692,7 @@ describe("a release the gate did not skip publishes, or fails", () => {
   const named = ({ ref, outputs }: (typeof runs)[number]) => JSON.stringify({ ref, ...outputs });
 
   const last = releaseJobs.published as ReleaseJob;
-  /** How the last job's one step ends in a run whose publication's result is `publish`, run as Actions runs it. */
+  /** How the published job's one step ends in a run whose publication's result is `publish`, run as Actions runs it. */
   const lastStep = (publish: string) => {
     const [step] = last.steps ?? [];
     const env = Object.fromEntries(
@@ -739,12 +762,16 @@ describe("a release the gate did not skip publishes, or fails", () => {
   // Formal verification, a bounded check: each of the 64 runs, with each job it
   // starts in turn failed, failed while another job skipped the publication, or
   // stopped by the watch after a job inside it failed.
-  it("never starts its last job once a job failed or the watch stopped the cut", () => {
+  it("never starts its published job once a job failed or the watch stopped the cut", () => {
     let tried = 0;
     for (const run of runs) {
       const passing = jobResults(run.outputs, run.ref, ends);
+      // The second look's report waits for the published job, so its end never reaches it.
       const started = Object.keys(passing).filter(
-        (id) => id !== "resolve" && passing[id] !== "skipped",
+        (id) =>
+          id !== "resolve" &&
+          passing[id] !== "skipped" &&
+          ![releaseJobs[id]?.needs ?? []].flat().includes("published"),
       );
       for (const id of started) {
         const faults: Record<string, Record<string, string>> = {
@@ -863,7 +890,7 @@ describe("a release the gate did not skip publishes, or fails", () => {
     },
   };
   /**
-   * Whether the last job starts after a run whose jobs ended as `jobs` says. A
+   * Whether the published job starts after a run whose jobs ended as `jobs` says. A
    * job the run did not have yet, such as the live catalog check in the three
    * earlier runs, reads no result.
    */
@@ -899,7 +926,7 @@ describe("a release the gate did not skip publishes, or fails", () => {
     expect(startsAfter(recorded["alpha.248"])).toBe(false);
   });
 
-  it("skips its last job on a run like alpha.253, whose watch stopped the cut after a Linux package check failed", () => {
+  it("skips its published job on a run like alpha.253, whose watch stopped the cut after a Linux package check failed", () => {
     // GitHub may read a called workflow as cancelled once the stops cancelled its other
     // jobs, though a job inside it failed.
     for (const linux of ["failure", "cancelled"])

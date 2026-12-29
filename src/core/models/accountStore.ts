@@ -145,6 +145,23 @@ export type AccountStore = {
   readStale: (gapMs: number) => Promise<void>;
 };
 
+/**
+ * A checked answer with the models the board marks new for its account's
+ * provider (`AccountStoreOptions.newModels`), on whichever computer the
+ * account is: a computer that runs work keeps no board, so the home adds
+ * them to its answer. Any other answer, or one with no board or provider
+ * to ask, is left as it is.
+ */
+export async function withNewModels(
+  check: ModelCheck,
+  providerId: string | undefined,
+  newModels: ((providerId: string) => Promise<ModelCheckList["newModels"]>) | undefined,
+): Promise<ModelCheck> {
+  if (check.outcome !== "checked" || !newModels || !providerId) return check;
+  const found = await newModels(providerId).catch(() => undefined);
+  return found ? { ...check, list: { ...check.list, newModels: found } } : check;
+}
+
 export function createAccountStore(
   paths: Pick<AppPaths, "accountsDir">,
   options: AccountStoreOptions,
@@ -365,9 +382,7 @@ export function createAccountStore(
   const checkAccount = async (accountId: string): Promise<ModelCheck> => {
     const check = await (routeCheck ? routeCheck(accountId, readCheck) : readCheck(accountId));
     const providerId = vault.list().find((entry) => entry.id === accountId)?.providerId;
-    if (check.outcome !== "checked" || !newModels || !providerId) return check;
-    const found = await newModels(providerId).catch(() => undefined);
-    return found ? { ...check, list: { ...check.list, newModels: found } } : check;
+    return withNewModels(check, providerId, newModels);
   };
   const readStale = async (gapMs: number): Promise<void> => {
     const at = now();

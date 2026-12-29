@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "kept-disk-recheck-thread",
+      "kind": "fix",
+      "area": "other",
+      "title": "Infinitary left running on an ARM64 Linux computer stops crashing from its disk checks",
+      "body": "At rest, Infinitary checks its folders' disks every 30 seconds. On ARM64 Linux each check left a little memory bookkeeping behind, until days later the system's limit stopped the app. These checks now leave none behind.",
+      "noPicture": "This fixes background stability on Linux; nothing on screen changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

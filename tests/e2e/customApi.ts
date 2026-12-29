@@ -2,6 +2,10 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { type CustomNetworkMode, customNetworkLabel } from "@shared/customApi";
 import { CUSTOM_EXCEPTION_WORDS } from "../../src/renderer/src/accounts/customApiFailures";
 
+// A journey takes this label from here: an import of its own would count it toward the cap on
+// the journeys an edit under `src/shared/customApi.ts` requests (`JOURNEY_SELECTION_CAP`).
+export { customNetworkLabel };
+
 /**
  * The custom API dialog as a person works it, wherever it opened: Add from
  * Intelligence or first setup, or Edit from a connection's block. The one

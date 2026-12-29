@@ -18,6 +18,8 @@ export type PriorityNoticeFacts = {
    * turn: the notice may go again, but its words are never rewritten.
    */
   read?: true;
+  /** The turn that reads this may go on with work an earlier one was cut in (`carriesWorkOn`). */
+  carriesOn?: true;
 };
 
 // i18n-exempt: served to the crewmate's model, never shown to a person
@@ -131,8 +133,15 @@ export function dropOlderNotices(
 function fold(inbox: NoticeLane, unread: readonly NoticeRow[], now: number): boolean {
   const [first, ...later] = unread;
   if (!first) return false;
-  const { from, to } = first.facts;
-  const body = { facts: { kind: "task-priority-changed" as const, from, to: now } };
+  const { from, to, carriesOn } = first.facts;
+  const body = {
+    facts: {
+      kind: "task-priority-changed" as const,
+      from,
+      to: now,
+      ...(carriesOn ? { carriesOn } : {}),
+    },
+  };
   if (from === now) {
     // A held lane's rows carry its hold (`InboxStore.holdStuck`): one that
     // went would end the hold unanswered, so it stays until the lane goes on.

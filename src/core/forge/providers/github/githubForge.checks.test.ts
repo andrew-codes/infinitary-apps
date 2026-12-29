@@ -515,8 +515,11 @@ describe("GitHubForge", () => {
       conclusion,
       suite: suite * 10,
     });
+    // This version's own list; what the newest other version ran is another read.
     const actionsReads = () =>
-      seen.filter((request) => request.url.startsWith("/repos/octo/meter/actions/runs")).length;
+      seen.filter((request) =>
+        request.url.startsWith("/repos/octo/meter/actions/runs?head_sha=feedbeef"),
+      ).length;
 
     // Read the workflow list once even without a cancellation: waiting jobs
     // may not have created checks yet.
@@ -533,7 +536,9 @@ describe("GitHubForge", () => {
       overall: "green",
       items: [{ name: "linux-checks", state: "success" }],
     });
-    expect(seen.at(-1)?.url).toBe("/repos/octo/meter/actions/runs?head_sha=feedbeef&per_page=100");
+    expect(seen.map(({ url }) => url)).toContain(
+      "/repos/octo/meter/actions/runs?head_sha=feedbeef&per_page=100",
+    );
 
     // The later run's own check decides, whatever it reads.
     checks = [check(41, "cancelled"), check(42, null, "in_progress")];

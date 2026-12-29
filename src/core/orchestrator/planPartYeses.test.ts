@@ -57,7 +57,11 @@ describe("a yes on a plan", () => {
       const record = h.tasks.get(id);
       if (!record) throw new Error(`no part ${id}`);
       expect(
-        alreadyAllowedWords(alreadyAllowed(h.tasks, record), "crewmate", "github_write"),
+        alreadyAllowedWords(
+          alreadyAllowed(h.tasks, record),
+          "crewmate",
+          "infinitary-forge-axi write",
+        ),
       ).toContain(
         `- The captain's yes on ${planKey} "Plan the Gemini sign-in", whose approved plan filed this task (${CARD}): "${WORDS}". What it covers, as its card said it: "${COVERS}".`,
       );

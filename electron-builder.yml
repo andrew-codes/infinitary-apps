@@ -93,7 +93,7 @@ extraResources:
     to: licenses/pdfjs-LICENSE.txt
   - from: vendor/load-bin
     to: load-bin
-    filter: [infinitary-load-supervisor, infinitary-fseventsd-restart]
+    filter: [infinitary-load-supervisor, infinitary-fseventsd-restart, infinitary-folder-watch, infinitary-keeper]
   # The speech detector a call uses to close a quiet session and reopen it
   # on speech (docs/live-voice.md, "A quiet call"), with its MIT license.
   - from: resources/silero-vad
@@ -144,6 +144,14 @@ extraResources:
   # it ships here, outside the archive, with its links and executable mode.
   - from: resources/axi-bin
     to: axi-bin
+  # The container driver's exec face and the helpers it passes inside
+  # (docs/worker-environments.md): a shell reads them by path, so they ship
+  # outside the archive.
+  - from: worker-environments
+    to: worker-environments
+    filter:
+      - drivers/container/exec.sh
+      - helpers/*
 
 mac:
   minimumSystemVersion: "12.0"
@@ -212,13 +220,20 @@ mac:
   entitlements: packaging/entitlements.plist
   entitlementsInherit: packaging/entitlements.plist
   # The sentence macOS shows when it first asks for the microphone
-  # (docs/composer.md, "Voice"). macOS asks once, for dictation or a call,
-  # whichever comes first, so the sentence names both: a call sends speech
-  # to the live voice model the person picked (docs/live-voice.md).
+  # (docs/composer.md, "Voice"). macOS asks once, for dictation, a call
+  # or a card, whichever comes first, so the sentence names all three: a call
+  # sends speech to the live voice model the person picked
+  # (docs/live-voice.md), and a card gets it only after Allow
+  # (docs/live-prototype-security.md, "Camera and microphone").
   # electron-builder.dev.yml's own extendInfo merges over this one, so the
   # local app carries it too, as it does the local network's below.
   extendInfo:
-    NSMicrophoneUsageDescription: Infinitary hears you only while you dictate or are on a call with your first mate. Dictation turns what you say into text on this computer, and a call sends it to the live voice model you picked. Infinitary never keeps the sound.
+    NSMicrophoneUsageDescription: Infinitary hears you only while you dictate, are on a call with your first mate, or let a card use the microphone. Dictation turns what you say into text on this computer, a call sends it to the live voice model you picked, and a card sends what it hears only when you press something in it. Infinitary never keeps the sound.
+    # The sentence macOS shows when it asks for the camera, once: at the first
+    # Allow on a card that wants it, or as a site a person allowed in the crew's
+    # browser opens it (docs/live-prototype-security.md,
+    # "Camera and microphone"). The camera entitlement lets it ask.
+    NSCameraUsageDescription: Infinitary uses the camera only for a card or a website you allow. A card gets the picture on this computer, only while it is open in front of you, and sends what it sees only when you press something in it. A website you allow in your crew's browser gets the picture itself. Infinitary never keeps the picture.
     # The sentence macOS shows if it asks about the local network
     # (docs/devices.md, "Macs nearby"). It adds no permission: listing Macs
     # nearby needs no entitlement and no Bonjour service list on macOS.

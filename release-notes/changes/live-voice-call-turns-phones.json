@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "live-voice-call-turns-phones",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Your words stay in one place on a call from your phone",
+      "body": "On a call with your first mate from an iPhone, iPad or Android device, a bubble now opens the moment you speak and your words stay in it until the answer. Words show dim until they are sent, and anything you add joins the same bubble. The first mate's own words appear as your phone plays them and stop where you cut in. A card you answer by voice stands under the words that asked for it.",
+      "picture": {
+        "dark": "live-voice-call-turns-phones-dark.webp",
+        "light": "live-voice-call-turns-phones-light.webp",
+        "alt": "A call on a phone: one bubble holds the words said so far, with the newest in dim ink, over the first mate's Working line"
+      },
+      "noDocsSite": "The first mate page's part on calls says how to start, mute and end one from a phone; how its words draw while you talk needs no step from a person.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

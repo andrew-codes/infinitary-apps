@@ -78,7 +78,7 @@ describe("CrewSupervisor", () => {
     ]);
     expect(settle.actions.find((action) => action.id === "merge")?.default).toBe(true);
     expect(settle.actions.find((action) => action.id === "discard")?.danger).toBe(true);
-    // #1316: only the host's Discard asks inline, independently of the first mate's settle permission.
+    // #1316: the Discard beside Merge asks inline, independently of the first mate's settle permission.
     expect(
       settle.actions.filter((action) => action.confirmDiscard).map((action) => action.id),
     ).toEqual(["discard"]);
@@ -394,7 +394,7 @@ describe("a crewmate's own completion card clears the standing CI gate first", (
     );
     await expect(refused).rejects.toThrow(/no open pull request was found/);
     await expect(refused).rejects.toThrow(
-      "The captain's reply in your card's thread is still unanswered: answer it now with reply",
+      "The captain's reply in your card's thread is still unanswered: answer it now with infinitary-card-axi reply",
     );
     specs[0]?.onReply?.({
       cardId: card.id,
@@ -535,10 +535,10 @@ describe("a crewmate's own completion card clears the standing CI gate first", (
         // INF-961: the refusal names the way to a story at the pushed version,
         // which a pull request's host republishes on its own (INF-2509); INF-2744 calls it the merge card.
         destination === "local"
-          ? "Use presentation on the merge card so it shows the current committed story, not a second account of the change. This task's newest story is revision 1. After another commit, prepare a new story with prepare_change, then show its revision as presentation; local-only work skips open_change."
+          ? "Use presentation on the merge card so it shows the current committed story, not a second account of the change. This task's newest story is revision 1. After another commit, prepare a new story with infinitary-change-axi prepare, then show its revision as presentation; local-only work skips infinitary-change-axi open."
           : destination === "hosted"
             ? "Use presentation on the merge card so it shows the current published story, not a second account of the change. This task's newest story is revision 1. After a push since the story was published, show the same revision as presentation: the app republishes it at the pushed version. Prepare and publish a new revision only when what the story says changed."
-            : "Use presentation on the merge card so it shows the current published story, not a second account of the change. This task's newest story is revision 1. After a push since the story was published, prepare a new story revision at the pushed version with prepare_change and publish it with open_change, then show the merge card with the revision prepare_change returns as presentation.",
+            : "Use presentation on the merge card so it shows the current published story, not a second account of the change. This task's newest story is revision 1. After a push since the story was published, prepare a new story revision at the pushed version with infinitary-change-axi prepare and publish it with infinitary-change-axi open, then show the merge card with the revision infinitary-change-axi prepare returns as presentation.",
       );
       const id = await specs[0]?.onCard?.({
         title: "Ignored duplicate title",

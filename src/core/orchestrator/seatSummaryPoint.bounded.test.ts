@@ -6,7 +6,8 @@ import { SeatSummaryPoint } from "./seatSummaryPoint";
 /**
  * INF-17701's approved plan, the rule to check in every order of events: "The
  * point is set again after each summary and never makes an open conversation
- * summarize sooner", and "no reload can cause summary after summary".
+ * summarize sooner", and "no reload can cause summary after summary". And
+ * INF-18587's: a late turn's cut "is no new start for the summary point".
  *
  * A bounded check: every order of up to BOUND events after a first turn, run
  * on the real `SeatSummaryPoint` over the real settings. `size` is what the
@@ -28,6 +29,7 @@ const EVENTS = [
   "turn-30000",
   "turn-120000",
   "new-conversation",
+  "late-cut",
 ] as const;
 type Event = (typeof EVENTS)[number];
 
@@ -92,6 +94,13 @@ it("sets the point again after each summary and lowers it on no open conversatio
         const kept = prompt();
         if (kept < given) faults.push(`${order.slice(0, at + 1)}: ${given} fell to ${kept}`);
         size += RELOADS[0];
+        wholeContext(size);
+      } else if (event === "late-cut") {
+        // Another id and a complete state, over a conversation half as long.
+        conversations += 1;
+        point.carried(conversation());
+        point.opened(conversation(), true);
+        size = Math.round(size / 2) + RELOADS[0];
         wholeContext(size);
       } else {
         size += Number(event.slice("turn-".length));

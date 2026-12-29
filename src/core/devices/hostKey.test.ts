@@ -1,4 +1,4 @@
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type LookupFunction, type Server } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -184,6 +184,27 @@ describe("reading a computer's SSH key", () => {
       const started = Date.now();
       expect(await readOwnHostKey("127.0.0.1", server.port)).toMatchObject({ type, publicKey });
       expect(Date.now() - started).toBeLessThan(15_000);
+    },
+  );
+  // The system ssh's known-hosts files sit in the temporary folder, which on a Windows PC is under
+  // the person's own folder, and a person's name often holds a space.
+  it.runIf(SSH_SERVER_AVAILABLE)(
+    "on Windows, reads the key with the system ssh where the temporary folder's path holds a space",
+    { timeout: 30_000 },
+    async () => {
+      on.platform = "win32";
+      const server = await startSshServer();
+      sshServers.push(server);
+      server.knownHosts("known");
+      const [, type, publicKey] = readFileSync(server.knownHostsFile, "utf8").trim().split(/\s+/);
+      const spaced = join(scratchDir("infinitary-host-key-temp-"), "Jane Doe");
+      mkdirSync(spaced);
+      vi.stubEnv("TMPDIR", spaced);
+      try {
+        expect(await readOwnHostKey("127.0.0.1", server.port)).toMatchObject({ type, publicKey });
+      } finally {
+        vi.unstubAllEnvs();
+      }
     },
   );
   // The refusal words stay those the port probe gives: the system ssh alone tells neither case.

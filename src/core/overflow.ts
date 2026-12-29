@@ -10,6 +10,7 @@ import {
   stripControlChars,
 } from "@shared/attachments";
 import { cutText, cutTextEnd } from "@shared/textCut";
+import { removePastRefusals } from "./removePastRefusals";
 
 /**
  * The shared message-length ceiling (captain decision, 2026-09-04, following
@@ -99,6 +100,9 @@ export function appendOverflow(file: string, chunk: string): void {
   appendFileSync(file, chunk, { encoding: "utf8", mode: 0o600 });
 }
 
+/** What a text the captain pasted or dropped is named by, whose message names it by its sha256 too. */
+export const PASTED_TEXT_TAG = "pasted-text";
+
 /** What a long command output's file is named by, before its job's id. */
 export const JOB_OUTPUT_TAG = "job-output";
 
@@ -137,10 +141,7 @@ export async function removeOverflowFiles(): Promise<unknown[]> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") refusals.push(error);
   }
-  for (const name of names)
-    await rm(join(dir, name), { recursive: true, force: true }).catch((error: unknown) =>
-      refusals.push(error),
-    );
+  for (const name of names) refusals.push(...(await removePastRefusals(join(dir, name))));
   return refusals;
 }
 
@@ -258,7 +259,7 @@ export function withPastedFiles(
     text,
     ...files.map((file) => {
       const name = file.name ? safeDisplayName(file.name) : "";
-      const capped = capWithOverflow(file.text, "pasted-text", {
+      const capped = capWithOverflow(file.text, PASTED_TEXT_TAG, {
         limit: preview,
         force: true,
         onFile: (path) =>

@@ -8,7 +8,12 @@ There is no command ladder, fallback command, or wait for a busy store.
 ## The step
 
 The step is the client’s own plan-usage read (`askClaudeUsage`, `src/core/claude/claudeUsageRead.ts`).
-Infinitary starts the installed client idle in the account’s own folder, the way the model list read does (`src/core/claude/claudeIdleQuery.ts`): an input stream that never yields, so no model turn starts and no allowance is spent, the person’s own Claude settings and connectors left out, and no ambient key.
+Infinitary starts the installed client idle in the account’s own folder,
+the way the model list read does (`src/core/claude/claudeIdleQuery.ts`):
+an input stream that never yields,
+so no model turn starts and no allowance is spent,
+the person’s own Claude settings and connectors left out but for their proxy and certificate authority ([Claude client](claude-client.md)),
+and no ambient key.
 It sends the SDK’s `get_usage` control request once; the client refreshes its saved sign-in before it sends that read, and again once after a 401, through its own sign-in code.
 A time limit (`USAGE_READ_TIMEOUT_MS`) bounds the step, and the session is closed on every path: an answer, a refusal, a failure and the time limit.
 `claude auth status --json` is not the step: it reads the saved sign-in and renews nothing.

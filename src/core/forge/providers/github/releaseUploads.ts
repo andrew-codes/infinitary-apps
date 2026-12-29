@@ -56,7 +56,7 @@ export class GitHubReleaseUploads {
       .map((part) => decodeURIComponent(part))
       .join("/")
       .replace(/\/+$/, "");
-    if (!RELEASE_ASSET.test(rest)) {
+    if (route.repositoryId !== undefined || !RELEASE_ASSET.test(rest)) {
       throw new ForgeError(
         "refused",
         "A release file goes to the release's upload address, /repos/{owner}/{repo}/releases/{id}/assets, not this path.",
@@ -122,11 +122,14 @@ export class GitHubReleaseUploads {
     return pathname === "" || pathname === "/" ? "" : pathname;
   }
 
+  /** The stand-in's base when this forge was pointed at one, else undefined. */
+  standIn(): string | undefined {
+    return this.env.base === this.env.canonicalBase() ? undefined : this.env.base;
+  }
+
   /** github.com's upload host, or the stand-in when this forge was pointed at one. */
   uploadOrigin(): string {
-    const canonical = this.env.canonicalBase();
-    if (this.env.base !== canonical) return this.env.base;
-    return githubUploadOrigin(this.env.host ?? GITHUB_COM);
+    return this.standIn() ?? githubUploadOrigin(this.env.host ?? GITHUB_COM);
   }
 
   /** Stream the file to the upload origin. Redirects are never followed; the answer stays bounded. */

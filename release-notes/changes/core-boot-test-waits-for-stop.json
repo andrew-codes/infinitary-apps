@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "core-boot-test-waits-for-stop",
+      "reason": "Test only: four core test files now wait for each core they start to finish stopping before its folder is removed, so a Mac run no longer fails on a file the stop was still writing. Nothing in the app changes."
+    }
+  ]
+}

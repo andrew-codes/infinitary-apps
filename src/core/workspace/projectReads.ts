@@ -29,7 +29,8 @@ export const SEARCH_SKIPPED_FOLDERS: readonly string[] = [".git", "node_modules"
 /** A read the folder's bounds or the file refuse; its words say what to do instead. */
 export class ProjectReadRefusal extends Error {}
 
-function inside(root: string, real: string): boolean {
+/** Whether `real` is `root` or beneath it, both already at their real location. */
+export function inside(root: string, real: string): boolean {
   return real === root || real.startsWith(root.endsWith(sep) ? root : root + sep);
 }
 

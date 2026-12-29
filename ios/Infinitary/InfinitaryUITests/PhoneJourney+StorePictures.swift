@@ -111,7 +111,7 @@ extension PhoneJourney {
 
     /// The wide layout's sidebar choice, as an iPad on its side shows it beside the stage.
     private func side(_ name: String) {
-        let choice = phoneSidebar(app).buttons[name]
+        let choice = phoneSidebarRail(name, in: phoneSidebar(app))
         XCTAssertTrue(choice.waitForPresence(timeout: 10), app.debugDescription)
         tapOnPhone(choice)
     }

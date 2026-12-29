@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "panel-save-during-rebuild",
+      "kind": "fix",
+      "title": "A panel you save while it is being rebuilt shows your save",
+      "body": "A change saved to one of your own panels just as Infinitary finished rebuilding it could stay unseen, so the panel kept its earlier version until you saved again. Infinitary now notices that save and rebuilds the panel once more.",
+      "area": "other",
+      "noPicture": "The panel looks as its saved files say; only a save that was missed before now shows.",
+      "noDocsSite": "The docs site does not describe when a panel is rebuilt after a save.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

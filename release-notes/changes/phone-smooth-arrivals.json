@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "phone-smooth-arrivals",
+      "kind": "improvement",
+      "area": "cards",
+      "title": "Your phone stays smooth when something new arrives",
+      "body": "On your iPhone, iPad and Android phone, a new card, message or task update no longer draws the card you are looking at again, so scrolling and swiping stay smooth while your crew works.",
+      "noPicture": "This changes how smoothly the apps move, which a still picture cannot show.",
+      "noDocsSite": "No docs site page describes how the phone apps draw or how fast; only their smoothness changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

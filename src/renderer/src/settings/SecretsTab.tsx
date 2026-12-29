@@ -39,6 +39,7 @@ import {
 } from "react";
 import { useCommandKeys } from "../app/keyHints";
 import {
+  openCustomApis,
   openDecisionModels,
   openIntegrations,
   openLiveVoiceKey,
@@ -1063,13 +1064,15 @@ const KEPT_FOR: Record<SecretConsumer, { note: () => string; open: () => void }>
   "web-search": { note: m.settingsSecretsKeptWebSearch, open: openWebSearchServices },
   "decision-models": { note: m.settingsSecretsKeptDecisionModels, open: openDecisionModels },
   "live-voice": { note: m.settingsSecretsKeptLiveVoice, open: openLiveVoiceKey },
+  "custom-api": { note: m.settingsSecretsKeptCustomApi, open: openCustomApis },
 };
 
 /**
- * A reporting connection's header, a search service's key or a decision
- * model's key (docs/secrets.md, "App sign-ins"): saving the connection,
- * adding the service or turning the model on with its key in Settings →
- * Intelligence was the consent, and it is changed or removed there.
+ * A reporting connection's header, a search service's key, a decision
+ * model's key or a custom API's key given from Secrets (docs/secrets.md,
+ * "App sign-ins"): saving the connection, adding the service, turning the
+ * model on with its key in Settings → Intelligence or pressing Allow on the
+ * give's card was the consent, and it is changed or removed there.
  */
 function KeptForConnection({ consumer }: { consumer: SecretConsumer }) {
   const kept = KEPT_FOR[consumer];

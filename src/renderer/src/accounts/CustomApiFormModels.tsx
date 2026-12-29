@@ -52,7 +52,10 @@ export type FormModel = {
   providerName?: string;
   prices?: PriceText;
 };
-export type RowError = { text: string; at: "id" | "sizes" | "model" | "price" | "reasoning" };
+export type RowError = {
+  text: string;
+  at: "id" | "sizes" | "model" | "price" | "reasoning" | "cache";
+};
 
 const ROW_DOT: Record<RowState | "none", { tone: StatusDotTone; readonly label: string }> = {
   none: {
@@ -268,6 +271,7 @@ export function CustomApiFormModels({
                       profiles={profiles}
                       protocol={protocol}
                       locked={locked}
+                      refused={rowError?.at === "cache" ? rowError.text : undefined}
                       onChange={(cacheRetention) => changeModel(model.uiId, { cacheRetention })}
                     />
                     <CustomReasoningRefused
@@ -308,7 +312,7 @@ export function CustomApiFormModels({
                       onChange={(change) => describeModel(model.uiId, change)}
                     />
                   </fieldset>
-                  {rowError && rowError.at !== "reasoning" && (
+                  {rowError && rowError.at !== "reasoning" && rowError.at !== "cache" && (
                     <p role="alert" className="fm-custom-field-error fm-custom-row-error">
                       {rowError.text}
                     </p>

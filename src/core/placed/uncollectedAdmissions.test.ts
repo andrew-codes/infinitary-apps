@@ -201,6 +201,7 @@ describe("every order of events up to the bound", () => {
         if (event === "tick") f.clock.now += UNCOLLECTED_MS;
         if (event === "restart") {
           line.dispose();
+          await line.written();
           line = f.open();
           if (before?.state === "running" && !told) restored = true;
         }
@@ -230,7 +231,10 @@ describe("every order of events up to the bound", () => {
         }
         before = run;
       }
-      for (const opened of lines.splice(0)) opened.dispose();
+      for (const opened of lines.splice(0)) {
+        opened.dispose();
+        await opened.written();
+      }
     }
     // Each rule was reached, not passed by nothing happening.
     expect(seen.lapses).toBeGreaterThan(0);

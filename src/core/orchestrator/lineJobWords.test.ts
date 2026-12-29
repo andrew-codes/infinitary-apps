@@ -7,6 +7,7 @@ import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { ComputerLoads } from "../placed/computerLoads";
 import { LoadLine } from "../placed/loadLine";
 import { processesFromPs } from "../placed/processResources";
+import { JOB_ASK_MS } from "./jobBound";
 
 fakeCrewTimersEachTest();
 
@@ -102,6 +103,10 @@ describe("a heavy run's words while it waits in its line (#516)", () => {
       const crewStatus = h.supervisor.facts.crewStatus(ours)[0];
       const asked = h.crewmate.promptCalls.length;
       await endTurn(h.crewmate, ours, "Looked at it.");
+      clock.now += JOB_ASK_MS;
+      fresh();
+      h.supervisor.watch.reconcileIdle(clock.now);
+      await settle();
       const ask = h.crewmate.promptCalls.slice(asked).join("\n");
       return { claim, reminder, ask, crewStatus };
     } finally {
@@ -117,7 +122,7 @@ describe("a heavy run's words while it waits in its line (#516)", () => {
       'The time this task was waiting for has come (the dependency install). Your background job 5d1e9c07 has not started yet: its heavy run "infinitary-load-axi run --processors 4 --memory-mib 12288 -- pnpm install" has waited 3m in this computer\'s heavy-run line, with no runs ahead, and starts once the computer has room for the processors and memory it declared. If you no longer need it, stop it with `infinitary-load-axi cancel 5d1e9c07` and say so; otherwise report again with check_back for your next look. Carry on from where you stopped.',
     );
     expect(ask).toContain(
-      'Your turn ended while your background job has not started yet: its heavy run "infinitary-load-axi run --processors 4 --memory-mib 12288 -- pnpm install" has waited 3m in this computer\'s heavy-run line, with no runs ahead, and starts once the computer has room for the processors and memory it declared. Nothing tells you when it starts. Report again with check_back',
+      'Your turn ended while your background job has not started yet: its heavy run "infinitary-load-axi run --processors 4 --memory-mib 12288 -- pnpm install" has waited 18m in this computer\'s heavy-run line, with no runs ahead, and starts once the computer has room for the processors and memory it declared. Nothing tells you when it starts. Report again with check_back',
     );
     expect(crewStatus?.job).toBe(
       "waiting in line 3m: infinitary-load-axi run --processors 4 --memory-mib 12288 -- pnpm install",
@@ -131,7 +136,7 @@ describe("a heavy run's words while it waits in its line (#516)", () => {
       'The time this task was waiting for has come (the dependency install). Your background job 5d1e9c07 is still running after 3m: "infinitary-load-axi run --processors 4 --memory-mib 12288 -- pnpm install". Read its output so far: if it is stuck or waiting on something that will not come, stop it with `infinitary-load-axi cancel 5d1e9c07` and say so; if it is still making progress, report again with check_back for your next look. Carry on from where you stopped.',
     );
     expect(ask).toContain(
-      'Your turn ended while your background job is still running after 3m: "infinitary-load-axi run --processors 4 --memory-mib 12288 -- pnpm install". Nothing tells you if it stalls until it ends or runs for 2h.',
+      'Your turn ended while your background job is still running after 18m: "infinitary-load-axi run --processors 4 --memory-mib 12288 -- pnpm install". Nothing tells you if it stalls until it ends or runs for 2h.',
     );
     expect(crewStatus?.job).toBe(
       "running 3m: infinitary-load-axi run --processors 4 --memory-mib 12288 -- pnpm install",

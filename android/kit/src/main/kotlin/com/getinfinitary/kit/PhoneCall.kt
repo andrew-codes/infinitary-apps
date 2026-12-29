@@ -3,6 +3,7 @@ package com.getinfinitary.kit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,12 +24,14 @@ sealed interface PhoneCallLive {
     data object Connecting : PhoneCallLive
     data object Live : PhoneCallLive
     data class Ended(val reason: String?) : PhoneCallLive
-    /** A piece of the first mate's speech: 24 kHz 16-bit mono. */
-    class Audio(val pcm: ByteArray) : PhoneCallLive
+    /** A piece of the first mate's speech: 24 kHz 16-bit mono, and the reply it belongs to (`call-turns`). */
+    class Audio(val pcm: ByteArray, val reply: String? = null) : PhoneCallLive
     /** The captain talked over it: what is queued is dropped. */
     data object Cut : PhoneCallLive
     data class Heard(val text: String) : PhoneCallLive
     data class Said(val text: String) : PhoneCallLive
+    /** One exchange of the call as it now stands, whole (`call-turns`). */
+    data class Turn(val turn: PhoneCallTurn) : PhoneCallLive
     /** Requests the call started that have no result yet. */
     data class Working(val open: Int) : PhoneCallLive
     /** A move the voice made on the phone's cards, which the phone runs and answers (`call-voice-moves`). */
@@ -50,7 +53,8 @@ sealed interface PhoneCallLive {
                     "ended" -> Ended(payload["ended"].text)
                     else -> null
                 }
-                "audio" -> payload["pcm"].text?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }?.let(::Audio)
+                "audio" -> payload["pcm"].text?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }?.let { Audio(it, payload["reply"].text) }
+                "turn" -> PhoneCallTurn.read(payload["turn"])?.let(::Turn)
                 "cut" -> Cut
                 "words" -> payload["text"].text?.let { text ->
                     when (payload["who"].text) {
@@ -61,7 +65,7 @@ sealed interface PhoneCallLive {
                 }
                 "working" -> payload["open"].whole?.let(::Working)
                 "move" -> payload["moveId"].text?.let { id ->
-                    payload["move"].text?.let { Move(PhoneVoiceMove(id, it, payload["card"].text)) }
+                    payload["move"].text?.let { Move(PhoneVoiceMove(id, it, payload["card"].text, payload["cardId"].text)) }
                 }
                 "armed" -> Armed(payload["cardId"].text?.let { card -> payload["actionId"].text?.let { PhoneCallArmed(card, it) } })
                 else -> null
@@ -73,9 +77,10 @@ sealed interface PhoneCallLive {
 
 /**
  * A move a call's voice made on the phone's cards (docs/live-voice.md, "From a phone"): one of the window's card commands
- * by its id, such as `cards.next`, and for `cards.go-to` the title words the captain said.
+ * by its id, such as `cards.next`, and for `cards.go-to` the card the voice picked from the cards list, by its id
+ * (`call-voice-card-ids`) and its exact title.
  */
-data class PhoneVoiceMove(val id: String, val move: String, val card: String? = null)
+data class PhoneVoiceMove(val id: String, val move: String, val card: String? = null, val cardId: String? = null)
 
 /**
  * What the phone's run of a voice move came to: it ran, with the card in front once it had and, for a card it brought
@@ -102,23 +107,19 @@ sealed interface PhoneVoiceMoved {
 /** The button a call's voice got ready on a card, which waits for the captain's yes to its read-back. */
 data class PhoneCallArmed(val card: String, val action: String)
 
-/** The title words a voice's Go to a card is matched by, as the window matches them (`goToCard`, `src/renderer/src/call/voiceMove.ts`). */
+/** The card a voice's Go to a card names, as the window finds it (`goToCard`, `src/renderer/src/call/voiceMove.ts`). */
 object PhoneVoiceMoves {
-    /** The card whose title holds most of the spoken words, each the start of a title word; the first wins a tie, and none when no word is found. */
-    fun goTo(spoken: String, cards: List<Pair<String, String>>): String? {
-        val said = words(spoken)
-        var best: Pair<String, Int>? = null
-        for ((id, title) in cards) {
-            val titleWords = words(title)
-            val score = said.count { word -> titleWords.any { it.startsWith(word) } }
-            if (score > (best?.second ?: 0)) best = id to score
-        }
-        return best?.first
+    /**
+     * The card with the move's id, or from a home that sends no id the card whose title is the move's title, whatever
+     * its case; none when no card is either, so nothing moves.
+     */
+    fun goTo(move: PhoneVoiceMove, cards: List<Pair<String, String>>): String? {
+        move.cardId?.let { id -> return cards.firstOrNull { it.first == id }?.first }
+        val title = move.card?.let(::folded)?.takeIf { it.isNotEmpty() } ?: return null
+        return cards.firstOrNull { folded(it.second) == title }?.first
     }
 
-    /** Lowercase runs of letters and digits of any script. */
-    fun words(text: String): List<String> =
-        Regex("[\\p{L}\\p{N}]+").findAll(text.lowercase()).map { it.value }.toList()
+    private fun folded(text: String): String = text.trim().lowercase()
 }
 
 /**
@@ -161,7 +162,10 @@ interface PhoneCallAudio {
      * voice plays once the sound opens and again on each change.
      */
     suspend fun start(hear: (FloatArray) -> Unit, lost: () -> Unit, played: (PhoneCallOutput) -> Unit)
-    fun play(pcm: ByteArray)
+    /** Plays a piece of speech; `reply` names the reply it belongs to, whose words follow its sound. */
+    fun play(pcm: ByteArray, reply: String?)
+    /** How much of `reply` the captain has heard; null before any of its sound came. */
+    fun played(reply: String): PhoneCallPlayed?
     fun cut()
     /** Closes the sound, one that is still opening too: the microphone is off here and now, and that `start` fails. */
     fun stop()
@@ -232,10 +236,10 @@ class PhoneSpeechGate {
  * The speech that left the phone and has no answer from the home yet. Past its limit new speech is dropped rather than
  * heard late (docs/live-voice/phone-speech.md).
  *
- * Answers come in order behind whatever the home is sending. So while none comes, the phone cannot tell a stalled upload
- * from a long board that holds back only the answers, and speech keeps leaving for some seconds more. An answer says when
- * the home heard its piece. Speech heard late shows an upload slower than speech: more of it would only be heard later
- * still.
+ * Answers from a home without `call-between-parts` come in order behind whatever it is sending. So while none comes, the
+ * phone cannot tell a stalled upload from a long board that holds back only the answers, and speech keeps leaving for some
+ * seconds more. An answer says when the home heard its piece. Speech heard late shows an upload slower than speech: more
+ * of it would only be heard later still.
  */
 internal class PhoneSpeechOnItsWay {
     private var unanswered = 0
@@ -283,38 +287,6 @@ internal class PhoneSpeechOnItsWay {
 }
 
 /**
- * The words of a call as the lines above the message box show them: what the captain was heard to say (empty while only
- * the first mate has spoken) and what the first mate says back, until a recorded round takes their place. One exchange
- * at a time, in memory alone.
- */
-data class PhoneCallCaption(val you: String, val mate: String)
-
-internal class PhoneCallCaptions {
-    var shown: PhoneCallCaption? = null; private set
-    /**
-     * A spoken request became a round and nothing has been said back since. The provider writes the captain's words out on
-     * its own time, often after the request they became, so words heard now are that round's own.
-     */
-    private var roundUnanswered = false
-    /** A recorded round stands in the caption's place, and its reply line holds what comes back. */
-    private var roundShown = false
-
-    /** A message opened a round in the conversation: spoken on the call, or typed beside it. */
-    fun round(spoken: Boolean) { shown = null; roundUnanswered = spoken; roundShown = true }
-    /** No request is left working. */
-    fun answered() { roundUnanswered = false }
-    fun heard(text: String) {
-        if (roundUnanswered) return
-        shown = PhoneCallCaption(text.trim(), "")
-        roundShown = false
-    }
-    fun said(text: String) {
-        if (roundShown) { roundUnanswered = false; return }
-        shown = shown?.let { it.copy(mate = it.mate + text) } ?: PhoneCallCaption("", text)
-    }
-}
-
-/**
  * The phone's side of a call with the first mate (docs/live-voice.md, "From a phone"), the iPhone's `PhoneCall`: it
  * starts and ends the call, sends the microphone, plays the voice and names the card in front. The home holds the call
  * itself, with the live voice model picked there, so no sound goes anywhere but the home. Every call into it is on the
@@ -325,6 +297,8 @@ class PhoneCall internal constructor(
     private val link: PhoneCallLink,
     /** A clock that never goes back, in ms. */
     private val now: () -> Long,
+    /** The time of day, in ms. */
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     enum class Stage { Idle, Connecting, Live }
     /** Why a call is over without the captain ending it, or could not start, as the line under the message box says it. */
@@ -336,7 +310,6 @@ class PhoneCall internal constructor(
         /** When the call came on, on the call's own clock: the timer counts from here. */
         val liveAt: Long? = null,
         val problem: Problem? = null,
-        val caption: PhoneCallCaption? = null,
         val muted: Boolean = false,
         val working: Boolean = false,
         /** The button the voice got ready and waits on the captain's yes for, lit on its card. */
@@ -347,6 +320,15 @@ class PhoneCall internal constructor(
 
     private val _shown = MutableStateFlow(Shown())
     val shown: StateFlow<Shown> = _shown.asStateFlow()
+    private val _turns = MutableStateFlow<List<PhoneDrawnTurn>>(emptyList())
+    /**
+     * The call's newest turns, oldest first, and a call's that just ended for a round's reading time
+     * (docs/live-voice/the-words.md).
+     */
+    val turns: StateFlow<List<PhoneDrawnTurn>> = _turns.asStateFlow()
+    private val _turnsLeaving = MutableStateFlow(false)
+    /** The ended call's turns go: what no request took is on no record, so it dissolves. */
+    val turnsLeaving: StateFlow<Boolean> = _turnsLeaving.asStateFlow()
     val on: Boolean get() = _shown.value.on
     /** How long the call has been on, in ms. */
     val lasted: Long get() = _shown.value.liveAt?.let { now() - it } ?: 0
@@ -365,6 +347,9 @@ class PhoneCall internal constructor(
      */
     var mover: (suspend (PhoneVoiceMove) -> PhoneVoiceMoved)? = null
 
+    /** The newest moment on the record as the phone knows it, by the home's clock; given by the session. */
+    internal var recorded: () -> Double = { 0.0 }
+
     /** One press of Call, from its start to its end. An answer that comes after the hang-up finds it over and opens nothing. */
     private class Attempt(var card: String?) {
         var id: String? = null
@@ -372,13 +357,25 @@ class PhoneCall internal constructor(
         /** The phone's sound is open for it. */
         var sound = false
         /** Speech that came before the loudspeaker was open. */
-        val early = mutableListOf<ByteArray>()
+        val early = mutableListOf<PhoneCallLive.Audio>()
         val onItsWay = PhoneSpeechOnItsWay()
         /** Where the voice played as the home was last told. */
         var output: PhoneCallOutput? = null
         /** The newest move's run: moves run one after another, in the order the voice made them. */
         var moving: Job? = null
+        /** The home sends turns; one that sends none is read from its words alone. */
+        var sendsTurns = false
+        /**
+         * On a home that sends no turns, whose words the recorded round last shown takes: a spoken one takes the words
+         * heard late too, which the provider often writes after the request they became.
+         */
+        var roundTakes: Side? = null
+        /** Exchanges read from words so far. */
+        var exchanges = 0
+        /** Follows the voice's sound with its words. */
+        var pacing: Job? = null
     }
+    private enum class Side { Captain, Mate }
     private var current: Attempt? = null
     /** The attempt whose start is out: what the home pushes before it answers is about this one. */
     private var opening: Attempt? = null
@@ -389,7 +386,8 @@ class PhoneCall internal constructor(
      */
     private var settled: Job? = null
     private var gate = PhoneSpeechGate()
-    private var captions = PhoneCallCaptions()
+    /** Lets an ended call's turns go once they were read. */
+    private var leaving: Job? = null
 
     /** Calls the first mate on the card in front. It asks for the microphone only once the home can hold a call. */
     fun start(card: String?) {
@@ -397,7 +395,8 @@ class PhoneCall internal constructor(
         if (current != null || audio == null) return
         val call = Attempt(card)
         current = call
-        gate = PhoneSpeechGate(); captions = PhoneCallCaptions()
+        gate = PhoneSpeechGate()
+        dropTurns()
         _shown.value = Shown(Stage.Connecting)
         val before = settled
         settled = scope.launch {
@@ -441,7 +440,8 @@ class PhoneCall internal constructor(
         // The hang-up's stop may have come as the sound began to open or just after it had, so this start leaves nothing on.
         if (call.over) return audio.stop()
         call.sound = true
-        call.early.forEach(audio::play); call.early.clear()
+        call.early.forEach { audio.play(it.pcm, it.reply) }; call.early.clear()
+        follow(call)
         show { copy(stage = Stage.Live, liveAt = now()) }
     }
 
@@ -477,9 +477,58 @@ class PhoneCall internal constructor(
         if (opening !== call) tellCard(call)
     }
 
-    /** The last turn moved. A message that opened a round in the conversation takes the caption's place. */
+    /** The last turn moved. On a home that sends no turns, a message that opened a round takes the place of the words. */
     internal fun turned(before: PhoneLastTurn?, now: PhoneLastTurn?) {
-        if (on && now != null && PhoneConversation.opened(before, now)) caption { round(now.spoken == true) }
+        val call = current ?: return
+        if (now == null) return
+        if (call.sendsTurns) { _turns.value = PhoneCallTurns.afterRecord(_turns.value, recorded()); return }
+        if (!PhoneConversation.opened(before, now)) return
+        call.roundTakes = if (now.spoken == true) Side.Captain else Side.Mate
+        _turns.value = emptyList()
+    }
+
+    private fun dropTurns() { leaving?.cancel(); leaving = null; _turns.value = emptyList(); _turnsLeaving.value = false }
+
+    /** An ended call's turns settle where they stood for a round's reading time; a recorded one then stays as its round. */
+    private fun keepTurns() {
+        val kept = PhoneCallTurns.ended(_turns.value.filter { !it.captions })
+        dropTurns()
+        if (kept.isEmpty()) return
+        _turns.value = kept
+        leaving = scope.launch {
+            delay(READING_MS)
+            _turnsLeaving.value = true
+            delay(DISSOLVE_MS)
+            dropTurns()
+        }
+    }
+
+    /** The words of a home that sends no turns, one exchange at a time. */
+    private fun words(call: Attempt, heard: String? = null, said: String = "") {
+        if (call.sendsTurns) return
+        if (heard != null) { if (call.roundTakes == Side.Captain) return }
+        else if (call.roundTakes != null) { call.roundTakes = Side.Mate; return }
+        call.roundTakes = null
+        if (heard != null || _turns.value.isEmpty()) call.exchanges += 1
+        _turns.value = listOf(PhoneCallTurns.caption(_turns.value.lastOrNull(), heard, said, _shown.value.working, call.exchanges,
+            recorded(), clock().toDouble()))
+    }
+
+    /** Brings the voice's words to where its sound is, and keeps following it until all of it was heard. */
+    private fun follow(call: Attempt) {
+        if (call.over) return
+        val played = _turns.value.mapNotNull { it.turn.voice?.reply }.associateWith { played(call, it) }
+        _turns.value = PhoneCallTurns.paced(_turns.value, played::get)
+        if (!call.sound || played.values.none { it?.playing == true }) { call.pacing?.cancel(); call.pacing = null; return }
+        if (call.pacing != null) return
+        call.pacing = scope.launch { while (true) { delay(PACE_MS); follow(call) } }
+    }
+
+    /** Speech that waits for the loudspeaker was not heard yet. */
+    private fun played(call: Attempt, reply: String): PhoneCallPlayed? {
+        if (call.sound) return audio?.played(reply)
+        val queued = call.early.filter { it.reply == reply }.sumOf { PhoneCallPlayback.seconds(it.pcm) }
+        return if (queued > 0) PhoneCallPlayed(0.0, queued) else null
     }
 
     fun dismissProblem() { if (_shown.value.problem != null) show { copy(problem = null) } }
@@ -495,13 +544,26 @@ class PhoneCall internal constructor(
         when (live) {
             PhoneCallLive.Connecting, PhoneCallLive.Live -> {}
             is PhoneCallLive.Ended -> finish(call, refused(live.reason).let { if (it == Problem.NotStarted) broken else it })
-            is PhoneCallLive.Audio -> if (call.sound) audio?.play(live.pcm) else call.early += live.pcm
-            PhoneCallLive.Cut -> { call.early.clear(); if (call.sound) audio?.cut() }
-            is PhoneCallLive.Heard -> caption { heard(live.text) }
-            is PhoneCallLive.Said -> caption { said(live.text) }
+            is PhoneCallLive.Audio -> {
+                if (call.sound) audio?.play(live.pcm, live.reply) else call.early += live
+                follow(call)
+            }
+            PhoneCallLive.Cut -> {
+                follow(call)
+                call.early.clear()
+                if (call.sound) audio?.cut()
+            }
+            is PhoneCallLive.Turn -> {
+                _turns.value = PhoneCallTurns.taken(if (call.sendsTurns) _turns.value else emptyList(), live.turn, recorded(), clock().toDouble())
+                call.sendsTurns = true
+                follow(call)
+            }
+            is PhoneCallLive.Heard -> words(call, heard = live.text.trim())
+            is PhoneCallLive.Said -> words(call, said = live.text)
             is PhoneCallLive.Working -> {
                 show { copy(working = live.open > 0) }
-                if (live.open == 0) captions.answered()
+                if (live.open == 0 && call.roundTakes == Side.Captain) call.roundTakes = Side.Mate
+                if (!call.sendsTurns && _turns.value.isNotEmpty()) words(call)
             }
             is PhoneCallLive.Move -> run(live.move, call, callId)
             is PhoneCallLive.Armed -> show { copy(armed = live.armed) }
@@ -559,16 +621,23 @@ class PhoneCall internal constructor(
     private fun finish(call: Attempt, problem: Problem?) {
         if (call.over) return
         call.over = true; call.early.clear(); call.moving = null
+        call.pacing?.cancel(); call.pacing = null
         call.sound = false; audio?.stop()
         current = null
-        gate = PhoneSpeechGate(); captions = PhoneCallCaptions()
+        gate = PhoneSpeechGate()
+        keepTurns()
         _shown.value = Shown(problem = problem)
     }
 
     private fun show(change: Shown.() -> Shown) { _shown.value = _shown.value.change() }
-    private fun caption(change: PhoneCallCaptions.() -> Unit) { captions.change(); show { copy(caption = captions.shown) } }
 
     companion object {
+        /** How often the voice's words are read against its sound: a few times a word. */
+        private const val PACE_MS = 80L
+        /** The strip's reading time (`READING_MS`, src/renderer/src/app/lastTurnFade.ts), then its dissolve. */
+        const val READING_MS = 15_000L
+        const val DISSOLVE_MS = 700L
+
         /** How long a call has run, as its timer reads: 0:07, 12:40, 1:02:09. */
         fun length(ms: Long): String {
             val whole = maxOf(0, ms / 1000)

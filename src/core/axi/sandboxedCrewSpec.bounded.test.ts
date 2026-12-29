@@ -10,14 +10,12 @@ import { crewCommandTool, heldCommandTool, sandboxedCrewSpec } from "./crewComma
 
 // Formal verification (bounded check), intent: INF-15680's goal - a crewmate on the command tool
 // over the tools it holds (no task channel), under a Claude Code policy whose sandbox lets no
-// command out, is refused infinitary-task-axi program, as the channel's command tool refuses it;
-// its follow-up names the typed start_program a crewmate on tools holds there as the same gap
+// command out, is refused infinitary-task-axi program, as the channel's command tool refuses it
 // (docs/programs.md, "The runner": a program's script runs outside the sandbox).
 // Rule: under such a policy a Claude crewmate starts or changes no program through any tool it
 // holds, and every other line or call runs as it would without the policy.
 // Bound: every line of up to three commands of nine kinds, joined by ; or &&, through the
-// command tool of a crewmate with no task channel; and every bridged tool called typed, on a
-// crewmate with a task channel and on one without.
+// command tool of a crewmate with no task channel.
 
 type Call = { tool: string; params: unknown };
 
@@ -181,48 +179,5 @@ describe("a Claude crewmate with no task channel under a sandbox policy", () => 
     }
     expect(cases).toBe(9 + 9 ** 2 * 2 + 9 ** 3 * 4);
     expect(programLines).toBe(3 + (9 ** 2 - 6 ** 2) * 2 + (9 ** 3 - 6 ** 3) * 4);
-  });
-});
-
-describe("a Claude crewmate's typed tools under a sandbox policy", () => {
-  it("refuse every start or change of a program, and run every other call as before", async () => {
-    const channelShell: TaskShell = {
-      env: { [AXI_ADDRESS_ENV]: "127.0.0.1:9", [AXI_KEY_ENV]: scratchDir("inf-no-key-") },
-      path: [],
-    };
-    const programCalls = [
-      { title: "Two parts", script: 'await task({goal:"a"})', bound: 4 },
-      { program: "INF-7", stop: true },
-      { program: "INF-7", bound: 12 },
-    ];
-    for (const shell of [undefined, channelShell]) {
-      const calls: Call[] = [];
-      const spec = sandboxedCrewSpec(
-        codingSpec({
-          binding: { backend: "claude", accountId: "acct-1" },
-          cwd: scratchDir("inf-typed-sandbox-"),
-          tools: recording(calls),
-          ...(shell ? { shell } : {}),
-        }),
-      );
-      for (const params of programCalls) {
-        expect(await answered(served(spec, "start_program"), params)).toEqual({
-          ok: false,
-          text: "A Claude Code policy on this computer requires every command to run in its sandbox, and Infinitary runs a program's script outside it, so start_program takes nothing here: do its parts in turn yourself.",
-        });
-      }
-      expect(calls).toEqual([]);
-      const others = recording([]).filter((tool) => tool.name !== "start_program");
-      for (const { name } of others) {
-        const params = { text: "ok", via: shell ? "channel" : "none" };
-        expect({ name, ...(await answered(served(spec, name), params)) }).toEqual({
-          name,
-          ok: true,
-          text: `${name} ran`,
-        });
-        expect(calls.pop()).toEqual({ tool: name, params });
-      }
-      expect(others.length).toBeGreaterThan(20);
-    }
   });
 });

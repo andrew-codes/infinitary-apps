@@ -1,7 +1,8 @@
+import { setCurrentLanguage } from "@shared/i18n/current";
 import * as m from "@shared/i18n/messages.generated";
 import type { UpdateInstallOptions, UpdateInstallResult, UpdateStatus } from "@shared/update";
 import { UPDATE_PROBLEMS } from "@shared/updateWords";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { createHomeUpdates, type UpdatingWindow } from "./homeUpdate";
 import { createInstalledUpdateChecker, type UpdateChecker } from "./updateChecker";
@@ -56,6 +57,8 @@ function updater(initial: UpdateStatus) {
 const stops = () => ({ tasks: ["Fix the flaky test"], jobs: 2 });
 
 describe("the first mate's computer's update, as a paired view sees it", () => {
+  afterEach(() => setCurrentLanguage("en"));
+
   it("offers only what that computer's own Version row offers", async () => {
     // Homebrew: the updater offers no install, so the view is told it happens at the computer.
     const brew = createHomeUpdates({
@@ -88,6 +91,21 @@ describe("the first mate's computer's update, as a paired view sees it", () => {
       problem: null,
       channelChoice: false,
     });
+  });
+
+  // The ask: the update's problems read in the app's language. A view or a phone shows the
+  // problem as it comes, so the computer that updates words it.
+  it("tells a view why it cannot update from afar in this computer's language", async () => {
+    setCurrentLanguage("de");
+    const unknown = createHomeUpdates({
+      updates: updater(
+        macStatus({ install: undefined, problem: UPDATE_PROBLEMS.unknownInstallation }),
+      ).updates,
+      stops,
+    });
+    expect((await unknown.status()).problem).toMatch(
+      /^Infinitary konnte nicht feststellen, wie diese Kopie installiert wurde\./,
+    );
   });
 
   it("calls a check that could not reach the releases no failed update", async () => {

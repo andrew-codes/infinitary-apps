@@ -15,7 +15,11 @@ import { runVoiceMove } from "./voiceMove";
  * names the card's place when a move lands elsewhere"; INF-15566's goal says
  * bring forward on a card waiting on its author or a merge moves nothing, and a
  * move on a row moves its automation card. Putting aside and bringing back go
- * through the minus's own request (`cards.minimize`).
+ * through the minus's own request (`cards.minimize`). SCR-2865's approved
+ * plan, part voice-picks-card: the call names the card by its id, which the
+ * window brings forward "through today's place rules"; the call takes a row to
+ * its automation card first (`calls.test.ts`, "lists a row inside its
+ * automation card", and `voiceGoTo.bounded.test.ts`).
  */
 
 const state = () => useShellStore.getState();
@@ -52,9 +56,9 @@ afterEach(() => {
 });
 
 describe("going to a card by voice", () => {
-  it("shows a card on the stack by the words of its title, from nowhere else", async () => {
+  it("shows the card on the stack the call names by id, whatever its title", async () => {
     useShellStore.setState({ cards: [WELCOME, FIX, RELEASE], cardIndex: 0 });
-    expect(await runVoiceMove("cards.go-to", "the footer fix")).toEqual({
+    expect(await runVoiceMove("cards.go-to", { id: "card-b", title: "Release notes" })).toEqual({
       ran: true,
       target: "card-b",
     });
@@ -65,7 +69,7 @@ describe("going to a card by voice", () => {
   it("brings a card put aside back through the minus's request, and says it was aside", async () => {
     useShellStore.setState({ cards: [WELCOME, { ...FIX, minimized: true }], cardIndex: 0 });
     stackThere = [WELCOME, FIX];
-    expect(await runVoiceMove("cards.go-to", "footer")).toEqual({
+    expect(await runVoiceMove("cards.go-to", { id: "card-b", title: FIX.title })).toEqual({
       ran: true,
       target: "card-b",
       from: "aside",
@@ -84,7 +88,7 @@ describe("going to a card by voice", () => {
       places: [{ id: "card-b", place: { place: "waiting", wait: { for: "answer" } } }],
       rows: [],
     };
-    expect(await runVoiceMove("cards.go-to", "merge the footer")).toEqual({
+    expect(await runVoiceMove("cards.go-to", { id: "card-b", title: FIX.title })).toEqual({
       ran: false,
       refusal: VOICE_MOVE_REFUSALS.waitsOnItsAuthor(FIX.title),
     });
@@ -101,7 +105,7 @@ describe("going to a card by voice", () => {
       places: [{ id: "card-b", place: { place: "waiting", wait: { for: "merge" } } }],
       rows: [],
     };
-    expect(await runVoiceMove("cards.go-to", "footer fix")).toEqual({
+    expect(await runVoiceMove("cards.go-to", { id: "card-b", title: FIX.title })).toEqual({
       ran: false,
       refusal: VOICE_MOVE_REFUSALS.waitsForItsMerge(FIX.title),
     });
@@ -126,7 +130,7 @@ describe("going to a card by voice", () => {
       rows: [],
     };
     stackThere = [WELCOME, { ...FIX, author: "crewmate" }];
-    expect(await runVoiceMove("cards.go-to", "footer fix")).toEqual({
+    expect(await runVoiceMove("cards.go-to", { id: "card-b", title: FIX.title })).toEqual({
       ran: true,
       target: "card-b",
     });
@@ -152,7 +156,7 @@ describe("going to a card by voice", () => {
       rows: [],
     };
     stackThere = [WELCOME, held];
-    expect(await runVoiceMove("cards.go-to", "footer fix")).toEqual({
+    expect(await runVoiceMove("cards.go-to", { id: "card-b", title: FIX.title })).toEqual({
       ran: false,
       refusal: VOICE_MOVE_REFUSALS.notBroughtForward(FIX.title),
     });
@@ -174,7 +178,7 @@ describe("going to a card by voice", () => {
       ],
       rows: [],
     };
-    expect(await runVoiceMove("cards.go-to", "footer fix")).toEqual({
+    expect(await runVoiceMove("cards.go-to", { id: "card-b", title: FIX.title })).toEqual({
       ran: false,
       refusal: VOICE_MOVE_REFUSALS.waitsForATurnEnd(FIX.title, "firstmate"),
     });
@@ -182,38 +186,9 @@ describe("going to a card by voice", () => {
     expect(shownEntry(state())?.id).toBe("card-a");
   });
 
-  // INF-15566's goal: "a move on a row moves its automation card".
-  it("goes to a row by its own title, bringing forward the automation card that draws it", async () => {
-    const run = card({ id: "card-run", title: "Weekly reach export", status: "ready" });
-    const row = card({ id: "card-row", title: "Send this week's reach export?", status: "ready" });
-    useShellStore.setState({ cards: [WELCOME, { ...run, minimized: true }], cardIndex: 0 });
-    placesThere = {
-      places: [
-        { id: "card-a", place: { place: "on_stack" } },
-        { id: "card-run", place: { place: "aside" } },
-        {
-          id: "card-row",
-          place: { place: "inside", holder: "card-run", holderPlace: { place: "aside" } },
-        },
-      ],
-      rows: [row],
-    };
-    stackThere = [WELCOME, run];
-    expect(await runVoiceMove("cards.go-to", "send this week's export")).toEqual({
-      ran: true,
-      target: "card-run",
-      from: "aside",
-    });
-    await settle();
-    expect(minimize).toHaveBeenCalledWith("card-run", false);
-    expect(minimize).not.toHaveBeenCalledWith("card-row", expect.anything());
-    expect(show).not.toHaveBeenCalled();
-    expect(shownEntry(state())?.id).toBe("card-run");
-  });
-
   it("lets through a card the project focus holds back, and says so", async () => {
     useShellStore.setState({ cards: [WELCOME, FIX], heldBackCardIds: ["card-b"], cardIndex: 0 });
-    expect(await runVoiceMove("cards.go-to", "footer fix")).toEqual({
+    expect(await runVoiceMove("cards.go-to", { id: "card-b", title: FIX.title })).toEqual({
       ran: true,
       target: "card-b",
       from: "held-back",
@@ -221,22 +196,44 @@ describe("going to a card by voice", () => {
     expect(shownEntry(state())?.id).toBe("card-b");
   });
 
-  it("refuses words no open card's title holds, and a closed card", async () => {
+  it("refuses an id no open card on this screen has, even beside a card with its title, a closed card and a go-to naming nothing", async () => {
     useShellStore.setState({
       cards: [
         WELCOME,
         { ...FIX, ended: { by: "firstmate", at: 1, line: "Closed by the first mate." } },
+        RELEASE,
       ],
       cardIndex: 0,
     });
-    expect(await runVoiceMove("cards.go-to", "footer")).toEqual({
+    expect(await runVoiceMove("cards.go-to", { id: "card-b", title: FIX.title })).toEqual({
       ran: false,
-      refusal: VOICE_MOVE_REFUSALS.noTitleMatches("footer"),
+      refusal: VOICE_MOVE_REFUSALS.notOnThisScreen(FIX.title),
     });
-    expect(await runVoiceMove("cards.go-to", "  ")).toEqual({
+    // The id names the card; another open card with the title it came with is not it.
+    expect(await runVoiceMove("cards.go-to", { id: "card-gone", title: RELEASE.title })).toEqual({
+      ran: false,
+      refusal: VOICE_MOVE_REFUSALS.notOnThisScreen(RELEASE.title),
+    });
+    expect(await runVoiceMove("cards.go-to", { title: "  " })).toEqual({
       ran: false,
       refusal: VOICE_MOVE_REFUSALS.sayWhichCard,
     });
+    expect(shownEntry(state())?.id).toBe("card-a");
+  });
+
+  // The contract change call-voice-card-ids: an older home sends no id, so the window brings
+  // forward only the card whose title is the words it sent.
+  it("from a home that sends no id, brings forward only the card whose whole title it sent", async () => {
+    useShellStore.setState({ cards: [WELCOME, FIX, RELEASE], cardIndex: 0 });
+    expect(await runVoiceMove("cards.go-to", { title: "merge the footer fix" })).toEqual({
+      ran: true,
+      target: "card-b",
+    });
+    expect(await runVoiceMove("cards.go-to", { title: "footer fix" })).toEqual({
+      ran: false,
+      refusal: VOICE_MOVE_REFUSALS.notOnThisScreen("footer fix"),
+    });
+    expect(shownEntry(state())?.id).toBe("card-b");
   });
 });
 
@@ -319,7 +316,7 @@ describe("moves the window's own keys run", () => {
 
   it("brings back the cards put aside through the minus's request", async () => {
     useShellStore.setState({ cards: [WELCOME, { ...FIX, minimized: true }], cardIndex: 0 });
-    expect(await runVoiceMove("cards.minimize-all", undefined)).toEqual({
+    expect(await runVoiceMove("cards.minimize-all")).toEqual({
       ran: true,
       brings: ["card-b"],
     });
@@ -329,7 +326,7 @@ describe("moves the window's own keys run", () => {
 
   it("never puts every card aside, which the same key does on a full stage", async () => {
     useShellStore.setState({ cards: [WELCOME, FIX], cardIndex: 0 });
-    expect(await runVoiceMove("cards.minimize-all", undefined)).toEqual({
+    expect(await runVoiceMove("cards.minimize-all")).toEqual({
       ran: false,
       refusal: VOICE_MOVE_REFUSALS.nothingPutAside,
     });
@@ -345,7 +342,7 @@ describe("moves the window's own keys run", () => {
       readyCardId: "card-a",
       view: "settings",
     });
-    expect(await runVoiceMove("cards.next", undefined)).toEqual({ ran: true });
+    expect(await runVoiceMove("cards.next")).toEqual({ ran: true });
     expect(state().view).toBe("home");
   });
 
@@ -354,7 +351,7 @@ describe("moves the window's own keys run", () => {
     useShellStore.setState({ cards: [WELCOME], cardIndex: 0, readyCardId: "card-a" });
     setCurrentLanguage("de");
     try {
-      expect(await runVoiceMove("cards.show-timeline", undefined)).toEqual({
+      expect(await runVoiceMove("cards.show-timeline")).toEqual({
         ran: false,
         refusal: "This card is not about a task",
       });

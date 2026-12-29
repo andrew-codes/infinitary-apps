@@ -211,7 +211,7 @@ Consulta [Lo que puedes pedir](/es/what-you-can-ask-for/#a-plan-before-building)
 
 ### Sitios privados {#private-sites}
 
-Sitios de la red de tu oficina, de tu casa o de tu VPN que agregaste a la lista, para que el navegador de una tarea pueda abrirlos.
+Sitios de la red de tu oficina, de tu casa o de tu VPN que agregaste a la lista, para que el navegador de una tarea y los enlaces de las tarjetas puedan abrirlos.
 Tu primer oficial nunca agrega uno por su cuenta: te pregunta en una tarjeta.
 Consulta [El navegador de la tripulación](/es/the-crews-browser/#private-sites).
 

@@ -8,16 +8,21 @@ import type { CardPicture } from "@shared/cards";
 import {
   type ChangePresentationDraft,
   changePresentationDraftSchema,
+  fullStory,
+  isShortStory,
   type PresentationAsset,
   type PresentationMedia,
   type RetainedPresentationMedia,
+  type ShortStory,
   type StagedChangePresentation,
+  shortStorySchema,
 } from "@shared/changePresentation";
 import { APP_FRAME_SCHEME } from "@shared/csp";
 import { TASK_TITLE_MAX } from "@shared/taskTitle";
 import { parseWithZodRefusal } from "@shared/zodRefusal";
 import { presentationHtmlText } from "../forge";
 import { packStoryMap, type StoryMap } from "../forge/storyMap";
+import { reviewDiffBase } from "../workspace/changeReading";
 import { git } from "../workspace/git";
 import { readCardBodyFile } from "./cardBodyFile";
 import { type CardFileRoot, keepStoryFiles } from "./cardFiles";
@@ -170,18 +175,43 @@ async function fullCommitIdsFit(
   if (problems.length) throw new Error(`Story refused: ${problems.join(" ")}`);
 }
 
+/**
+ * A short story in the full shape, its versions read from the working copy:
+ * the commit checked out, and where it left the branch work goes into as
+ * last fetched. The home corrects that start where it knows a truer one
+ * (`ChangePublication.shortStoryBase`).
+ */
+async function expandedStory(
+  input: ShortStory,
+  worktree: string,
+): Promise<ChangePresentationDraft> {
+  const short = parseWithZodRefusal(shortStorySchema, input, {
+    prefix: "story",
+    // i18n-exempt: refusal served only to the crewmate
+    lead: "Story refused",
+  });
+  const head = await git(worktree, ["rev-parse", "HEAD^{commit}"]);
+  const base = await git(worktree, ["merge-base", await reviewDiffBase(worktree), head]).catch(
+    // No shared start, as in a project with no other branch: its first commit.
+    async () => (await git(worktree, ["rev-list", "--max-parents=0", head])).split("\n").at(-1),
+  );
+  return fullStory(short, { base: base as string, head });
+}
+
 /** Validate selected bytes using the existing card reader, without displaying a card. */
 export async function stageChangePresentation(
-  input: ChangePresentationDraft,
+  input: ChangePresentationDraft | ShortStory,
   root: CardPictureRoot,
   /** The task's card body folder, where a free-form part's file usually is. */
   cardBodiesDir?: string,
   /** Where the story's files for the captain are kept (`keepStoryFiles`). */
   fileRoot?: CardFileRoot,
 ): Promise<StagedChangePresentation> {
-  afterMergeTitlesFit(input.afterMerge);
-  await fullCommitIdsFit(input, root.worktree);
-  const draft = parseWithZodRefusal(changePresentationDraftSchema, input, {
+  const brief = isShortStory(input);
+  const given = brief ? await expandedStory(input, root.worktree) : input;
+  afterMergeTitlesFit(given.afterMerge);
+  await fullCommitIdsFit(given, root.worktree);
+  const draft = parseWithZodRefusal(changePresentationDraftSchema, given, {
     prefix: "story",
     // i18n-exempt: refusal served only to the crewmate
     lead: "Story refused",
@@ -330,6 +360,7 @@ export async function stageChangePresentation(
     } = draft;
     return {
       version: 2,
+      ...(brief ? { brief: true as const } : {}),
       ...story,
       ...(part ? { whatChangedPart: part.body } : {}),
       ...(files.length ? { files } : {}),

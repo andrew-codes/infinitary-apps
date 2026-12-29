@@ -11,6 +11,7 @@ export const TASK_LIST_ROW_KEYS = [
   "hold",
   "closed_reason",
   "matching_markers",
+  "match",
 ] as const;
 
 export type TaskListRowKey = (typeof TASK_LIST_ROW_KEYS)[number];

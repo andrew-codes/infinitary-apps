@@ -77,7 +77,7 @@ export function VoiceNotice({
             style={{
               flex: 1,
               height: 3,
-              borderRadius: 2,
+              borderRadius: "calc(2px * var(--corners, 1))",
               background: "var(--bg-3)",
               overflow: "hidden",
             }}
@@ -87,7 +87,7 @@ export function VoiceNotice({
                 height: "100%",
                 width: `${Math.round(notice.fraction * 100)}%`,
                 background: "var(--accent)",
-                borderRadius: 2,
+                borderRadius: "calc(2px * var(--corners, 1))",
                 transition: "width var(--dur-med) var(--ease-drift)",
               }}
             />

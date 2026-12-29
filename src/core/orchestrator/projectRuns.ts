@@ -1,17 +1,18 @@
 import type { Forge } from "../forge";
+import { ROUND_REST_MS } from "./watchGate";
 
 /**
- * Reads kept shorter than the shared tick's minute: the check watch and the
- * run watch reading on one tick share one read of a project's runs, and the
- * next tick reads again.
+ * Kept no longer than a watch rests between two rounds: the check watch and
+ * the run watch reading in one round share one read of a project's runs, and
+ * the next round reads again.
  */
-export const PROJECT_RUNS_KEPT_MS = 30_000;
+export const PROJECT_RUNS_KEPT_MS = ROUND_REST_MS;
 
 type Runs = { id: number; head: string }[];
 
 /**
  * Whether another run of a project runs now (docs/forge.md, "The check
- * watch"): one repository-wide read per project per tick
+ * watch"): one repository-wide read per project per round
  * (`Forge.runsRunning`), shared by every watch of that project that waits in
  * its CI's queue. A host that cannot list its runs, or a read that fails,
  * answers false, so the wait counts as it always did.

@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "set-aside-refused",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Remove says when part of an old copy from a move stays",
+      "body": "When something in an old copy from a move could not be deleted, such as a folder another account owns, Remove in Settings, General still said the copy was removed. It now says which computer could not delete it and why, as Remove under Keep a closed task's working files does.",
+      "picture": {
+        "dark": "set-aside-refused-dark.webp",
+        "light": "set-aside-refused-light.webp",
+        "alt": "Settings, General, the Old copies from a move row saying that the Studio Mac could not delete some of the files, with the reason"
+      },
+      "noDocsSite": "The Settings page tells what each Remove deletes, not what it says when a delete fails, for this row or any other.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

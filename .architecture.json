@@ -69,6 +69,12 @@
       "group": "Web"
     },
     {
+      "name": "browser page",
+      "path": "src/web",
+      "about": "The page the browser door serves: pairs a browser, runs the window over the connection and shows its notifications",
+      "group": "Web"
+    },
+    {
       "name": "ios",
       "path": "ios",
       "about": "The phone app that reads a paired Mac",
@@ -91,6 +97,11 @@
       "path": "resources/axi-bin",
       "about": "The commands on a crewmate's search path",
       "group": "Bundled files"
+    },
+    {
+      "name": "worker environments",
+      "path": "worker-environments",
+      "about": "The draft standard for the places workers run, its container driver and its check kit"
     }
   ],
   "outside": [
@@ -120,7 +131,7 @@
     },
     {
       "name": "the system",
-      "about": "Native password stores, Linux TPM credentials, notifications, the login item, the microphone and macOS services"
+      "about": "Native password stores, Linux TPM credentials, notifications, the login item, the microphone, the camera and macOS services"
     },
     {
       "name": "release feeds",
@@ -141,6 +152,10 @@
     {
       "name": "push relay",
       "about": "Infinitary's service that hands sealed cards to Apple, which wakes the phone"
+    },
+    {
+      "name": "browser push services",
+      "about": "Google's, Mozilla's, Microsoft's and Apple's services that wake a paired browser"
     },
     {
       "name": "usage collectors",
@@ -164,7 +179,11 @@
     },
     {
       "name": "share service",
-      "about": "The service that keeps sealed shared cards and relays their votes and notes"
+      "about": "The service that keeps sealed shared cards, shows a link's preview and relays votes and notes"
+    },
+    {
+      "name": "container runtimes",
+      "about": "Docker, Podman or Apple container, where the person has one"
     }
   ],
   "links": [
@@ -236,7 +255,7 @@
     {
       "from": "core",
       "to": "the system",
-      "why": "reads the Mac file change service, requests its authorized restart and installs its opt-in automatic restart, watches for Mac privacy questions and stops a waiting command on request"
+      "why": "reads the Mac file change service, requests its authorized restart and installs its opt-in automatic restart, watches for the questions macOS asks about a crewmate's program and ends that program on request or when nobody is there to answer"
     },
     {
       "from": "core",
@@ -276,7 +295,7 @@
     {
       "from": "core",
       "to": "GitHub, GitLab and Bitbucket",
-      "why": "opens changes, reads checks, merges, passes git with the sign-in added and files /feedback reports"
+      "why": "opens changes, reads checks, merges, passes git with the sign-in added, files /feedback reports, publishes what a person shares and finishes an update when the download host crawls or fails"
     },
     {
       "from": "core",
@@ -360,6 +379,16 @@
     },
     {
       "from": "core",
+      "to": "browser push services",
+      "why": "posts each new card sealed for a paired browser"
+    },
+    {
+      "from": "browser page",
+      "to": "browser push services",
+      "why": "asks for the address its computer's cards reach"
+    },
+    {
+      "from": "core",
       "to": "usage collectors",
       "why": "reports usage in each destination's format"
     },
@@ -411,7 +440,104 @@
     {
       "from": "core",
       "to": "share service",
-      "why": "sends a card the person shares as a link, sealed, reads its votes and notes as the owner, and ends its link"
+      "why": "sends a card the person shares as a link, sealed, with the preview they saw, reads its votes and notes as the owner, and ends its link"
+    },
+    {
+      "from": "browser page",
+      "to": "main",
+      "why": "keeps a window's watched pages and calls over its connection by the same code"
+    },
+    {
+      "from": "browser page",
+      "to": "preload",
+      "why": "builds the window's API from the same createApi"
+    },
+    {
+      "from": "browser page",
+      "to": "shared",
+      "why": "reads the contract, keys and words"
+    },
+    {
+      "from": "browser page",
+      "to": "core",
+      "why": "pairs and connects through the browser door as a view"
+    },
+    {
+      "from": "browser page",
+      "to": "renderer",
+      "why": "loads the window's own built page"
+    },
+    {
+      "from": "core",
+      "to": "browser page",
+      "why": "serves it and the window's build at the browser door"
+    },
+    {
+      "from": "core",
+      "to": "Tailscale",
+      "why": "serves the browser door with the Tailscale app's certificate"
+    },
+    {
+      "from": "core",
+      "to": "worker environments",
+      "why": "starts a driver, speaks its protocol and checks its answers"
+    },
+    {
+      "from": "worker environments",
+      "to": "container runtimes",
+      "why": "creates, runs commands in and removes containers"
+    }
+  ],
+  "machines": [
+    {
+      "name": "an environment",
+      "in": "worker environments",
+      "about": "One container a driver made for a caller's id",
+      "states": ["creating", "ready", "failed", "stopped", "destroyed"],
+      "moves": [
+        {
+          "from": "creating",
+          "to": "ready",
+          "why": "it started and its setup ran",
+          "by": "worker environments"
+        },
+        {
+          "from": "creating",
+          "to": "failed",
+          "why": "a setup command failed",
+          "by": "worker environments"
+        },
+        {
+          "from": "creating",
+          "to": "destroyed",
+          "why": "its owner destroys it while it is being made",
+          "by": "core"
+        },
+        {
+          "from": "ready",
+          "to": "stopped",
+          "why": "its lease ran out or its container ended",
+          "by": "container runtimes"
+        },
+        {
+          "from": "ready",
+          "to": "destroyed",
+          "why": "its owner destroys it",
+          "by": "core"
+        },
+        {
+          "from": "failed",
+          "to": "destroyed",
+          "why": "its owner destroys it",
+          "by": "core"
+        },
+        {
+          "from": "stopped",
+          "to": "destroyed",
+          "why": "its owner destroys it",
+          "by": "core"
+        }
+      ]
     }
   ]
 }

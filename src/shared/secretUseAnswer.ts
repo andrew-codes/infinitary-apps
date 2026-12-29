@@ -9,6 +9,8 @@ export const SECRET_USE_ANSWERS = [
   "allow-short",
   "allow-always",
   "allow-task",
+  /** Hands the secret to a connection for good; an app that does not know it says where to press. */
+  "allow-give",
 ] as const;
 export type SecretUseAnswer = (typeof SECRET_USE_ANSWERS)[number];
 

@@ -20,6 +20,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | address (of a computer) | アドレス | A computer's SSH address, and a browser page's address. |
 | administrative template (Windows) | 管理用テンプレート | Windows's own Japanese name in the Group Policy editor. |
 | administrator password | 管理者パスワード | The account password for sudo, not a password to sign in over SSH. |
+| advice (on a review's findings) | 助言 | The Advise button: "助言". |
 | agent plugins | エージェントプラグイン | Only the plugins turned on in the person's coding agent; a panel stays パネル. |
 | AI-powered agent (what Google's Gmail and Calendar servers serve) | AI エージェント | Plain loanword, with a half-width space after AI. |
 | Allow for this task (secrets approval button) | このタスクで許可 | Lets any program in one task use the secret until the task closes. |
@@ -44,17 +45,22 @@ A number placeholder sits directly against its counter with no space (「{count}
 | bot (a Discord bot) | ボット | Discord's own Japanese word; ボットトークン for its token. |
 | branch | ブランチ | GitHub Japanese docs. |
 | bring up to date | 最新の状態に更新 | Replaces rebase; 競合 (conflict) is avoided and the clash is said as 食い違い. |
+| browser (a web browser paired with the first mate) | ブラウザ | Without the long-vowel mark, as the card's Browser tab says; the button that pairs one is 「Webブラウザから操作」, the feature's one name. |
 | builder (the crewmate whose change a review reads) | ビルダー | The crewmate whose change a review reads; ビルダーのプロバイダー. |
 | built in place | その場で作成 | Delivery with no branch or pull request. |
+| cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | キャッシュ用の印 | |
 | Calendar, Drive, Docs, Sheets (Google's products) | カレンダー、ドライブ、ドキュメント、スプレッドシート | Google's own Japanese names; Gmail stays Gmail. |
 | call (a voice call with the first mate) | 通話 | Kept apart from 呼び出し, one request an integration sends. |
 | call (one request an integration action sends) | 呼び出し | 「呼び出しを停止」. |
+| camera (a computer's own, which a card may ask for) | カメラ | |
 | Can run your first mate, Runs your first mate (a computer's switches) | 一等航海士を実行できる; 一等航海士を実行している | Same verb as the runner's fixed reason. |
 | Cancel move (a task's move that waits) | 移動をキャンセル | The record's button while the move waits. |
 | captain | 船長 | The usual word for a ship's captain, used as a form of address (「ようこそ、船長」). |
 | card | カード | Plain loanword. |
 | Careful | 慎重 | Rigor level. |
 | certificate | 証明書 | Only where the person chooses an organization's CA certificate. |
+| certificate (the HTTPS certificate Tailscale gives a computer's name) | 証明書 | 「HTTPS 証明書」, as the Tailscale rows already say. |
+| certificate log (public, where certificates are recorded) | 証明書ログ | 「公開の証明書ログ」. |
 | Chat (card button) | チャット | Plain loanword; pages name it as the button shows. |
 | check (of a finding) | 検証 | 「検証済み」「再検証が必要」; チェック stays for a pull request's checks. |
 | CI's queue (where a check run waits) | CI のキュー | As the app says it: 「CI のキューで待機中」. |
@@ -124,6 +130,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | From your projects (Settings → Runbooks group) | プロジェクトから | The group of runbooks a repository keeps in its .infinitary/runbooks folder; 「プロジェクトから：{project}」 for one project. |
 | Full access | フルアクセス | a Crew actions mode |
 | gate | 関門 | The checks work passes before it merges; ゲート would read as a physical gate. |
+| Graphics chip | グラフィックチップ | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | グループ ポリシー | Windows's own Japanese name. |
 | guest (an anonymous viewer of a shared card) | ゲスト | 「ゲスト 3」. |
 | guidance (words held for a crewmate) | メッセージ |  |
@@ -156,6 +163,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | land / ship (avoided) | マージ | Never 反映 or 取り込み for a merge. |
 | Leave (a device) | 離脱 | At a computer that controls the first mate. |
 | level (a model's level; also "slot") | レベル | The Models board's On demand / Hard / Normal / Simple; "slot" and "slotted model" say the same thing. |
+| license (a shared runbook's or panel's) | ライセンス | |
 | link (to add a device) | リンク | The one-time link that adds a computer or phone. |
 | live validation | 実地検証 | Trying the change for real; kept apart from チェック. |
 | live voice / live voice model | ライブ音声 / ライブ音声モデル | Settings → Intelligence's section for speech-to-speech models such as Grok Voice and Gemini Live. |
@@ -177,7 +185,9 @@ A number placeholder sits directly against its counter with no space (「{count}
 | merge queue (the host's own) | マージキュー | |
 | Merges on its own | 自動でマージ | Merge setting. |
 | message box | メッセージ欄 | 欄 is the standard word for a field. |
+| microphone | マイク | |
 | middle half (Usage, Cost per task) | 中間の半分 | The band between the quarter and three-quarter marks of a week's tasks. |
+| Mine (Community's tab, and the mark on the person's own item) | 自作 | What the person made, whether or not it is shared; tab and mark read the same. |
 | model | モデル | Standard. |
 | Motion (macOS's Accessibility page, macOS 26 and later) | 視差効果 | macOS's own Japanese name for the page, used only in the path to Reduce motion; never モーション. |
 | mount (a FUSE file system's, on Linux) | マウント | |
@@ -193,6 +203,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | out of reach | 連絡がつきません | Replaces offline; the short label is the same phrase. |
 | Override (a merge card's state where your words pass a hold) | 保留の解除 | Names what your words do: lift a hold (保留). |
 | Overruled (the Wrapped number) | 推奨を変更 | |
+| pair / paired (a browser with the first mate) | ペアリング | 「ペアリングしたブラウザ」, as paired devices are ペアリングしたデバイス. |
 | panel | パネル | Plain loanword. |
 | part (of a program) | パート | A program's sub-task. |
 | pause / paused | 一時停止 / 一時停止中 | Standard; 停止 stays for stop. |
@@ -210,6 +221,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | practice version (of the next batch) | 試しに組んだバージョン |  |
 | priority: urgent / high / normal / low (a task's) | 緊急 / 高 / 通常 / 低 | The record's Priority cell, the priority mark's label and Tasks' By priority headers; normal shows only as a header. |
 | private network | プライベートネットワーク | A network that joins computers wherever they are. |
+| private window (a browser's) | プライベートウインドウ | With Apple's ウインドウ spelling. |
 | project | プロジェクト | Standard. |
 | project files (a repository's .infinitary folder) | プロジェクトのファイル | The docs site page and glossary entry; the folder name stays `.infinitary`. |
 | provider | プロバイダー | Long-vowel mark per current Microsoft and Apple style. |
@@ -248,18 +260,22 @@ A number placeholder sits directly against its counter with no space (「{count}
 | Runbooks | ランブック | Settings section name. |
 | runner (a CI's machine that runs checks) | ランナー | GitHub Japanese docs. |
 | Runs on | 実行先 | Record label. |
+| sample (a voice's, under Hear it) | サンプル | "聞いてみる" is Hear it. |
 | Save secret / Don't save (an ask for a secret) | シークレットを保存 / 保存しない | The ask card's buttons; never the word for keep. |
 | saved reset (a provider's, refills the allowance) | 保存済みのリセット | ChatGPT's saved resets for Codex, counted with 回分; Infinitary uses one only when the person chooses Use a saved reset, through Codex. |
 | Secrets (settings section) | シークレット | The section's own name. |
 | Secrets approvals (the phone's Settings row) | シークレットの承認 | Under This phone. |
+| section (of a card) | セクション | A heading, folded section, question or figure of a card, as Go to a section lists them. |
 | send back (a change out of a batch) | 差し戻す | The usual word for returning work with a reason. |
 | server (a custom API's) | サーバー | Long-vowel mark, as for コンピューター. |
 | server (a Discord server) | サーバー | Discord's own Japanese word. |
 | Set by your organization | 組織による設定 | Settings → General's heading on a managed computer. |
 | Settings | 設定 | macOS Japanese. |
+| sign (a commit), signing key | 署名、署名キー | 「署名済みのコミット」; never サインイン, which is signing in. |
 | sign-in / sign in | サインイン / サインインする | Apple and GitHub Japanese use サインイン; never トークン or 認証情報. |
 | spending budget (a pay-per-use account's own amount per day, week or month) | 支出予算 | 「予算」 alone on the button, the row and the task's facts; the crew paces its work to it (作業ペースを配分). |
 | squash (the host's merge method) | スカッシュ | GitHub Japanese docs' スカッシュマージ. |
+| Stable, Alpha (the update channels) | 安定版、アルファ版 | Quoted in a sentence: 「安定版」チャンネル. |
 | standing reply (your words kept on a task, which pass its holds) | 有効な返信 | |
 | start | 開始 | Standard. |
 | Start now (a task's or a card's button) | 今すぐ開始 | Quoted 「今すぐ開始」 mid-sentence. |
@@ -276,9 +292,12 @@ A number placeholder sits directly against its counter with no space (「{count}
 | tablet | タブレット | An iPad or an Android tablet. |
 | tag (a name a project gives one commit, such as v1.2.0) | タグ | Git's word, as Japanese developer tools say it; the sentence names commits or patterns, which keeps it apart from a task's tag. |
 | tag (a project's name for a kind of task) | タグ | The app's own word and the standard loanword in Japanese software; no plural form. 「タグを付ける」 for tagging a task, 「タグ別」 for By tag. |
+| tailnet (a person's Tailscale network) | Tailscale ネットワーク | Never 「tailnet」, as the Tailscale rows already say. |
+| Take back (a listing the person shared) | 取り下げる | Ends the listing only; copies people added stay, so it never reads as deleting. |
 | task | タスク | Standard in Japanese software. |
 | task board | タスクボード | The Tasks panel's board; 列 for its columns. |
 | task key | タスクキー | The letters tasks are numbered with, such as {key}-1, as Japanese project tools say. |
+| task status (Backlog / Queued / Starting / Working / Idle / Interrupted / Waiting on you / Done / Dropped) | バックログ / 待機中 / 開始中 / 作業中 / アイドル / 中断 / あなた待ち / 完了 / 取りやめ | The word beside a task's status mark, on the desktop and the phone alike. |
 | tenant (a Microsoft Entra tenant) | テナント | Microsoft's own Japanese word; in the administrator guide's section on the crew's browser. |
 | test call (when a live voice model is picked) | テスト通話 | One short call that sends fixed words, not the person's voice. |
 | Text size; Text Size, Control Center (iOS's own names) | テキストサイズ; テキストサイズ, コントロールセンター | iOS's own Japanese names for the control. |
@@ -289,6 +308,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | the project's host | プロジェクトのホスト | Used where English says host. |
 | the record (a task's record) | 記録 | 「タスクの記録」 for the pane's title. |
 | the task's lane (where its guidance waits) | タスクの送信待ちの列 |  |
+| Theme look: corners, lines, glow, quiet text, scroll bar | 角, 線, 光, 控えめな文字, スクロールバー | What a person's own theme sets beside its colors. |
 | Theme: Device / Dark / Light | テーマ: デバイスに合わせる / ダーク / ライト |  |
 | this computer | このコンピューター | Never 本機 or ホスト. Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). |
 | This phone, This iPad (the phone's Settings side) | このスマートフォン; この iPad | The side of the phone's Settings for the device's own settings; the other side is First mate. |
@@ -304,6 +324,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | Use this client for an AI-powered agent (Google Cloud's checkbox) | 「Use this client for an AI-powered agent」 | Google's console shows its own translation, which the app cannot check, so the label stays English in quotes. |
 | user (another user account on this computer) | ユーザー | "as {user}" is 「{user} として」, as in 「別のユーザーとして実行」. |
 | version (for a SHA) | バージョン | Never ハッシュ or SHA in a sentence. |
+| video generation, video (Settings > Intelligence list) | 動画生成、動画 | A video a crewmate makes as part of its work; a card's own recording keeps the demo words. |
 | vote (on a shared card's options) | 投票、票 | A count takes 票 with no space: 「{count}票」. |
 | waiting on others (sub-line under Working) | 他の人待ち | |
 | watch (on a crewmate's change while its checks run) | 見守り | 「見守りが終わる」. |

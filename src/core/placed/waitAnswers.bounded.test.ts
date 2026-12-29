@@ -120,7 +120,10 @@ async function waitingLine(count: number) {
     }
   };
   const settle = async (ms = 0) => {
+    // The disk takes real time, which the faked clock does not pass.
+    await line.written();
     await vi.advanceTimersByTimeAsync(ms);
+    await line.written();
     await vi.advanceTimersByTimeAsync(0);
   };
   /** Time passing with the sampler's reading every two seconds, as the app takes it. */

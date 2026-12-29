@@ -2,11 +2,10 @@ import { ACTIONS } from "@shared/actions";
 import { isControllingComputer } from "@shared/devices";
 import { englishOf, type SaidPart, said } from "@shared/i18n/said";
 import { panelChangePlace } from "@shared/panelChangePlace";
-import { isPanelChange } from "@shared/panelChanges";
+import { isPanelChange, panelChangeLabel } from "@shared/panelChanges";
 import { parseWithZodRefusal } from "@shared/zodRefusal";
 import type { CoreDispatch } from "../dispatcher";
 import { actionRequest } from "../pi/appTools";
-import { panelChangeLabel } from "../plugins/consentWords";
 import { errorText } from "./errorText";
 
 type CoreChannel = Parameters<CoreDispatch>[0];

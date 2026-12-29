@@ -1,3 +1,4 @@
+import { decisionDisclosureLabels } from "@shared/decisions";
 import * as m from "@shared/i18n/messages.generated";
 import type { Slot } from "@shared/modelSlots";
 import { levelList } from "./levelDrops";
@@ -13,11 +14,7 @@ export const MODELS_WORDS = {
   },
   /** The consent dialog's rows for a decision model's approval, in the order `DecisionConsentText` holds them. */
   get decisionDisclosureLabels(): readonly [string, string, string] {
-    return [
-      m.settingsDecisionsDisclosureShared(),
-      m.settingsDecisionsDisclosureChoice(),
-      m.settingsDecisionsDisclosureCost(),
-    ];
+    return decisionDisclosureLabels();
   },
 } as const;
 

@@ -238,14 +238,10 @@ describe("the Antigravity sign-in on a record's way home", () => {
 
       await copy.copy();
 
-      expect(sent.sort()).toEqual([
-        "antigravity/antigravity-cli/conversations/c1.pb",
-        "session-1.jsonl",
-      ]);
-      expect(plainFilesUnder(recordDir)).toEqual([
-        "antigravity/antigravity-cli/conversations/c1.pb",
-        "session-1.jsonl",
-      ]);
+      // Nor its conversations beside it: a copy here would keep words from outside
+      // that computer had removed (INF-17920).
+      expect(sent).toEqual(["session-1.jsonl"]);
+      expect(plainFilesUnder(recordDir)).toEqual(["session-1.jsonl"]);
     },
   );
 

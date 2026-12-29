@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "merged-onto-main-git-failure",
+      "reason": "Repo checks only: the branch check's Release notes and Languages on main steps now fail on a git error while merging the branch onto main, instead of taking it for a conflict and passing; no app behavior changes."
+    }
+  ]
+}

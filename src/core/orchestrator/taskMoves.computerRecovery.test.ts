@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Card } from "@shared/cards";
-import { HERE } from "@shared/deviceNames";
+import { HERE, PLACE_SAID } from "@shared/deviceNames";
 import * as m from "@shared/i18n/messages.generated";
 import { computerMoveLine } from "@shared/recordBar";
 import type { TaskBrowserFact } from "@shared/taskBrowser";
@@ -225,6 +225,15 @@ describe("a started task moves to another computer (INF-1713, real git)", {
     expect(h.tasks.timeline(h.taskId).map((event) => event.text)).toContain(
       `its move to Kun's Mac mini did not finish: Infinitary stopped while its work moved. It stays on ${HERE.this}`,
     );
+    // INF-17558: Activity words why in the window's language, inside the line.
+    expect(h.tasks.timeline(h.taskId).map((event) => event.data?.said)).toContainEqual({
+      m: "crewmateMoveNotFinished",
+      a: {
+        to: { m: "recordMoveNamedComputer", a: { computer: "Kun's Mac mini" } },
+        reason: { m: "crewmateMoveInterrupted" },
+        from: PLACE_SAID.this,
+      },
+    });
     await fresh.disposeAll();
   });
 

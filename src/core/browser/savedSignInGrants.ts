@@ -15,6 +15,7 @@ import {
   addressOf,
   type Browser,
   type BrowsersCore,
+  insideOnly,
   loadOwn,
   siteNamed,
   siteOf,
@@ -255,6 +256,7 @@ export class SavedSignInGrants {
 
   /** Whether the browser may open this address in the kept profile. */
   allows(browser: Browser, url: string): boolean {
+    if (insideOnly(browser, url)) return false;
     if (browser.control === "captain" || browser.control === "taking") return true;
     if (!isWebAddress(url)) return true;
     const site = siteOf(url);
@@ -373,6 +375,7 @@ export class SavedSignInGrants {
   async openForSignIn(taskId: string, browser: Browser): Promise<void> {
     const url = addressOf(browser, browser.current);
     if (!isWebAddress(url) || browser.captains || !this.core.options.signIns) return;
+    if (insideOnly(browser, url)) return;
     const moved = await this.move(taskId, browser, true, url);
     // A stop ends the move too, and says nothing of the kept profile.
     if (!moved && this.core.browsers.get(taskId) === browser) {

@@ -99,8 +99,9 @@ const onMini = (over: Partial<DeviceView>): TabState => ({
   selection: "mini",
   devices: [{ ...MINI, inReach: true, ...over }],
 });
+const at = (port: number) => ({ name: "ufw" as const, port });
 const opened = (make: "link" | "phone"): TabState => ({
-  addresses: { ...ADDRESSES, firewall: { name: "ufw", port: 47623 } },
+  addresses: { ...ADDRESSES, firewall: at(47623) },
   panel: {
     state: "open",
     make,
@@ -160,6 +161,14 @@ const STATES: [string, TabState][] = [
   ["Your first mate stays on this computer. Your other computer", opened("link")],
   ["Your phone needs to share this computer’s network", opened("phone")],
   ["The firewall on this computer", opened("phone")],
+  [
+    "The firewall on this computer may keep out your other computers, and browsers on your other devices",
+    { addresses: { ...ADDRESSES, firewall: at(47623), browserFirewall: at(47624) } },
+  ],
+  [
+    "The firewall on this computer may keep out browsers on your other devices",
+    { addresses: { ...ADDRESSES, browserFirewall: at(47624) } },
+  ],
 ];
 
 it("says this computer in French on the tile, the row and each sentence that names it", () => {

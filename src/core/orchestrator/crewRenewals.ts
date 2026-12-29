@@ -1,3 +1,4 @@
+import type { ReplyRefused } from "@shared/customReplyRules";
 import { englishOf, said } from "@shared/i18n/said";
 import { capWithOverflow } from "../overflow";
 import { LOCAL_MACHINE_ID } from "../session/session";
@@ -37,7 +38,7 @@ export class CrewRenewals {
     error: string,
     since: number,
     refusals: number,
-    serverReason?: string,
+    typed: { serverReason?: string | undefined; replyRefused?: ReplyRefused | undefined } = {},
   ): Promise<void> {
     const move = await this.plannedMove(task.id);
     const record = this.core.options.tasks.get(task.id);
@@ -48,7 +49,8 @@ export class CrewRenewals {
         { id: task.id, title: task.title, key: record.key || task.id, crewmate: task.crewmate },
         {
           error,
-          ...(serverReason ? { serverReason } : {}),
+          ...(typed.serverReason ? { serverReason: typed.serverReason } : {}),
+          ...(typed.replyRefused ? { replyRefused: typed.replyRefused } : {}),
           since,
           refusals,
           ...move,
@@ -112,29 +114,49 @@ export class CrewRenewals {
    * Which move `unstick` move runs for a held task, the one rule its answer
    * and every wake that offers it read: a lane a spent allowance holds, also
    * held after a crash or by its provider's refusals or not, carries on at
-   * its own level where it runs; any other lane its provider kept refusing,
-   * or a crash holds, moves off its provider. Undefined while nothing
-   * `unstick` answers holds the lane.
+   * its own level where it runs; a lane its provider kept refusing moves off
+   * that provider, or to another model of it when no other can take the
+   * task; and a lane a crash holds, a policy that stops every model of its
+   * client alike, or a conversation its connection's rules refuse on every
+   * model alike, only off its provider. Undefined while nothing `unstick`
+   * answers holds the lane.
    */
-  private unstickMove(taskId: string): "off-provider" | "carry-on" | undefined {
+  private unstickMove(taskId: string): "off-provider" | "off-refused" | "carry-on" | undefined {
     // The spent hold first: moving off the provider keeps no level.
     if (this.core.facts.spentHold(taskId)) return "carry-on";
-    return this.core.options.inbox.stuck(taskId) ? "off-provider" : undefined;
+    const { inbox, tasks } = this.core.options;
+    const stuck = inbox.stuck(taskId);
+    if (!stuck) return undefined;
+    const met = tasks.turns.lastFailure(taskId)?.typed;
+    return stuck.crashes !== undefined || met?.bypassWithheld || met?.replyRefused?.conversation
+      ? "off-provider"
+      : "off-refused";
   }
 
   /** What a stuck or crash-held lane's wake says `unstick` move would do; empty when no move can work. */
   private async plannedMove(taskId: string): Promise<{ moveTo?: string; provider?: string }> {
     const { moves, turns } = this.core;
     try {
-      if (this.unstickMove(taskId) === "carry-on") {
+      const move = this.unstickMove(taskId);
+      if (move === "carry-on") {
         const { moveTo, otherAccount } = await moves.planCarryOn(taskId);
         if (!moveTo) return {};
         // i18n-exempt: served to the first mate, never shown to a person
         return { moveTo: otherAccount ? `${moveTo} on another account` : moveTo };
       }
-      const plan = await moves.planMove(taskId);
+      const plan = await moves.planMove(
+        taskId,
+        undefined,
+        undefined,
+        move === "off-refused" ? move : undefined,
+      );
       if ("refused" in plan || !plan.from) return {};
-      return { moveTo: turns.modelName(plan.choice), provider: moves.providerLabel(plan.from) };
+      const moveTo = turns.modelName(plan.choice);
+      const provider = moves.providerLabel(plan.from);
+      // i18n-exempt: served to the first mate, never shown to a person
+      return plan.choice.provider === plan.from
+        ? { moveTo: `${moveTo}, another ${provider} model, since no other provider can take it` }
+        : { moveTo, provider };
     } catch (caught) {
       console.warn("[crew] another model could not be evaluated:", caught);
       return {};
@@ -174,7 +196,8 @@ export class CrewRenewals {
    * The first mate's answer to a task stuck at its provider (update_task
    * unstick): `restart` lets the conversation go and opens a fresh one told
    * why, which serves its brief and the kept guidance; `move` moves it to
-   * the app's pick off the provider that refused it, or carries on a started
+   * the app's pick off the provider that refused it, or with no other to
+   * another model of it, or carries on a started
    * task a spent allowance holds at its own level (`unstickMove`). A task whose
    * conversation is over the model's context limit (`contextSpent`) takes
    * `restart` too. A `move` that carries the provider's refusal, as the
@@ -210,6 +233,7 @@ export class CrewRenewals {
       return this.core.moves.requestMove(taskId, {
         by: "firstmate",
         ...(move === "carry-on" ? { carryOn: true as const } : {}),
+        ...(move === "off-refused" ? { offRefused: true as const } : {}),
       });
     }
     if (!full && !this.core.options.inbox.stuck(taskId))
@@ -252,10 +276,8 @@ export class CrewRenewals {
       // The full conversation's last words were acknowledged as it failed,
       // so with nothing waiting the new one still takes its turn, on the
       // restart's words, as `recoverContext`'s does.
-      if (full && this.core.facts.deliverableRows(taskId, this.core.now()).length === 0) {
-        if (!resumed.turn.busy && !resumed.turn.closing)
-          void this.core.turns.runTurn(resumed, CONTEXT_CONTINUE_TEXT);
-      } else this.core.turns.deliverPendingToTask(resumed);
+      if (full) this.core.turns.carryOn(resumed);
+      else this.core.turns.deliverPendingToTask(resumed);
       return {
         ok: true,
         text: `${handle} continues in a new conversation with its brief and kept guidance.`,

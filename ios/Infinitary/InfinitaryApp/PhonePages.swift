@@ -150,6 +150,12 @@ struct PhonePagesLayout: Layout {
         proposal.replacingUnspecifiedDimensions()
     }
 
+    // Nothing outside aligns to a line inside Home. Left to its default, a layout answers by asking every view in it.
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout ()) -> CGFloat? { nil }
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout ()) -> CGFloat? { nil }
+
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         func part(_ part: PhonePagesRole.Part) -> LayoutSubview? { subviews.first { $0[PhonePagesRole.self] == part } }
         let composer = part(.composer)
@@ -181,6 +187,13 @@ struct PhonePagesLayout: Layout {
         func column(_ frame: CGRect, keepingStageMinimum: Bool = false) {
             let pagerSize = part(.pager)?.sizeThatFits(.unspecified) ?? .zero
             let gap = PhoneTheme.space3
+            /// The stage's height where `room` is left for it: more only where what it draws needs more. It is asked at the
+            /// height it is then placed at, which its parts keep; asked at none, the whole card was measured a second time
+            /// at every change on Home (docs/ios.md, "What may run on the main thread").
+            func stageHeight(_ room: CGFloat, _ x: CGFloat, _ width: CGFloat) -> CGFloat {
+                guard keepingStageMinimum, let stage = part(.stage) else { return room }
+                return max(room, stage.sizeThatFits(.init(width: offFold(x, width).width, height: room)).height)
+            }
             if composerOnTop {
                 // With a Pencil in hand: the message box under the bar, so the palm rests on the card below it.
                 let boxHeight = composerHeight(frame.minX, frame.width)
@@ -188,9 +201,7 @@ struct PhonePagesLayout: Layout {
                 let top = frame.minY + boxHeight
                 let stageWidth = panelsFolded ? min(frame.width, (cardWidth ?? frame.width) + 2 * PhoneTheme.space4) : frame.width
                 let stageX = frame.midX - stageWidth / 2
-                let least = keepingStageMinimum
-                    ? part(.stage)?.sizeThatFits(.init(width: offFold(stageX, stageWidth).width, height: 0)).height ?? 0 : 0
-                let height = max(max(0, frame.maxY - top - pagerHeight), least)
+                let height = stageHeight(max(0, frame.maxY - top - pagerHeight), stageX, stageWidth)
                 place(.composer, CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: boxHeight))
                 place(.stage, CGRect(x: stageX, y: top, width: stageWidth, height: height))
                 if pagerSize.height > 0 {
@@ -231,9 +242,7 @@ struct PhonePagesLayout: Layout {
             let room = max(0, frame.height - foot)
             let stageWidth = panelsFolded ? min(frame.width, (cardWidth ?? frame.width) + 2 * PhoneTheme.space4) : frame.width
             let stageX = frame.midX - stageWidth / 2
-            let least = keepingStageMinimum
-                ? part(.stage)?.sizeThatFits(.init(width: offFold(stageX, stageWidth).width, height: 0)).height ?? 0 : 0
-            let height = max(room, least)
+            let height = stageHeight(room, stageX, stageWidth)
             let top = frame.minY - (height - room) / 2
             let bottom = top + height + foot
             place(.stage, CGRect(x: stageX, y: top, width: stageWidth, height: height))

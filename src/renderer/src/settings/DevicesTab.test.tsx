@@ -669,6 +669,22 @@ describe("Settings -> Devices", () => {
     const heldHtml = render({ devices: [held] });
     expect(heldHtml).toContain('data-device-held=""');
     expect(heldHtml.indexOf(">Fix it<")).toBeLessThan(heldHtml.indexOf("Add it by its address<"));
+    // Outside request #2404: a PC whose work Windows has not started.
+    const queued: DeviceView = {
+      ...imac,
+      name: "WINPC",
+      system: "windows",
+      workSetup: { state: "blocked", reason: "not-started" },
+    };
+    expect(workSetupLine(queued)).toBe(
+      "Windows on WINPC has not started its work. Press Fix it to try again, or restart WINPC and sign in there.",
+    );
+    expect(render({ devices: [queued] })).toContain(">Fix it<");
+    const slow: DeviceView = { ...queued, workSetup: { state: "blocked", reason: "not-running" } };
+    expect(workSetupLine(slow)).toBe(
+      "The work on WINPC has not started yet. Press Fix it to try again, or restart WINPC and sign in there.",
+    );
+    expect(render({ devices: [slow] })).toContain(">Fix it<");
     const starting: DeviceView = { ...imac, workSetup: { state: "starting" } };
     expect(deviceState(starting)).toEqual({ text: "setting up", tone: "idle" });
     expect(render({ devices: [starting] })).not.toContain(">Fix it<");

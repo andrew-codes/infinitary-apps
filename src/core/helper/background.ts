@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:f
 import type { NetworkInterfaceInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { OWN_IDENTITY, type Spelling, workLabelOf, workLabels } from "@shared/codeNames";
-import { automaticStartupSchema } from "@shared/devices";
+import { type AutomaticStartup, automaticStartupSchema } from "@shared/devices";
 import type { BuildFlavor } from "@shared/userDataFolders";
 import { z } from "zod";
 import { writePrivate } from "../devices/identity";
@@ -35,11 +35,12 @@ import {
 } from "./serviceLifecycle";
 import { trialPathOf } from "./updateTrial";
 import type { WindowsCopies } from "./windowsCopy";
+import { runWorkTask, startWorkTask, windowsHeldStarts, workTaskState } from "./windowsHeldTask";
 import {
   createTask,
+  powerShellTaskLookup,
   requestRunStop,
   type Schtasks,
-  startRunTask,
   workTaskXml,
   writeTaskFile,
 } from "./windowsTask";
@@ -131,6 +132,12 @@ export function readAutomaticStartup(dataDir: string) {
   } catch {
     return undefined;
   }
+}
+
+/** What a home reads of a start; one that is Windows' alone to give says nothing of a computer's startup. */
+export function automaticStartupOf(state: InBackgroundNow): AutomaticStartup {
+  if (state === "running") return "available";
+  return state === "starting" || state === "held" ? "unknown" : state;
 }
 
 function writeAutomaticStartup(
@@ -413,8 +420,9 @@ const AGENTS: Record<"launchd" | "systemd" | "schtasks", Adapter> = {
    * Task Scheduler's: the task's file, `<label>.xml`, sits in the work folder,
    * where `schtasks /Create /XML` reads it and a removal finds it; the task
    * itself is in this user's own Task Scheduler. Whether it runs is whether
-   * Task Scheduler holds the task, never its words, which follow the system's
-   * language; `agentProbe` then reads whether a run holds the folder.
+   * a run holds the work folder, never that Task Scheduler took a start or
+   * lists the task: it answers both the same for a start it holds back
+   * (./windowsHeldTask.ts).
    */
   schtasks: {
     service: (context, named) => {
@@ -431,10 +439,13 @@ const AGENTS: Record<"launchd" | "systemd" | "schtasks", Adapter> = {
       const { schtasks } = schedulerOf(context);
       if (!(await createTask(schtasks, service))) return "failed";
       // Started now, not at the next minute: a run going already is left alone.
-      return (await startRunTask(schtasks, service.label)) ? "running" : "failed";
+      return runWorkTask(schtasks, { label: service.label, dataDir: context.dataDir });
     },
     unload: async (context, service) => {
-      await schedulerOf(context).schtasks(["/Delete", "/TN", service.label, "/F"]);
+      const { schtasks } = schedulerOf(context);
+      await schtasks(["/Delete", "/TN", service.label, "/F"]);
+      // The keeper takes it away too, once it finds the task gone, but may have ended.
+      await schtasks.held?.letGo(service.label);
       // Task Scheduler's own end of a task ends its program with no clean stop,
       // so the run is asked to stop itself, as launchd's bootout asks it with a
       // signal; a removal that already took the folder away asks nothing.
@@ -444,24 +455,27 @@ const AGENTS: Record<"launchd" | "systemd" | "schtasks", Adapter> = {
       const { schtasks } = schedulerOf(context);
       // Off first, so its next minute starts nothing, then the run is asked to stop.
       await schtasks(["/Change", "/TN", service.label, "/DISABLE"]);
+      await schtasks.held?.letGo(service.label);
       requestRunStop(context.dataDir);
     },
     resume: async (context, service) => {
       const { schtasks } = schedulerOf(context);
       await schtasks(["/Change", "/TN", service.label, "/ENABLE"]);
-      await startRunTask(schtasks, service.label);
+      await startWorkTask(schtasks, { label: service.label, dataDir: context.dataDir });
     },
-    // The run is asked to stop itself; the task's repeat starts it again within a minute.
+    // The run is asked to stop itself; the keeper, or else the task's repeat, starts it again.
     restart: async (context, service) => {
-      if (!(await schedulerOf(context).schtasks(["/Query", "/TN", service.label])).ok)
-        return "failed";
+      const { schtasks } = schedulerOf(context);
+      if (!(await schtasks(["/Query", "/TN", service.label])).ok) return "failed";
+      await startAgainAfter(context, folderHolder(context.dataDir) ?? undefined);
       requestRunStop(context.dataDir);
       return "running";
     },
-    state: async (context, service) =>
-      (await schedulerOf(context).schtasks(["/Query", "/TN", service.label])).ok
-        ? "running"
-        : "failed",
+    state: (context, service) =>
+      workTaskState(schedulerOf(context).schtasks, {
+        label: service.label,
+        dataDir: context.dataDir,
+      }),
   },
 };
 
@@ -617,8 +631,7 @@ export async function moveInBackground(
       app: options.app,
     });
     const state = await adapter.load(context, service);
-    if ("systemctl" in context)
-      writeAutomaticStartup(context.dataDir, state === "running" ? "available" : state);
+    if ("systemctl" in context) writeAutomaticStartup(context.dataDir, automaticStartupOf(state));
     return { state, retire: nothing };
   }
   const takeAway = async () => {
@@ -629,8 +642,7 @@ export async function moveInBackground(
   try {
     adapter.write(context, service, text);
     state = await adapter.load(context, service);
-    if ("systemctl" in context)
-      writeAutomaticStartup(context.dataDir, state === "running" ? "available" : state);
+    if ("systemctl" in context) writeAutomaticStartup(context.dataDir, automaticStartupOf(state));
   } catch (error) {
     await takeAway().catch(() => undefined);
     throw error;
@@ -838,6 +850,19 @@ export async function resumeInBackground(
 }
 
 /**
+ * On Windows, has the work start again once the run `after` ended, for a run
+ * that ends to be started again: a start Task Scheduler holds back there
+ * would leave a PC that worked with no work (./windowsHeldTask.ts). Elsewhere
+ * the service manager starts it.
+ */
+export async function startAgainAfter(context: BackgroundContext, after?: number): Promise<void> {
+  if (!("schtasks" in context)) return;
+  const { service } = readInstalled(context.dataDir);
+  if (service)
+    await context.schtasks.held?.keep({ label: service.label, dataDir: context.dataDir }, after);
+}
+
+/**
  * Whether the agent runs now, as the home's SSH connection asks it
  * (docs/helper.md, "Through the home's SSH"): `running` while the service
  * manager holds it in this user's session, `at-login` when this user has no
@@ -857,6 +882,17 @@ export const systemLaunchctl: Launchctl = launchctlAt("/bin/launchctl");
 /** A development run's stand-in for launchctl or systemctl, which tests use so no real agent is ever loaded. */
 export function launchctlAt(program: string): Launchctl {
   return Object.assign((args: readonly string[]) => runManager(program, args), { program });
+}
+
+/** This Windows computer's own Task Scheduler, asked through the `schtasks.exe` in its system folder. */
+export function systemSchtasks(env: NodeJS.ProcessEnv): Schtasks {
+  return Object.assign(
+    launchctlAt(join(env.SystemRoot?.trim() || "C:\\Windows", "System32", "schtasks.exe")),
+    {
+      lookup: (label: string) => powerShellTaskLookup(env, label),
+      held: windowsHeldStarts(env),
+    },
+  );
 }
 
 /** This Linux computer's own systemctl, where its search path finds it. */
@@ -892,11 +928,15 @@ export function agentProbe(
   context: BackgroundContext,
   service: Service,
   now: () => number = Date.now,
-): () => Promise<InBackgroundNow> {
+): () => Promise<Exclude<InBackgroundNow, "starting" | "held">> {
   let idle = 0;
   return async () => {
     const state = await backgroundState(context, service);
-    if (state !== "running") {
+    if (state === "held") {
+      idle = 0;
+      return "failed";
+    }
+    if (state !== "running" && state !== "starting") {
       idle = 0;
       return state;
     }

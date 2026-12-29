@@ -1,0 +1,7 @@
+{
+  "cases": [
+    { "id": "planted-linux", "platform": "linux", "task": { "version": null, "steps": ["Open the app"], "seen": "", "expected": "", "errors": [] } },
+    { "id": "planted-mac", "platform": "mac", "task": { "version": null, "steps": ["Open the app"], "seen": "", "expected": "", "errors": [] } },
+    { "id": "planted-windows", "platform": "windows", "task": { "version": null, "steps": ["Open the app"], "seen": "", "expected": "", "errors": [] } }
+  ]
+}

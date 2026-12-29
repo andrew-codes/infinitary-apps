@@ -93,12 +93,15 @@ export function answersPastBound(): { name: string; values: string[]; changed: b
  * backend's does, and the case ends the turn the way that backend would.
  */
 export type FakeCrewmate = FakeSession & {
+  /** What each prompt said, without the lines naming the task's folders, which `servedPrompts` keeps. */
   promptCalls: string[];
+  /** Each prompt whole, as the session was handed it. */
+  servedPrompts: string[];
   promptImageCalls: (Parameters<ModelSession["prompt"]>[1] | undefined)[];
   /** The order each prompt was handed with, which a read the case plays names. */
   promptOrders: (string | undefined)[];
   finishPrompt: () => void;
-  failPrompt: (message: string) => void;
+  failPrompt: (message: string | Error) => void;
   steer: Mock<ModelSession["steer"]>;
   dispose: Mock<ModelSession["dispose"]>;
 };
@@ -125,6 +128,13 @@ export function fakeQueuedSteerCrewmate(): FakeCrewmate {
   };
 }
 
+/**
+ * The lines a turn names its task's folders in (`crewmateFoldersNote`): every conversation's first
+ * turn carries them, and each later one until a turn is read, which a case seldom plays.
+ */
+export const FOLDER_LINES =
+  /\n\nYour evidence folder is .+\nYour temporary folder is .+\nYour card body folder is .+/;
+
 export function fakeCrewmate(options: FakeSessionOptions = {}): FakeCrewmate {
   const session = fakeSession({
     sessionId: "s1",
@@ -135,15 +145,18 @@ export function fakeCrewmate(options: FakeSessionOptions = {}): FakeCrewmate {
     ...options,
   });
   const promptCalls: string[] = [];
+  const servedPrompts: string[] = [];
   const promptImageCalls: (Parameters<ModelSession["prompt"]>[1] | undefined)[] = [];
   const promptOrders: (string | undefined)[] = [];
   const { prompt, steer, dispose } = session;
   return Object.assign(session, {
     promptCalls,
+    servedPrompts,
     promptImageCalls,
     promptOrders,
     prompt: (text: string, images?: Parameters<ModelSession["prompt"]>[1], order?: string) => {
-      promptCalls.push(text);
+      servedPrompts.push(text);
+      promptCalls.push(text.replace(FOLDER_LINES, ""));
       promptImageCalls.push(images);
       promptOrders.push(order);
       return prompt(text, images);
@@ -152,10 +165,32 @@ export function fakeCrewmate(options: FakeSessionOptions = {}): FakeCrewmate {
       session.aborts.push(failure);
     },
     finishPrompt: () => session.settle(),
-    failPrompt: (message: string) => session.rejectPrompt(message),
+    failPrompt: (message: string | Error) => session.rejectPrompt(message),
     steer: vi.fn(steer),
     dispose: vi.fn(dispose),
   });
+}
+
+/**
+ * An `open` that gives each recorded conversation back as itself, as Pi does while its file is
+ * there: a session of its own under the file it was asked for. A session that names another file
+ * reads as a conversation that could not be reopened, and its next turn says so. `prompts` is
+ * what every session it opened was handed, session by session in the order they opened.
+ */
+export function reopensRecorded(): {
+  open: (spec: SessionSpec) => Promise<ModelSession>;
+  prompts: () => string[];
+} {
+  const opened: FakeCrewmate[] = [];
+  return {
+    open: async (spec) => {
+      const resume = spec.shape.turns === "rolling" ? spec.shape.record.resume : undefined;
+      const crewmate = fakeCrewmate(resume ? { resume } : {});
+      opened.push(crewmate);
+      return crewmate;
+    },
+    prompts: () => opened.flatMap((crewmate) => crewmate.promptCalls),
+  };
 }
 
 /**
@@ -223,7 +258,7 @@ function crewJobEnds(
 
 /** The session reads the prompt it was last handed, naming its order, as Pi does once its conversation holds it. */
 export function readPrompt(crewmate: FakeCrewmate): void {
-  const text = crewmate.promptCalls.at(-1) ?? "";
+  const text = crewmate.servedPrompts.at(-1) ?? "";
   const order = crewmate.promptOrders.at(-1);
   crewmate.emit({
     type: "input_read",
@@ -253,6 +288,7 @@ export function reboot(
     paths: over.paths,
     broadcastEvent: () => {},
     broadcastCards: () => {},
+    heldPartSince: (taskId, since) => new DecisionStore(over.db).heldPartSince(taskId, since),
     ...given,
   });
   return supervisor;
@@ -285,9 +321,11 @@ export type SetupExtras = {
    * computers that run work on the list (docs/helper.md,
    * "Automatic starts"); nothing asks those computers anything here.
    */
-  automatic?: Pick<AutomaticPlacement, "choose">;
-  /** Whether Automatic follows a direction's hours now; absent, not. */
-  automaticReadsHours?: () => boolean;
+  automatic?: Pick<AutomaticPlacement, "choose"> & Partial<Pick<AutomaticPlacement, "startRan">>;
+  /** What a project's host answers this computer's sign-in, for a task held on an organization. */
+  projectReading?: import("@core/orchestrator/crewSupervisorOptions").CrewSupervisorOptions["projectReading"];
+  /** This computer's key and login for an account a project records. */
+  forgeAccountOf?: import("@core/orchestrator/crewSupervisorOptions").CrewSupervisorOptions["forgeAccountOf"];
   reasoningChoice?: import("@core/routing/router").Router["reasoningChoice"];
   /** The level a session opens at for an asked one; absent, the stand-in router cannot say. */
   servedReasoning?: import("@core/routing/router").Router["servedReasoning"];
@@ -322,11 +360,15 @@ export type SetupExtras = {
   ) => import("@core/orchestrator/costLimits").CostLimitFacts;
   /**
    * What the router evaluates for a move (INF-849): the model it would pick
-   * for the shape with `withoutProvider` left out. Absent, nothing serves.
+   * for the shape with `withoutProvider` left out, or among the models `only`
+   * admits. Absent, nothing serves.
    */
   movePick?: (
     shape: WorkShape,
-    options: { withoutProvider?: string; pool?: import("@core/routing/router").RoutingPool },
+    options: Pick<
+      import("@core/routing/router").PreparedRouteOptions,
+      "withoutProvider" | "only" | "pool"
+    >,
   ) => { provider: string; id: string } | undefined;
   noteCutOff?: (accountId: string, cutOff: import("@shared/authFailure").CutOff) => void;
   /** A model's Settings name (`ModelSlots.nameOf`). */
@@ -430,14 +472,14 @@ export type SetupExtras = {
   taskCommands?: CrewSupervisorOptions["taskCommands"];
   /** Each computer's declared-run owner; absent, no crewmate's shell has the load command. */
   load?: CrewSupervisorOptions["load"];
+  /** This computer's task containers; absent, it opens none. */
+  environments?: CrewSupervisorOptions["environments"];
   /** The host's one clock (the ticker's), for the task record, the inbox and the supervisor. */
   now?: () => number;
   /** An account's binding; absent, every account binds to a Pi runtime. */
   bind?: CrewSupervisorOptions["bind"];
   /** The backends besides Pi the fake crewmate opens for (`crewSessions`). */
   alsoServes?: readonly ("claude" | "antigravity")[];
-  /** Each runtime's commands switch on this build (`appToolCommandsOn`). */
-  appToolCommands?: CrewSupervisorOptions["appToolCommands"];
   /** Opens each crewmate session in place of the fake, as a live probe opens a real client. */
   open?: (spec: SessionSpec) => Promise<ModelSession>;
   /** Open cards a previous build saved, there before the supervisor starts. */
@@ -684,10 +726,10 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
           preview: (
             _prompt: string,
             shape: WorkShape,
-            options: {
-              withoutProvider?: string;
-              pool?: import("@core/routing/router").RoutingPool;
-            },
+            options: Pick<
+              import("@core/routing/router").PreparedRouteOptions,
+              "withoutProvider" | "only" | "pool"
+            >,
           ) => {
             const choice = extras.movePick?.(shape, options);
             return {
@@ -730,7 +772,6 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     jobEnds: crewJobEnds(db, extras.now, () => supervisor),
     ...crewSessions(paths, open, specs, extras.alsoServes),
     ...(extras.bind ? { bind: extras.bind } : {}),
-    ...(extras.appToolCommands ? { appToolCommands: extras.appToolCommands } : {}),
     workspace: realWorkspace ?? workspace,
     repos,
     tasks,
@@ -741,15 +782,19 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     ...(extras.agentSql ? { agentSql: extras.agentSql } : {}),
     ...(extras.reviewerChooser ? { reviewerChooser: extras.reviewerChooser } : {}),
     ...(router ? { router: router as unknown as import("@core/routing/router").Router } : {}),
-    ...(extras.automaticReadsHours ? { automaticReadsHours: extras.automaticReadsHours } : {}),
     ...(extras.automatic
       ? {
-          automaticPlacement: extras.automatic as AutomaticPlacement,
+          automaticPlacement: {
+            startRan: () => {},
+            ...extras.automatic,
+          } as unknown as AutomaticPlacement,
           // Automatic compares no computers of its own here; a crewmate's brief reads the list.
           machines: { computers: () => [] } as unknown as CrewMachines,
         }
       : {}),
     ...(extras.accounts ? { accounts: extras.accounts } : {}),
+    ...(extras.projectReading ? { projectReading: extras.projectReading } : {}),
+    ...(extras.forgeAccountOf ? { forgeAccountOf: extras.forgeAccountOf } : {}),
     ...(extras.integrations ? { integrations: extras.integrations } : {}),
     ...(extras.accountlessServes ? { accountlessServes: extras.accountlessServes } : {}),
     ...(extras.accountlessModels ? { accountlessModels: extras.accountlessModels } : {}),
@@ -785,6 +830,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     ...(extras.restartingOf ? { restartingOf: extras.restartingOf } : {}),
     ...(extras.oldestRunningJob ? { oldestRunningJob: extras.oldestRunningJob } : {}),
     ...(extras.oldestLineJob ? { oldestLineJob: extras.oldestLineJob } : {}),
+    ...(extras.environments ? { environments: extras.environments } : {}),
     ...(extras.lineRun ? { lineRun: extras.lineRun } : {}),
     ...(extras.killJobs ? { killJobs: extras.killJobs } : {}),
     ...(extras.purgedFolders ? { purgedFolders: extras.purgedFolders(db) } : {}),
@@ -843,8 +889,11 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
       sorts.push({ taskId: input.taskId, verdict: input.verdict, rule: input.rule });
       ledger.push(input.wake);
       ledgerFacts.push(input.facts);
-      input.effect?.();
+      const { effect, ...row } = input;
+      new DecisionStore(db).recordSort(row);
+      effect?.();
     },
+    heldPartSince: (taskId, since) => new DecisionStore(db).heldPartSince(taskId, since),
     broadcastEvent: (event: FmEvent) => events.push(event),
     broadcastCards: (snapshot: Card[]) => {
       cards = snapshot;

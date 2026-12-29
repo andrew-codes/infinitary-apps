@@ -183,5 +183,8 @@ KWallet または KeePassXC の場合は、Linux コンピューター本体で�
   手順 3 のとおりに、両方のコンピューターが同じプライベートネットワークにあること、ポート 47623 が許可されていることを確認します。
 - **Infinitary が停止したが、理由がわからない。**
   `infinitary status` で前回停止した理由がわかります。それ以外のことは、`infinitary start-at-boot` が示したログでわかります。
+- **誰も前にいない Mac で、タスクが macOS の回答を待っている。**
+  macOS はその Mac の画面で尋ね、タスクにはその質問が表示されます。
+  [macOS がファイルやフォルダについて尋ねてくる](/ja/troubleshooting/#macos-asks-about-files-or-folders)を参照してください。
 
 [ほかのコンピューター](/ja/your-other-computers/)、[トラブルシューティング](/ja/troubleshooting/)も参照してください。

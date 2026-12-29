@@ -251,6 +251,7 @@ async function main(): Promise<void> {
       availableModels: () => pool.models,
       quotaModels: () => undefined,
       selectAccount: (_task, provider) => account(provider),
+      managed: (provider) => vault.list(provider).length > 0,
       flagshipAccountId: () =>
         pool.flagshipProvider ? (account(pool.flagshipProvider) ?? null) : null,
       runtimeFor: (id) => vault.runtimeFor(id),

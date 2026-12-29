@@ -50,7 +50,12 @@ import Testing
             do { try await withCheckedThrowingContinuation { opening.append($0) } } catch { microphone = false; throw error }
             open = true
         }
-        func play(_ pcm: Data) { played.append(pcm) }
+        func play(_ pcm: Data, reply: String?) { played.append(pcm) }
+        /// How much of each reply was heard, as a test says.
+        var heard: [String: PhoneCallPlayed] = [:]
+        /// How often the call asked how far a reply had played.
+        var reads = 0
+        func played(_ reply: String) -> PhoneCallPlayed? { reads += 1; return heard[reply] }
         func cut() { cuts += 1 }
         func stop() { open = false; microphone = false }
     }
@@ -128,8 +133,9 @@ import Testing
                          "protocolVersion": PhoneContract.version,
                          "changes": (build == .beforeCalls ? [] : [PhoneContract.callsOffered]) + (takesOutput ? [PhoneContract.callOutput] : [])])
             } else if frame["channel"] as? String == PhoneRequest.callShown.rawValue {
-                lock.withLock { questions += 1 }
+                // Counted last: a test that waits for the count then asks again reads its answer after this one.
                 try say(["t": "result", "id": frame["id"] ?? 0, "ok": true, "value": ["shown": build == .alpha]])
+                lock.withLock { questions += 1 }
             } else if frame["channel"] as? String == PhoneRequest.callOutput.rawValue {
                 let args = frame["args"] as? [String] ?? []
                 lock.withLock { outputs.append(args.joined(separator: " ")) }
@@ -214,6 +220,10 @@ import Testing
         // INF-15533's plan, part voice-phone-calls: the home sends this phone's call the voice's moves and lights.
         #expect(computer.phoneReads.contains(PhoneContract.callVoiceMoves))
         #expect(computer.phoneReads.contains(PhoneContract.callVoiceHeldPresses))
+        // INF-17557: the home sends this phone's call between the parts of a long board.
+        #expect(computer.phoneReads.contains(PhoneContract.callBetweenParts))
+        // INF-15922's plan, part call-turns-phones: the home sends this phone's call its turns.
+        #expect(computer.phoneReads.contains(PhoneContract.callTurns))
     }
 
     // INF-16277's plan, part iphone-call-speaker: the phone tells the home "their output kind at the call's start and on
@@ -441,16 +451,19 @@ import Testing
         #expect(try json(.refused(PhoneVoiceMoveRefusal.noNewCard)) == ["ran": false, "refusal": "No card is new"])
     }
 
-    // Go to a card matches as the window does: the title holding most of the spoken words, each a word's start.
-    @Test func goesToTheCardWhoseTitleHoldsMostOfTheSpokenWords() {
+    // SCR-2865's approved plan, part voice-picks-card: the phone brings forward the card the call names by its id, and a
+    // home that sends no id names the card by its exact title (`call-voice-card-ids`).
+    @Test func goesToTheCardTheCallNamesByIdOrByItsWholeTitle() {
         let cards = [(id: "card-footer", title: "Merge the footer fix?"), (id: "card-release", title: "Pick the release day"),
                      (id: "card-day", title: "Plan the day")]
-        #expect(PhoneVoiceMoves.goTo("the release day", among: cards) == "card-release")
-        #expect(PhoneVoiceMoves.goTo("footer", among: cards) == "card-footer")
-        #expect(PhoneVoiceMoves.goTo("Rel", among: cards) == "card-release")
-        // A tie goes to the first card in the list.
-        #expect(PhoneVoiceMoves.goTo("day", among: cards) == "card-release")
-        #expect(PhoneVoiceMoves.goTo("budget", among: cards) == nil)
+        func move(_ title: String?, _ id: String? = nil) -> PhoneVoiceMove {
+            PhoneVoiceMove(id: "m", move: "cards.go-to", card: title, cardID: id)
+        }
+        #expect(PhoneVoiceMoves.goTo(move("Pick the release day", "card-day"), among: cards) == "card-day")
+        #expect(PhoneVoiceMoves.goTo(move("Plan the day", "card-gone"), among: cards) == nil)
+        #expect(PhoneVoiceMoves.goTo(move(" pick the RELEASE day "), among: cards) == "card-release")
+        #expect(PhoneVoiceMoves.goTo(move("release day"), among: cards) == nil)
+        #expect(PhoneVoiceMoves.goTo(move(nil), among: cards) == nil)
     }
 
     static func silent(_ pcm: Data) -> Bool { pcm.allSatisfy { $0 == 0 } }
@@ -578,21 +591,30 @@ import Testing
         #expect(bench.sound.played == [Data([2]), Data([3])])
     }
 
-    @Test func theCaptionGivesWayToTheRoundItsWordsBecame() {
-        var captions = PhoneCallCaptions()
-        captions.heard(" What is waiting? "); captions.said("Two "); captions.said("cards.")
-        #expect(captions.shown == PhoneCallCaption(you: "What is waiting?", mate: "Two cards."))
-        captions.round(spoken: true)
+    /// What a call through a home that sends no turns shows: what was heard, then what is said back.
+    private func captions(_ bench: Bench) -> [[String]] {
+        bench.call.turns.map { [PhoneCallTurns.words($0.turn).text, $0.said] }
+    }
+    private func turn(_ json: String) throws -> PhoneLastTurn { try JSONDecoder().decode(PhoneLastTurn.self, from: Data(json.utf8)) }
+
+    // INF-15922's plan, part call-turns-phones: "a phone on an older home keeps today's captions".
+    @Test func theCaptionGivesWayToTheRoundItsWordsBecame() async throws {
+        let bench = Bench()
+        await bench.connect()
+        bench.push(.heard(" What is waiting? ")); bench.push(.said("Two ")); bench.push(.said("cards."))
+        #expect(captions(bench) == [["What is waiting?", "Two cards."]])
+        #expect(bench.call.turns.first?.captions == true)
+        bench.push(.working(1))
+        bench.call.turned(from: nil, to: try turn(#"{"you":"What is waiting?","askId":"a","reply":null,"spoken":true}"#))
         // The provider often writes the words out after the request they became.
-        captions.heard("Start the top one")
-        #expect(captions.shown == nil)
-        captions.answered()
-        captions.heard("And the next?")
-        #expect(captions.shown == PhoneCallCaption(you: "And the next?", mate: ""))
+        bench.push(.heard("Start the top one"))
+        #expect(captions(bench) == [])
+        bench.push(.working(0))
+        bench.push(.heard("And the next?"))
+        #expect(captions(bench) == [["And the next?", ""]])
     }
 
     @Test func onlyAMessageSaidOnTheCallTakesTheWordsHeardAfterIt() async throws {
-        func turn(_ json: String) throws -> PhoneLastTurn { try JSONDecoder().decode(PhoneLastTurn.self, from: Data(json.utf8)) }
         let typed = try turn(#"{"you":"Typed","askId":"a","reply":null}"#)
         let said = try turn(#"{"you":"Start it","askId":"b","reply":null,"spoken":true,"previous":{"you":"Typed","reply":null}}"#)
         let answered = try turn(#"{"you":"Start it","askId":"b","reply":{"text":"Started."},"spoken":true,"previous":{"you":"Typed","reply":null}}"#)
@@ -600,16 +622,79 @@ import Testing
         await bench.connect()
         bench.push(.heard("Start"))
         bench.call.turned(from: nil, to: typed)
-        #expect(bench.call.caption == nil)
+        #expect(captions(bench) == [])
         bench.push(.heard("Start it"))
-        #expect(bench.call.caption == PhoneCallCaption(you: "Start it", mate: ""))
+        #expect(captions(bench) == [["Start it", ""]])
         bench.call.turned(from: typed, to: said)
         bench.push(.heard("Start it"))
-        #expect(bench.call.caption == nil)
+        #expect(captions(bench) == [])
         bench.push(.said("Started."))
         bench.push(.heard("Thanks"))
         bench.call.turned(from: said, to: answered)
-        #expect(bench.call.caption == PhoneCallCaption(you: "Thanks", mate: ""))
+        #expect(captions(bench) == [["Thanks", ""]])
+    }
+
+    /// A turn as the home sends it.
+    private func heard(_ words: String, settled: Bool = false, voice: PhoneCallTurn.Voice? = nil, key: String = "c.1") -> PhoneCallTurn {
+        var turn = PhoneCallTurn(key: key)
+        turn.words = [.init(id: "w", text: words, settled: settled, sent: false)]
+        turn.voice = voice
+        return turn
+    }
+
+    // INF-15922's plan, rule 1: a home that sends turns sends the words too, for older phones, and they draw no second row.
+    @Test func aHomeThatSendsTurnsHasItsWordsDrawnOnceAndNoRowGoesWhenTheRequestIsRecorded() async throws {
+        let bench = Bench()
+        await bench.connect()
+        bench.push(.turn(heard("What is waiting?")))
+        bench.push(.heard("What is waiting?")); bench.push(.said("Two cards."))
+        #expect(bench.call.turns.map(\.id) == ["call:c.1"])
+        bench.call.turned(from: nil, to: try turn(#"{"you":"What is waiting?","askId":"a","reply":null,"spoken":true,"callTurn":"c.1"}"#))
+        #expect(bench.call.turns.map(\.id) == ["call:c.1"])
+        #expect(PhoneCallTurns.words(bench.call.turns[0].turn).text == "What is waiting?")
+    }
+
+    // Rule 6: the voice's words "appear in step with the device's playback clock and stop at the last word played when the
+    // captain cuts in".
+    @Test func theVoicesWordsFollowTheSoundAndStopWhereTheCaptainCutsIn() async throws {
+        let bench = Bench(), text = "All calm here. Three tasks are running."
+        await bench.press()
+        for _ in 0..<3 { await bench.answer() }
+        bench.push(.audio(Data(count: 48_000), reply: "v"))
+        bench.push(.turn(heard("How are we?", settled: true, voice: .init(reply: "v", text: text))))
+        #expect(bench.call.turns[0].said == "", "Nothing is said before the loudspeaker opens")
+        bench.sound.heard["v"] = PhoneCallPlayed(seconds: 0, queued: 3)
+        await bench.answer()
+        // The loudspeaker opens with nothing played; only then does the sound move on.
+        let deadline = ContinuousClock.now + .seconds(20)
+        while bench.sound.reads == 0 {
+            try #require(ContinuousClock.now < deadline, "The call never asked what the loudspeaker played")
+            await Task.yield()
+        }
+        bench.sound.heard["v"] = PhoneCallPlayed(seconds: 1.2, queued: 3)
+        // Nothing more comes from the home: the phone's own clock brings the words.
+        while bench.call.turns[0].said.isEmpty {
+            try #require(ContinuousClock.now < deadline, "The words never followed the sound")
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(bench.call.turns[0].said == "All calm here.")
+        bench.push(.cut)
+        bench.sound.heard["v"] = PhoneCallPlayed(seconds: 1.2, queued: 3, cut: true)
+        bench.push(.turn(heard("How are we?", settled: true, voice: .init(reply: "v", text: text, ended: .cut))))
+        #expect(PhoneCallTurns.line(bench.call.turns[0]) == .said("All calm here.", arriving: false))
+    }
+
+    // Rules 7 and 10: a turn closes with the call and its words stay for the reading time; the next call starts clean.
+    @Test func anEndedCallsTurnsSettleAndStayUntilTheNextCall() async {
+        let bench = Bench()
+        await bench.connect()
+        bench.push(.turn(heard("Never mind")))
+        bench.call.hangUp()
+        #expect(bench.call.turns.map(\.turn.closed) == [true])
+        #expect(PhoneCallTurns.words(bench.call.turns[0].turn).arriving == false)
+        #expect(!bench.call.turnsLeaving)
+        await bench.press()
+        #expect(bench.call.turns.isEmpty)
     }
 
     /// The frames as `src/shared/liveVoice.ts` writes them.
@@ -620,12 +705,24 @@ import Testing
         #expect(try read(#"{"callId":"c","kind":"state","state":"connecting"}"#) == .connecting)
         #expect(try read(#"{"callId":"c","kind":"state","state":"ended","ended":"busy"}"#) == .ended("busy"))
         #expect(try read(#"{"callId":"c","kind":"audio","pcm":"AQI="}"#) == .audio(Data([1, 2])))
+        #expect(try read(#"{"callId":"c","kind":"audio","pcm":"AQI=","reply":"v"}"#) == .audio(Data([1, 2]), reply: "v"))
+        var turn = PhoneCallTurn(key: "c.1")
+        turn.words = [.init(id: "w1", text: "Merge it", settled: true, sent: false)]
+        turn.requests = [.init(id: "r1", ask: "ask-1", text: "Merge the footer fix", open: true)]
+        turn.presses = ["card.press"]
+        turn.hearing = true; turn.working = true
+        turn.voice = .init(reply: "v", text: "Aye.", ended: .cut)
+        turn.answer = "Merged."; turn.closed = true
+        #expect(try read(#"{"callId":"c","kind":"turn","turn":{"key":"c.1","words":[{"id":"w1","text":"Merge it","settled":true,"sent":false}],"requests":[{"id":"r1","ask":"ask-1","text":"Merge the footer fix","open":true}],"presses":[{"id":"p1","move":"card.press"}],"hearing":true,"working":true,"voice":{"reply":"v","text":"Aye.","ended":"cut"},"answer":"Merged.","closed":"answered"}}"#) == .turn(turn))
+        #expect(try read(#"{"callId":"c","kind":"turn","turn":{"words":[]}}"#) == nil)
         #expect(try read(#"{"callId":"c","kind":"cut"}"#) == .cut)
         #expect(try read(#"{"callId":"c","kind":"words","who":"captain","text":"Hi"}"#) == .heard("Hi"))
         #expect(try read(#"{"callId":"c","kind":"words","who":"first-mate","text":"Aye"}"#) == .said("Aye"))
         #expect(try read(#"{"callId":"c","kind":"working","open":2}"#) == .working(2))
         #expect(try read(#"{"callId":"c","kind":"move","moveId":"m","move":"cards.go-to","card":"release"}"#)
             == .move(PhoneVoiceMove(id: "m", move: "cards.go-to", card: "release")))
+        #expect(try read(#"{"callId":"c","kind":"move","moveId":"m","move":"cards.go-to","card":"Release","cardId":"card-r"}"#)
+            == .move(PhoneVoiceMove(id: "m", move: "cards.go-to", card: "Release", cardID: "card-r")))
         #expect(try read(#"{"callId":"c","kind":"move","moveId":"m","move":"cards.next"}"#) == .move(PhoneVoiceMove(id: "m", move: "cards.next")))
         #expect(try read(#"{"callId":"c","kind":"armed","cardId":"card-footer","actionId":"merge"}"#)
             == .armed(PhoneCallArmed(card: "card-footer", action: "merge")))

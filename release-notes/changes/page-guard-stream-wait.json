@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "page-guard-stream-wait",
+      "reason": "Changes only the project's own tests: the check that no camera or microphone outlives Return control waits for the stream a page takes instead of a fixed time. Nothing in the app changes."
+    }
+  ]
+}

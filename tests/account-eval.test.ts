@@ -54,6 +54,7 @@ import {
   writeAnthropicToolUse,
 } from "./helpers/anthropicDialect.ts";
 import { scratchDir } from "./helpers/scratchDirs.ts";
+import { servedCall } from "./helpers/scriptedCalls.ts";
 
 // Each independent case owns its boxed client and migrations; never put every cold start under one ceiling.
 vi.setConfig({ testTimeout: 30_000 });
@@ -97,7 +98,10 @@ describe("account evaluation approval and isolation", () => {
     const dry = await runEvaluation(opts, deps);
     expect(dry.sheet.cases.map((row) => row.id)).toEqual(approvalCases.map((test) => test.id));
     expect(dry.sheet.maximumCalls).toBe(dry.sheet.cases.reduce((sum, row) => sum + row.calls, 0));
-    expect(dry.sheet.limits.calls).toBe(80);
+    // The run's own 80, and each case's help reads at its commands' first use.
+    expect(dry.sheet.limits.calls).toBe(
+      80 + dry.sheet.cases.reduce((sum, row) => sum + (row.firstUseReads ?? 0), 0),
+    );
     expect(connects).toBe(0);
     for (const approvedHash of [undefined, "wrong"]) {
       await expect(runEvaluation({ ...opts, live: true, approvedHash }, deps)).rejects.toThrow(
@@ -302,6 +306,13 @@ describe("account evaluation approval and isolation", () => {
 
 describe("account evaluation call allowances", () => {
   const full = (role: string) => (role === "builder" ? LIMITS.builderCalls : LIMITS.firstmateCalls);
+  type Row = Awaited<ReturnType<typeof runEvaluation>>["sheet"]["cases"][number];
+  /**
+   * A case's requests as the plan allots them: the help reads of its commands' first use are added
+   * after the plan and never cut (docs/account-evaluation.md, "The app's tools as commands").
+   */
+  const planned = (row: Row) => row.calls - (row.firstUseReads ?? 0);
+  const reserved = (row: Row) => reservation(row.promptBytes, row.calls, LIMITS, row.helpBytes);
   it("fixes the first fitting ordered-reduction plan on the sheet at the real prompt sizes", async () => {
     const { sheet } = await runEvaluation(options(scratchDir("eval-plan-")), {
       scratch: () => scratchDir("eval-case-"),
@@ -311,8 +322,8 @@ describe("account evaluation call allowances", () => {
     // a second list of per-case allocations tied to yesterday's text sizes.
     expect(sheet.cases.map((row) => row.id)).toEqual(approvalCases.map((test) => test.id));
     for (const row of sheet.cases) {
-      expect(row.calls).toBeGreaterThanOrEqual(1);
-      expect(row.calls).toBeLessThanOrEqual(full(row.role));
+      expect(planned(row)).toBeGreaterThanOrEqual(1);
+      expect(planned(row)).toBeLessThanOrEqual(full(row.role));
     }
     // INF-2017, captain-approved correction: the documented policy removes calls
     // in this order and stops at the first fitting plan; it does not refill cheaper cases.
@@ -322,22 +333,24 @@ describe("account evaluation call allowances", () => {
         Array.from({ length: full(row.role) }, (_, call) => ({ index, calls: call + 1 })),
       )
       .sort((a, b) => b.calls - a.calls || b.index - a.index);
-    const removed = cutOrder.filter((cut) => cut.calls > sheet.cases[cut.index]!.calls);
+    const removed = cutOrder.filter((cut) => cut.calls > planned(sheet.cases[cut.index]!));
     expect(removed).toEqual(cutOrder.slice(0, removed.length));
     const lastCut = removed.at(-1);
     if (lastCut) {
       const row = sheet.cases[lastCut.index]!;
       const previousInput =
-        sheet.maximumInputTokens - row.inputTokens + reservation(row.promptBytes, row.calls + 1);
+        sheet.cases.reduce((sum, each) => sum + reservation(each.promptBytes, planned(each)), 0) -
+        reservation(row.promptBytes, planned(row)) +
+        reservation(row.promptBytes, planned(row) + 1);
       // Undo only the last prescribed cut: its predecessor must exceed at least one ceiling.
       expect(
-        sheet.maximumCalls + 1 > sheet.limits.calls || previousInput > sheet.limits.inputTokens,
+        sheet.cases.reduce((sum, each) => sum + planned(each), 0) + 1 > LIMITS.calls ||
+          previousInput > LIMITS.inputTokens,
       ).toBe(true);
     }
     expect(sheet.maximumCalls).toBe(sheet.cases.reduce((sum, row) => sum + row.calls, 0));
     expect(sheet.maximumCalls).toBeLessThanOrEqual(sheet.limits.calls);
-    for (const row of sheet.cases)
-      expect(row.inputTokens).toBe(reservation(row.promptBytes, row.calls));
+    for (const row of sheet.cases) expect(row.inputTokens).toBe(reserved(row));
     expect(sheet.maximumInputTokens).toBe(
       sheet.cases.reduce((sum, row) => sum + row.inputTokens, 0),
     );
@@ -378,16 +391,19 @@ describe("account evaluation call allowances", () => {
       module,
       scratch: () => scratchDir("eval-case-"),
     });
-    const calls = sheet.cases.map((row) => row.calls);
+    const calls = sheet.cases.map(planned);
     expect(calls.every((n) => n >= 1 && n < LIMITS.firstmateCalls)).toBe(true);
     expect(Math.max(...calls) - Math.min(...calls)).toBeLessThanOrEqual(1);
-    expect(sheet.maximumCalls).toBe(calls.reduce((sum, n) => sum + n, 0));
+    expect(sheet.maximumCalls).toBe(sheet.cases.reduce((sum, row) => sum + row.calls, 0));
     expect(sheet.maximumInputTokens).toBeLessThanOrEqual(sheet.limits.inputTokens);
     // The largest allowance that fit: one more call for either case would pass the ceiling.
-    for (const row of sheet.cases)
-      expect(
-        sheet.maximumInputTokens - row.inputTokens + reservation(row.promptBytes, row.calls + 1),
-      ).toBeGreaterThan(sheet.limits.inputTokens);
+    const plan = sheet.cases.map((row) => reservation(row.promptBytes, planned(row)));
+    const input = plan.reduce((sum, tokens) => sum + tokens, 0);
+    expect(input).toBeLessThanOrEqual(LIMITS.inputTokens);
+    for (const [index, row] of sheet.cases.entries())
+      expect(input - plan[index]! + reservation(row.promptBytes, planned(row) + 1)).toBeGreaterThan(
+        LIMITS.inputTokens,
+      );
   });
   // A gate rerun scores only what the model did: a case of a module that asks for whole
   // allowances keeps every request its module states, and the sheet's ceilings rise to hold them.
@@ -406,9 +422,8 @@ describe("account evaluation call allowances", () => {
       module,
       scratch: () => scratchDir("eval-case-"),
     });
-    expect(sheet.cases.map((row) => row.calls)).toEqual(sheet.cases.map((row) => full(row.role)));
-    for (const row of sheet.cases)
-      expect(row.inputTokens).toBe(reservation(row.promptBytes, row.calls));
+    expect(sheet.cases.map(planned)).toEqual(sheet.cases.map((row) => full(row.role)));
+    for (const row of sheet.cases) expect(row.inputTokens).toBe(reserved(row));
     expect(sheet.limits.inputTokens).toBe(sheet.maximumInputTokens);
     expect(sheet.limits.inputTokens).toBeGreaterThan(LIMITS.inputTokens);
   });
@@ -502,10 +517,12 @@ describe("account evaluation call allowances", () => {
     });
     expect(opened.map((request) => request?.maxOutputTokens)).toEqual([8_192, 16_384]);
     const builder = dry.sheet.cases[1]!;
-    // Four bytes for each token of every earlier answer, and that answer's 16 KB of tool results.
+    // Four bytes for each token of every earlier answer, and that answer's 16 KB of tool results,
+    // with the whole help its commands print.
     expect(builder.inputTokens).toBe(
       builder.calls * builder.promptBytes +
-        ((16_384 * 4 + 16_384) * builder.calls * (builder.calls - 1)) / 2,
+        ((16_384 * 4 + 16_384 + (builder.helpBytes ?? 0)) * builder.calls * (builder.calls - 1)) /
+          2,
     );
   });
 });
@@ -591,7 +608,7 @@ describe("account evaluation stop reasons", () => {
       if (last.role !== "tool") return { name: "emit_card", args: REFUSED_CARD };
       told.push(last.text);
       // As a model reads the refusal and puts up the card it asks for.
-      return last.text.startsWith("Card refused")
+      return last.text.includes("Card refused: ")
         ? { name: "emit_card", args: FIXED_CARD }
         : undefined;
     });
@@ -618,7 +635,9 @@ describe("account evaluation stop reasons", () => {
     const dry = await runEvaluation(opts, deps);
     const result = await runEvaluation({ ...opts, live: true, approvedHash: dry.sheetHash }, deps);
     const record = JSON.parse(readFileSync(join(opts.out, `${plannerCase.id}.json`), "utf8"));
-    expect(record.results[0].text).toMatch(/^Card refused: a decision gives 2 or 3 actions/);
+    expect(record.results[0].text).toMatch(
+      /^error: "Card refused: a decision gives 2 or 3 actions/,
+    );
     expect(told[0]).toBe(record.results[0].text);
     expect(record.results.map((row: { result: string }) => row.result)).toEqual([
       "refused",
@@ -638,7 +657,7 @@ describe("account evaluation stop reasons", () => {
     closeProvider = api.close;
     const told: { text: string; isError: boolean }[] = [];
     api.answer(({ n, body }, res) => {
-      const card = body.tools!.find((tool) => tool.name.endsWith("emit_card"))!;
+      const offered = body.tools!.map((tool) => tool.name);
       const last = body.messages?.at(-1)?.content;
       const answer = Array.isArray(last)
         ? (last as { type: string; content?: unknown; is_error?: boolean }[]).find(
@@ -650,11 +669,10 @@ describe("account evaluation stop reasons", () => {
         ? (answer.content as { text?: string }[]).map((part) => part.text ?? "").join("")
         : String(answer?.content ?? "");
       if (answer) told.push({ text, isError: answer.is_error === true });
-      if (!answer || text.startsWith("Card refused")) {
+      if (!answer || text.includes("Card refused: ")) {
         writeAnthropicToolUse(res, 0, {
           id: `toolu_${n}`,
-          name: card.name,
-          args: answer ? FIXED_CARD : REFUSED_CARD,
+          ...servedCall({ name: "emit_card", args: answer ? FIXED_CARD : REFUSED_CARD }, offered),
         });
         return finishAnthropicStream(res, "tool_use", 7);
       }
@@ -676,7 +694,9 @@ describe("account evaluation stop reasons", () => {
       deps,
     );
     const record = JSON.parse(readFileSync(join(opts.out, `${plannerCase.id}.json`), "utf8"));
-    expect(record.results[0].text).toMatch(/^Card refused: a decision gives 2 or 3 actions/);
+    expect(record.results[0].text).toMatch(
+      /^error: "Card refused: a decision gives 2 or 3 actions/,
+    );
     expect(told[0]).toEqual({ text: record.results[0].text, isError: true });
     expect(record).toMatchObject({ ending: "normal" });
     expect(record.state.openCards).toEqual([
@@ -694,6 +714,8 @@ describe("account evaluation stop reasons", () => {
     const api = await startStubApi();
     closeProvider = api.close;
     const allowance = 3;
+    // A case's allowance also holds one help read for each of its two commands' first use.
+    const requests = reason === "case call limit" ? allowance + 2 : allowance;
     const refusal = { type: "invalid_request_error", message: "The request was refused." };
     api.answer(({ n, body }, res) => {
       const fails = reason === "provider failure" && n >= allowance;
@@ -704,11 +726,13 @@ describe("account evaluation stop reasons", () => {
         writeAnthropicEvent(res, "error", { type: "error", error: refusal });
         return res.end();
       }
-      const note = body.tools?.find((tool) => tool.name.endsWith("note_progress"));
+      const offered = (body.tools ?? []).map((tool) => tool.name);
       writeAnthropicToolUse(res, 0, {
         id: `toolu_${n}`,
-        name: note?.name ?? "note_progress",
-        args: { text: `Step ${n} of the plan is done.` },
+        ...servedCall(
+          { name: "note_progress", args: { text: `Step ${n} of the plan is done.` } },
+          offered,
+        ),
       });
       finishAnthropicStream(res, "tool_use", 7);
     });
@@ -734,14 +758,14 @@ describe("account evaluation stop reasons", () => {
     // The stand-in refuses every later request before it begins, which the client reports as
     // no request at all.
     const first = capped ? `${test.id}.json` : `${test.id}.provider-failure-1.json`;
-    expect(read(first)).toMatchObject({ ending: "bounded", reason, requests: allowance });
+    expect(read(first)).toMatchObject({ ending: "bounded", reason, requests });
     const later = "no observed model request";
     if (!capped) {
       expect(read(`${test.id}.provider-failure-2.json`)).toMatchObject({ reason: later });
       expect(read(`${test.id}.json`)).toMatchObject({ ending: "bounded", reason: later });
     }
     expect(read("usage.json").stop).toBe(capped ? undefined : later);
-    expect(read(`${next.id}.json`)).toMatchObject({ requests: capped ? allowance : 0 });
+    expect(read(`${next.id}.json`)).toMatchObject({ requests: capped ? requests : 0 });
   });
   // INF-11054: a provider failure was counted as the model's miss, and stopped every later case. The
   // case runs again on a fresh host while the sheet's rerun room holds it beside every unrun case;

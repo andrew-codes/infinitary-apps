@@ -61,8 +61,8 @@ name: ci
 # Ubuntu, Mac and Windows. The fresh
 # Windows 11 check waits for the next alpha's release check; the signed
 # installer checks, signing and TestFlight run only from main. A pull request runs the
-# check files it carries, so the owner's approval of each run, not this
-# routing, keeps a contributor off the project's machines.
+# check files it carries, so GitHub's hold on each outside run until a review
+# passed it, not this routing, keeps a contributor off the project's machines.
 
 on:
   # Linux-only branch validation.
@@ -99,7 +99,8 @@ on:
   pull_request:
 
 # The change's base reads the batch's runs to find an earlier batch version a
-# pushed branch is built on (.github/actions/change-base).
+# pushed branch is built on (.github/actions/change-base), and the job order
+# step reads the branch's own runs for an earlier pass.
 permissions:
   contents: read
   actions: read
@@ -108,6 +109,15 @@ concurrency:
   # A request for one version's rounds never cancels another version's.
   group: ci-${{ github.ref }}${{ inputs.edited_rounds && format('-rounds-{0}', inputs.edited_rounds) }}
   cancel-in-progress: true
+
+# A git fetch that stops receiving data never fails on its own, so the
+# checkout's tries never start and the job ends at its time limit. git gives
+# up when its downloads average under 1000 bytes a second for 60 seconds; a
+# healthy fetch from GitHub starts its pack within a second and moves
+# megabytes a second.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 # The branch check's four jobs run on every pushed task branch and pull
 # request, including release notes, and on a branch built on a batch's or a
@@ -144,7 +154,7 @@ jobs:
       # The parts of the tests a change reaches past REACH_PARTS_AT_ONCE,
       # which reached-tests-wide-parts runs; empty when they take no more.
       reach-parts: ${{ steps.reach-parts.outputs.later }}
-      # 'true' when the version changes what the job order stand-ins run or check.
+      # 'true' when the job order stand-ins must run on this version.
       job-order: ${{ steps.job-order.outputs.run }}
     steps:
       # A pull request's merge commit and its base parent, for the notes
@@ -165,8 +175,8 @@ jobs:
       # branch or a shallow history and takes no list of refs, and deepening
       # its shallow checkout took 28 seconds, so this step fetches once with
       # plain git. The fetch leaves out file contents (blob:none), as the
-      # batch's path readers do, so its time stays flat as main grows; a step
-      # that reads an older file at the change's base downloads it when read.
+      # batch's path readers do, so its time stays flat as main grows; the
+      # base step below downloads the older files later steps read, signed.
       # Each job of the branch check runs this same step.
       - &branch-checkout
         name: Check out the branch with main, the batches and the release tags
@@ -209,8 +219,8 @@ jobs:
       # including an earlier version the batch's runs name after the batch
       # moved on, or a practice version the batch line told it to rebuild on
       # (INF-8389), and names it as the step's `batch` output. Every later
-      # step but the code checks' setup, release notes check, install and pnpm
-      # check skips on it: the batch's own run checks the branch with every
+      # step but the code checks' job order step, setup, release notes check,
+      # install and pnpm check skips on it: the batch's own run checks the branch with every
       # change beside it once it joins, its phone contract flag included
       # (batch-checks.yml's notes job; docs/testing.md, "A pushed branch"). A
       # branch that also
@@ -228,20 +238,9 @@ jobs:
         with:
           from: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'origin/main' }}
           size-headroom: true
-      # A stand-in differs from the base's exactly when a job, need, condition
-      # or output of its source workflow changed (docs/testing/job-order.md); `pnpm check` below refuses one not regenerated.
-      - name: Find job order changes
-        id: job-order
-        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.branch_check) && steps.base.outputs.batch == '' }}
-        run: |
-          changed=$(git diff --name-only --no-renames "$CHANGE_BASE" HEAD -- \
-            '.github/workflows/*job-order*' .github/workflows/ci.yml \
-            scripts/generate-job-order.ts scripts/check-job-order.ts)
-          if [ -n "$changed" ]; then
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-          fi
-      # On a branch built on a batch's version the setup, the release notes
-      # check, the install and pnpm check still run, measured from that
+          main-files: true
+      # On a branch built on a batch's version the setup, the job order step,
+      # the release notes check, the install and pnpm check still run, measured from that
       # version, and every other step after the base step skips: a held
       # batch's fix that broke the raw-words ledger passed this check and held
       # the rebuilt batch again, 15.8 minutes later (INF-16542's fix 5), and
@@ -251,6 +250,20 @@ jobs:
         with:
           node-version: 24
           cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
+      # A stand-in differs from the base's exactly when a job, need, condition
+      # or output of its source workflow changed (docs/testing/job-order.md); `pnpm check` below refuses one not regenerated.
+      # The stand-ins start for such a change unless they passed at an earlier
+      # version of the branch with everything they read the same.
+      # It runs on a branch built on a batch's version too, measured from that
+      # version, since the batch's own run starts no stand-in: a held batch's
+      # fix to a job order would otherwise merge with none. Plain Node, no
+      # install.
+      - name: Find job order changes
+        id: job-order
+        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.branch_check) }}
+        run: node scripts/job-order-status.ts --base "$CHANGE_BASE"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       # A change adds its release note or exclusion and the ledger stays
       # consistent (docs/release-notes.md "The release check"), read by main's
       # current rules on the branch merged onto main, so a rule main gained
@@ -472,6 +485,7 @@ jobs:
         if: ${{ steps.paths.outputs.browser == 'true' }}
         # Scope Node headers to this install, never to Electron rebuilds.
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       - uses: ./.github/actions/browser-chromium
         if: ${{ steps.paths.outputs.browser == 'true' }}
@@ -728,9 +742,11 @@ jobs:
           "regenerate": {
             "changed": "false"
           },
-          "android-paths": {
-            "android": "false",
+          "desktop-paths": {
             "desktop-skip": "false"
+          },
+          "android-paths": {
+            "android": "false"
           },
           "windows-paths": {
             "windows": "true"
@@ -767,7 +783,7 @@ jobs:
           KIND: Rolling alpha
           RESULTS: ${{ needs.job-order-alpha.outputs.results }}
           MUST_RUN: >-
-            resolve notes verify live-catalog linux share-page windows phone release zip update signed-installer watch upload publish
+            resolve notes verify live-catalog linux share-page windows phone release zip update signed-installer watch upload publish second-look
       - name: Stable
         if: ${{ !cancelled() }}
         run: node scripts/check-job-order.ts
@@ -783,7 +799,7 @@ jobs:
           KIND: Stopped alpha
           RESULTS: ${{ needs.job-order-stopped.outputs.results }}
           MUST_RUN: >-
-            resolve notes verify live-catalog share-page windows phone release signed-installer watch
+            resolve notes verify live-catalog share-page windows phone release signed-installer watch second-look
       - name: Batch Mac retry
         if: ${{ !cancelled() }}
         run: node scripts/check-job-order.ts
@@ -791,7 +807,7 @@ jobs:
           KIND: Batch Mac retry
           RESULTS: ${{ needs.job-order-retry.outputs.results }}
           MUST_RUN: >-
-            regenerate batch android-paths read-mac-retry mac-retry critical-path startup notes windows-paths windows watch failures passed mac-retry-proof
+            regenerate batch desktop-paths android-paths read-mac-retry mac-retry critical-path startup notes windows-paths windows watch failures passed mac-retry-proof
 
   # A request's `edited_rounds`: the three rounds of the test files one pushed
   # version edits, and one of the probes it reaches, for a branch whose own
@@ -842,8 +858,23 @@ jobs:
           git archive HEAD scripts src tests/helpers .github/windows-tests | tar -x -C "$RUNNER_TEMP/rounds"
           ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/rounds/node_modules"
           git checkout -q --force --detach "$VERSION"
+          base=$(git merge-base origin/main "$VERSION")
+          # unit-repeats.ts lists the files the version changes and reads its
+          # lockfile's patch from the base, and either downloads the older
+          # files this fetch left out, unsigned once the token is gone, which
+          # GitHub refuses at times. They come down here while it still rides.
+          for try in 1 2 3; do
+            if git diff --no-renames "$base" HEAD > /dev/null; then
+              break
+            fi
+            if [ "$try" = 3 ]; then
+              echo "::error title=Older files unread::Could not download the files that differ at $base after three tries; run this request again."
+              exit 1
+            fi
+            sleep $((try * ${ROUNDS_FETCH_PAUSE_SECONDS:-10}))
+          done
           unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
-          echo "CHANGE_BASE=$(git merge-base origin/main "$VERSION")" >> "$GITHUB_ENV"
+          echo "CHANGE_BASE=$base" >> "$GITHUB_ENV"
       - name: Mark the version's rounds as running
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
         env:
@@ -869,6 +900,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         # Scope Node headers to this install, never to Electron rebuilds.
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       - name: Count the parts of the edited test files
         id: parts
@@ -980,6 +1012,7 @@ jobs:
         if: ${{ steps.base.outputs.batch == '' }}
         # Scope Node headers to this install, never to Electron rebuilds.
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       - run: pnpm build
         if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.branch_check) || steps.paths.outputs.build == 'true' }}
@@ -1084,6 +1117,11 @@ jobs:
       # The Windows-only test files the change reaches, which windows-tests
       # runs; empty when it reaches none.
       windows-tests: ${{ steps.windows-tests.outputs.tests }}
+      # 'false' when none of the change's files are on that check's list.
+      linux-secrets: ${{ steps.own-files.outputs.linux-secrets }}
+      share-page: ${{ steps.own-files.outputs.share-page }}
+      docs-site: ${{ steps.own-files.outputs.docs-site }}
+      worker-environments: ${{ steps.own-files.outputs.worker-environments }}
     steps:
       # The code checks' two checkout steps, which say why.
       - *pull-request-checkout
@@ -1109,13 +1147,18 @@ jobs:
         if: ${{ steps.base.outputs.batch == '' }}
         # Scope Node headers to this install, never to Electron rebuilds.
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
-      # A held batch's fix asks too, unlike its journeys: the batch's own run
-      # builds no Linux package.
+      # A held batch's fix asks both of the next two steps too, unlike its
+      # journeys: the batch's own run builds no Linux package, and a branch's
+      # push is the only start these three checks have before the batch.
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         if: ${{ steps.base.outputs.batch != '' }}
         with:
           node-version: 24
+      - name: Checks the change's own files start
+        id: own-files
+        run: node scripts/own-files-checks.ts --base "$CHANGE_BASE"
       - name: Linux packages the change requests
         id: packages
         env:
@@ -1175,6 +1218,50 @@ jobs:
       mac_once: ${{ needs.journeys-list.outputs.journeys-mac-once == 'true' }}
       change_base: ${{ needs.journeys-list.outputs.journeys-base }}
       placement: ${{ needs.journeys-list.outputs.journeys-placement }}
+
+  # The four checks a pushed branch runs only for its own files, measured from
+  # the change's base (docs/testing/own-files-checks.md).
+  # A list that was not read, because journeys-list failed first, starts its
+  # check.
+  linux-secrets:
+    needs: journeys-list
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.journeys-list.outputs.linux-secrets != 'false' }}
+    name: Branch push · Linux Secrets
+    permissions:
+      contents: read
+    uses: ./.github/workflows/linux-secrets.yml
+    with:
+      trigger: Branch push
+
+  share-page:
+    needs: journeys-list
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.journeys-list.outputs.share-page != 'false' }}
+    name: Branch push · Shared card page
+    permissions:
+      contents: read
+    uses: ./.github/workflows/share-page.yml
+    with:
+      trigger: Branch push
+
+  docs-site:
+    needs: journeys-list
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.journeys-list.outputs.docs-site != 'false' }}
+    name: Branch push · Docs site
+    permissions:
+      contents: read
+    uses: ./.github/workflows/docs-site.yml
+    with:
+      trigger: Branch push
+
+  worker-environments:
+    needs: journeys-list
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.journeys-list.outputs.worker-environments != 'false' }}
+    name: Branch push · Worker environments
+    permissions:
+      contents: read
+    uses: ./.github/workflows/worker-environments.yml
+    with:
+      trigger: Branch push
 
   # The Windows-only tests the change reaches, through windows.yml's tests
   # job alone, on the Windows the batch runs them on: their Windows cases
@@ -1252,11 +1339,13 @@ jobs:
   # waiting crewmate once, when the journey request is due (INF-10364's
   # review, the captain's picks "Show the status red until the journeys pass"
   # and "Turn it red from a last job once checks pass"). A failed job already
-  # holds the change, and the crewmate's repair pushes a new version. It reads
+  # holds the change, and the crewmate's repair pushes a new version. It skips
+  # when this run's journeys call says it posted the success, so the check
+  # doesn't wait for a machine only to read that; without that word it reads
   # the status again first, so a covering request's success stays.
   hold-for-journeys:
     needs: [code-checks, journeys-list, reached-tests, reached-tests-parts, reached-tests-wide-parts, browser-tests, build, journeys, windows-tests]
-    if: ${{ !cancelled() && needs.journeys-list.outputs.journeys != '' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    if: ${{ !cancelled() && needs.journeys-list.outputs.journeys != '' && needs.journeys.outputs.proved != 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     name: ${{ github.event_name == 'push' && 'Branch push · Hold for the journeys the change requests' || 'Manual request · Hold for the journeys the change requests' }}
     # Two API calls with no checkout, as journeys.yml's mark job.
     runs-on: ${{ fromJSON(vars.LINUX_QUEUES || '{}').light_gate || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
@@ -1291,7 +1380,7 @@ jobs:
   # The in-memory cohorts and the browser layer (docs/test-cohorts.md), in
   # the swept batch's own groups (verify.yml's linux-tests; INF-11196): one
   # hosted machine took more than an hour over them, so they run as three
-  # unit groups, balanced by measured time, and one browser group, each on a
+  # unit groups and two browser groups, balanced by measured time, each on a
   # machine of its own. Each group reports even when another fails.
   unit-tests:
     if: github.event_name != 'pull_request' && inputs.sweep
@@ -1299,7 +1388,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON('[{"tests":"Unit tests","projects":"--project pure --project unit --project unit-isolated","shard":1,"shards":3},{"tests":"Unit tests","projects":"--project pure --project unit --project unit-isolated","shard":2,"shards":3},{"tests":"Unit tests","projects":"--project pure --project unit --project unit-isolated","shard":3,"shards":3},{"tests":"Browser tests","projects":"--project browser","shard":1,"shards":1}]') }}
+        include: ${{ fromJSON('[{"tests":"Unit tests","projects":"--project pure --project unit --project unit-isolated","shard":1,"shards":3},{"tests":"Unit tests","projects":"--project pure --project unit --project unit-isolated","shard":2,"shards":3},{"tests":"Unit tests","projects":"--project pure --project unit --project unit-isolated","shard":3,"shards":3},{"tests":"Browser tests","projects":"--project browser","shard":1,"shards":2},{"tests":"Browser tests","projects":"--project browser","shard":2,"shards":2}]') }}
     runs-on: ${{ fromJSON(vars.LINUX_QUEUES || '{}').ci || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

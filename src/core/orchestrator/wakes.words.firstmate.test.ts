@@ -47,6 +47,64 @@ const CASES: WordsCases<FirstmateOtherWakeKind> = {
         '[fm-op] task 479823ee "Restructure the wakes file" has waited 2.1 hours on its crewmate\'s own check-back, with nothing of its running: "the vendor\'s sandbox resets at 06:00", due in 1h 30m. It no longer counts as the task moving, so the idle ladder now watches the task.',
     },
   ],
+  // The spec of a stop signal nobody asked for: "The next start tells the first mate once: when it
+  // came, how many this hour, the jobs and turns it cut."
+  "unasked-stop": [
+    {
+      name: "the first this hour, with the turns and jobs it cut",
+      wake: {
+        facts: {
+          kind: "unasked-stop",
+          signal: "SIGTERM",
+          at: "2026-12-26T18:04:05.000Z",
+          count: 1,
+          turns: [{ id: "479823ee", key: "INF-3570", title: "Restructure the wakes file" }],
+          ownTurn: true,
+          jobs: [
+            {
+              task: { id: "479823ee", key: "INF-3570", title: "Restructure the wakes file" },
+              command: "pnpm dev",
+            },
+            { command: "pnpm vitest run" },
+          ],
+        },
+      },
+      words:
+        '[fm-op] A stop signal (SIGTERM) ended Infinitary on this computer at 2026-12-26T18:04:05.000Z, and Infinitary has no record of anyone asking for that stop. It was number 1 within an hour, and Infinitary started again by itself. Another program may have sent it, such as a command that stops every process on a port; a log out of this computer reads the same. It cut these turns, whose guidance runs again by itself: your own, INF-3570 "Restructure the wakes file". It cut these background jobs: "pnpm dev" (INF-3570 "Restructure the wakes file"), "pnpm vitest run" (yours). Each crewmate is told to check its command before running it again; run none of yours again before you check it did not send the signal. If you can tell which command sent it, steer its crewmate to stop only its own process. Show the captain no card for this unless it keeps happening.',
+    },
+    {
+      name: "one too many, cutting nothing",
+      wake: {
+        facts: {
+          kind: "unasked-stop",
+          signal: "SIGTERM",
+          at: "2026-12-26T18:04:05.000Z",
+          count: 3,
+          held: true,
+          turns: [],
+          jobs: [],
+        },
+      },
+      words:
+        "[fm-op] A stop signal (SIGTERM) ended Infinitary on this computer at 2026-12-26T18:04:05.000Z, and Infinitary has no record of anyone asking for that stop. It was number 3 within an hour, one too many, so Infinitary stayed stopped until someone started it again. Another program may have sent it, such as a command that stops every process on a port; a log out of this computer reads the same. If you can tell which command sent it, steer its crewmate to stop only its own process. Show the captain no card for this unless it keeps happening.",
+    },
+    {
+      name: "before this computer started again",
+      wake: {
+        facts: {
+          kind: "unasked-stop",
+          signal: "SIGTERM",
+          at: "2026-12-26T18:04:05.000Z",
+          count: 1,
+          computerStarted: true,
+          turns: [],
+          jobs: [],
+        },
+      },
+      words:
+        "[fm-op] A stop signal (SIGTERM) ended Infinitary on this computer at 2026-12-26T18:04:05.000Z, and Infinitary has no record of anyone asking for that stop. It was number 1 within an hour. This computer has started again since, so its own shutdown most likely sent it. If you can tell which command sent it, steer its crewmate to stop only its own process. Show the captain no card for this unless it keeps happening.",
+    },
+  ],
   settled: [
     {
       name: "merged",

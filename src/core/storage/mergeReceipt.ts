@@ -50,6 +50,8 @@ export type MergeEvent = {
   by?: "captain";
   at: number | null;
   local?: boolean;
+  /** The repository's merge notes were off as it was recorded (`ChangeReceipt.quiet`). */
+  quiet?: true;
 };
 
 type Merged = ChangeReceipt & { outcome: "merged" } & (
@@ -68,6 +70,7 @@ function observed(event: MergeEvent): Merged {
       ? { origin: "app" as const, approved: true as const }
       : { origin: result ? ("found" as const) : ("unknown" as const), approved: false as const }),
     ...(by ? { by } : {}),
+    ...(event.quiet ? { quiet: true as const } : {}),
     ...(result?.head ? { head: result.head } : {}),
     ...(result?.sha ? { sha: result.sha, ...(result.from ? { from: result.from } : {}) } : {}),
   };
@@ -93,9 +96,11 @@ export function changeOutcome(
     (!fresh.head || !saved.head || fresh.head === saved.head);
   if (!same)
     return { ...(fresh.approved || (!saved.approved && fresh.sha) ? fresh : saved), ...reason };
+  // The merge's first record read the switch; seeing it again never does.
+  const { quiet: _again, ...seen } = fresh;
   return {
     ...saved,
-    ...fresh,
+    ...seen,
     ...reason,
     origin: saved.approved ? "app" : fresh.origin === "unknown" ? saved.origin : fresh.origin,
     approved: saved.approved === true || fresh.approved,

@@ -9,23 +9,45 @@
 /** What a line about an added panel ends with while the captain's panels are off. */
 const PANELS_OFF_TAIL = " - your panels are off, so it shows once they are back on";
 
-/** A panel someone else made, added on the captain's yes. */
-export function panelAddedLine(title: string, by: string, panelsOn = true): string {
-  return `added "${title}", a panel by ${by}${panelsOn ? "" : PANELS_OFF_TAIL}`;
+/**
+ * Where an added panel's title says it is from: the maker its manifest names,
+ * the project whose own folder brings it, or null for one added from a folder
+ * whose manifest names no maker, which reads as the captain's own.
+ */
+export type PanelOrigin = string | { project: string } | null;
+
+/** The words after a panel's title in a line or a card's title; none for a panel that names no maker. */
+export function originWords(origin: PanelOrigin): string {
+  if (origin === null) return "";
+  // i18n-exempt: part of an English feed line or card title, which its caller writes whole
+  return typeof origin === "string" ? `by ${origin}` : `from ${origin.project}`;
+}
+
+/** A panel from elsewhere, added on the captain's yes. */
+export function panelAddedLine(title: string, origin: PanelOrigin, panelsOn = true): string {
+  return `added "${title}"${ofOrigin(origin)}${panelsOn ? "" : PANELS_OFF_TAIL}`;
 }
 
 /** A newer version of an added panel, put in on the captain's yes. */
 export function panelUpdatedLine(
   title: string,
-  by: string,
-  version: string,
+  origin: PanelOrigin,
+  version: string | null,
   panelsOn = true,
 ): string {
-  return `updated "${title}", a panel by ${by}, to ${version}${panelsOn ? "" : PANELS_OFF_TAIL}`;
+  const of = ofOrigin(origin);
+  const to = version === null ? "" : `${of ? "," : ""} to ${version}`;
+  return `updated "${title}"${of}${to}${panelsOn ? "" : PANELS_OFF_TAIL}`;
 }
 
 export function panelRemovedLine(title: string, by: string | null): string {
-  return `removed "${title}", a panel by ${by}`;
+  return `removed "${title}"${ofOrigin(by)}`;
+}
+
+function ofOrigin(origin: PanelOrigin): string {
+  const words = originWords(origin);
+  // i18n-exempt: part of the English feed lines above
+  return words && `, a panel ${words}`;
 }
 
 export function personalPanelRemovedLine(title: string): string {

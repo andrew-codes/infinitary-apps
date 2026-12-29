@@ -156,7 +156,7 @@ class BodyFieldJourney : KeyboardJourney() {
 
     private fun typeInto(field: () -> UiObject2?, words: String, reads: String) {
         if (readable(field)) return type(words, reads) { runCatching { field()?.text }.getOrNull() }
-        typeKeys(words)
+        typeKeys(words) { runCatching { field()?.text }.getOrNull() }
         unread = reads
     }
 

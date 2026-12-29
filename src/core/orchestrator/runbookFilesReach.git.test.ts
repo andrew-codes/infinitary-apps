@@ -127,7 +127,7 @@ describe("a runbook that names files, through the host's own start and review", 
       expect(reviewer.promptCalls[0]).not.toContain(SECTION);
 
       const round = async (file: string, count: number) => {
-        const prompt = reviewer.promptCalls[count - 2] ?? "";
+        const prompt = reviewer.servedPrompts[count - 2] ?? "";
         const order = reviewer.promptOrders[count - 2];
         reviewer.emit({
           type: "input_read",

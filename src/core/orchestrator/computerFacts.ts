@@ -1,5 +1,7 @@
 import type { DeviceSsh, DeviceView } from "@shared/devices";
+import type { UpdateChannel } from "@shared/update";
 import type { RunningDeviceVersion } from "../connection/connectionTypes";
+import type { KnownUpdate } from "../update/updateChecker";
 
 /**
  * How the first mate's own computer reaches a computer over the captain's
@@ -26,6 +28,10 @@ export type RunningComputerVersion = {
   role: string;
   connected: boolean;
   version: string | null;
+  /** The update channel the home's copy follows; absent on every other line, and on a copy that follows none. */
+  channel?: UpdateChannel;
+  /** The newer version offered on that channel, only while one is known. */
+  offered?: string;
   /** Only on a computer added by its address; never guessed for one joined another way. */
   ssh?: ComputerSshFact;
 };
@@ -62,7 +68,7 @@ export function reachedByCaptainKey(
  * reading not connected with its version unknown (INF-1607).
  */
 export function runningComputerVersions(input: {
-  home: { name: string; ownName?: string; version: string };
+  home: { name: string; ownName?: string; version: string; update: KnownUpdate | null };
   devices: readonly DeviceView[];
   running: readonly RunningDeviceVersion[];
   /** Whether Infinitary let its own key in at that address (`DevicePairing.ownKeyPlacedIn`). */
@@ -78,6 +84,8 @@ export function runningComputerVersions(input: {
       role: "home",
       connected: true,
       version: input.home.version,
+      ...(input.home.update ? { channel: input.home.update.channel } : {}),
+      ...(input.home.update?.offered ? { offered: input.home.update.offered } : {}),
     },
     ...input.devices.flatMap((device): RunningComputerVersion[] => {
       const ssh = sshFact(device, input.ownKeyAt);

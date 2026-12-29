@@ -2,6 +2,7 @@ import { Worker } from "node:worker_threads";
 import { gitFailure } from "./git";
 import {
   fetchTagCommits,
+  heldCommits,
   heldCommitTimes,
   holds,
   type ProjectTag,
@@ -185,22 +186,25 @@ export class TagReader {
     const tags = listing.tags.filter((tag) => names.has(tag.name));
     if (tags.length === 0) return { tag: undefined, settled: true };
     const all = [...commits, ...tags.map((tag) => tag.commit)];
-    let times = await heldCommitTimes(folder, all);
-    const unfetched = tags.filter((tag) => !times.has(tag.commit));
+    let heldIds = await heldCommits(folder, all);
+    const unfetched = tags.filter((tag) => !heldIds.has(tag.commit));
     if (unfetched.length) {
       // Read again inside the folder's fetch turn: a read at the same time may have fetched them.
       await this.workspace.oneFetchAtATime(folder, async () => {
-        const held = await heldCommitTimes(
+        const fetched = await heldCommitTimes(
           folder,
           unfetched.map((tag) => tag.commit),
         );
-        const missing = unfetched.filter((tag) => !held.has(tag.commit)).map((tag) => tag.name);
+        const missing = unfetched.filter((tag) => !fetched.has(tag.commit)).map((tag) => tag.name);
         if (missing.length) await fetchTagCommits(folder, missing);
       });
-      times = await heldCommitTimes(folder, all);
+      heldIds = await heldCommits(folder, all);
     }
     // A merge commit the folder still lacks is in no tag it holds.
-    if (commits.some((commit) => !times.has(commit))) return { tag: undefined, settled: false };
+    if (commits.some((commit) => !heldIds.has(commit))) return { tag: undefined, settled: false };
+    // Tags and ancestry listings name full ids, where a close may have saved a short one.
+    const full = [...new Set(commits.map((commit) => heldIds.get(commit)?.commit ?? commit))];
+    const times = new Map([...heldIds].map(([id, { time }]) => [id, time]));
     const present = tags
       .filter((tag) => times.has(tag.commit))
       .sort(
@@ -210,9 +214,7 @@ export class TagReader {
           a.name.localeCompare(b.name, "en", { numeric: true }),
       );
     const tips = present.map((tag) => tag.commit);
-    const asked = await Promise.all(
-      [...new Set(commits)].map((commit) => tipsHolding(folder, commit, tips)),
-    );
+    const asked = await Promise.all(full.map((commit) => tipsHolding(folder, commit, tips)));
     const held = asked.filter((tipsOf) => tipsOf !== undefined);
     if (held.length === asked.length) {
       const first = present.find((tag) => held.every((tipsOf) => tipsOf.has(tag.commit)));
@@ -223,7 +225,7 @@ export class TagReader {
       };
     }
     found: for (const tag of present) {
-      for (const commit of commits) if (!(await holds(folder, commit, tag.commit))) continue found;
+      for (const commit of full) if (!(await holds(folder, commit, tag.commit))) continue found;
       return { tag: tag.name, at: timeOf(times, tag.commit), settled: false };
     }
     return { tag: undefined, settled: false };

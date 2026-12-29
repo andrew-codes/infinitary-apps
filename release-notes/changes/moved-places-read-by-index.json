@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "moved-places-read-by-index",
+      "reason": "The heavy-run line now reads only the tasks that hold a place a move left, instead of every active task, on each round; it does the same work faster and changes nothing a person sees."
+    }
+  ]
+}

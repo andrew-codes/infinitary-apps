@@ -150,8 +150,8 @@ export type ActionLine = {
    * line of its own.
    */
   settlesAs?: (said: Record<string, unknown>) => { target: string; from: unknown; to: unknown };
-  /** What the handler's answer tells the first mate beside the value read after, for an act. */
-  answers?: (result: unknown) => Record<string, unknown>;
+  /** What the handler's answer tells the first mate beside the value read after, when it tells more. */
+  answers?: (result: unknown) => Record<string, unknown> | undefined;
   /**
    * A line that runs only part of its request's acts: why the first mate's
    * request asks another of them, or null when it is this line's act. The

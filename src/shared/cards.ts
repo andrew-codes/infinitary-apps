@@ -177,7 +177,7 @@ export const cardActionSchema = z.object({
    * card it words; no agent declares it, and a body's script cannot press it.
    */
   care: rigorSchema.optional(),
-  /** Only the host marks its merge card’s Discard for inline confirmation. */
+  /** The press asks inline before it is sent. The host marks every discard (`discardsAsk`); no agent declares it. */
   confirmDiscard: z.literal(true).optional(),
   /**
    * The soft hold the captain's click passes at the card's version before
@@ -194,6 +194,13 @@ export const cardActionSchema = z.object({
    * it, and a body's script cannot press it.
    */
   critique: z.literal(true).optional(),
+  /**
+   * Advise on a reviewer's own Review finding card (docs/delivery-rigor.md
+   * "Advising on review findings"): the press starts another model's advice
+   * on the findings shown and resolves nothing, on the same terms as
+   * `critique`.
+   */
+  advise: z.literal(true).optional(),
   /** Only the host binds this send to a draft observation; it carries no merge effect. */
   sendDraft: z.string().optional(),
   /** The choice says no to every other one (INF-3108); a decision with none gets `withAppDecline`'s. */
@@ -431,10 +438,11 @@ export function isRoutineMergeCard(card: Pick<Card, "author" | "actions">): bool
 }
 
 /**
- * A card that keeps its task open past a merge (INF-2525): an open
- * question of its crewmate's or the first mate's - any card with actions
- * but a merge card, whose pull request the task's changes answer for. The
- * app's own cards never do.
+ * An open question of a task's crewmate or the first mate, which keeps the
+ * task open past a merge (INF-2525) and past an answer on another card: any
+ * card with actions but a merge card, whose pull request the task's changes
+ * answer for. The app's own approval cards are read from the asks they list
+ * (`cardKeepingOpen`, `src/core/orchestrator/keepsOpen.ts`).
  */
 export function keepsTaskOpen(card: Pick<Card, "author" | "actions">): boolean {
   return (
@@ -530,15 +538,17 @@ export function withMergeClosesLine(
 
 /**
  * A strip without its merge line, and the line's words in the process's
- * language: the stage draws the line at the start of the card's buttons
- * row, beside the buttons it describes, and the strip's frame draws the
- * rest. `strip` is undefined when the line was all the strip held. A strip
+ * language: the stage says that the merge closes the task when the merge
+ * button is rested on, and draws that the task stays open at the start of
+ * the buttons, and the strip's frame draws the rest. `strip` is undefined when the line was all the strip held. A strip
  * with no merge line comes back as it is; the phone and a past card keep the
  * line where the host wrote it, as the strip's last part.
  */
 export function splitMergeClosesLine(strip: string): {
   strip: string | undefined;
   words: string | undefined;
+  /** Whether the line says the merge closes the task, the usual end. */
+  closes: boolean;
 } {
   for (const kind of MERGE_CLOSES_KINDS) {
     const line = mergeClosesMarkups(kind).find((markup) => strip.includes(markup));
@@ -547,9 +557,10 @@ export function splitMergeClosesLine(strip: string): {
     return {
       strip: rest === `${SETTLE_FACTS_OPEN}</div>` ? undefined : rest,
       words: wordSaid(MERGE_CLOSES_SAID[kind]) ?? MERGE_CLOSES_WORDS[kind],
+      closes: kind === "closes",
     };
   }
-  return { strip, words: undefined };
+  return { strip, words: undefined, closes: false };
 }
 
 /** What a card off the stage waits on (`Card.awaiting`). */
@@ -864,6 +875,29 @@ export const cardSchema = z.strictObject({
    */
   quick: z.literal(true).optional(),
   /**
+   * Someone else's pull request the card is about (docs/delivery-rigor.md,
+   * "Someone else's pull request"): its author's handle, the host it lives
+   * on and whether the host calls it a merge request (GitLab), which the
+   * chrome draws as one quiet chip after the Quick mark's place. `careful`
+   * says the author's Infinitary Careful record covers the version on offer,
+   * so the chrome asks the captain to confirm a press of Review carefully
+   * before it runs (the button's `care`). `story` names the author's own
+   * story as the body draws it now, in its fold (`TheirStories.draw`): it can
+   * join, change or leave the body under one offer, so a view that keeps a
+   * drawn body by its offer draws it again when this changes. Host-computed
+   * on the stage's snapshot from the task's merge review and the app's
+   * sign-ins (`pullIsTheirs`), never stored on the row and never an author's.
+   */
+  theirs: z
+    .object({
+      handle: z.string().max(256),
+      host: z.string().max(256),
+      request: z.enum(["pull", "merge"]),
+      careful: z.literal(true).optional(),
+      story: z.string().max(64).optional(),
+    })
+    .optional(),
+  /**
    * A crewmate's card from an unsafe data reader (docs/agents-reach.md, "An
    * unsafe data reader"), which the chrome draws as one line saying it read
    * words anyone can write, so a link on it may be a stranger's.
@@ -885,12 +919,20 @@ export const cardSchema = z.strictObject({
     .optional(),
   /** Snapshot-only: the captain has seen an offer in this lifecycle, from card observations. */
   seen: z.boolean().optional(),
-  /** Snapshot-only: the exact released update, distinct from its historical offer. */
+  /**
+   * Snapshot-only: the exact released update, distinct from its historical
+   * offer, or the ending of a card standing in for its task's closing note
+   * (`CardEnded.note`). Any other ended card has none.
+   */
   currentUpdateId: z.string().max(64).optional(),
-  /** An accepted sighting of that exact update, shared by every updated view. */
+  /**
+   * An accepted sighting of that exact update, shared by every updated view;
+   * always true on an ended card with no update to read.
+   */
   currentUpdateSeen: z.boolean().optional(),
   /**
-   * Its author ended it while the captain had seen it (INF-3071): the record
+   * Its author ended it while the captain had seen it (INF-3071), or the app
+   * did as its task closed with it unanswered (INF-18590): the record
    * has closed it, and the stack keeps drawing it with no actions, one Close
    * and this app line until the captain closes it. Host stamp, never an
    * author's; absent on every live card.
@@ -1019,6 +1061,12 @@ export const cardMutationSchema = z.object({
   /** A closed card's dated note. */
   clarification: z.literal(true).optional(),
   unchanged: z.array(z.string()).optional(),
+  /**
+   * What a line on someone else's card was sent with and did not carry out,
+   * by its field name (title, body, choices, answering): such a write adds
+   * its words alone (`card-mutation-left-out.md`).
+   */
+  leftOut: z.array(z.string()).optional(),
   display: z.enum(["available", "held"]),
   responseId: z.string().optional(),
   refusal: z.string().optional(),
@@ -1127,6 +1175,11 @@ export const pastCardSchema = z.strictObject({
     label: z.string().optional(),
     labelSaid: saidPartSchema.optional(),
     by: z.enum(["captain", "firstmate", "crewmate", "host", "frame"]).optional(),
+    /**
+     * Beside `host-withdrawal`: a story note closed unshown, since its
+     * repository's merge notes were off as its work merged on its own.
+     */
+    quietMerge: z.literal(true).optional(),
   }),
   answers: cardAnswersSchema,
   /** What went with the closing choice besides its words; absent when it sent nothing else. */
@@ -1207,6 +1260,19 @@ export function cardWord(card: { actions: readonly unknown[] }): "decision" | "n
 /** The discard a card action asks for, if any. */
 export function settleEffectOf(action: Pick<CardAction, "effect">): SettleEffect | undefined {
   return action.effect?.kind === "settle" ? action.effect : undefined;
+}
+
+/**
+ * A card's actions with every discard marked to ask before it is sent (#3161),
+ * whoever wrote the card. Each card write passes it (`CardEvidence.stamp`), and
+ * so does each stored card's read, so a card saved before the mark asks too.
+ */
+export function discardsAsk<A extends Pick<CardAction, "effect" | "confirmDiscard">>(
+  actions: A[],
+): A[] {
+  return actions.map((action) =>
+    settleEffectOf(action) && !action.confirmDiscard ? { ...action, confirmDiscard: true } : action,
+  );
 }
 
 /**
@@ -1550,6 +1616,8 @@ export const cardExitPayloadSchema = z.strictObject({
     "duplicate",
   ]),
   note: z.string().max(CARD_OBSERVATION_NOTE_MAX).optional(),
+  /** The host closed a story note unshown (`PastCard.ending.quietMerge`). */
+  quietMerge: z.literal(true).optional(),
   duplicateOf: z.string().optional(),
   display: cardDisplaySchema.optional(),
 });

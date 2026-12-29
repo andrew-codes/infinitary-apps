@@ -63,7 +63,7 @@ struct PhoneProjectsView: View {
 }
 
 /// One project's standing choices, the ones its row on the computer holds: where its changes go, whether it asks
-/// before merging, who answers its decision cards, its rigor and its cost limit. Each saves through the computer's own project settings as it is
+/// before merging, whether work that merges on its own leaves a note, who answers its decision cards, its rigor and its cost limit. Each saves through the computer's own project settings as it is
 /// chosen, and reads back what the computer kept.
 struct PhoneProjectView: View {
     let project: PhoneProjectsPage.Project
@@ -71,6 +71,7 @@ struct PhoneProjectView: View {
     let back: () -> Void
     @State private var amount = ""
     @State private var choseAmount = false
+    @State private var explainsMergeNotes = false
     @FocusState private var amountFocused: Bool
 
     private var waiting: Bool { settings.changing.contains(project.id) }
@@ -82,6 +83,10 @@ struct PhoneProjectView: View {
             stops += project.delivery.choices.map { choice in PhoneStop(id: "delivery-\(choice.value)", press: { choose(delivery: choice.value) }) }
         }
         if !project.asks.fixed { stops.append(PhoneStop(id: "asks", press: { setAsks(!project.asks.asksFirst) })) }
+        if let notes = project.mergeNotes {
+            stops.append(PhoneStop(id: "merge-notes-info", press: { explainsMergeNotes.toggle() }))
+            stops.append(PhoneStop(id: "merge-notes", press: { setMergeNotes(!notes.on) }))
+        }
         if let cards = project.decisionCards {
             stops.append(PhoneStop(id: "decision-cards", step: { offset in
                 if let next = PhonePills.step(cards.choices, from: cards.value, by: offset) { choose(decisionCards: next, cards) }
@@ -114,6 +119,7 @@ struct PhoneProjectView: View {
             }
             delivery(ring)
             asks(ring)
+            if let notes = project.mergeNotes { mergeNotes(notes, ring) }
             if let cards = project.decisionCards { decisionCards(cards, ring) }
             rigor(ring)
             if let cost = project.cost { self.cost(cost, ring) }
@@ -179,6 +185,37 @@ struct PhoneProjectView: View {
             }
         }
         .phoneStop("asks", ring, outset: 4)
+    }
+
+    /// What on and off do waits behind the info mark, as the computer's row keeps it, so the row holds no line of words.
+    private func mergeNotes(_ notes: PhoneProjectsPage.MergeNotes, _ ring: PhoneStopRing) -> some View {
+        HStack(alignment: .center, spacing: PhoneTheme.space2) {
+            Text(notes.title).font(PhoneFont.headline).fixedSize(horizontal: false, vertical: true)
+            Button { explainsMergeNotes = true } label: {
+                Image(systemName: "info.circle").font(PhoneFont.callout).foregroundStyle(PhoneTheme.secondary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(notes.info)
+            .accessibilityIdentifier("project-merge-notes-info")
+            .popover(isPresented: $explainsMergeNotes) {
+                ScrollView {
+                    Text(notes.info).font(PhoneFont.callout).foregroundStyle(PhoneTheme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(PhoneTheme.space4).frame(width: 320, alignment: .leading)
+                        .accessibilityIdentifier("project-merge-notes-words")
+                }
+                .presentationCompactAdaptation(.popover)
+            }
+            .phoneStop("merge-notes-info", ring)
+            Spacer(minLength: 0)
+            Toggle(notes.title, isOn: Binding(get: { notes.on }, set: { setMergeNotes($0) }))
+                .labelsHidden().tint(PhoneTheme.accent).disabled(!canChange)
+                .accessibilityIdentifier("project-merge-notes")
+                .phoneStop("merge-notes", ring, outset: 4)
+                // The switch is drawn a little past its own frame; this keeps it inside the page's edge.
+                .padding(.trailing, 3)
+        }
     }
 
     private func decisionCards(_ cards: PhoneProjectsPage.DecisionCards, _ ring: PhoneStopRing) -> some View {
@@ -251,6 +288,11 @@ struct PhoneProjectView: View {
     private func setAsks(_ asksFirst: Bool) {
         guard canChange, !project.asks.fixed, asksFirst != project.asks.asksFirst else { return }
         Task { await settings.configure(project.id, ["autonomy": !asksFirst]) }
+    }
+
+    private func setMergeNotes(_ on: Bool) {
+        guard canChange, let notes = project.mergeNotes, on != notes.on else { return }
+        Task { await settings.configure(project.id, ["mergeNotes": on]) }
     }
 
     private func choose(decisionCards value: String, _ cards: PhoneProjectsPage.DecisionCards) {

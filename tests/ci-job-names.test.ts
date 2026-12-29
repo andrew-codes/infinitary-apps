@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import releaseConfig from "../packaging/release-source.json" with { type: "json" };
+import { DESKTOP_GROUPS, PARALLEL_GROUPS } from "../scripts/check-lanes.mjs";
 import { legacyJobName, splitLevel, TRIGGERS } from "../scripts/ci-job-names.mjs";
 import { coveringBatch, verifyMainEvidence } from "../scripts/main-alpha-proof.mjs";
 import { runJobNames, type Scenario } from "./helpers/ciJobNames";
@@ -446,7 +447,7 @@ const SCENARIOS: { file: string; trigger: string; scenario: Scenario }[] = [
   {
     file: "linux-secrets.yml",
     trigger: "Branch push",
-    scenario: { github: { event_name: "push" } },
+    scenario: { github: { event_name: "push" }, inputs: { trigger: "Branch push" } },
   },
   {
     file: "linux-secrets.yml",
@@ -462,14 +463,33 @@ const SCENARIOS: { file: string; trigger: string; scenario: Scenario }[] = [
     trigger: "Pull request",
     scenario: { github: { event_name: "pull_request" } },
   },
-  { file: "docs-site.yml", trigger: "Branch push", scenario: { github: { event_name: "push" } } },
+  {
+    file: "docs-site.yml",
+    trigger: "Branch push",
+    scenario: { github: { event_name: "push" }, inputs: { trigger: "Branch push" } },
+  },
   // The shared card page's browser tests (docs/card-links.md, "Testing the page").
   {
     file: "share-page.yml",
     trigger: "Pull request",
     scenario: { github: { event_name: "pull_request" } },
   },
-  { file: "share-page.yml", trigger: "Branch push", scenario: { github: { event_name: "push" } } },
+  {
+    file: "share-page.yml",
+    trigger: "Branch push",
+    scenario: { github: { event_name: "push" }, inputs: { trigger: "Branch push" } },
+  },
+  // The worker environments kit (docs/worker-environments.md, "The kit on every change").
+  {
+    file: "worker-environments.yml",
+    trigger: "Pull request",
+    scenario: { github: { event_name: "pull_request" } },
+  },
+  {
+    file: "worker-environments.yml",
+    trigger: "Branch push",
+    scenario: { github: { event_name: "push" }, inputs: { trigger: "Branch push" } },
+  },
   // The docs site's publish run (docs/docs-site.md, "Publishing"), on main
   // by the operator it is limited to.
   {
@@ -598,9 +618,18 @@ const SCENARIOS: { file: string; trigger: string; scenario: Scenario }[] = [
       needs: { watch: { outputs: { failed: "true" } } },
     },
   },
+  {
+    file: "contributor-stop.yml",
+    trigger: "Pull request",
+    scenario: {
+      github: { event_name: "workflow_dispatch" },
+      inputs: { run: 52100000001, attempt: 2 },
+      needs: { watch: { outputs: { failed: "true" } } },
+    },
+  },
   // The failed-check note (failed-checks.yml, docs/public-ci.md "Outside
   // contributors"): a check workflow finishing for an outside pull request,
-  // and a dry run started by hand.
+  // by GitHub's event or by the run's id, and a dry run started by hand.
   {
     file: "failed-checks.yml",
     trigger: "Pull request",
@@ -619,8 +648,13 @@ const SCENARIOS: { file: string; trigger: string; scenario: Scenario }[] = [
   },
   {
     file: "failed-checks.yml",
+    trigger: "Pull request",
+    scenario: { github: { event_name: "workflow_dispatch" }, inputs: { run: 52100000001 } },
+  },
+  {
+    file: "failed-checks.yml",
     trigger: "Manual request",
-    scenario: { github: { event_name: "workflow_dispatch" } },
+    scenario: { github: { event_name: "workflow_dispatch" }, inputs: { pull: 35 } },
   },
   // A batch's jobs GitHub never placed (unplaced-jobs.yml, docs/testing.md "A
   // job GitHub never placed"): a batch pull request's check that did not
@@ -771,6 +805,63 @@ const SCENARIOS: { file: string; trigger: string; scenario: Scenario }[] = [
     trigger: "Handed over",
     scenario: { github: { event_name: "workflow_dispatch", ref: "refs/heads/main" } },
   },
+  // The reproduce lab's reader (intake-lab.yml, docs/public-ci.md "Intake"):
+  // its 30-minute timer, and a run started by hand.
+  ...(
+    [
+      ["Every 30 minutes", "schedule"],
+      ["Manual request", "workflow_dispatch"],
+    ] as const
+  ).map(([trigger, event_name]) => ({
+    file: "intake-lab.yml",
+    trigger,
+    scenario: { github: { event_name, ref: "refs/heads/main" } },
+  })),
+  // The thank-yous for shipped outside work (intake-thank-yous.yml, docs/public-ci.md "Intake"):
+  // the end of a release run, its timer, and a preview started by hand.
+  ...(
+    [
+      [
+        "Release run",
+        {
+          event_name: "workflow_run",
+          event: { workflow_run: { conclusion: "success", head_branch: "main" } },
+        },
+      ],
+      ["Every four hours", { event_name: "schedule" }],
+      ["Manual request", { event_name: "workflow_dispatch" }],
+    ] as const
+  ).map(([trigger, github]) => ({
+    file: "intake-thank-yous.yml",
+    trigger,
+    scenario: {
+      github: { ...github, repository: releaseConfig.repository, ref: "refs/heads/main" },
+    },
+  })),
+  // The start of reviewed outside checks (outside-start.yml, docs/public-ci.md
+  // "Starting a reviewed version"): its timer, the end of main's run, a
+  // review's pass, and a start by hand.
+  ...(
+    [
+      ["Every 15 minutes", "schedule"],
+      ["Main push", "workflow_run"],
+      ["Pull request comment", "issue_comment"],
+      ["Manual request", "workflow_dispatch"],
+    ] as const
+  ).map(([trigger, event_name]) => ({
+    file: "outside-start.yml",
+    trigger,
+    scenario: {
+      github: {
+        event_name,
+        ref: "refs/heads/main",
+        event: {
+          issue: { pull_request: {} },
+          comment: { body: `<!-- infinitary-review-pass v1 sha=${"a".repeat(40)} -->` },
+        },
+      },
+    },
+  })),
   // The waiting-on-author timer (waiting-on-author.yml, docs/public-ci.md
   // "Intake"): its daily run, and a run started by hand.
   {
@@ -783,6 +874,18 @@ const SCENARIOS: { file: string; trigger: string; scenario: Scenario }[] = [
     trigger: "Manual request",
     scenario: { github: { event_name: "workflow_dispatch" } },
   },
+  // The recheck of whose turn each outside item is (whose-turn.yml,
+  // docs/outside-intake.md "Whose turn it is"): its timer, and a run started by hand.
+  {
+    file: "whose-turn.yml",
+    trigger: "Every 30 minutes",
+    scenario: { github: { event_name: "schedule" } },
+  },
+  {
+    file: "whose-turn.yml",
+    trigger: "Manual request",
+    scenario: { github: { event_name: "workflow_dispatch" } },
+  },
   // The measured test times' refresh (test-times.yml, docs/test-cohorts.md
   // "Balanced groups"): its daily run, and a run started by hand.
   {
@@ -792,6 +895,32 @@ const SCENARIOS: { file: string; trigger: string; scenario: Scenario }[] = [
   },
   {
     file: "test-times.yml",
+    trigger: "Manual request",
+    scenario: { github: { event_name: "workflow_dispatch" } },
+  },
+  // The daily phone check of main (docs/testing/daily-phone-run.md): its daily run, a run started by hand, and the
+  // reading its last job asks for.
+  ...(
+    [
+      ["Daily", "schedule"],
+      ["Manual request", "workflow_dispatch"],
+    ] as const
+  ).map(([trigger, event_name]) => ({
+    file: "phone-daily.yml",
+    trigger,
+    scenario: {
+      github: { event_name },
+      needs: { choose: { ...pass, outputs: { run: "true" } }, phone: pass },
+    },
+  })),
+  {
+    file: "phone-daily-result.yml",
+    trigger: "Manual request",
+    scenario: { github: { event_name: "workflow_dispatch" } },
+  },
+  // What a cut that needed a second look starts (cut-second-look.yml, docs/alpha.md "Failed alpha checks").
+  {
+    file: "cut-second-look.yml",
     trigger: "Manual request",
     scenario: { github: { event_name: "workflow_dispatch" } },
   },
@@ -947,7 +1076,7 @@ describe("CI job names (INF-2410 scheme A, trigger first)", () => {
     (_label, { file, trigger, scenario }) => {
       const names = runJobNames(file, scenario);
       expect(names.length).toBeGreaterThan(0);
-      if (file === "app-store-watch.yml") expect(names).toHaveLength(2);
+      if (file === "app-store-watch.yml") expect(names).toHaveLength(3);
       expect(TRIGGERS).toContain(trigger);
       for (const name of names) {
         for (const level of name.split(" / ")) {
@@ -976,20 +1105,17 @@ describe("CI job names (INF-2410 scheme A, trigger first)", () => {
         "Main push · Desktop checks / Main push · Integration tests (Linux; group 3/3)",
         "Main push · Desktop checks / Main push · Environment checks (Linux; group 1/2)",
         "Main push · Desktop checks / Main push · Environment checks (Linux; group 2/2)",
-        "Main push · Desktop checks / Main push · Browser tests (Linux)",
-        // On GitHub's Macs, which a project with no Mac queues of its own
-        // reaches, the parallel journeys are seven groups beside the replay
-        // and package job and the Mac's unit tests job, and the desktop
-        // journeys ten (INF-10880).
+        "Main push · Desktop checks / Main push · Browser tests (Linux; group 1/2)",
+        "Main push · Desktop checks / Main push · Browser tests (Linux; group 2/2)",
         "Main push · Desktop checks / Main push · Replay and package (Mac)",
         "Main push · Desktop checks / Main push · Unit tests (Mac)",
-        ...[1, 2, 3, 4, 5, 6, 7].map(
-          (group) =>
-            `Main push · Desktop checks / Main push · Parallel journeys (Mac; group ${group}/7)`,
+        ...PARALLEL_GROUPS.map(
+          (_, at) =>
+            `Main push · Desktop checks / Main push · Parallel journeys (Mac; group ${at + 1}/${PARALLEL_GROUPS.length})`,
         ),
-        ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(
-          (group) =>
-            `Main push · Desktop checks / Main push · Desktop journeys (Mac; group ${group}/10)`,
+        ...DESKTOP_GROUPS.map(
+          (_, at) =>
+            `Main push · Desktop checks / Main push · Desktop journeys (Mac; group ${at + 1}/${DESKTOP_GROUPS.length})`,
         ),
       ]),
     );
@@ -1018,14 +1144,13 @@ describe("CI job names (INF-2410 scheme A, trigger first)", () => {
       runId: 1,
       journeys: false,
     });
-    // A missing Mac lane is still an incomplete check, and so is any one of its
-    // nineteen jobs: two native, seven parallel and ten desktop groups.
+    // Inherited verification must refuse a run missing any Mac job, including a single shard.
     const short = jobs.filter((job) => !job.name.includes("(Mac"));
     expect(() => verifyMainEvidence(run, short, "infinitary-labs/infinitary-apps", source)).toThrow(
       "every full-check owner",
     );
     const macJobs = jobs.filter((job) => job.name.includes("(Mac"));
-    expect(macJobs).toHaveLength(19);
+    expect(macJobs).toHaveLength(2 + PARALLEL_GROUPS.length + DESKTOP_GROUPS.length);
     for (const missing of macJobs)
       expect(
         () =>
@@ -1042,7 +1167,7 @@ describe("CI job names (INF-2410 scheme A, trigger first)", () => {
     const linux = names.filter((name) =>
       /^Main push · Desktop checks \/ .* \(Linux(; group \d+\/\d+)?\)$/.test(name),
     );
-    expect(linux).toHaveLength(10);
+    expect(linux).toHaveLength(11);
     for (const name of linux) {
       const without = jobs.filter((job) => job.name !== name);
       expect(

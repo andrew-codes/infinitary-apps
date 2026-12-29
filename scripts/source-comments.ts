@@ -1,7 +1,6 @@
 /**
  * Whether an edit to a phone or Android app file changes only its comments (docs/testing.md, "The phone parts a request
- * runs" and "The Android check on request"). The phone and Android choosers run on plain Node before any install, so this
- * reads Swift and Kotlin with a lexer of its own rather than a compiler's.
+ * runs" and "The Android check on request"). It reads Swift and Kotlin with a small lexer of its own, not a compiler's.
  */
 
 export type SourceLanguage = "swift" | "kotlin";

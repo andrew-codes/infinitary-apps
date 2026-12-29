@@ -1,24 +1,33 @@
 import type { Card } from "@shared/cards";
 import { englishOf, type Said, said } from "@shared/i18n/said";
 import type { IntegrationApprovalChoice, IntegrationRule } from "@shared/integrations";
+import { SHARE_COMMAND } from "@shared/listingShare";
+import { spansLeftOut } from "@shared/outsideData";
 import {
+  APPROVAL_ROW_LIMIT,
   type BuildRowAsk,
   type ForgeWriteAsk,
   type IntegrationAsk,
+  replacesCallRefusal,
+  revisionOf,
+  sameAsker,
   type WebReadAsk,
-  WRITE_ASK_CAP,
   type WriteAsk,
+  withWriteAsk,
 } from "@shared/writeAsk";
 import { type IntegrationAskTaken, withRan } from "../integrations";
+import type { TaskRecord } from "../storage/taskRecords";
+import { liveGates } from "../tasks/taskHolds";
 import { TaskService } from "../tasks/taskService";
 import { rowOffer } from "./buildRows";
 import type { CardService } from "./cardService";
 import type { CrewSupervisorOptions, FirstmateHooks } from "./crewSupervisorOptions";
 import type { WriteAnswered } from "./deliveryWakes";
-import { askKey, offeredAsks, readerApprovalCard, readerAskCall } from "./forgeApprovalCard";
+import { offeredAsks, readerApprovalCard, readerAskCall } from "./forgeApprovalCard";
 import type { WriteAskSent } from "./githubGateway";
 import { integrationAheadCard } from "./integrationAheadCard";
-import { integrationApprovalCard } from "./integrationApprovalCard";
+import { askKey, integrationApprovalCard } from "./integrationApprovalCard";
+import { type AnswerAsker, sharedAnswers } from "./sharedAnswers";
 import type { TypedWake } from "./wakes";
 
 /** What the integration asks reach of the supervisor beyond its options. */
@@ -66,9 +75,15 @@ export class IntegrationAsks {
       this.showAsks(taskId, card);
       return false;
     }
-    const chain = this.live(connectionChain(task.delivery?.writeAsks, ask)).filter(
-      (kept) => kept.id !== ask.id,
-    );
+    const waiting = this.live(connectionChain(task.delivery?.writeAsks, ask));
+    // A changed call keeps the id and card of the row it replaced, so the
+    // card up is redrawn with it in that row, not as one that joined.
+    if (waiting.some((kept) => kept.id === ask.id && revisionOf(kept) !== undefined)) {
+      const shown = shownPage(pagesOf(waiting), this.up);
+      if (shown !== undefined) this.showAsks(taskId, shown);
+      return true;
+    }
+    const chain = waiting.filter((kept) => kept.id !== ask.id);
     return this.joinPage(taskId, ask, chain, `integration-ask-${ask.id}`);
   }
 
@@ -118,7 +133,7 @@ export class IntegrationAsks {
   /**
    * Put a new ask on one of the cards its waiting `chain` names, of which
    * only one is up and the rest wait their turn: on the newest card while it
-   * has fewer than `WRITE_ASK_CAP` rows, else on a card of its own (`fresh`).
+   * has fewer than `APPROVAL_ROW_LIMIT` rows, else on a card of its own (`fresh`).
    * No row moves when an ask arrives, so a card the captain sees keeps its
    * rows and their picks. Answers whether the ask joined cards already
    * waiting.
@@ -126,7 +141,7 @@ export class IntegrationAsks {
   private joinPage(taskId: string, ask: WriteAsk, chain: WriteAsk[], fresh: string): boolean {
     const pages = pagesOf(chain);
     const newest = [...pages].at(-1);
-    const card = newest && newest[1].length < WRITE_ASK_CAP ? newest[0] : fresh;
+    const card = newest && newest[1].length < APPROVAL_ROW_LIMIT ? newest[0] : fresh;
     const shown = shownPage(pages, this.up);
     this.options.tasks.delivery.listWriteAsk(taskId, ask.id, card);
     if (shown !== undefined) {
@@ -165,8 +180,9 @@ export class IntegrationAsks {
   }
 
   /**
-   * Draw a crewmate's approval card from the asks of its task still waiting
-   * on it, with a fold counting the asks on the cards waiting their turn
+   * Draw an approval card from the asks still waiting on it: a crewmate's
+   * kept on its task, or the first mate's or a panel's on the row the host
+   * filed for the card, which is then `taskId`. A crewmate's has a fold counting the asks on the cards waiting their turn
    * after it: revised in place while one is left, taken down once none is,
    * when the next card comes up (`showWaiting`). `joined` names the asks
    * that joined in this revision. At start (`restart`) a card up whose body
@@ -188,18 +204,12 @@ export class IntegrationAsks {
       return;
     }
     const revise = this.up(cardId);
+    // Every ask on a host card's own row is that card's, and only they have an asker of their own.
+    const host = listed.some((ask) => ask.kind === "integration" && ask.by !== undefined);
     const owner = { id: taskId, title: task.title };
     const reader = task.shape?.unsafe_data_reader === true;
     const first = listed[0];
-    const chain = this.live(
-      !first
-        ? []
-        : reader
-          ? readerChain(task.delivery?.writeAsks)
-          : first.kind === "integration" && !first.confirm
-            ? connectionChain(task.delivery?.writeAsks, first)
-            : [],
-    );
+    const chain = this.live(chainOf(task, first));
     const more = chain.filter((ask) => cardOf(ask) !== cardId && !this.up(cardOf(ask))).length;
     const rule = this.host.standingRule?.(taskId);
     const offers = new Map(
@@ -228,9 +238,9 @@ export class IntegrationAsks {
         ? readerApprovalCard(listed, owner, options)
         : ahead
           ? integrationAheadCard(integration, owner, options)
-          : integrationApprovalCard(integration, owner, options);
+          : integrationApprovalCard(integration, host ? undefined : owner, options);
     const open = restart ? this.host.cards.get(cardId) : undefined;
-    if (open && withoutJoined(open.body) === next.body) return;
+    if (open && withoutJoined(open.body) === withoutJoined(next.body)) return;
     this.host.cards.put(
       open?.minimized ? { ...next, minimized: true } : next,
       revise ? { revise: true } : {},
@@ -260,6 +270,7 @@ export class IntegrationAsks {
     }
     const task = this.options.tasks.get(taskId);
     if (!task || TaskService.isClosed(task)) return;
+    if (redraw) this.redrawHostCard(task);
     const reader = task.shape?.unsafe_data_reader === true;
     // An ask kept before a stop let it name its card, whose card never went
     // up: it joins its chain now, as it would have, and a place's question
@@ -293,6 +304,22 @@ export class IntegrationAsks {
       const next = [...pages.keys()][0];
       if (next !== undefined) this.showAsks(taskId, next);
     }
+  }
+
+  /**
+   * At start, the first mate's or a panel's card on the row the host filed
+   * for it: drawn again from the asks it holds, since a stop between keeping
+   * an ask or its change and drawing it leaves the card short of them, and
+   * taken down when a stop came between raising it and keeping its first ask.
+   */
+  private redrawHostCard(row: TaskRecord): void {
+    const cardId = liveGates(row).decision?.ref;
+    const card = cardId === undefined ? undefined : this.host.cards.get(cardId);
+    if (!card || card.taskId !== undefined || card.author !== "host") return;
+    const approves = card.actions.some(
+      ({ effect }) => effect?.kind === "request_write" && effect.integration !== undefined,
+    );
+    if (approves) this.showAsks(row.id, card.id);
   }
 
   /**
@@ -410,99 +437,179 @@ export class IntegrationAsks {
    * The first mate's held integration call (INF-1108): it has no task, so
    * its card is a host card with no task, whose own row the host files
    * (`TaskService.capture.fileHostCardTask`, through the card's placement) and keeps
-   * the exact call on, the way a crewmate's task keeps its own.
+   * the exact call on, the way a crewmate's task keeps its own. It joins the
+   * first mate's card already waiting for the same connection, as every
+   * asker's does (`joinHostCard`). With `replaces`, it takes the place of
+   * the waiting call it names. Answers the card that lists it.
    */
-  askIntegrationForFirstmate(ask: IntegrationAsk): string {
-    const actionRule = ask.confirm && this.actionRule(ask);
-    const card = integrationApprovalCard(ask, undefined, actionRule ? { actionRule } : {});
-    this.host.cards.put(card);
-    const row = this.options.tasks.capture.openCardTaskFor(card.id);
-    if (!row) {
-      this.host.cards.takeDown(card.id, "no-row");
-      throw new Error("its approval card has no task row to keep the call on.");
-    }
-    this.options.tasks.delivery.keepWriteAsk(row.id, ask);
-    return card.id;
+  askIntegrationForFirstmate(ask: IntegrationAsk, replaces?: string): string {
+    return replaces === undefined ? this.joinHostCard(ask) : this.changeHostAsk(ask, replaces);
   }
 
   /**
    * A panel's held integration call (docs/integrations.md, "Panels"): like
-   * the first mate's, a host card with no task whose own row keeps the call.
-   * Its card names the panel, and its answer goes back to the panel.
+   * the first mate's, on a host card with no task whose own row keeps the
+   * call. Its card names the panel, and its answer goes back to the panel.
+   * One ask stands per panel and action, so a call a stop left waiting
+   * before the panel's own list named it is answered as that ask.
    */
-  askIntegrationForPanel(ask: IntegrationAsk): string {
-    return this.askIntegrationForFirstmate(ask);
+  askIntegrationForPanel(ask: IntegrationAsk): { ask: IntegrationAsk; card: string } {
+    const waiting = this.hostAsks(ask).find((one) => one.ask.action === ask.action);
+    if (waiting && !ask.confirm) return { ask: waiting.ask, card: cardOf(waiting.ask) };
+    return { ask, card: this.joinHostCard(ask) };
   }
 
   /**
-   * What came of the first mate's held call reaches the first mate once
-   * (INF-1108): the row keeps the outcome and a line, and the wake names the
-   * ask, so an explicit button choice and a restart still notify it once. A
-   * run that threw after the click took the ask is unknown, never retried.
+   * Keep an ask that has no task on the newest open card of its asker and
+   * connection, or raise one. The ask and the card it names are kept in one
+   * write before the card is drawn with it, so a click between them is
+   * refused (`drewAsks`) and a start draws it. A full card is not waited
+   * for: the next one comes up beside it, since its asks live on a row of
+   * its own. A place's own question always raises its own card.
    */
-  answerFirstmateAsk(
+  private joinHostCard(ask: IntegrationAsk): string {
+    const { delivery, capture } = this.options.tasks;
+    if (!ask.confirm) {
+      const waiting = this.hostAsks(ask);
+      const newest = waiting.at(-1);
+      const card = newest && cardOf(newest.ask);
+      const rows = waiting.filter((one) => cardOf(one.ask) === card).length;
+      if (newest && card !== undefined && rows < APPROVAL_ROW_LIMIT) {
+        delivery.keepWriteAsk(newest.row, { ...ask, card });
+        this.showAsks(newest.row, card, new Set([ask.id]));
+        return card;
+      }
+    }
+    const actionRule = ask.confirm && this.actionRule(ask);
+    const card = integrationApprovalCard(ask, undefined, actionRule ? { actionRule } : {});
+    this.host.cards.put(card);
+    const row = capture.openCardTaskFor(card.id);
+    if (!row) {
+      this.host.cards.takeDown(card.id, "no-row");
+      throw new Error("its approval card has no task row to keep the call on.");
+    }
+    delivery.keepWriteAsk(row.id, { ...ask, card: card.id });
+    return card.id;
+  }
+
+  /** The new call takes the row of the first mate's waiting call `replaces` names. */
+  private changeHostAsk(ask: IntegrationAsk, replaces: string): string {
+    const old = this.hostAsks(ask).find((one) => one.ask.id === replaces);
+    if (!old || !withWriteAsk([old.ask], ask, replaces))
+      throw new Error(replacesCallRefusal(replaces));
+    this.options.tasks.delivery.keepWriteAsk(old.row, ask, replaces);
+    this.showAsks(old.row, cardOf(old.ask));
+    return cardOf(old.ask);
+  }
+
+  /**
+   * The waiting asks of one asker with no task to one connection, on cards
+   * that are up, each with the row that keeps it, oldest card first and in
+   * arrival order on each.
+   */
+  private hostAsks(like: IntegrationAsk): { row: string; ask: IntegrationAsk }[] {
+    if (like.by === undefined) return [];
+    return this.options.tasks
+      .listLive()
+      .map((row) => ({
+        row: row.id,
+        asks: inArrival(row.delivery?.writeAsks).filter(
+          (kept): kept is IntegrationAsk =>
+            kept.kind === "integration" &&
+            sameAsker(kept, like) &&
+            kept.connection === like.connection &&
+            kept.sentAt === undefined &&
+            !kept.confirm &&
+            this.up(cardOf(kept)),
+        ),
+      }))
+      .filter(({ asks }) => asks.length > 0)
+      .sort((a, b) => (a.asks[0]?.at ?? 0) - (b.asks[0]?.at ?? 0))
+      .flatMap(({ row, asks }) => asks.map((ask) => ({ row, ask })));
+  }
+
+  /**
+   * What came of a click on the first mate's or a panel's card (INF-1108):
+   * the calls it took run once each, oldest first, one that fails stopping
+   * no other, and each outcome is kept with a line on the row. The first
+   * mate then hears them all in one wake, in the card's order; a panel
+   * hears of each of its own calls as the click lands, an unticked one as
+   * declined, and the first mate nothing. A run that threw after the click
+   * took its ask is unknown, never retried. `pick` is the place's own
+   * choice for the question `askId` names.
+   */
+  async answerHostCard(
     rowId: string,
     askId: string,
-    taken: IntegrationAskTaken,
+    { ids, outcomes, taken }: TakenCard,
     choice: IntegrationApprovalChoice,
     pick: string | undefined,
     declined: boolean,
-  ): void {
+  ): Promise<void> {
     const send = this.options.sendTakenIntegrationAsk;
     if (!send) return;
-    const kept = "ask" in taken ? taken.ask : undefined;
-    // A panel's call: the panel hears the choice, the first mate nothing.
-    const panel = kept?.kind === "integration" && kept.by === "panel";
-    if (panel) this.options.panelAskAnswered?.(askId, declined);
-    const tell = (sent: WriteAskSent) => {
+    const { delivery } = this.options.tasks;
+    for (const { id, sent } of outcomes)
+      if (isPanelAsk(sent.ask)) this.options.panelAskAnswered?.(id, true);
+    for (const { id, taken: took } of taken)
+      if ("ask" in took && isPanelAsk(took.ask)) this.options.panelAskAnswered?.(id, declined);
+    const answered = [...outcomes];
+    for (const { id, taken: took } of taken) {
+      const ask = "ask" in took ? took.ask : undefined;
+      const sent = await send(rowId, took, choice, id === askId ? pick : undefined).catch(
+        (caught: unknown): WriteAskSent => {
+          const why = caught instanceof Error ? caught.message : String(caught);
+          const unknown = ask && withRan(ask, { kind: "unknown", why });
+          if (unknown) delivery.recordWriteAskOutcome(rowId, id, unknown);
+          return {
+            ok: false,
+            ...(ask ? { ask } : {}),
+            call: ask ? askCall(ask) : "",
+            place: ask?.place ?? "",
+            outcome: unknown ?? { kind: "refused", why },
+          };
+        },
+      );
+      answered.push({ id, sent });
+    }
+    answered.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    this.tellHostAnswered(rowId, answered);
+  }
+
+  /**
+   * One press on the first mate's or a panel's card as its row's timeline
+   * lines, and the first mate's one wake; a panel heard as the click landed.
+   */
+  tellHostAnswered(rowId: string, answered: readonly { id: string; sent: WriteAskSent }[]): void {
+    const [first, ...rest] = answered;
+    if (!first) return;
+    for (const { sent } of answered)
       if (sent.ask)
         this.options.tasks.note(rowId, writeSentSaid(sent), {
           news: false,
           feed: true,
           actor: "host",
         });
-      if (panel) return;
+    if (!isPanelAsk(first.sent.ask))
       this.host.notifyOp(
         {
-          facts: {
-            kind: "write-answered",
-            to: "firstmate",
-            ask: askId,
-            call: sent.call,
-            place: sent.place,
-            outcome: sent.outcome.kind,
-            ...(sent.outcome.kind === "unknown" || sent.outcome.kind === "refused"
-              ? { why: sent.outcome.why }
-              : {}),
-            ...(sent.outcome.kind === "refused" && sent.outcome.confirming
-              ? { confirming: sent.outcome.confirming }
-              : {}),
-            ...(sent.answer !== undefined ? { answer: sent.answer } : {}),
-          },
-          once: `write-answered:${askId}`,
+          facts: { ...writeAnsweredOf(first, rest, "firstmate"), to: "firstmate" },
+          once: writeAnsweredOnce(first.id),
         },
         "agent",
         rowId,
       );
-    };
-    void send(rowId, taken, choice, pick)
-      .then(tell, (caught: unknown) => {
-        const why = caught instanceof Error ? caught.message : String(caught);
-        const ask = "ask" in taken ? taken.ask : undefined;
-        const unknown = ask ? withRan(ask, { kind: "unknown", why }) : undefined;
-        if (unknown) this.options.tasks.delivery.recordWriteAskOutcome(rowId, askId, unknown);
-        tell({
-          ok: false,
-          ...(ask ? { ask } : {}),
-          call: ask?.kind === "integration" ? ask.action : "",
-          place: ask?.place ?? "",
-          outcome: unknown ?? { kind: "refused", why },
-        });
-      })
-      .catch((caught: unknown) => {
-        console.warn("[crew] first mate's integration outcome not delivered:", caught);
-      });
+    this.options.tasks.delivery.pressTold(rowId, first.id);
   }
+}
+
+function isPanelAsk(ask: WriteAsk | undefined): boolean {
+  return ask?.kind === "integration" && ask.by === "panel";
+}
+
+/** The name one press's `write-answered` is sent under, by the first ask it took. */
+export function writeAnsweredOnce(press: string): string {
+  return `write-answered:${press}`;
 }
 
 /** The task's timeline line for a kept write the captain's click took, in English (`writeSentSaid`). */
@@ -518,8 +625,10 @@ export function writeSentSaid(sent: WriteAskSent): Said {
     return sent.outcome.started
       ? said("feedBuildRowStarted", { title, task: sent.outcome.task })
       : said("feedBuildRowKept", { title, task: sent.outcome.task });
-  if (sent.ask?.kind === "build") return said("feedBuildRowNotFiled", { title });
-  const { call, place } = sent;
+  if (sent.ask?.kind === "build" && sent.outcome.kind !== "unknown")
+    return said("feedBuildRowNotFiled", { title });
+  const { place } = sent;
+  const call = title;
   switch (sent.outcome.kind) {
     case "answered":
       return said("recordNoteMergeWriteAnswered", {
@@ -533,10 +642,15 @@ export function writeSentSaid(sent: WriteAskSent): Said {
       return sent.allowance
         ? said("recordNoteMergeWriteAllowedFor", { call, place, words: sent.allowance.words })
         : said("recordNoteMergeWriteAllowed", { call, place });
+    // A place's own words in the reason stay with whoever asked: the timeline keeps none.
     case "unknown":
-      return said("recordNoteMergeWriteUnknown", { call, place, why: sent.outcome.why });
+      return said("recordNoteMergeWriteUnknown", {
+        call,
+        place,
+        why: spansLeftOut(sent.outcome.why),
+      });
     default:
-      return said("recordNoteMergeWriteRefused", { call, why: sent.outcome.why });
+      return said("recordNoteMergeWriteRefused", { call, why: spansLeftOut(sent.outcome.why) });
   }
 }
 
@@ -555,7 +669,7 @@ function withoutJoined(body: string): string {
   return body.replace(/<span class="inf-ask-joined">[^<]*<\/span>/g, "");
 }
 
-/** The waiting asks a crewmate's approval card lists as rows, and its click answers, in arrival order. */
+/** The waiting asks an approval card lists as rows, and its click answers, in arrival order. */
 export function listedOn(asks: readonly WriteAsk[] | undefined, cardId: string): WriteAsk[] {
   return waitingOn(asks, cardId);
 }
@@ -577,6 +691,29 @@ export function asksOnlyPages(asks: readonly WriteAsk[] | undefined, cardId: str
   return listed.length > 0 && listed.every((ask) => ask.kind === "web");
 }
 
+/**
+ * Whether an ask would change, send or start something on the captain's yes.
+ * A page to open and a call that only reads never do; a kept ask that names
+ * no effect is taken as one that does.
+ */
+export function acts(ask: WriteAsk): boolean {
+  if (ask.kind === "web") return false;
+  return ask.kind !== "integration" || ask.effect !== "reads";
+}
+
+/**
+ * Whether an approval card that is up holds an action still to be sent: on
+ * one of its rows, or on an ask of its chain past its cap. A chain has one
+ * card up at a time, so that ask's own card would go unseen.
+ */
+export function asksForAction(
+  task: Pick<TaskRecord, "delivery" | "shape">,
+  cardId: string,
+): boolean {
+  const listed = waitingOn(task.delivery?.writeAsks, cardId);
+  return [...listed, ...chainOf(task, listed[0])].some(acts);
+}
+
 function closedCardWhy(by: "crewmate" | "duplicate"): string {
   // i18n-exempt: the why the crewmate's model hears
   return by === "crewmate"
@@ -585,15 +722,17 @@ function closedCardWhy(by: "crewmate" | "duplicate"): string {
 }
 
 /**
- * Every ask still waiting on a crewmate's approval card: those naming it,
+ * Every ask still waiting on an approval card: those naming it,
  * or, on a card raised before cards listed several, its one ask.
  */
 function waitingOn(asks: readonly WriteAsk[] | undefined, cardId: string): WriteAsk[] {
+  return waitingOnCards(asks).filter((ask) => cardOf(ask) === cardId);
+}
+
+/** Every ask of a row's still waiting on any approval card, one waiting its turn included. */
+export function waitingOnCards(asks: readonly WriteAsk[] | undefined): WriteAsk[] {
   return inArrival(asks).filter(
-    (ask) =>
-      ask.sentAt === undefined &&
-      ((ask.kind === "integration" && ask.by === undefined) || ask.card !== undefined) &&
-      cardOf(ask) === cardId,
+    (ask) => ask.sentAt === undefined && (ask.kind === "integration" || ask.card !== undefined),
   );
 }
 
@@ -606,7 +745,7 @@ function inArrival(asks: readonly WriteAsk[] | undefined): WriteAsk[] {
   return [...(asks ?? [])].reverse();
 }
 
-function cardOf(ask: WriteAsk): string {
+export function cardOf(ask: WriteAsk): string {
   return ask.card ?? `integration-ask-${ask.id}`;
 }
 
@@ -638,6 +777,18 @@ function connectionChain(
       ask.connection === like.connection &&
       (ask.ahead === undefined) === (like.ahead === undefined),
   );
+}
+
+/** The waiting asks whose cards come up one at a time with the card of `ask`; none for a card no ask joins. */
+function chainOf(
+  task: Pick<TaskRecord, "delivery" | "shape">,
+  ask: WriteAsk | undefined,
+): WriteAsk[] {
+  if (!ask) return [];
+  if (task.shape?.unsafe_data_reader === true) return readerChain(task.delivery?.writeAsks);
+  return ask.kind === "integration" && !ask.confirm
+    ? connectionChain(task.delivery?.writeAsks, ask)
+    : [];
 }
 
 /**
@@ -722,7 +873,38 @@ export function writeAnsweredFacts(askId: string, sent: WriteAskSent): WriteAnsw
         }
       : {}),
     ...(sent.answer !== undefined ? { answer: sent.answer } : {}),
+    ...(sent.ask && "share" in sent.ask && sent.ask.share
+      ? // i18n-exempt: a command line for the crewmate
+        { finish: `${SHARE_COMMAND} finish` }
+      : {}),
     ...(sent.allowance ? { allowed: sent.allowance.words } : {}),
     ...(sent.ask?.kind === "web" ? { web: true as const } : {}),
   };
 }
+
+/** One click's outcomes as the facts of the one wake that names them all: the first, then the rest in `also`. */
+export function writeAnsweredOf(
+  first: { id: string; sent: WriteAskSent },
+  rest: readonly { id: string; sent: WriteAskSent }[],
+  asker: AnswerAsker,
+): WriteAnswered {
+  const [head = first, ...others] = sharedAnswers([first, ...rest], asker);
+  return {
+    ...writeAnsweredFacts(head.id, head.sent),
+    ...(others.length > 0
+      ? {
+          also: others.map((one) => {
+            const { kind: _kind, ...facts } = writeAnsweredFacts(one.id, one.sent);
+            return facts;
+          }),
+        }
+      : {}),
+  };
+}
+
+/** What a click on an integration approval card took, before any of it runs. */
+export type TakenCard = {
+  ids: string[];
+  outcomes: { id: string; sent: WriteAskSent }[];
+  taken: { id: string; taken: IntegrationAskTaken }[];
+};

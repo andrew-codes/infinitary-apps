@@ -49,7 +49,7 @@ describe("ending the programs a reset finds in the folder", () => {
   it("answers false for a program that survives, or programs it cannot read", async () => {
     expect(await endLeftoverPrograms("/data", programs(null, true).seams)).toBe(false);
     const unreadable = programs(null);
-    unreadable.seams.find = async () => ({ status: "unreadable" });
+    unreadable.seams.find = async () => ({ status: "unreadable", why: "lsof exited 1" });
     expect(await endLeftoverPrograms("/data", unreadable.seams)).toBe(false);
   });
 });

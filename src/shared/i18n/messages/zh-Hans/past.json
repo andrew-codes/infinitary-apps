@@ -8,6 +8,7 @@
   "pastEndingFirstmateChose": "你的大副选择了 {label}",
   "pastEndingHostWithdrawal": "已被应用撤下",
   "pastEndingPutOffByReply": "已按你的回复推迟",
+  "pastEndingQuietMerge": "未显示：自动合并的便笺已关闭",
   "pastEndingSettledByReply": "已按你的回复定下",
   "pastEndingTaskRetired": "任务结束时已撤下",
   "pastEndingUnknown": "已关闭",

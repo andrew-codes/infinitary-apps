@@ -232,6 +232,8 @@ It works the same in a past card, in [the whole conversation](/the-first-mate/#t
 A web address in a card opens in your default browser when you click it, middle-click it, tap it or press Enter on it.
 That includes an address a crewmate wrote as plain words, such as a step that says to open a sign-in page, on your computer and on your iPhone or iPad.
 It takes addresses that start with https://, and http:// addresses on your own computer.
+It also takes an http:// address to a site on your [Private sites](/the-crews-browser/#private-sites) list, such as a preview another of your computers shows at `http://macbook:8300/` once `macbook` is listed.
+An address written as numbers, such as `http://192.168.1.20:8300/`, stays as words.
 A long address wraps inside the card.
 An address the app cannot open stays as words, in the card and in its thread, so it never looks like a link that does nothing.
 An address in a card's thread, in your replies and in the crew's, opens the same way.
@@ -243,6 +245,28 @@ Click or tap **Copy**, or press Tab to reach it and press Enter, and the whole b
 The button reads **Copied** for a moment.
 Nothing is sent: you paste the text where you want it.
 **Copy** works the same on your computer, in a window on another computer, on your iPhone, iPad and Android phone, and on a past card.
+
+## A card that uses your camera or microphone
+
+Some cards use your camera or microphone, such as a small game that follows your movements or a sound toy that hears you.
+The card asks first: a row above it says what it wants, with **Allow** and **Not now**.
+Nothing turns on until you pick **Allow**, and after **Not now** the card cannot ask again until you open it again.
+While it runs, the row shows what is on and for how long, with **Stop** and, when you have more than one, a choice of camera or microphone.
+When the row is out of sight, the top bar shows it, with a button that stops it.
+
+It turns off when you pick **Stop**, when you close the card, put it aside or move to another one, when you open Settings, when the window is hidden, and when your computer locks or sleeps.
+It never turns back on by itself: the next time, the card asks again.
+A call with your first mate, or dictation, takes the microphone from the card, and afterwards the row offers to turn it on again.
+
+Infinitary keeps no pictures or sound from a card.
+Once you have allowed it, the card sends something only when you press something in it.
+
+On a Mac, macOS also asks once whether Infinitary may use the camera, the first time you pick **Allow** for a card that wants it.
+A website you allow the camera in the [crew's browser](/the-crews-browser/) can bring up the same question.
+That yes covers every program Infinitary starts, so Infinitary stops a crewmate's program that opens the camera or microphone and names it in the task's Activity.
+It acts just after the program opened it, not before, and only on an administrator account.
+
+A card on your phone, a card in a web browser, a past card and a card shared as a link can use neither.
 
 ## Sharing a card
 
@@ -278,6 +302,14 @@ When the card's words need the room, two or more files fold to one row that name
 A PDF, a recording, a picture or a sound also has **View**, which opens it in the app's own viewer over the window: page or zoom a PDF with the arrow keys and + or -, play a recording with Space, save it from there, and press Esc to close.
 A file in the change comes from the version on offer, and the row says when a file was made from an earlier version.
 
+**Someone else's pull request.**
+A merge card about a pull request someone else opened says whose it is in its top line, such as **@octo-crew's pull request**.
+Everything else reads as it does for your own.
+When its author raised it with Infinitary's Careful review, the Review line shows their record, which the app reads from the pull request's description and cannot confirm; your crew's own review always comes first.
+When their own Infinitary wrote the pull request's story, it is on the card too, in a closed fold under your crew's, titled **@octo-crew's own story**.
+The words are theirs and the app has not checked them; the card's risk dots and review stay your crew's.
+When their record already covers the version on offer, **Review carefully** asks once more before it starts another review.
+
 **The buttons.**
 **Merge the pull request** merges it, **Review carefully** asks for an independent review first, and **Discard** asks for confirmation before ending the task without merging.
 Your work stays saved.
@@ -301,9 +333,20 @@ A Critique line at the end of the card, just above its buttons, says how the cri
 After the plan changes, the button reads **Critique again**.
 Decide automatically and swiping never press it.
 
-**Critique** and **Review carefully** each have a small arrow beside their words that chooses the model doing the review.
+**Critique**, **Advise** and **Review carefully** each have a small arrow beside their words that chooses the model doing the review.
 **Auto**, the default, lets the app choose as before; a level or a model you pick shows in the button, such as **Critique with Grok 5 Heavy**, and starts nothing until you press the button.
 Choose **Auto** again, or press Delete on the arrow, to clear it.
+
+## Get advice on a review's findings
+
+When an independent review needs your choice, its **Review finding** card has an **Advise** button left of its main button.
+Press it to have another model weigh the findings before you answer: it reads the change, the card, your words and the reports, never the reviewer's or the builder's conversation, and says for each question whether the finding is correct, which option it would pick and whether a better one is missing.
+Nothing is answered or closed.
+The card leaves your stack and comes back once the reviewer has answered the advice, or at once if the advice could not run; you can open it early the same ways as a plan away for its critique.
+The reviewer revises the same card: it moves its recommendation, adds an option or withdraws a finding where it agrees, says why where it does not, and folds the advice into the card.
+If the review has already closed, the card shows the advice as it was given.
+After the card changes, the button reads **Advise again**.
+Decide automatically and swiping never press it.
 
 ## Things only you can do
 

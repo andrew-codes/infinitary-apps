@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "call-offer-test-gap",
+      "reason": "Internal: an iPhone test's stand-in computer now answers whether it offers calls before it counts the question, so the test never looks before the answer is sent. The app does not change."
+    }
+  ]
+}

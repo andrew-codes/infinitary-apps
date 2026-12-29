@@ -8,6 +8,7 @@ import {
 } from "@shared/keyboard";
 import { openStyleList } from "../ambient/styleList";
 import { anyCallOn, endCall, startCall, toggleMute } from "../call/callController";
+import { captureDesk, useCapture } from "../capture/windowCapture";
 import { openCardFind, stepCardFind, useCardFind } from "../cards/cardFind";
 import { cardTaskOf } from "../cards/cardTask";
 import {
@@ -36,12 +37,14 @@ import { SAVE_PICTURE_EVENT } from "../design/cards/PictureViewer";
 import { focusWithRing } from "../design/focus";
 import { callFromOverlay } from "../overlay/overlayCall";
 import { isCardOverlayPage } from "../overlay/overlayPage";
+import { phoneCommand } from "../phone/phoneCommands";
 import { giveFocusBack, moveInFrame } from "../plugins/frames/frameFocus";
 import { pluginHost } from "../plugins/host";
 import { panelCommandRefusal, runPanelCommand } from "../plugins/panelCommands";
 import { boardOnScreen } from "../plugins/reads/appExecutor";
 import { offersReader, openReaderSheet } from "../settings/AllowanceReaderSheet";
 import { budgetSheetField, offersBudget, openBudgetSheet } from "../settings/BudgetSheet";
+import { showCommunityTab } from "../settings/communityTabs";
 import { DECISIONS_ITEM, DECISIONS_LANDING } from "../settings/decisionsLanding";
 import { startFirstmateMove } from "../settings/firstmateMove";
 import { HOME_UPDATE_CHECK, HOME_UPDATE_ROW } from "../settings/HomeUpdateRow";
@@ -51,7 +54,7 @@ import {
   LIVE_VOICE_KEY_MENU,
   LIVE_VOICE_LANDING,
 } from "../settings/liveVoiceLanding";
-import { checkModels, offersModelCheck } from "../settings/modelChecks";
+import { checkModels, computerModelCheck, offersModelCheck } from "../settings/modelChecks";
 import { startSecretsMove } from "../settings/secretsMove";
 import { askWrapped } from "../settings/wrappedAsk";
 import { cardReadyForCommands, cardStage } from "./cardStage";
@@ -237,6 +240,12 @@ const threadJumpButton = (entryId: string) => shownPart(entryId, "[data-thread-j
 const soundToggle = (entryId: string) =>
   shownPart(entryId, "[data-card-sound] button[data-sound-toggle]:not(:disabled)");
 
+/** The shown card's camera and microphone row (../cards/CardCapture). */
+const captureAllow = (entryId: string) =>
+  shownPart(entryId, "[data-card-capture] button[data-capture-allow]");
+const captureNotNow = (entryId: string) =>
+  shownPart(entryId, "[data-card-capture] button[data-capture-not-now]");
+
 /**
  * The shown card's Done or Got it, or on the resting list the lit row's
  * check (docs/renderer.md, "The list view"), which presses the same note.
@@ -387,8 +396,8 @@ function searchField(): HTMLElement | null {
 }
 
 /**
- * Opens command search: on every row, or on open cards or Settings' rows
- * alone (`only`), its field starting with `words`, such as those typed into
+ * Opens command search: on every row, or on open cards, the shown card's
+ * sections or Settings' rows alone (`only`), its field starting with `words`, such as those typed into
  * Settings' own search field.
  */
 export function openCommandSearch(only: CommandSearchOnly = null, words = ""): void {
@@ -489,6 +498,7 @@ const SHELL_COMMANDS: Readonly<Record<ShellCommandId, (via: CommandVia) => void>
   "project-focus.clear": () => projectFocus.pick(null),
   "first-mates.open": () => useShellStore.setState({ firstMatesOpen: true }),
   "cards.go-to": () => openCommandSearch("cards"),
+  "cards.show-section": () => openCommandSearch("sections"),
   "settings.find": () => openCommandSearch("settings"),
   "cards.previous": () => onShownCard((stage) => stage.page(-1), true),
   "cards.next": () => onShownCard((stage) => stage.page(1), true),
@@ -558,6 +568,10 @@ const SHELL_COMMANDS: Readonly<Record<ShellCommandId, (via: CommandVia) => void>
   "cards.thread": () => onShownCard((stage) => stage.thread?.()),
   "cards.thread-new": () => toShownPart(threadJumpButton, (button) => button.click()),
   "cards.sound": () => toShownPart(soundToggle, (button) => button.click()),
+  "cards.capture-allow": (via) =>
+    toShownPart(captureAllow, (button) => pressForCommand(button, "cards.capture-allow", via)),
+  "cards.capture-not-now": () => toShownPart(captureNotNow, (button) => button.click()),
+  "cards.capture-stop": () => captureDesk().end(),
   "cards.show-info": () => toTab("cards.show-info"),
   "cards.show-timeline": () => toTab("cards.show-timeline"),
   "cards.show-cards": () => toTab("cards.show-cards"),
@@ -631,7 +645,13 @@ const SHELL_COMMANDS: Readonly<Record<ShellCommandId, (via: CommandVia) => void>
   },
   "message.take-back": () => void useShellStore.getState().takeBackLast(),
   "settings.runbooks": () => openSettingsAt("runbooks", "[data-runbooks] button"),
-  "settings.community": () => openSettingsAt("community", "[data-community] button"),
+  "settings.community": () => {
+    showCommunityTab("find");
+    openSettingsAt(
+      "community",
+      '[data-community-panel="find"]:not([hidden]) [data-community-find]',
+    );
+  },
   "runbooks.open-folder": () =>
     openSettingsAt("runbooks", "[data-runbooks-open-folder]", (button) => button.click()),
   "settings.usage": openUsage,
@@ -695,13 +715,24 @@ const SHELL_COMMANDS: Readonly<Record<ShellCommandId, (via: CommandVia) => void>
       () => openSettingsAt("subscriptions", "[data-account-row]"),
     );
   },
-  // Every row that offers Check for new models checks, and Subscriptions
-  // opens on the first so each row's line is in view.
+  // Every row that offers Check for new models checks, this Mac's and each
+  // computer that runs work's that offers it, and Subscriptions opens on
+  // the first so each row's line is in view.
   "models.check": () => {
     openSettingsAt("subscriptions", "[data-account-row]");
     void window.infinitary.accounts.list().then(
       (accounts) => {
         for (const account of accounts.filter(offersModelCheck)) void checkModels(account);
+      },
+      () => {},
+    );
+    void window.infinitary.devices.signIns().then(
+      (devices) => {
+        for (const device of devices)
+          for (const account of device.signIns?.accounts ?? []) {
+            const offer = computerModelCheck({ ...device, who: device.name }, account);
+            if (offer && "on" in offer) void checkModels(account, device.deviceId);
+          }
       },
       () => {},
     );
@@ -827,6 +858,11 @@ export function openLiveVoiceKey(): void {
   openSettingsAt("subscriptions", LIVE_VOICE_KEY_MENU);
 }
 
+/** Settings → Intelligence at the first custom API connection's menu, from a kept key on Secrets. */
+export function openCustomApis(): void {
+  openSettingsAt("subscriptions", '[data-custom-api-row] [aria-haspopup="menu"]');
+}
+
 /**
  * Every way to call the first mate ends here, so none starts a call beside a
  * recording, whose own key the call would take. With no live voice model
@@ -899,6 +935,15 @@ function windowFacts(s: ShellState): WindowFacts {
       const id = shownEntry(useShellStore.getState())?.id;
       return !!id && threadJumpButton(id) !== null;
     })(),
+    captureAllow: (() => {
+      const id = shownEntry(useShellStore.getState())?.id;
+      return !!id && captureAllow(id) !== null;
+    })(),
+    captureNotNow: (() => {
+      const id = shownEntry(useShellStore.getState())?.id;
+      return !!id && captureNotNow(id) !== null;
+    })(),
+    captureOn: useCapture.getState().on !== null,
     soundStrip: (() => {
       const id = shownEntry(useShellStore.getState())?.id;
       return !!id && soundToggle(id) !== null;
@@ -1039,6 +1084,8 @@ export function focusPanelCard(entryId: string): void {
  */
 export function runWindowCommand(id: WindowCommandId | PanelCommandId, via: CommandVia): boolean {
   if (windowCommandRefusal(id) !== null) return false;
+  const onPhone = phoneCommand(id);
+  if (onPhone !== "window") return onPhone === "done";
   if (isPanelCommandId(id)) runPanelCommand(pluginHost, id, focusPanelCard);
   else if (isShellCommand(id)) SHELL_COMMANDS[id](via);
   else void window.infinitary.keyboard.run(id).catch(() => {});

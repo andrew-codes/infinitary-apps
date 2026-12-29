@@ -1,5 +1,5 @@
 import { open } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import {
   CARD_FILE_PIECE_BYTES,
   type CardFile,
@@ -9,6 +9,7 @@ import {
 } from "@shared/cardFiles";
 import type { Card } from "@shared/cards";
 import type { FileSnapshot } from "@shared/files";
+import { pathRulesOf } from "../folderMove/pathRules";
 import { type AppPaths, crewmateCardPicturesDir } from "../paths";
 import type { FileRouter } from "./fileRouter";
 
@@ -114,7 +115,7 @@ export class CardFileReads {
     machine: string,
     offset: number,
   ): Promise<Buffer> {
-    if (basename(file.path) !== cardFileStoredName(file.id))
+    if (pathRulesOf(file.path).basename(file.path) !== cardFileStoredName(file.id))
       throw new Error("That is not a card file's kept copy.");
     const key = `${cardId}\u0000${file.id}`;
     let reading = this.readings.get(key);

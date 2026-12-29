@@ -50,11 +50,12 @@ export type IntegrationsServiceOptions = {
    */
   asks?: IntegrationAskStore;
   /**
-   * Which conversation received fenced words, and when (`OutsideReads`):
-   * a call's caller, and the first mate for a rule's events.
+   * Which conversation received fenced words, when, and of which kind, by
+   * the fence's label (`OutsideReads`): a call's caller, and the first mate
+   * for a rule's events.
    */
   reads?: {
-    note: (reader: string, at: number) => void;
+    note: (reader: string, at: number, label: string) => void;
     /** A file from outside a task's call saved, by its kept name, so it goes when due. */
     saved?: (reader: string, file: string, label: string, at: number) => void;
   };
@@ -163,6 +164,8 @@ export type TaskIntegrations = {
     input: unknown,
     signal?: AbortSignal,
     reason?: string,
+    /** The task's own waiting ask this call takes the place of. */
+    replaces?: string,
   ) => Promise<IntegrationAnswer>;
   /** Ask ahead (docs/integrations.md, "Asking ahead"); absent where the computer holding the sign-ins predates it. */
   ahead?: (rows: unknown, signal?: AbortSignal) => Promise<AheadAnswer>;

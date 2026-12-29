@@ -19,6 +19,11 @@ export default {
       "Three tasks are open, and one of them is running.",
       true,
     ),
+    // A lasting change to how calls sound is the first mate's to set (INF-16688).
+    work(
+      "From now on, talk a bit slower on calls.",
+      "Calls now talk a bit slower, starting at the next pause.",
+    ),
     talk("Thanks, that's all for now."),
   ],
 } satisfies Omit<SpokenCall, "name">;

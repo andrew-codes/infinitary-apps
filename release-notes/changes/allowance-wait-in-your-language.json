@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "allowance-wait-in-your-language",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A task waiting for allowance says so in your language",
+      "body": "A task's record and its tile on the task board now name the allowance it waits for, such as Claude allowance, Hard model allowance or Normal model that reads pictures, in the language you chose for the app, with the level in that language's own words. Before, these read in English in every language, and in English the level started in lower case.",
+      "noPicture": "The change is the language of a wait's words, which keep their place and look.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

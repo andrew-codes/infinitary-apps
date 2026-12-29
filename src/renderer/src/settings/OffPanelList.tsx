@@ -105,6 +105,8 @@ export function OffPanelList({ focusSwitch }: { focusSwitch: () => void }) {
                 <span title={panel.title}>{panel.title}</span>
                 {panel.blocked ? (
                   <span data-off-panel-blocked="">{m.settingsPolicyBlocked()}</span>
+                ) : panel.stopped ? (
+                  <span data-off-panel-blocked="">{m.settingsAddedStoppedShort()}</span>
                 ) : null}
                 {panel.project !== undefined ? (
                   <span data-off-panel-project="">
@@ -113,7 +115,6 @@ export function OffPanelList({ focusSwitch }: { focusSwitch: () => void }) {
                 ) : (
                   <RowRemoveButton
                     title={panel.title}
-                    tabIndex={0}
                     onPress={() => {
                       if (question.kind === "removing") return;
                       target.current = panel;

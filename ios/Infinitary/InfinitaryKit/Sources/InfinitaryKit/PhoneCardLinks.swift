@@ -16,13 +16,40 @@ public struct PhoneCardLink: Decodable, Sendable, Equatable, Identifiable {
     public let changed: Bool
     public let decided: Bool
     public let showDecision: Bool
+    /// The link's own preview: `kept` by the share service, `unsure` while the service has not said, nil for none.
+    public let preview: String?
 
     public init(id: String, cardId: String, title: String, url: String, expiresAt: Double, changed: Bool = false,
-                decided: Bool = false, showDecision: Bool = false) {
+                decided: Bool = false, showDecision: Bool = false, preview: String? = nil) {
         self.id = id; self.cardId = cardId; self.title = title; self.url = url; self.expiresAt = expiresAt
-        self.changed = changed; self.decided = decided; self.showDecision = showDecision
+        self.changed = changed; self.decided = decided; self.showDecision = showDecision; self.preview = preview
     }
 }
+
+/// What a post or chat would show for the link now (`linkPostSchema`): the exact picture and words that leave on Create
+/// link or Update link, or the picture every link shares and why. Nothing is offered while the share service is closed
+/// to previews.
+public struct PhoneLinkPost: Decodable, Sendable, Equatable {
+    public let offered: Bool
+    /// The switch, Preview in posts and chats.
+    public let on: Bool?
+    public let sealed: String?
+    /// Names this picture and these words for the press that sends them; nil when the shared picture stands in.
+    public let id: String?
+    public let title: String?
+    public let description: String?
+    /// The JPEG, base64.
+    public let picture: String?
+
+    public init(offered: Bool, on: Bool? = nil, sealed: String? = nil, id: String? = nil, title: String? = nil,
+                description: String? = nil, picture: String? = nil) {
+        self.offered = offered; self.on = on; self.sealed = sealed; self.id = id; self.title = title
+        self.description = description; self.picture = picture
+    }
+}
+
+/// What Update link would change about the link's preview.
+public enum PhonePostOwed: Sendable, Equatable { case add, remove }
 
 /// The free allowance (`cardLinkAllowanceSchema`): links in use, the limit now, and when the first week's grows.
 public struct PhoneCardLinkAllowance: Decodable, Sendable, Equatable {
@@ -383,14 +410,34 @@ public enum PhoneCardLinks {
         }
     }
 
-    public static func kindWords(_ kind: String) -> String {
-        switch kind {
+    /// A key with its words was found by the name before it, such as `API_KEY=`, and may be ordinary text.
+    public static func kindWords(_ detail: PhonePrivateDetail) -> String {
+        switch detail.kind {
         case "path": PhoneMessages.cardShareKindPath()
         case "computer": PhoneMessages.cardShareKindComputer()
         case "email": PhoneMessages.cardShareKindEmail()
         case "address": PhoneMessages.cardShareKindAddress()
-        default: PhoneMessages.cardShareKindKey()
+        default: detail.text == nil ? PhoneMessages.cardShareKindKey() : PhoneMessages.cardShareKindNamed()
         }
+    }
+
+    /// The sentence under the preview, as SharePosts.tsx: who sees it, or why the link shows the shared picture. It is
+    /// about the link as Update link would leave it, so there is none while the link holds a preview it would take away.
+    public static func postWords(_ post: PhoneLinkPost, on: Bool, owed: PhonePostOwed?) -> String? {
+        if owed == .remove { return nil }
+        if !on { return PhoneMessages.cardSharePostsOff() }
+        switch post.sealed {
+        case "scripts": return PhoneMessages.cardSharePostsScripts()
+        case "failed": return PhoneMessages.cardSharePostsFailed()
+        default: return PhoneMessages.cardSharePostsOn()
+        }
+    }
+
+    /// Whether Update link would change what the link shows in posts: add the preview shown, or take one away.
+    public static func postOwed(_ post: PhoneLinkPost?, on: Bool, link: PhoneCardLink) -> PhonePostOwed? {
+        guard let post else { return nil }
+        if on, post.id != nil { return link.preview == "kept" ? nil : .add }
+        return link.preview == nil ? nil : .remove
     }
 
     /// A count grouped as the language groups it, as the Mac's `formatNumber`.
@@ -405,6 +452,15 @@ public enum PhoneCardLinks {
 }
 
 extension ReadOnlySession {
+    /// What the computer's welcome says it does with card links; what an older one no longer answers is forgotten.
+    func learnCardLinkDoors(_ homeChanges: [String]) {
+        homeSharesCards = homeChanges.contains(PhoneContract.cardLinks)
+        homeCountsLinkInput = homeChanges.contains(PhoneContract.cardLinkInput)
+        homePreviewsLinks = homeChanges.contains(PhoneContract.cardLinkPreviews)
+        if !homeSharesCards { cardLinks = nil }
+        if !homeCountsLinkInput { cardLinkCounts = [:] }
+    }
+
     /// The computer shares cards as links and this phone may draw their menu: not the sample, and not while the
     /// administrator turned sharing off.
     public var offersCardShare: Bool { homeSharesCards && !isSample && cardLinks?.disabled != true }
@@ -421,6 +477,19 @@ extension ReadOnlySession {
             let answer: PhonePreviewAnswer = try await request(.cardLinkPreview, args: [cardID, choices?.argument ?? NSNull(), look])
             return answer.answer
         } catch { return .refused(.unreachable) }
+    }
+
+    /// What posts and chats would show for these choices; nil when the computer or the share service offers no preview.
+    public func linkPost(_ cardID: String, choices: PhoneShareChoices, look: [String: Any]) async -> PhoneLinkPost? {
+        guard homePreviewsLinks, !isSample else { return nil }
+        guard let post: PhoneLinkPost = try? await request(.cardLinkPost, args: [cardID, choices.argument, look]) else { return nil }
+        return post.offered ? post : nil
+    }
+
+    /// Turns Preview in posts and chats on or off for the next links; false when the computer did not take it.
+    public func switchLinkPosts(_ on: Bool) async -> Bool {
+        guard let answer: PhoneRemoveAnswer = try? await request(.cardLinkPostSwitch, args: [on]) else { return false }
+        return answer.ok
     }
 
     public func createCardLink(_ cardID: String, choices: PhoneShareChoices, look: [String: Any]) async -> PhoneCardLinkAnswer<PhoneCardLink> {

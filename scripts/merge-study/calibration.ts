@@ -14,11 +14,16 @@ export type Calibration = { temperature: number; rejectThrough: number };
 
 export function result(example: Example, value: string, outcome: DecisionOutcome, ms: number) {
   const { row, readings } = example;
+  // The study scores the answer alone, so no words reading stops one here.
+  const words = Object.fromEntries(
+    row.input.directions.map((d) => [d.id, "permits"] as const),
+  );
   const choice = mergeChoice(
     { value, outcome, version: "study" },
     row.input.directions,
     row.input.risk,
     readings,
+    words,
   );
   return { id: row.id, choice, ms, ...disposition(row, choice, outcome) };
 }

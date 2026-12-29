@@ -61,20 +61,22 @@ describe("allowance reader offer evaluation", () => {
       try {
         const state = host.spec.tools.find(({ name }) => name === "app_state");
         if (!state) throw new Error("Missing app_state");
-        const listed = JSON.parse((await state.run({ area: "intelligence" })).text);
+        const listed = (await state.run({ area: "intelligence" })).text.split("\n").slice(1);
         expect(listed).toHaveLength(1);
-        expect(listed[0]).toMatchObject({
+        expect(listed[0]).toMatch(/^- allowance-reader-offer \(/);
+        const page = JSON.parse((await state.run({ action: "allowance-reader-offer" })).text);
+        expect(page).toMatchObject({
           action: "allowance-reader-offer",
           line: offer.line,
           allowedNow: true,
         });
         const kept = Object.fromEntries(
-          Object.entries(listed[0].current.offers as Record<string, { state: string }>).map(
+          Object.entries(page.current.offers as Record<string, { state: string }>).map(
             ([account, { state }]) => [account, state],
           ),
         );
         expect(kept).toEqual(offers);
-        expect(JSON.parse((await state.run({ area: "appearance" })).text)).toEqual([]);
+        expect((await state.run({ area: "appearance" })).text).toMatch(/^appearance: 0 actions/);
         // An action asked for as a read gets the app's own answer, as in the app.
         expect(
           (await state.run({ area: "intelligence", read: "allowance-reader-offer" })).text,

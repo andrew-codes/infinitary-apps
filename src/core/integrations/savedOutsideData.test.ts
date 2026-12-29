@@ -5,17 +5,21 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { appendFile, open, readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { GOOGLE_DATA_KEPT, NOTICE_ACCEPTED } from "@shared/integrations";
 import { fencedAnswer, fencedSpans, GOOGLE_DATA_FENCE } from "@shared/outsideData";
 import { outsideDataDeletedNote } from "@shared/savedOutsideData";
+import { frameServedInput } from "@shared/servedFrame";
 import { X_CONTENT, X_DATA_FENCE, X_DATA_KEPT_DAYS } from "@shared/x";
+import { Type } from "typebox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type GoogleStandIn,
@@ -26,16 +30,21 @@ import {
 import { allowIntegrationReads } from "../../../tests/helpers/integrationApprovals";
 import { integrationKeys } from "../../../tests/helpers/integrationKeys";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { encodeClaudeProjectDir } from "../claude/claudeTranscript";
+import { ClaudeSessionRecord } from "../claude/claudeSessionRecord";
+import { ClaudeTranscriptLookup, encodeClaudeProjectDir } from "../claude/claudeTranscript";
+import type { RunningOutput } from "../jobs/jobManager";
 import { Scheduler } from "../orchestrator/scheduler";
 import { renderWake } from "../orchestrator/wakes";
+import { appendOverflow, initOverflowDir, JOB_OUTPUT_TAG, overflowFilePath } from "../overflow";
 import { appPathsFor, crewmateSessionsDir, crewmateTempDir } from "../paths";
 import { createScheduleTools } from "../pi/scheduleTools";
+import { serveAnswerFiles } from "../session/answerFiles";
 import { openInMemoryDatabase } from "../storage/db";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 import { ScheduleStore } from "../storage/scheduleStore";
 import { SessionRecordStore } from "../storage/sessionRecordStore";
 import { HANDOVER_IN_DIR_NAME, handoverFileName } from "../tasks/handoverFiles";
+import { KeptFilesStore } from "../tasks/keptFilesStore";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import {
@@ -47,6 +56,7 @@ import {
   OutsideReads,
   SavedOutsideData,
 } from ".";
+import { homeOutsidePlaces } from "./homeOutsidePlaces";
 import { GMAIL_MESSAGE_EVENT } from "./providers/google/gmail";
 import type { OutsideDue, PlacedOutsideVisit } from "./savedOutsideData";
 
@@ -86,7 +96,7 @@ afterEach(async () => {
   for (const run of cleanup.splice(0).reverse()) await run();
 });
 
-async function world(options: { logins?: number } = {}) {
+async function world(options: { logins?: number; settledBefore?: true } = {}) {
   const google: GoogleStandIn = await startGoogleStandIn();
   cleanup.push(() => google.close());
   const root = scratchDir("fm-outside-");
@@ -103,6 +113,8 @@ async function world(options: { logins?: number } = {}) {
   /** The Pi session file the first mate's seat resumes from, once a test names one. */
   const firstmate: { sessionFile?: string } = {};
   const logged: string[] = [];
+  /** What commands running now have printed, and the file each writes (`JobManager.runningOutputs`). */
+  const running: RunningOutput[] = [];
   /** How many times a pass asked where the Claude client's files are, to list them. */
   const listings = { count: 0 };
   const db = openInMemoryDatabase();
@@ -216,6 +228,7 @@ async function world(options: { logins?: number } = {}) {
     reads,
     task: (id) => tasks.get(id),
     tasks: () => tasks.list(),
+    openTasks: () => tasks.liveOrClosedSinceIds(Number.POSITIVE_INFINITY),
     // X's kind beside Google's, as the MCP binding declares it, so one kind's delete can be told from another's.
     kept: () => [
       ...service.kept(),
@@ -240,8 +253,21 @@ async function world(options: { logins?: number } = {}) {
     },
     // No computer runs work for this Mac, unless a test names one.
     placed: (record, due, files) => placed.visit(record.id, due, files),
-    runs: { rewrite: (scrub) => store.rewriteRuns(scrub) },
-    inbox: { rewrite: (scrub) => inbox.rewritePending(scrub) },
+    places: homeOutsidePlaces({
+      paths,
+      outsideReads: reads,
+      panelOutside: { sweep: async () => {}, deleteAll: async () => {} },
+      tasks,
+      scheduleStore: store,
+      inbox,
+      jobs: { runningOutputs: () => running },
+      asksChanged: () => {},
+      now: () => clock.now,
+      log: (line) => logged.push(line),
+    }),
+    running: () => running,
+    // The computers whose saved outputs the passes before this one never read.
+    outputs: { computers: () => (options.settledBefore ? [""] : []), tasks: () => tasks.list() },
     now: () => clock.now,
     log: (line) => logged.push(line),
   });
@@ -328,6 +354,7 @@ async function world(options: { logins?: number } = {}) {
     firstmateClaudeSessions,
     firstmate,
     logged,
+    running,
     listings,
     root,
     claudeWork,
@@ -451,6 +478,84 @@ describe("words from outside in saved conversations", () => {
     expect(w.reads.filesOf("task-1")).toEqual([]);
     expect(w.listings.count).toBe(listed);
   });
+
+  // INF-19921: a takeover's ledger may list no file at all, so the answer that saved one is all that
+  // says it is there: "a pass that replaces that answer can remove the file it names".
+  it("wait with a saved attachment no ledger lists until both can go", async () => {
+    const w = await world();
+    const folder = join(crewmateTempDir(w.paths, "task-1"), HANDOVER_IN_DIR_NAME);
+    const attachment = join(folder, "0123456789abcdef-invoice-2214.pdf");
+    const brief = join(folder, "00112233445566aa-brief.pdf");
+    mkdirSync(folder, { recursive: true });
+    for (const file of [attachment, brief]) writeFileSync(file, "made-up bytes");
+    const said = JSON.stringify({ name: "00112233445566aa-brief.pdf", size: 13, path: attachment });
+    w.append(
+      w.piFile,
+      w.piTurn(
+        "call-1",
+        fencedAnswer(said, {
+          label: GOOGLE_DATA_FENCE,
+          value: "8c70499a67b71008",
+          at: w.clock.now,
+        }),
+      ),
+    );
+    w.reads.note("task-1", w.clock.now, GOOGLE_DATA_FENCE);
+    holdOpen(attachment);
+    w.clock.now += 31 * DAY;
+    await w.saved.sweep();
+    expect(readFileSync(w.piFile, "utf8")).toContain("invoice-2214.pdf");
+
+    letGoOf(attachment);
+    w.clock.now += 60 * 60_000;
+    await w.saved.sweep();
+    expect(readFileSync(w.piFile, "utf8")).not.toContain("invoice-2214.pdf");
+    expect(existsSync(attachment)).toBe(false);
+    // The answer only repeats this one's name: someone handed it to the task.
+    expect(existsSync(brief)).toBe(true);
+  });
+
+  // INF-19921: "a file a crewmate saved from Google or X twice is now removed when the first answer
+  // that names it comes due, though the second save restarted its days".
+  it.each([
+    { says: "the newer answer", listed: false },
+    // As while the command that saved it again still runs, so no conversation holds its answer yet.
+    { says: "the ledger", listed: true },
+  ])(
+    "leave an attachment saved again its newer days, where only $says tells of them",
+    async ({ listed }) => {
+      const w = await world();
+      const bytes = randomBytes(4_096);
+      const answers = async () => {
+        const path = await w.crewSaves("task-1", bytes);
+        if (!listed) w.reads.removed("task-1", [basename(path)]);
+        const fence = { label: GOOGLE_DATA_FENCE, value: "8c70499a67b71008", at: w.clock.now };
+        return { path, answer: fencedAnswer(JSON.stringify({ path }), fence) };
+      };
+      const first = await answers();
+      w.append(w.piFile, w.piTurn("call-1", first.answer));
+      w.clock.now += 24 * DAY;
+      const second = await answers();
+      expect(second.path).toBe(first.path);
+      if (!listed) w.append(join(dirname(w.piFile), "s2.jsonl"), w.piTurn("call-2", second.answer));
+
+      // A turn keeps the first sweep from finishing, so the next one skips the file it found nothing due in.
+      w.clock.now += 7 * DAY;
+      w.holding.add("task-1");
+      await w.saved.sweep();
+      expect(readFileSync(w.piFile, "utf8")).toContain("invoice-2214.pdf");
+      expect(existsSync(first.path)).toBe(true);
+      w.holding.clear();
+      w.clock.now += 60_000;
+      await w.saved.sweep();
+      expect(readFileSync(w.piFile, "utf8")).not.toContain("invoice-2214.pdf");
+      expect(existsSync(first.path)).toBe(true);
+
+      w.clock.now += 24 * DAY;
+      await w.saved.sweep();
+      expect(existsSync(first.path)).toBe(false);
+    },
+  );
 
   it("go on Google's own delete while a saved attachment cannot be removed, which goes at the first sweep that can", async () => {
     const w = await world();
@@ -764,7 +869,7 @@ describe("words from outside in saved conversations", () => {
         "infinitary-integrations-axi call X search_posts_all",
       ),
     );
-    w.reads.note("task-1", w.clock.now);
+    w.reads.note("task-1", w.clock.now, GOOGLE_DATA_FENCE);
 
     await w.service.remove("google");
     await w.deleting();
@@ -794,7 +899,7 @@ describe("words from outside in saved conversations", () => {
         "infinitary-integrations-axi call X search_posts_all",
       ),
     );
-    w.reads.note("task-1", w.clock.now);
+    w.reads.note("task-1", w.clock.now, GOOGLE_DATA_FENCE);
 
     expect(await w.saved.deleteNow(X_DATA_FENCE)).toEqual({ conversations: 1, waiting: 0 });
     const afterX = readFileSync(w.piFile, "utf8");
@@ -911,6 +1016,77 @@ describe("words from outside in saved conversations", () => {
     await w.saved.sweep();
     expect(readFileSync(transcript, "utf8")).not.toContain(LENA.subject);
     expect(readFileSync(transcript, "utf8")).toContain(NOTE);
+  });
+
+  // INF-18587's approved plan: "A passage of outside words goes whole and copies keep the 30-day rule."
+  it("go from the cut copy a late first mate turn went on in, in the client's file and the app's", async () => {
+    const w = await world();
+    const reads = async (mail: typeof LENA) =>
+      (
+        await w.service.call(
+          { kind: "firstmate" },
+          "Google",
+          "read_message",
+          { id: w.google.deliver(mail) },
+          CALL_REASON,
+        )
+      ).text;
+    const short = await reads(LENA);
+    const secret = "The studio's gate code is on the last page.";
+    const long = await reads({ ...LENA, text: `${secret}\n`.repeat(200) });
+    expect(short.length).toBeLessThan(2_000);
+    const from = "1c2d3e4f-1ae0-4fc3-b4e1-3c8a17807411";
+    const to = "9a8b7c6d-1ae0-4fc3-b4e1-3c8a17807411";
+    const project = join(
+      w.claudeConfigDir,
+      "projects",
+      encodeClaudeProjectDir(w.paths.firstmateHomeDir),
+    );
+    const line = (id: string, content: unknown) =>
+      w.append(
+        join(project, `${from}.jsonl`),
+        JSON.stringify({
+          type: "user",
+          message: { role: "user", content },
+          uuid: id,
+          timestamp: new Date(w.clock.now).toISOString(),
+          sessionId: from,
+        }),
+      );
+    for (let turn = 1; turn <= 5; turn += 1) {
+      const state = `[fm-op] context (not the user)\n${"crew row ".repeat(9_000)}`;
+      line(`turn-${turn}`, frameServedInput([{ kind: "context", body: state }]).text);
+      const answers = turn === 1 ? [short, long] : ["Idle."];
+      for (const [at, content] of answers.entries())
+        line(`turn-${turn}-${at}`, [
+          { type: "tool_result", tool_use_id: `toolu_${turn}${at}`, content },
+        ]);
+    }
+    const store = new SessionRecordStore(w.paths.firstmateClaudeDir);
+    const record = new ClaudeSessionRecord(
+      store,
+      new ClaudeTranscriptLookup(w.claudeConfigDir, w.paths.firstmateHomeDir),
+      { now: () => w.clock.now, register: () => () => {} },
+      () => {},
+    );
+    expect(await record.cut(from, to, async () => true)).toBe(true);
+    await store.flushed();
+    const copies = [join(project, `${to}.jsonl`), store.transcriptPath(to)];
+    const saved = () => copies.map((file) => readFileSync(file, "utf8"));
+    for (const text of saved()) {
+      expect(text).toContain(LENA.subject);
+      expect(text).not.toContain(secret);
+    }
+
+    w.clock.now += 29 * DAY;
+    await w.saved.sweep();
+    for (const text of saved()) expect(text).toContain(LENA.subject);
+    w.clock.now += 2 * DAY;
+    await w.saved.sweep();
+    for (const text of saved()) {
+      expect(text).not.toContain(LENA.subject);
+      expect(text).toContain(NOTE);
+    }
   });
 
   // INF-16246: on alpha 0.8.20-alpha.235 the pass held the main thread 7
@@ -1186,5 +1362,167 @@ describe("words from outside in saved conversations", () => {
 
     expect(w.listings.count).toBe(0);
     expect(w.reads.due(w.clock.now)).toContain(FIRSTMATE_READER);
+  });
+
+  // INF-17915: "Google or X content past its days, or deleted by the person,
+  // also goes from the long command output and long answers saved in live
+  // places", and "Delete only expired or deleted passages, never the text
+  // around them". Each file here is written by the app's own writer of it, but
+  // the Claude client's, which stands as the client leaves one.
+  describe("in the outputs saved apart from a conversation", () => {
+    const PLACES = [
+      "a long command's output in overflow/",
+      "a long tool answer in temp/answers/",
+      "a Claude client's background command output",
+      "that output in working files kept longer than a week",
+    ] as const;
+    const BEFORE = "Building the October invoices.";
+    const AFTER = "42 invoices built.";
+
+    /** One such output, holding what `task-2` just read between a build's own lines. */
+    async function saveOutput(
+      w: Awaited<ReturnType<typeof world>>,
+      place: (typeof PLACES)[number],
+    ) {
+      const printed = `${BEFORE}\n${await w.crewReads("task-2")}\n${AFTER}\n`;
+      const temp = crewmateTempDir(w.paths, "task-2");
+      if (place === PLACES[0]) {
+        initOverflowDir(w.paths.overflowDir);
+        const file = overflowFilePath(JOB_OUTPUT_TAG, "3f9a1c07");
+        appendOverflow(file, printed);
+        return file;
+      }
+      if (place === PLACES[1]) {
+        // Longer than a tool answer goes whole, as a saved report's page can be.
+        const long = `${printed}${"The invoice table goes on. ".repeat(2_000)}`;
+        const [tool] = serveAnswerFiles(
+          [
+            {
+              name: "tasks",
+              label: "Tasks",
+              description: "",
+              parameters: Type.Object({}),
+              run: async () => ({ text: long }),
+            },
+          ],
+          temp,
+        );
+        await tool?.run({});
+        const dir = join(temp, "answers");
+        return join(dir, readdirSync(dir)[0] ?? "missing");
+      }
+      const output = join("claude-501", "-worktrees-task-2", SESSION, "tasks", "b7k2x9qpd.output");
+      w.append(join(temp, output), printed.trimEnd());
+      if (place === PLACES[2]) return join(temp, output);
+      const kept = new KeptFilesStore(
+        w.paths.keptFilesDir,
+        w.paths.worktreeTrashDir,
+        async () => [],
+      );
+      const closedAt = w.clock.now;
+      await kept.keepTemp("task-2", temp, {
+        key: "INV-2",
+        title: "File the invoice",
+        closedAt,
+        at: closedAt,
+        until: closedAt + 365 * DAY,
+      });
+      return join(w.paths.keptFilesDir, "INV-2", "temp", output);
+    }
+
+    it.each(PLACES)(
+      "go 30 days after they were read from %s, and nothing around them",
+      async (place) => {
+        const w = await world();
+        const file = await saveOutput(w, place);
+        const saved = readFileSync(file, "utf8");
+        expect(saved).toContain("Payment is due by Nov 4");
+
+        w.clock.now += 29 * DAY;
+        await w.saved.sweep();
+        expect(readFileSync(file, "utf8")).toBe(saved);
+
+        w.clock.now += 1 * DAY + 2 * 60 * 60 * 1000;
+        await w.saved.sweep();
+        expect(readFileSync(file, "utf8")).toContain(`${BEFORE}\n${NOTE}\n${AFTER}`);
+        expect(readFileSync(file, "utf8")).not.toContain("Lena");
+      },
+    );
+
+    // The first mate: "a running command may still write them. Wait until the
+    // task has no turn and no background work."
+    it("wait in overflow/ for the command that still writes the file, and go once it ends", async () => {
+      const w = await world();
+      const file = await saveOutput(w, PLACES[0]);
+      const saved = readFileSync(file, "utf8");
+      w.running.push({ text: AFTER, file });
+      await w.saved.deleteNow();
+      expect(readFileSync(file, "utf8")).toBe(saved);
+
+      w.running.length = 0;
+      w.clock.now += 60 * 1000;
+      await w.saved.sweep();
+      expect(readFileSync(file, "utf8")).toBe(`${BEFORE}\n${NOTE}\n${AFTER}\n`);
+    });
+
+    it("go from overflow/ each at its own 30 days, whenever the file was written", async () => {
+      const w = await world();
+      const file = await saveOutput(w, PLACES[0]);
+      w.clock.now += 10 * DAY;
+      appendOverflow(file, `${await w.crewReads("task-2")}\nInvoices sent.\n`);
+
+      w.clock.now += 21 * DAY;
+      await w.saved.sweep();
+      const [first = "", later = ""] = readFileSync(file, "utf8").split(`${AFTER}\n`);
+      expect(first).toBe(`${BEFORE}\n${NOTE}\n`);
+      expect(later).toContain("Payment is due by Nov 4");
+
+      // A pass an hour on, by the disk's clock too, so the last one finds a file nothing wrote since.
+      const now = Date.now;
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + 60 * 60 * 1000);
+      cleanup.push(() => clock.mockRestore());
+      w.clock.now += 60 * 60 * 1000;
+      await w.saved.sweep();
+      w.clock.now += 10 * DAY;
+      await w.saved.sweep();
+      expect(readFileSync(file, "utf8")).toBe(
+        `${BEFORE}\n${NOTE}\n${AFTER}\n${NOTE}\nInvoices sent.\n`,
+      );
+    });
+
+    it("go from outputs saved before the pass read them, once their conversation was settled", async () => {
+      const w = await world({ settledBefore: true });
+      const file = await saveOutput(w, PLACES[2]);
+      w.clock.now += 31 * DAY;
+      // The pass before this one replaced the conversation's words and took the task for clean.
+      w.reads.settle("task-2", w.clock.now);
+      await w.saved.sweep();
+      expect(readFileSync(file, "utf8")).toContain(`${BEFORE}\n${NOTE}\n${AFTER}`);
+    });
+
+    // INF-17255: kept working files a move set aside come back to the folder
+    // Settings lists, where the words above are deleted once past their days.
+    it("go from kept working files that came back after their task was settled without them", async () => {
+      const w = await world();
+      const file = await saveOutput(w, PLACES[3]);
+      const aside = join(w.paths.userData, "aside");
+      renameSync(w.paths.keptFilesDir, aside);
+      w.clock.now += 31 * DAY;
+      await w.saved.sweep();
+      renameSync(aside, w.paths.keptFilesDir);
+
+      w.saved.readAgain("task-2");
+      await w.saved.sweep();
+      expect(readFileSync(file, "utf8")).toContain(`${BEFORE}\n${NOTE}\n${AFTER}`);
+    });
+
+    it.each(PLACES)("go at once on the captain's delete from %s", async (place) => {
+      const w = await world();
+      const file = await saveOutput(w, place);
+      expect(readFileSync(file, "utf8")).toContain("Payment is due by Nov 4");
+      await w.saved.deleteNow();
+      expect(readFileSync(file, "utf8")).toContain(`${BEFORE}\n${NOTE}\n${AFTER}`);
+      expect(readFileSync(file, "utf8")).not.toContain("Lena");
+    });
   });
 });

@@ -51,22 +51,40 @@ describe("the window beside the command it started, when no start follows its en
     expect(kick).toHaveBeenCalledTimes(1);
   });
 
-  it("asks nothing after a clean stop, which the person asked for", async () => {
+  // The spec of a stop signal nobody asked for: "A window beside the run waits for the new start."
+  it("asks launchd to start the run after a stop signal nobody asked for", async () => {
     const command = commandRun();
     await command.open().settled();
     const kick = vi.fn(async () => "started" as const);
-    const at = besideShell(command.doorDir, { starts: true, kick });
+    const at = besideShell(command.doorDir, { starts: true, readyMs: 400, kick });
     await at.start();
-    at.command.records = stopped("quit", 0);
+    at.command.records = stopped("signal", 143);
     await command.stop();
+    await expect.poll(() => kick.mock.calls.length, { timeout: 5_000 }).toBe(1);
     await expect
       .poll(() => at.shell.thisMac(), { timeout: 5_000 })
-      .toEqual({
-        role: "home",
-        left: null,
-        byCommand: true,
-        command: { state: "stopped", ending: "quit", byWindow: true },
-      });
-    expect(kick).not.toHaveBeenCalled();
+      .toEqual({ role: "home", left: null, byCommand: true });
   });
+
+  it.each(["quit", "signal"] as const)(
+    "asks nothing after a clean stop, which the person asked for, by %s",
+    async (ending) => {
+      const command = commandRun();
+      await command.open().settled();
+      const kick = vi.fn(async () => "started" as const);
+      const at = besideShell(command.doorDir, { starts: true, kick });
+      await at.start();
+      at.command.records = stopped(ending, 0);
+      await command.stop();
+      await expect
+        .poll(() => at.shell.thisMac(), { timeout: 5_000 })
+        .toEqual({
+          role: "home",
+          left: null,
+          byCommand: true,
+          command: { state: "stopped", ending, byWindow: true },
+        });
+      expect(kick).not.toHaveBeenCalled();
+    },
+  );
 });

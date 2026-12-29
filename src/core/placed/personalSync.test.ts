@@ -1,9 +1,13 @@
-import { type EffectivePolicy, NO_POLICY } from "@shared/managedPolicy";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type EffectivePolicy, NO_POLICY, UNMANAGED } from "@shared/managedPolicy";
 import { describe, expect, it } from "vitest";
 import { installClaudePlugin, pluginSettings } from "../../../tests/helpers/claudePluginHome";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { readEnabledClaudePlugins } from "../claude/claudePlugins";
 import { PersonalCopy, type PersonalKeep } from "../helper/personalCopy";
+import { policyOnComputer, SaidPolicies } from "../policy/computerPolicies";
+import { createManagedPolicy } from "../policy/managedPolicy";
 import { HomePersonalSet } from "../session/homePersonalSet";
 import { PERSONAL_PLUGINS, PERSONAL_SYNC, PersonalSync } from "./personalSync";
 
@@ -152,5 +156,71 @@ describe("the personal set under an administrator's policy", () => {
     expect(sent.plugins).toHaveLength(1);
     expect(sent.plugins?.[0]).not.toContain(pluginFile);
     expect(sent.none?.[0]).toContain(pluginFile);
+  });
+});
+
+// Until a computer that reports its policy has reported it in this contact,
+// the home reads its keys as none: it waits for the report, so a work
+// computer's own disablePersonalResources is heard before anything is sent
+// (docs/managed-policy.md, "The skill and personal-resource keys").
+describe("the personal set to a computer that reports its own policy", () => {
+  it("waits for this contact's report, then sends only where the policy allows", async () => {
+    const home = scratchDir("infinitary-personal-sync-wait-");
+    const personal = new HomePersonalSet({
+      enabled: () => true,
+      saved: { get: () => undefined, set: () => {} },
+      now: () => 7,
+      home,
+    });
+    const policyDir = scratchDir("infinitary-personal-sync-wait-policy-");
+    writeFileSync(
+      join(policyDir, "managed-policy.json"),
+      JSON.stringify({ disablePersonalResources: true }),
+    );
+    const managed = await createManagedPolicy({ standIns: { policyDir } });
+    const said = new SaidPolicies();
+    const sent: string[] = [];
+    const sync = new PersonalSync({
+      devices: {
+        inReach: () => true,
+        version: () => ({
+          contract: "16.0.0",
+          takesWork: true,
+          changes: [PERSONAL_SYNC, "managed-policy"],
+        }),
+        ask: (async (id: string, _channel: string, [set]: [PersonalKeep]) => {
+          sent.push(id);
+          return { personal: { version: set.version, since: set.since, files: 0 } };
+        }) as never,
+      },
+      personal,
+      log: (line) => {
+        throw new Error(line);
+      },
+      policy: policyOnComputer({ current: () => UNMANAGED }, said),
+      policyReported: (id) => said.reportedInContact(id),
+    });
+    try {
+      for (const id of ["managed", "open"]) {
+        sync.heard(id, undefined);
+        await sync.bring(id);
+      }
+      expect(sent).toEqual([]);
+
+      said.heard("managed", managed.current());
+      said.heard("open", UNMANAGED);
+      await sync.bring("managed");
+      await sync.bring("open");
+      expect(sent).toEqual(["open"]);
+
+      // A new contact waits for its own report again, whatever the last one said.
+      said.disconnected("open");
+      sync.forget("open");
+      sync.heard("open", undefined);
+      await sync.bring("open");
+      expect(sent).toEqual(["open"]);
+    } finally {
+      managed.stop();
+    }
   });
 });

@@ -21,6 +21,29 @@ import { RESTART_REPLAY_NOTE, renderWake, type WakeFacts } from "./wakes";
 
 fakeCrewTimersEachTest();
 
+/** A Claude client stops its background tasks as its session is let go, and says so (`ClaudeRollingSession.close`). */
+function saysStoppedAsItGoes(
+  crewmate: ReturnType<typeof fakeCrewmate>,
+  tasks: { id: string; description: string }[],
+): void {
+  const goes = crewmate.dispose.getMockImplementation();
+  crewmate.dispose.mockImplementation(() => {
+    crewmate.emit({
+      type: "background_work_changed",
+      count: 0,
+      tasks: tasks.map((task) => ({
+        ...task,
+        ended: {
+          status: "stopped",
+          by: "close",
+          output: { path: `/private/tmp/claude-501/tasks/${task.id}.output` },
+        },
+      })),
+    });
+    goes?.();
+  });
+}
+
 describe("the durable inbox (design A)", () => {
   const { clock, hostClock, clockedSetup } = idleLadderHarness();
 
@@ -78,6 +101,7 @@ describe("the durable inbox (design A)", () => {
       tasks: [{ id: "bybac1mss", description: "Run the long suite" }],
     });
     clock.now += 12 * 60_000;
+    saysStoppedAsItGoes(crewmate, [{ id: "bybac1mss", description: "Run the long suite" }]);
 
     await supervisor.disposeAll();
     const bootCrewmate = fakeCrewmate();
@@ -126,6 +150,10 @@ describe("the durable inbox (design A)", () => {
       ],
     });
     clock.now += 12 * 60_000;
+    saysStoppedAsItGoes(crewmate, [
+      { id: "bybac1mss", description: "Run the long suite" },
+      { id: "bq7tx2kd0", description: "Build the docs site" },
+    ]);
 
     await supervisor.disposeAll();
     const bootCrewmate = fakeCrewmate();

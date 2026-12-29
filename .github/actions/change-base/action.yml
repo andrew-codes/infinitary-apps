@@ -7,6 +7,9 @@ inputs:
   size-headroom:
     description: Set to true to also hand later steps SIZE_BASE, the commit the size headroom measures from
     default: "false"
+  main-files:
+    description: Set to true to also download the older files later steps read where the branch left main, and main's current ones
+    default: "false"
 outputs:
   batch:
     description: The batch or practice version the branch is built on, when the batch's own run checks it in its place; empty when it is built on none, or adds another change's work over it
@@ -19,6 +22,7 @@ runs:
       env:
         FROM: ${{ inputs.from }}
         SIZE_HEADROOM: ${{ inputs.size-headroom }}
+        MAIN_FILES: ${{ inputs.main-files }}
         EVENT: ${{ github.event_name }}
         BATCH_RUNS_TOKEN: ${{ github.token }}
         OWN_BRANCH: ${{ github.ref_name }}
@@ -32,26 +36,31 @@ runs:
         # (docs/forge.md, "A change rebuilt while it waits"). No checkout
         # fetches that ref, so the remote lists it; its commit is already here
         # when the branch holds it. A pull request never asks, as below.
-        # The branch checkout saves no sign-in, and GitHub refused an unsigned
-        # list, so the run's token rides this list alone. A list still refused
-        # after three tries fails the step for a rerun: read as built on none,
-        # a branch on a practice version would test every change it carries.
+        # A list still refused after three tries fails the step for a rerun:
+        # read as built on none, a branch on a practice version would test
+        # every change it carries.
         practice=
         if [ "$EVENT" != pull_request ]; then
           auth=$(printf 'x-access-token:%s' "$BATCH_RUNS_TOKEN" | base64 | tr -d '\n')
           echo "::add-mask::$auth"
-          for try in 1 2 3; do
-            if listed=$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL:-https://github.com}/.extraheader" \
-              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" git ls-remote origin 'refs/infinitary/practice/*'); then
-              practice=$(printf '%s\n' "$listed" | cut -f1)
-              break
-            fi
-            if [ "$try" = 3 ]; then
-              echo "::error title=Practice versions unread::Could not list the practice versions after three tries; run this check again."
-              exit 1
-            fi
-            sleep $((try * ${PRACTICE_LIST_PAUSE_SECONDS:-10}))
-          done
+          # Runs one git command with the run's token, three tries at most. The
+          # branch checkout saves no sign-in, and GitHub refuses some unsigned
+          # reads, so the token rides that command alone.
+          signed() {
+            for try in 1 2 3; do
+              if GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL:-https://github.com}/.extraheader" \
+                GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" "$@"; then
+                return 0
+              fi
+              [ "$try" = 3 ] || sleep $((try * ${PRACTICE_LIST_PAUSE_SECONDS:-10}))
+            done
+            return 1
+          }
+          if ! listed=$(signed git ls-remote origin 'refs/infinitary/practice/*'); then
+            echo "::error title=Practice versions unread::Could not list the practice versions after three tries; run this check again."
+            exit 1
+          fi
+          practice=$(printf '%s\n' "$listed" | cut -f1)
         fi
         for batch in $(git for-each-ref --format='%(objectname)' refs/remotes/origin/infinitary-batch/) $practice; do
           if [ "$batch" != "$base" ] && git merge-base --is-ancestor "$base" "$batch" 2>/dev/null && git merge-base --is-ancestor "$batch" HEAD 2>/dev/null; then
@@ -73,10 +82,29 @@ runs:
             fi
           done
         fi
+        # The app deletes a practice version's ref once no told rebuild names
+        # it, while a change started on that rebuild's version still holds it.
+        # The check of the rebuild, or of a change between the two, named the
+        # version in its notice below while the ref stood, and GitHub keeps it
+        # (other-branches.py --deleted-practice). Like the versions above, it
+        # counts only on the branch's own first-parent line, holding the commit
+        # found so far, and never for a pull request.
+        started_on=
+        if [ "$EVENT" != pull_request ] && ! grep -qx "$base" <<< "$practice"; then
+          if deleted=$(git log --first-parent --date=format:%z --format='%H %cd' "$base..HEAD" | tail -n +2 | python3 -I "$GITHUB_ACTION_PATH/other-branches.py" --deleted-practice) &&
+            [ -n "$deleted" ] && git merge-base --is-ancestor "$base" "${deleted%% *}"; then
+            base=${deleted%% *}
+            started_on=${deleted#* }
+          fi
+        fi
         echo "CHANGE_BASE=$base" >> "$GITHUB_ENV"
         in_batch=
         if [ "$base" != "$left" ]; then
-          if printf '%s\n' "$practice" | grep -qx "$base"; then
+          # Later checks read "built on the practice version <id>" back from
+          # this notice, so other-branches.py's PRACTICE_NOTICE follows it.
+          if [ -n "$started_on" ]; then
+            kind="the practice version $base, whose ref the app has deleted since"
+          elif grep -qx "$base" <<< "$practice"; then
             kind="the practice version $base, which carries the changes ahead of it in line"
           else
             kind="the batch version $base"
@@ -86,17 +114,21 @@ runs:
           # commits over it. A change started on another change's approved
           # version above it carries that change's commits, which another
           # branch's check named, and is checked here before anyone approves
-          # it, still measured from the version (other-branches.py). A read
-          # that fails runs every step too.
-          if others=$(git rev-list "$base..HEAD" | python3 -I "$GITHUB_ACTION_PATH/other-branches.py"); then
+          # it, still measured from the version (other-branches.py). A deleted
+          # practice version was found through such a commit, so it never
+          # skips a step. A read that fails runs every step too.
+          others=$started_on
+          if [ -n "$others" ] || others=$(git rev-list "$base..HEAD" | python3 -I "$GITHUB_ACTION_PATH/other-branches.py"); then
             if [ -z "$others" ]; then
               in_batch=true
               echo "batch=$base" >> "$GITHUB_OUTPUT"
-              echo "::notice title=Checked in the batch::This branch is built on $kind, so the batch's own run checks it with every change beside it once it joins, and this check runs only the release notes check and pnpm check, from that version, and skips its other steps."
+              echo "::notice title=Checked in the batch::This branch is built on $kind, so the batch's own run checks it with every change beside it once it joins, and this check runs only the release notes check, pnpm check and any job order stand-ins, from that version, and skips its other steps."
             else
-              first=$(printf '%s\n' "$others" | head -n1)
+              first=$(head -n1 <<< "$others")
               echo "::notice title=Checked on its own::This branch is built on $kind, and carries commit ${first%% *}, which branch ${first#* } pushed, so it is no held batch's fix or told rebuild: this check runs every step, measured from that version."
             fi
+          else
+            echo "::notice title=Checked on its own::This branch is built on $kind. Whose commits it carries could not be read, so this check runs every step, measured from that version."
           fi
         fi
         # The size headroom alone starts nearer: at the newest version of
@@ -109,12 +141,35 @@ runs:
         # asked about: it is the branch's own newest version, whichever other
         # branch pushed it too. So a pull request asks nothing: its merge
         # commit stands alone on that line, whatever a fork's commits carry.
+        size=$base
         if [ "$SIZE_HEADROOM" = true ] && [ -z "$in_batch" ]; then
-          size=$base
           under=$(git rev-list --first-parent --ancestry-path "$base..HEAD" | tail -n +2)
           if [ -n "$under" ] && passed=$(printf '%s\n' "$under" | python3 -I "$GITHUB_ACTION_PATH/other-branches.py" --size-passed) && [ -n "$passed" ]; then
             size=${passed%% *}
             echo "::notice title=Size measured from the change below::The size headroom starts at commit $size, which branch ${passed#* } pushed and whose own check let its size through."
           fi
           echo "SIZE_BASE=$size" >> "$GITHUB_ENV"
+        fi
+        # The branch checkout leaves out file contents, and a step that reads
+        # an older file it lacks downloads it unsigned, which GitHub refuses at
+        # times: one refusal failed four of pnpm check's steps, and passed a
+        # fifth that takes a failed read for a missing file (INF-19372). So the
+        # files that differ at each commit later steps compare with come down
+        # here, signed: the base in every job and, for the code checks, the
+        # size's base, where the branch left main (the docs site languages and
+        # review records checks) and main itself, which the Release notes and
+        # Languages on main steps merge the branch onto. `git diff` downloads
+        # all the files a comparison lacks in one request, and makes none when
+        # it lacks none. A pull request's checkout holds file contents.
+        if [ "$EVENT" != pull_request ]; then
+          compared="$base $size"
+          if [ "$MAIN_FILES" = true ]; then
+            compared="$compared $left $(git rev-parse "$FROM")"
+          fi
+          for commit in $(printf '%s\n' $compared | sort -u); do
+            if ! signed git diff --no-renames "$commit" HEAD > /dev/null; then
+              echo "::error title=Older files unread::Could not download the files that differ at $commit after three tries; run this check again."
+              exit 1
+            fi
+          done
         fi

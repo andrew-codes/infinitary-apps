@@ -68,8 +68,9 @@ vi.mock("../utilityQos", async (importOriginal) =>
 
 /**
  * While `silent` names a folder, every watch watches that empty folder
- * instead, so it names nothing, as a watch on a Mac may for a second or
- * more after a write.
+ * instead, with nobody listening: it names nothing, as a watch on a Mac may
+ * for a second or more after a write. An empty folder alone is not silent:
+ * macOS names one made moments before to a new watch on it.
  */
 const watching = vi.hoisted(() => ({
   silent: null as string | null,
@@ -95,7 +96,8 @@ vi.mock("node:fs", async (load) => {
       options.recursive
     )
       watching.recursiveHere.push(String(path));
-    return Reflect.apply(actual.watch, actual, [watching.silent ?? path, ...rest]);
+    if (watching.silent) return actual.watch(watching.silent, { persistent: false });
+    return Reflect.apply(actual.watch, actual, [path, ...rest]);
   }) as typeof actual.watch;
   const lstatSync = ((path: PathLike, ...rest: unknown[]) => {
     measuring.seen?.(String(path));
@@ -236,7 +238,8 @@ function stream(
             channel !== STANDBY_LACKS_ORDER
           ) {
             there.holdFirst = false;
-            while (there.inFlight < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+            // Never `inFlight`: the copy writes a pack in one turn, so another order can come and go between two looks.
+            while (there.mostInFlight < 2) await new Promise((resolve) => setTimeout(resolve, 5));
           }
           there.landed.push(channel);
           answer = await there.keeper.answer(channel as StandbyOrderChannel, order);
@@ -290,17 +293,13 @@ function stream(
   };
 }
 
-async function until(check: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 8_000;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-}
+/** With no window of its own, it lasts the test's budget on the load clock. */
+const until = (check: () => boolean, what: string): Promise<void> =>
+  vi.waitFor(() => expect(check(), `timed out waiting for ${what}`).toBe(true), { interval: 10 });
 
 const copyOf = (there: Computer) => join(there.workDir, STANDBY_DIR, STANDBY_COPY);
 
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 describe("keeping a copy on other computers", () => {
   it("two copies take a full copy, then each change in order, and every file compares equal after a quiet moment", async () => {

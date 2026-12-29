@@ -10,7 +10,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import type { CardFile } from "@shared/cardFiles";
 import type { Card } from "@shared/cards";
 import type { FileSnapshot } from "@shared/files";
@@ -57,15 +57,18 @@ function cardWith(files: CardFile[]): Card {
   };
 }
 
-function workComputer() {
+/** `onDisk` finds the file behind a path that computer wrote in another system's form. */
+function workComputer(onDisk: (path: string) => string = (path) => path) {
   const asideIds = new Map<string, string>();
   const asked: string[] = [];
+  const paths: string[] = [];
   const router = {
     setAsideThere: async (_machine: string, path: string): Promise<FileSnapshot> => {
       asked.push("set aside");
+      paths.push(path);
       // As that computer's set-aside refuses a path with nothing there (`unreadable`).
-      if (!existsSync(path)) throw new Error(`There is nothing at ${path}.`);
-      const data = readFileSync(path);
+      if (!existsSync(onDisk(path))) throw new Error(`There is nothing at ${path}.`);
+      const data = readFileSync(onDisk(path));
       const id = `0000000${asideIds.size}-0000-4000-8000-000000000000`;
       asideIds.set(id, path);
       return { id, path, size: data.length, sha256: sha256(data) };
@@ -74,14 +77,14 @@ function workComputer() {
       asked.push(`read ${offset}`);
       const path = asideIds.get(id);
       if (!path) throw new Error("not set aside");
-      return readFileSync(path).subarray(offset, offset + 4 * 1024 * 1024);
+      return readFileSync(onDisk(path)).subarray(offset, offset + 4 * 1024 * 1024);
     },
     releaseThere: async (_machine: string, id: string): Promise<void> => {
       asked.push("release");
       asideIds.delete(id);
     },
   };
-  return { router, asked, asideIds };
+  return { router, asked, asideIds, paths };
 }
 
 describe("files for the captain on a card", () => {
@@ -252,6 +255,48 @@ describe("files for the captain on a card", () => {
       "The app no longer keeps letter to the landlord.txt: its card copies were removed.",
     );
     await expect(gone).rejects.not.toThrow(there);
+  });
+
+  // Outside issue #1396: a Mac home refused every file a Windows computer attached, before asking for it.
+  it("saves a copy kept on a Windows computer, asked for by the path that computer wrote", async () => {
+    const worktree = scratchDir("card-files-windows-");
+    const { data } = draft(worktree);
+    const disk = join(scratchDir("card-files-work-"), "cards");
+    const [kept] = await keepCardFiles(["letter to the landlord.txt"], {
+      worktree,
+      dir: disk,
+      taskId: "t1",
+      protectedPlaces: [],
+    });
+    if (!kept) throw new Error("no file kept");
+    const cards = "C:\\Users\\sam\\AppData\\Roaming\\infinitary\\work\\tasks\\t1\\cards";
+    const path = `${cards}\\${kept.id}.file`;
+    const computer = workComputer((there) => join(disk, win32.basename(there)));
+    const readsOf = (file: CardFile) => {
+      const card = cardWith([{ ...file, computer: "device-pc" }]);
+      const reads = new CardFileReads({
+        card: () => card,
+        localDir: () => scratchDir("card-files-home-empty-"),
+        router: computer.router,
+      });
+      return (offset: number) => reads.piece(card.id, file.id, offset);
+    };
+    const downloads = scratchDir("card-files-downloads-");
+    const read = readsOf({ ...kept, path });
+    const saved = await saveIntoDownloads({ folder: downloads, read });
+    expect(saved.savedAs).toBe("letter to the landlord.txt");
+    expect(sha256(readFileSync(saved.path))).toBe(sha256(data));
+    expect(computer.paths).toEqual([path]);
+
+    // docs/files.md: "The home asks only for a copy whose name is that file's kept name."
+    const other = readsOf({ ...kept, path: `${cards}\\passwords.txt` });
+    await expect(other(0)).rejects.toThrow("That is not a card file's kept copy.");
+    expect(computer.paths).toEqual([path]);
+
+    rmSync(kept.path);
+    await expect(read(0)).rejects.toThrow(
+      "The app no longer keeps letter to the landlord.txt: its card copies were removed.",
+    );
   });
 
   it("never copies the app's own sign-ins or keys onto a card, whatever path names them", async () => {

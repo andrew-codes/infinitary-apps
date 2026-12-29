@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { browsersViewSchema } from "./browsers";
 import { callAskSchema, sharedCallSchema } from "./callShare";
+import { captureEndedSchema } from "./capture";
 import { cardDraftSchema } from "./cardDrafts";
 import { cardLinkInputCountsSchema } from "./cardLinkInput";
 import { cardLinksViewSchema } from "./cardLinks";
@@ -56,6 +58,7 @@ import { lendAskSchema, lentDraftSchema } from "./overlayDraft";
 import { appPanelsSchema } from "./personal/appPanels";
 import { personalSnapshotSchema, personalStoreChangeSchema } from "./personal/manifest";
 import { shellPreferencesSchema } from "./preferences";
+import { privateSitesViewSchema } from "./privateSites";
 import { authNoticeSchema, authPromptSchema } from "./providers";
 import { quotaSnapshotViewSchema } from "./quota";
 import { releaseNotesViewSchema } from "./releaseTracking";
@@ -354,6 +357,8 @@ export const signInEndedSchema = z.object({ id: signInReturnIdSchema }).strict()
 /** Push channels (main to renderer). Payloads are validated in the preload. */
 export const pushContract = {
   "inf:secrets:changed": { payload: z.object({}), surface: "core" },
+  /** What the public list says of an added panel or runbook changed: Settings reads its rows again. */
+  "inf:settings:added:changed": { payload: z.object({}), surface: "core" },
   "inf:event": { payload: fmEventSchema, surface: "core" },
   // Desktop transport only: the core and paired computers keep individual events.
   "inf:events": { payload: z.array(fmEventSchema), surface: "host" },
@@ -399,6 +404,9 @@ export const pushContract = {
   "inf:card-link-input": { payload: cardLinkInputCountsSchema, surface: "core" },
   // The release notes the app showed, whole, after a new one is shown.
   "inf:release-notes": { payload: releaseNotesViewSchema, surface: "core" },
+  // The captain's Private sites list, whole, after every change at the home: a
+  // card opens plain http to a name it covers (docs/task-browser.md, "Private sites").
+  "inf:browser:private-sites": { payload: privateSitesViewSchema, surface: "core" },
   // The sign-ins where projects live, whole, after every change (PR 1.2).
   "inf:forges": { payload: forgesViewSchema, surface: "core" },
   // The integrations, whole, after every change to one or to a sign-in it reads.
@@ -409,6 +417,8 @@ export const pushContract = {
   // reads of a computer that runs work (docs/devices.md, "Your devices").
   "inf:computers:presence": { payload: z.array(computerPresenceSchema), surface: "core" },
   "inf:devices": { payload: z.array(deviceViewSchema), surface: "core" },
+  // The paired browsers and where one finds this computer, whole, after any change (docs/browser-door.md).
+  "inf:browsers": { payload: browsersViewSchema, surface: "core" },
   "inf:computers:resources": { payload: computerResourcesSchema, surface: "core" },
   // Where devices find this Mac, whole, after it reads differently - the
   // captain's choice, or this Mac's network moving (docs/devices.md).
@@ -471,6 +481,8 @@ export const pushContract = {
   "inf:window:state": { payload: windowStateSchema, surface: "host" },
   // Someone came back to this computer or left it (src/main/presence.ts).
   "inf:window:presence": { payload: presenceSchema, surface: "host" },
+  // A card's capture in this window ended here: the computer locked or slept, or another window started one.
+  "inf:capture:ended": { payload: captureEndedSchema, surface: "host" },
   // The fence the window asked for, behind every push it was sent before it.
   "inf:window:fence": { payload: windowFenceSchema, surface: "host" },
   // One picture of a watched task's page, to whoever watches it alone: a
@@ -496,6 +508,10 @@ export const pushContract = {
   // program untouched in the moments before says nobody is at its computer
   // until its next touch (`inf:window:someone-here`; docs/phone-push.md).
   "inf:window:captain-on-phone": { payload: z.strictObject({}), surface: "core" },
+  // A change is made, but the first mate's disk did not confirm its save (docs/composer.md,
+  // "Recall and a failed send"): told to every window and phone for work a card's press
+  // started, and by a window's own link for a change that window asked.
+  "inf:save:unconfirmed": { payload: z.strictObject({}), surface: "core" },
   ...ownWindowPushes,
 } as const;
 

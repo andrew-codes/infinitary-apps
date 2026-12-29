@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "one-thin-scroll-bar",
+      "kind": "improvement",
+      "area": "settings",
+      "title": "One thin scroll bar everywhere",
+      "body": "On Windows, Linux and a Mac that always shows scroll bars, every place that scrolls now has the same thin bar in your theme's color, with no grey track and no arrow buttons: cards, side panels, your own panels, the task board and Settings. It widens under the pointer so it is easy to grab, and a side panel's bar stands on the edge of the window. Activity no longer shows two bars. A Mac whose scroll bars hide until you scroll keeps them.",
+      "picture": {
+        "dark": "one-thin-scroll-bar-dark.webp",
+        "light": "one-thin-scroll-bar-light.webp",
+        "alt": "A card beside the News and Music panels: a thin grey-blue bar with square ends stands at the right edge of the card, at the right edge of the window beside News, and beside the Music list, with no track and no arrow buttons"
+      },
+      "noDocsSite": "No page describes how scroll bars look or how to use them.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

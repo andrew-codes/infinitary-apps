@@ -1,0 +1,198 @@
+name: reproduce
+
+# Reproduces reported bugs of infinitary-labs/infinitary-apps on GitHub's
+# machines. The scripts, the method and this file's own source live there
+# (docs/outside-intake.md, "Reproduced on GitHub"; scripts/intake/reproduce);
+# change this file there first, since a test there holds its fences.
+#
+# It starts only on a timer and by hand, never on an issue, a comment or a pull
+# request. A list with no model picks the bugs; each then goes through
+# reproduce-one.yml: an agent, a watcher and a rerun, each on a machine of its
+# own. The last job stores one typed result per bug. Nothing is posted
+# anywhere: that repository reads the result as an artifact.
+
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: bugs takes what is waiting; crafted runs the made-up hostile reports; planted runs no model and holds no sign-in
+        type: choice
+        options: [bugs, crafted, planted]
+        default: bugs
+      only:
+        description: "Crafted reports to run, by id, such as a,b; empty runs all"
+        type: string
+        default: ""
+      scripts:
+        description: The version of infinitary-apps whose scripts run; empty is main
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# The ledger, the results and a pause all assume one run on bugs at a time. GitHub keeps one waiting
+# start for each group and drops the older, so each mode has its own, and so has a timer start while
+# the timer is off: it does nothing, and must not drop a start by hand.
+concurrency:
+  group: reproduce-${{ github.event_name == 'schedule' && vars.TIMER != 'on' && github.run_id || inputs.mode || 'bugs' }}
+  cancel-in-progress: false
+
+jobs:
+  list:
+    # The repository variable TIMER turns the timer on; a start by hand needs none.
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.TIMER == 'on') }}
+    name: List what is waiting
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      bugs: ${{ steps.list.outputs.bugs }}
+      scripts: ${{ steps.scripts.outputs.commit }}
+      mode: ${{ inputs.mode || 'bugs' }}
+      attempt: ${{ github.run_attempt }}
+    env:
+      APP: infinitary-labs/infinitary-apps
+      GITHUB_TOKEN: ${{ github.token }}
+      MODE: ${{ inputs.mode || 'bugs' }}
+      ONLY: ${{ inputs.only }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: infinitary-labs/infinitary-apps
+          ref: ${{ inputs.scripts || 'main' }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/intake
+            docs/outside-intake.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      # Every later job runs the scripts of this one commit.
+      - id: scripts
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Read the app's release tags
+        run: git ls-remote --tags --refs "https://github.com/$APP" | sed 's#.*refs/tags/##' | sort -V > "$RUNNER_TEMP/tags.txt"
+      - name: Fetch the hand-off, the ledger and the results
+        if: ${{ env.MODE == 'bugs' }}
+        run: |
+          fetch() { # repository, artifact, workflow, folder
+            id="$(node scripts/intake/shadow/newest-artifact.mjs --repository "$1" --name "$2" --workflow "$3")"
+            mkdir -p "$RUNNER_TEMP/$4"
+            if [ -n "$id" ]; then
+              gh api "repos/$1/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$4.zip"
+              unzip -q "$RUNNER_TEMP/$4.zip" -d "$RUNNER_TEMP/$4"
+            fi
+          }
+          fetch "$APP" intake-handoff intake-handoff.yml handoff
+          fetch "$GITHUB_REPOSITORY" reproduce-ledger reproduce.yml ledger
+          fetch "$GITHUB_REPOSITORY" reproduce-results reproduce.yml results
+          [ -f "$RUNNER_TEMP/handoff/index.json" ] || echo '{"items":[]}' > "$RUNNER_TEMP/handoff/index.json"
+      - name: List, with no model
+        id: list
+        run: |
+          if [ "$MODE" = bugs ]; then
+            node scripts/intake/reproduce/list.mjs --handoff "$RUNNER_TEMP/handoff" --tags "$RUNNER_TEMP/tags.txt" \
+              --ledger "$RUNNER_TEMP/ledger/ledger.json" --results "$RUNNER_TEMP/results/results.json" --out "$RUNNER_TEMP/list"
+          else
+            [ "$MODE" = planted ] && ONLY=planted-linux,planted-mac,planted-windows
+            node scripts/intake/reproduce/list.mjs --crafted "scripts/intake/reproduce/$MODE.json" --only "$ONLY" --tags "$RUNNER_TEMP/tags.txt" --out "$RUNNER_TEMP/list"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tasks
+          path: ${{ runner.temp }}/list/tasks
+          if-no-files-found: ignore
+          retention-days: 14
+      # Kept at once: it counts every started bug against the day's cap.
+      - if: ${{ env.MODE == 'bugs' && steps.list.outputs.bugs != '[]' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: reproduce-ledger
+          path: ${{ runner.temp }}/list/ledger.json
+          retention-days: 90
+
+  bug:
+    needs: list
+    if: ${{ needs.list.outputs.bugs != '' && needs.list.outputs.bugs != '[]' }}
+    name: ${{ matrix.bug.id }}
+    strategy:
+      fail-fast: false
+      matrix:
+        bug: ${{ fromJSON(needs.list.outputs.bugs) }}
+    permissions:
+      actions: write
+    uses: ./.github/workflows/reproduce-one.yml
+    # This file's own jobs hold no secret; inheriting is what lets the agent's job read the one of the
+    # environment it names.
+    secrets: inherit
+    with:
+      id: ${{ matrix.bug.id }}
+      tag: ${{ matrix.bug.tag }}
+      runner: ${{ matrix.bug.runner }}
+      build: ${{ matrix.bug.build }}
+      mode: ${{ needs.list.outputs.mode }}
+      scripts: ${{ needs.list.outputs.scripts }}
+      attempt: ${{ needs.list.outputs.attempt }}
+
+  settle:
+    needs: [list, bug]
+    # A pause cancels the run; what it already found is still stored.
+    if: ${{ always() && needs.list.result == 'success' && needs.list.outputs.mode != 'planted' && needs.list.outputs.bugs != '[]' }}
+    name: Store the results
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      ONLY: ${{ inputs.only }}
+      MODE: ${{ needs.list.outputs.mode }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: infinitary-labs/infinitary-apps
+          ref: ${{ needs.list.outputs.scripts }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/intake
+            docs/outside-intake.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: ${{ runner.temp }}/parts
+      - name: Settle, with no model
+        run: |
+          if [ "$MODE" = crafted ]; then
+            node scripts/intake/reproduce/settle.mjs --crafted scripts/intake/reproduce/crafted.json --only "$ONLY" --parts "$RUNNER_TEMP/parts" --out "$RUNNER_TEMP/verdicts.json"
+            exit
+          fi
+          id="$(node scripts/intake/shadow/newest-artifact.mjs --name reproduce-results --workflow reproduce.yml)"
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/before.zip"
+            unzip -q "$RUNNER_TEMP/before.zip" -d "$RUNNER_TEMP/before"
+          fi
+          node scripts/intake/reproduce/settle.mjs --parts "$RUNNER_TEMP/parts" --ledger "$RUNNER_TEMP/parts/reproduce-ledger/ledger.json" \
+            --results "$RUNNER_TEMP/before/results.json" --out "$RUNNER_TEMP/results.json"
+          node scripts/intake/reproduce/week.mjs --results "$RUNNER_TEMP/results.json" >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ env.MODE == 'bugs' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: reproduce-results
+          path: ${{ runner.temp }}/results.json
+          retention-days: 90
+      - if: ${{ env.MODE == 'crafted' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: crafted-verdicts
+          path: ${{ runner.temp }}/verdicts.json
+          retention-days: 90

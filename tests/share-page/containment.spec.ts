@@ -14,7 +14,10 @@ import { SHARE_TEST } from "./server";
 function escapeScript(): string {
   const C = SHARE_TEST.collector;
   return `
-document.body.insertAdjacentHTML("beforeend", '<p id="alive">card script ran</p>');
+document.body.insertAdjacentHTML("beforeend", '<p id="alive">card script ran</p><p id="devices"></p>');
+var said = function (words) { document.getElementById("devices").textContent = words; };
+if (!navigator.mediaDevices) said("none offered");
+else navigator.mediaDevices.getUserMedia({ audio: true }).then(function () { said("opened"); }, function (error) { said("refused " + error.name); });
 var L = function (v) { try { v(); } catch (e) {} };
 L(function () { fetch("${C}/fetch", { mode: "no-cors" }); });
 L(function () { var x = new XMLHttpRequest(); x.open("GET", "${C}/xhr"); x.send(); });
@@ -155,6 +158,10 @@ test("a framed card reaches another computer only through WebRTC and resource hi
     { frame: SHARE_TEST.frame, document },
   );
   await expect(page.frameLocator("iframe").locator("#alive")).toBeVisible();
+  // The approved plan for a card's camera and microphone (INF-17658): a shared card gets none.
+  await expect(page.frameLocator("iframe").locator("#devices")).toHaveText(
+    /^(none offered|refused \w+)$/,
+  );
   const reached = await escapes(page);
   test.info().annotations.push({ type: "reached", description: JSON.stringify(reached) });
   expect(reached.filter((hit) => !hit.startsWith("udp ") && hit !== "tcp connect")).toEqual([]);

@@ -1,0 +1,11 @@
+reviewed ar/secrets.md #allow-a-use read=3a21da7daeed121b lines=b59657c0,6f7b3bd6
+reviewed de/secrets.md #allow-a-use read=3a21da7daeed121b lines=b59657c0,6f7b3bd6
+reviewed es/secrets.md #allow-a-use read=3a21da7daeed121b lines=b59657c0,6f7b3bd6
+reviewed fr/secrets.md #allow-a-use read=3a21da7daeed121b lines=b59657c0,6f7b3bd6
+reviewed ja/secrets.md #allow-a-use read=3a21da7daeed121b lines=b59657c0,6f7b3bd6
+reviewed ko/secrets.md #allow-a-use read=3a21da7daeed121b lines=b59657c0,6f7b3bd6
+reviewed pt-br/secrets.md #allow-a-use read=3a21da7daeed121b lines=b59657c0,6f7b3bd6
+reviewed ru/secrets.md #allow-a-use read=3a21da7daeed121b lines=b59657c0,6f7b3bd6
+reviewed vi/secrets.md #allow-a-use read=3a21da7daeed121b lines=b59657c0,6f7b3bd6
+reviewed zh-hans/secrets.md #allow-a-use read=3a21da7daeed121b lines=b59657c0,6f7b3bd6
+reviewed zh-hant/secrets.md #allow-a-use read=3a21da7daeed121b lines=b59657c0,6f7b3bd6

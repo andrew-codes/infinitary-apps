@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { AppDatabase } from "../../src/core/storage/db.ts";
+import { typedRowEnding } from "../../src/core/storage/cardRowEnding.ts";
 import type { DecisionStore } from "../../src/core/storage/decisionStore.ts";
 import type { TaskRecord } from "../../src/core/storage/taskRecords.ts";
 import {
@@ -36,6 +37,32 @@ import {
 } from "../interaction-metrics.ts";
 import { numberColumn, stringColumn, type TableRow } from "../recorded-tables.ts";
 import type { JsonRecord } from "./recording.ts";
+
+/**
+ * How a card ended, for the metrics: by the row's typed ending
+ * (`cardRowEnding.ts`), since an author may declare an id spelled `closed`,
+ * `close` or `dismiss`; by that spelling only on a row saved without it.
+ */
+function observedResolution(
+  row: TableRow,
+  resolvedAt: number | null,
+  chosen: string | null,
+): ObservedCard["resolution"] {
+  if (resolvedAt === null) return "open";
+  const typed = typedRowEnding({
+    chosen_action: chosen ?? "",
+    resolved_how: stringColumn(row, "resolved_how"),
+    resolved_by: stringColumn(row, "resolved_by"),
+  });
+  if (typed) {
+    if (typed.how === "author-withdrawal") return "withdrawn";
+    if (typed.how === "note-read" || typed.how === "answer-done") return "dismissed";
+    return "acted";
+  }
+  if (chosen === "closed") return "withdrawn";
+  if (chosen === "close" || chosen === "dismiss") return "dismissed";
+  return "acted";
+}
 
 /** The replay's cards as the metrics read them, with the hand labels read once per report. */
 export class CardObserver {
@@ -130,14 +157,7 @@ export class CardObserver {
       // (captain decision, 2026-09-15) nothing stands between the two.
       visual: /<(table|svg|figure|canvas)\b/i.test(body),
       resolvedAt,
-      resolution:
-        resolvedAt === null
-          ? "open"
-          : chosen === "closed"
-            ? "withdrawn"
-            : chosen === "close" || chosen === "dismiss"
-              ? "dismissed"
-              : "acted",
+      resolution: observedResolution(row, resolvedAt, chosen),
       duplicateOf: stringColumn(row, "duplicate_of"),
       // The hand-scored sentence-habit label, keyed by the card's own words.
       clear: this.clearLabels().get(cardLabelKey({ title, body })) ?? null,

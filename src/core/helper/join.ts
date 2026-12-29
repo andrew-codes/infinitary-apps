@@ -24,7 +24,7 @@ import {
 } from "../devices/dial";
 import { HomeLink } from "../devices/homeLink";
 import { type Joined, JoinedHome } from "../devices/joinedHome";
-import { readInstalled } from "./background";
+import { automaticStartupOf, readInstalled } from "./background";
 import type { CleanUpResult } from "./cleanUp";
 import { adoptWindowGrant } from "./fromWindow";
 import { homePlace } from "./homePlace";
@@ -646,7 +646,7 @@ async function inBackground(options: JoinOptions, kept: string | null): Promise<
   )
     await hearHome(grant, {
       ...joinHearing(options),
-      automaticStartup: result === "running" ? "available" : result,
+      automaticStartup: automaticStartupOf(result),
     });
   return result;
 }

@@ -3,9 +3,11 @@ package com.getinfinitary.app
 import com.getinfinitary.kit.PhoneBoard
 import com.getinfinitary.kit.PhoneCard
 import com.getinfinitary.kit.PhoneGlance
+import com.getinfinitary.kit.PhoneGlanceSaves
 import com.getinfinitary.kit.PhoneJson
 import com.getinfinitary.kit.get
 import com.getinfinitary.kit.list
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -55,10 +57,8 @@ class PhoneGlanceWriterTest {
     private var redraws = 0
     private var now = 1_793_984_460_000L
     private val writer by lazy {
-        PhoneGlanceWriter(
-            save = { store.save(it, PhoneGlance.Slot.App) }, forgetPushed = { store.forget(PhoneGlance.Slot.Push) },
-            read = store::read, keepPushed = store::keepPushed, redraw = { redraws += 1 }, now = { now },
-        )
+        // Each save runs at once here; the order of saves that wait is `PhoneGlanceSavesTest`'s.
+        PhoneGlanceWriter(PhoneGlanceSaves(store, run = { it() }, redraw = { redraws += 1 }), now = { now })
     }
 
     // The brief: the record stays out of backups and is sealed, so no card title sits readable in the app's files.
@@ -104,7 +104,8 @@ class PhoneGlanceWriterTest {
     // The brief: leaving or forgetting the computer shown clears the record, the push slot with it.
     @Test fun noneNamesNoComputerAndEmptiesThePushSlot() {
         writer.shown(facts, heard = 1_793_984_400_000L)
-        assertTrue(store.keepPushed(facts.copy(at = 1_793_984_450_000.0)))
+        runBlocking { writer.pushed(facts.copy(at = 1_793_984_450_000.0)) }
+        assertEquals(1_793_984_450_000.0, store.read(PhoneGlance.Slot.Push)!!.at, 0.0)
         writer.none()
         val app = store.read(PhoneGlance.Slot.App)!!
         assertNull(app.computer)
@@ -126,7 +127,7 @@ class PhoneGlanceWriterTest {
     @Test fun aPushesNewerFactsAreDrawn() {
         writer.shown(facts, heard = 1_793_984_400_000L)
         val pushed = facts.copy(at = 1_793_984_450_000.0, waiting = facts.waiting + 1)
-        writer.pushed(pushed)
+        runBlocking { writer.pushed(pushed) }
         assertEquals(2, redraws)
         assertEquals(facts.waiting + 1, store.shown()!!.waiting)
     }

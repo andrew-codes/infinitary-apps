@@ -102,8 +102,8 @@ async function cyanSpreads(page: Page): Promise<number[]> {
  * A zone where it is about noon at `at` (INF-4246). A wait's time names its day only when that
  * day is not today, and the app reads today from a minute clock (useMinute) that can trail this
  * test's by up to a minute, so around midnight the two could disagree on today. A checks watch
- * is armed at the real moment and reads a minute later, so no seeded time can keep its day off
- * today; in this zone no midnight falls while the journey runs.
+ * is armed at the real moment, so no seeded time can keep its day off today; in this zone no
+ * midnight falls while the journey runs.
  */
 function middayZone(at: number): string {
   // Etc/GMT+N is N hours behind UTC, so it is noon there when UTC reads 12 + N.
@@ -129,7 +129,7 @@ function fixture(): string {
   }
   // The durable watch reads a real head. Its first read stands an hour out, past the journey
   // however slowly the machine runs: a read due within it would reach for a forge this fixture
-  // lacks, and the record would name the passed read as due on one clock and not yet on another.
+  // lacks.
   const armed = Date.now();
   const git = (...args: string[]) =>
     execFileSync("git", args, {
@@ -463,7 +463,10 @@ test("grouped waits reconcile into kanban and task card, the hover stays short, 
     await expect(list).toHaveAttribute("data-wait-test-identity", "kept");
     await openBoardButton(page).click();
     await pressInBoard(boardViewTab(page, "backlog"));
-    await expect(boardTile(page, owner.key)).toContainText(owner.queueWait.line);
+    // The captain's pick of the board that opens on its tasks: a row of Backlog that only
+    // waits for Start leaves out what all of Backlog waits for.
+    await expect(boardTile(page, owner.key)).toBeVisible();
+    await expect(boardTile(page, owner.key).locator("[data-board-status]")).toHaveCount(0);
     await expect(boardEntry(page).locator("[data-board-wait]")).toHaveCount(0);
     await pressKey(boardTile(page, owner.key), "Space");
     const menu = boardMenu(page, owner.key);

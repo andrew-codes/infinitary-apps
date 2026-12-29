@@ -53,11 +53,19 @@ flowchart LR
 
 Removing Google calls revocation and deletes the local sign-in and keys even if Google cannot be reached.
 A network failure is therefore not evidence that Google revoked the grant remotely; the person can also remove access in their Google Account.
-Removal also starts Delete Google content, below, since the Workspace API user data and developer policy keeps no user data after the tool is disconnected.
+Removal also starts Delete Google content, below, which is Infinitary's reading of a removal as a request to delete.
+Google's [Workspace API user data and developer policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy) says to "honor user requests to delete their data",
+asks for help pages that explain how a person deletes it,
+and prohibits creating permanent copies of it.
+It says nothing of a tool being disconnected and names no number of days: the 30 days are Infinitary's own choice.
 It leaves task records, outputs and copies held by other services intact.
 What an agent read from Gmail, Calendar, Drive, Docs or Sheets stays in its saved conversation for 30 days after it was read, then a note takes its place ([Task retention](task-retention.md#words-from-outside)).
 Delete Google content, in Settings → Integrations under Data, does the same at once for everything read so far, on this computer and on the computers that run its work, and the conversations themselves stay.
 What an agent wrote in its own words, such as a report, a card or a file, stays until the task is deleted; the Settings data purge deletes every saved task on this computer.
+Old copies the crew no longer works from,
+such as what a move to another computer left behind,
+stay until they are removed ([Task retention](task-retention.md#old-copies));
+the notice before the sign-in and the answer of Delete Google content both say so.
 Backups, exported files and AI-provider retention require separate treatment.
 
 ## Prompt injection

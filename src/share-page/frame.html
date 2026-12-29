@@ -16,7 +16,9 @@
           document.write(data.document);
           document.close();
         });
-        parent.postMessage({ infShell: 1 }, "*");
+        // Asked for only once this frame has loaded: a card written while Firefox still reads this file hears
+        // DOMContentLoaded twice, and a script that listens for it starts twice. A late end delays the card instead.
+        addEventListener("load", () => parent.postMessage({ infShell: 1 }, "*"), { once: true });
       })();
     </script>
   </head>

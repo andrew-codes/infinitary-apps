@@ -122,6 +122,17 @@ function current(): Layout {
   return layout ?? DEFAULT_LAYOUT;
 }
 
+/**
+ * One panel collapsed or expanded, its key moved to the end of the record.
+ * The keys' order is what says which expand is the newest: it is saved with
+ * the record, where a field of its own would make an older build, which reads
+ * the `layout` row strictly, drop every collapse choice.
+ */
+function withCollapsed(from: Layout, panelId: string, collapsed: boolean): Layout {
+  const { [panelId]: _was, ...others } = from.collapsedPanels;
+  return { ...from, collapsedPanels: { ...others, [panelId]: collapsed } };
+}
+
 export const railStore = {
   subscribe(listener: () => void): () => void {
     listeners.add(listener);
@@ -146,6 +157,11 @@ export const railStore = {
     const stored = current().collapsedPanels;
     if (Object.hasOwn(stored, panelId)) return stored[panelId] === true;
     return DEFAULT_COLLAPSED_PANELS.has(panelId);
+  },
+  /** The one of these panels expanded by hand last (`withCollapsed`). */
+  newestExpanded(panelIds: readonly string[]): string | undefined {
+    const stored = current().collapsedPanels;
+    return Object.keys(stored).findLast((id) => stored[id] === false && panelIds.includes(id));
   },
   /** Where every panel sits, given the panels this window has registered. */
   arrangement(known: readonly ArrangedPanel[]): PanelArrangement {
@@ -189,13 +205,13 @@ export const railStore = {
     notify();
   },
   expand(panelId: string): void {
-    layout = { ...current(), collapsedPanels: { ...current().collapsedPanels, [panelId]: false } };
+    layout = withCollapsed(current(), panelId, false);
     persist(layout);
     notify();
   },
   toggleCollapsed(panelId: string): void {
     const next = !railStore.isCollapsed(panelId);
-    layout = { ...current(), collapsedPanels: { ...current().collapsedPanels, [panelId]: next } };
+    layout = withCollapsed(current(), panelId, next);
     persist(layout);
     notify();
   },
@@ -209,9 +225,8 @@ export const railStore = {
     const hidden = { ...current().hiddenPanels };
     delete hidden[panelId];
     layout = {
-      ...current(),
+      ...withCollapsed(current(), panelId, false),
       hiddenPanels: hidden,
-      collapsedPanels: { ...current().collapsedPanels, [panelId]: false },
     };
     persist(layout);
     notify();

@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "linux-tpm-access",
+      "kind": "feature",
+      "title": "Set up automatic unlock on Ubuntu from another computer",
+      "body": "When Secrets starts locked because your Linux account cannot use the TPM, the card offers one command. Run it over SSH or copy it to run yourself. This gives your account access to the whole TPM. Other members of the tss group could open Secrets if they get the sealed files. Restart the computer and unlock the keyring once for automatic unlock on later restarts.",
+      "area": "settings",
+      "picture": {
+        "dark": "linux-tpm-access-dark.webp",
+        "light": "linux-tpm-access-light.webp",
+        "alt": "The locked Secrets card shows the command to add the Linux account to the tss group, the access it grants and when to restart."
+      },
+      "docsSite": ["secrets"],
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

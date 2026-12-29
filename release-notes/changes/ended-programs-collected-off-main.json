@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "ended-programs-collected-off-main",
+      "kind": "fix",
+      "area": "other",
+      "title": "Fewer short freezes on a busy Mac",
+      "body": "While it works, the app runs git and other small programs many times a second. Each time one of them was closing, the window waited for it, and on a busy Mac that could freeze the window for up to half a second. That wait now happens away from the window, so it keeps answering.",
+      "noPicture": "Nothing on screen changes; the window freezes less, which a still picture cannot show.",
+      "noDocsSite": "No docs site page describes how the app runs its own programs.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

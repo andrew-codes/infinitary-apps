@@ -38,6 +38,7 @@ import {
   stops,
   world,
 } from "../../../tests/helpers/placedWorld";
+import { hitLine, placeOfHit, scanFor } from "../../../tests/helpers/plantedWords";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { renderFilesReply } from "../axi/fileCommands";
 import { renderIntegrationReply } from "../axi/integrationCommands";
@@ -1036,16 +1037,18 @@ describe("Google content on a computer that runs work", () => {
   }
 
   /**
-   * A crewmate on the computer runs one integrations command from its shell
+   * A crewmate on the computer runs integrations commands from its shell
    * there, through this Mac's Google sign-in, and reports on what it heard;
-   * answers what the command printed.
+   * answers what the first command printed. Each command is its own shell
+   * call: joined with &&, a first answer kept past the shell's limit lets
+   * the second start only to be refused as busy, and it is never run again.
    */
   async function runThere(
     at: Awaited<ReturnType<typeof world>>,
     taskId: string,
-    command: string,
+    ...commands: string[]
   ): Promise<string> {
-    const answers = collectEach([command], INTEGRATIONS_KEPT, "Lena's message is answered.");
+    const answers = collectEach(commands, INTEGRATIONS_KEPT, "Lena's message is answered.");
     await at.start(taskId, "Answer Lena.");
     await expect
       .poll(() => at.home().tasks.get(taskId)?.outcome)
@@ -1129,7 +1132,8 @@ describe("Google content on a computer that runs work", () => {
     await runThere(
       at,
       "t-lena",
-      `${INTEGRATIONS_COMMAND} call Google read_message '${JSON.stringify({ id })}' --reason '${REASON}' && ${INTEGRATIONS_COMMAND} call Google save_attachment '${JSON.stringify({ id, part: "1" })}' --reason '${REASON}'`,
+      `${INTEGRATIONS_COMMAND} call Google read_message '${JSON.stringify({ id })}' --reason '${REASON}'`,
+      `${INTEGRATIONS_COMMAND} call Google save_attachment '${JSON.stringify({ id, part: "1" })}' --reason '${REASON}'`,
     );
     const { sessions: there, temp } = at.folders("t-lena");
     const here = crewmateSessionsDir(home.paths, "t-lena");
@@ -1183,7 +1187,8 @@ describe("Google content on a computer that runs work", () => {
       await runThere(
         at,
         "t-lena",
-        `${INTEGRATIONS_COMMAND} call Google read_message '${JSON.stringify({ id })}' --reason '${REASON}' && ${INTEGRATIONS_COMMAND} call Google save_attachment '${JSON.stringify({ id, part: "1" })}' --reason '${REASON}'`,
+        `${INTEGRATIONS_COMMAND} call Google read_message '${JSON.stringify({ id })}' --reason '${REASON}'`,
+        `${INTEGRATIONS_COMMAND} call Google save_attachment '${JSON.stringify({ id, part: "1" })}' --reason '${REASON}'`,
       );
       const { sessions: there, temp } = at.folders("t-lena");
       const handover = join(temp, "handover");
@@ -1219,7 +1224,10 @@ describe("Google content on a computer that runs work", () => {
 
   it("replaces what it read there and in this Mac's copy on the captain's delete, counts it, and its next turn reads the note", async () => {
     // The current work major includes deletion without the retired minor name.
-    const { at, home, outsideData, there, here, calls } = await readThere([]);
+    const { at, home, outsideData, there, here, calls } = await readThere([
+      "placed-project-address",
+      "app-tool-commands",
+    ]);
 
     expect(await outsideData.deleteNow()).toEqual({ conversations: 1, waiting: 0 });
     // Replaced on the computer, in this Mac's copy of its record and in the
@@ -1364,6 +1372,79 @@ describe("Google content on a computer that runs work", () => {
     expect(filesHolding(dirname(here), LENA.subject)).toEqual([]);
   });
 
+  // INF-17915: "Google or X content past its days, or deleted by the person,
+  // also goes from the long command output ... saved in live places".
+  it("goes from the output a long command there saved, on the captain's delete, with the rest of that output kept", async () => {
+    const { google, at, home, outsideData } = await withGoogle();
+    const id = google.deliver(LENA);
+    await runThere(
+      at,
+      "t-lena",
+      `echo "Building the October invoices."; ${INTEGRATIONS_COMMAND} call Google read_message '${JSON.stringify({ id })}' --reason '${REASON}'; seq 1 40000`,
+    );
+    const outputs = join(at.folders("t-lena").root, "command-output");
+    expect(filesHolding(outputs, LENA.subject)).toHaveLength(1);
+
+    expect(await outsideData.deleteNow()).toEqual({ conversations: 1, waiting: 0 });
+    expect(filesHolding(outputs, LENA.subject)).toEqual([]);
+    expect(filesHolding(outputs, `Building the October invoices.\n${NOTE}`)).toHaveLength(1);
+    expect(filesHolding(outputs, "\n1\n2\n3\n")).toHaveLength(1);
+    expect(home.placed.cleaningOutputs()).toHaveLength(1);
+  });
+
+  // INF-18841: "one list in the code names every place the crew uses now that
+  // keeps Google or X content ... and one check fails when such content is left
+  // in a live place the list does not name". Both computers are searched whole.
+  it("is saved there and here only in places on the one list, and in none of them after the captain's delete", async () => {
+    const { google, at, home, outsideData } = await withGoogle();
+    const words = ["zqthere", "zqattached"];
+    const id = google.deliver({
+      ...LENA,
+      text: "Hi Ada, zqthere is due by Nov 4.",
+      attachment: {
+        name: "invoice-2214.txt",
+        type: "text/plain",
+        size: 0,
+        bytes: Buffer.from("The file says zqattached."),
+      },
+    });
+    const callGoogle = (action: string, input: object) =>
+      `${INTEGRATIONS_COMMAND} call Google ${action} '${JSON.stringify(input)}' --reason '${REASON}'`;
+    await runThere(
+      at,
+      "t-lena",
+      `${callGoogle("save_attachment", { id, part: "1" })}; ${callGoogle("read_message", { id })}; seq 1 40000; ${callGoogle("read_message", { id })}`,
+    );
+    const there = at.dataDir;
+    const hits = () => [
+      ...scanFor([home.paths.userData], words).map((hit) => ({
+        ...hit,
+        place: placeOfHit(hit, {
+          tasks: home.paths.crewmatesDir,
+          kept: home.paths.keptFilesDir,
+          claude: [],
+          data: home.paths.userData,
+        }),
+      })),
+      ...scanFor([there], words).map((hit) => ({
+        ...hit,
+        place: placeOfHit(hit, {
+          tasks: join(there, "tasks"),
+          kept: join(there, "kept-files"),
+          claude: [],
+          data: there,
+        }),
+      })),
+    ];
+    // The record comes home once the turn there ended.
+    await expect
+      .poll(() => [...new Set(hits().map(({ place }) => place))].sort())
+      .toEqual(["command-output", "crew-conversation", "placed-answers", "saved-file"]);
+
+    await outsideData.deleteNow();
+    expect(hits().map(hitLine)).toEqual([]);
+  });
+
   // INF-17476: Google content also goes "from the task folders a move or join
   // set aside under moved-away", on the computer the first mate left too. The
   // folder set aside there is a copy of what a real read and save left.
@@ -1381,7 +1462,8 @@ describe("Google content on a computer that runs work", () => {
     await runThere(
       at,
       "t-lena",
-      `${INTEGRATIONS_COMMAND} call Google read_message '${JSON.stringify({ id })}' --reason '${REASON}' && ${INTEGRATIONS_COMMAND} call Google save_attachment '${JSON.stringify({ id, part: "1" })}' --reason '${REASON}'`,
+      `${INTEGRATIONS_COMMAND} call Google read_message '${JSON.stringify({ id })}' --reason '${REASON}'`,
+      `${INTEGRATIONS_COMMAND} call Google save_attachment '${JSON.stringify({ id, part: "1" })}' --reason '${REASON}'`,
     );
     const aside = join(dirname(at.dataDir), "moved-away", "move-1", "crewmates", "t-closed");
     const live = at.folders("t-lena");
@@ -1605,7 +1687,8 @@ function keptBy(
     busy = (error as Error).message;
   }
   if (!busy) throw new Error(`${bare} prints a busy reply rather than refusing it.`);
-  const running = render(any, { kind: "running", command: any }, []).trimEnd();
+  // Its help differs by command: the one that reads the answer is not told never to run again.
+  const [running = ""] = render(any, { kind: "running", command: any }, []).split("\nhelp");
   const shapes = [running, busy].map((words) => words.split(any).filter(Boolean));
   return {
     bare,

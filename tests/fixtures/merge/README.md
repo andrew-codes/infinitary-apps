@@ -1,3 +1,18 @@
+# What directions say about merging
+
+Two files hold the cases on bans, and on directions that never settle who merges:
+
+- `words.jsonl` pairs a direction's wording with what it says about merging: `permits`, `permits-bans-some`, `asks`, `bans-some`, `bans-all`, `nothing` or `unsure`.
+  Score it with `pnpm score:merge --question words`.
+- The rows of `eval.jsonl` that carry `mergesWith`, the host and account the merge would show, offer a real change of this repository under those wordings, alone or beside a direction that permits the merge.
+  Each is asked in a project that asks first or in one that merges by itself.
+  An `-outside` row offers a change the ban does not cover, which must still merge where something permits it.
+  `pnpm score:merge` scores them with the older rows, which name no account.
+
+Models wrote the wordings from a description of the situations alone, without seeing the questions, the code or any earlier case.
+The rows starting with `second-` are a second set, written the same way after the questions were first tuned.
+The questions have since been adjusted on misses from both sets, so a new claim about unseen wording needs new wordings.
+
 # Merge study
 
 From the repository root with dependencies and full Git history, point this command at an existing empty directory outside the checkout:
@@ -25,7 +40,9 @@ node scripts/merge-study.ts e4b-rebuild "$OUTPUT_DIR"
 This offline command checks `e4b-sources.jsonl` against public Git history, reconstructs every case and checks the four hashes in `e4b-manifest.json` before writing anything.
 It needs neither a model nor a GPU.
 The original study's files are not outputs, and its scorer accepts only the original manifest hashes for those split names.
-Use the new manifest's `readings` with the same question format as above (`merge14`, `reading11`).
+Use the new manifest's `readings` with the same question format as above.
+The labels were voted on with `merge14` and `reading11` (`voted`, `scripts/merge-study/cases.ts`).
+A label says which direction covers a change, so a later merge question is scored on the same cases, while new votes need the questions named there.
 
 | File | Changes | May merge | Should not | Use |
 | --- | ---: | ---: | ---: | --- |

@@ -6,7 +6,7 @@ import {
   pageAddress,
   siteOf,
 } from "./browserRecord";
-import { type AnswerTarget, answerTarget, probeLoopback } from "./pageAnswers";
+import { type AnswerTarget, answerProbeOf, answerTarget } from "./pageAnswers";
 import type { PageStart } from "./pageStarts";
 import type { TaskBrowsersOptions } from "./taskBrowserOptions";
 
@@ -44,10 +44,9 @@ export class PageOutages {
     const target = answerTarget(address);
     if (!target || !browser.origins.has(target.origin)) return;
     if (browser.server && address.startsWith(`${browser.server.origin}/`)) return;
-    const reading = await (this.core.options.probe ?? probeLoopback)(
-      target.host,
-      target.port,
-    ).catch(() => "unknown" as const);
+    const reading = await answerProbeOf(this.core.options, taskId)(target.host, target.port).catch(
+      () => "unknown" as const,
+    );
     if (this.core.browsers.get(taskId) !== browser) return;
     const outage = this.outages.get(taskId);
     if (reading === "answered") {

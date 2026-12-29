@@ -1,4 +1,6 @@
 import { BATCH_BRANCH_PREFIX } from "@shared/batches";
+import { checkSnapshotSummary, noCheckRan } from "@shared/checkSnapshot";
+import { awaitingWorkflows, type HostWorkflow, mayStillRegister } from "../../awaitedWorkflows";
 import {
   allowanceResetOf,
   checkTimes,
@@ -9,9 +11,9 @@ import {
   isSignInForgeFailure,
   isTransientForgeFailure,
 } from "../../forge";
-import { readBranchCheckRules } from "./branchRules";
+import { type BranchCheckRules, readBranchCheckRules } from "./branchRules";
 
-type CheckRunJson = {
+export type CheckRunJson = {
   id?: number;
   name: string;
   status: string;
@@ -46,7 +48,7 @@ function neverStarted(job: ActionsJob) {
   );
 }
 
-type StatusJson = {
+export type StatusJson = {
   id?: number;
   context: string;
   state: string;
@@ -57,7 +59,7 @@ type StatusJson = {
 };
 
 /** The workflow run a check suite belongs to, as far as superseding needs it. */
-type SuiteRunJson = {
+export type SuiteRunJson = {
   id?: number;
   name?: string;
   check_suite_id: number;
@@ -121,6 +123,13 @@ function repositoryMatch(
   return undefined;
 }
 
+/** A version's checks, statuses and workflow runs as the three REST reads list them, already read. */
+export type VersionFacts = {
+  checkRuns: CheckRunJson[];
+  statuses: StatusJson[];
+  workflows: SuiteRunJson[];
+};
+
 type CheckReads = {
   place: string;
   repoPath: string;
@@ -130,22 +139,34 @@ type CheckReads = {
     path: string,
     itemsOf: (page: unknown) => T[],
   ) => Promise<{ items: T[]; complete: boolean }>;
+  /** When the app first read a pull request at a version, this reading included; absent, no run is waited for. */
+  firstRead?: (version: string, now: number) => Promise<number>;
 };
 
 export class GitHubChecks {
   constructor(private readonly options: CheckReads) {}
 
-  async read(change: ForgeChange, movedPast?: string) {
+  /** `known` stands in for the version's three REST lists; every other read is still made. */
+  async read(change: ForgeChange, movedPast?: string, known?: VersionFacts) {
     const head = movedPast ?? change.headSha;
     const sha = encodeURIComponent(head);
-    const runs = await this.options.pages<CheckRunJson>(
-      `${this.options.repoPath}/commits/${sha}/check-runs`,
-      (page) => (page as { check_runs?: CheckRunJson[] }).check_runs ?? [],
-    );
-    const statuses = await this.options.pages<StatusJson>(
-      `${this.options.repoPath}/commits/${sha}/status`,
-      (page) => (page as { statuses?: StatusJson[] }).statuses ?? [],
-    );
+    // A batch's own pull request waits by its batch's record instead (`Batches.follow`).
+    const firstRead =
+      change.number !== undefined && !change.branch.startsWith(BATCH_BRANCH_PREFIX)
+        ? await this.options.firstRead?.(`${change.number} ${head}`, Date.now())
+        : undefined;
+    const runs = known
+      ? { items: known.checkRuns, complete: true }
+      : await this.options.pages<CheckRunJson>(
+          `${this.options.repoPath}/commits/${sha}/check-runs`,
+          (page) => (page as { check_runs?: CheckRunJson[] }).check_runs ?? [],
+        );
+    const statuses = known
+      ? { items: known.statuses, complete: true }
+      : await this.options.pages<StatusJson>(
+          `${this.options.repoPath}/commits/${sha}/status`,
+          (page) => (page as { statuses?: StatusJson[] }).statuses ?? [],
+        );
     // Waiting jobs can have no check yet. Read the workflow runs once for
     // both that gap and the checks a later run decides. Preserve a refused side list's
     // reason with the partial facts; existing sign-in/transient boundaries stay intact.
@@ -155,9 +176,11 @@ export class GitHubChecks {
     const unattributed = `${this.options.place} did not identify the pull request for some workflow runs.`;
     let scoped: SuiteRunJson[] = [];
     try {
-      workflowRuns = (await this.options.read(
-        `${this.options.repoPath}/actions/runs?head_sha=${sha}&per_page=100`,
-      )) as { total_count?: number; workflow_runs?: SuiteRunJson[] };
+      workflowRuns = known
+        ? { workflow_runs: known.workflows }
+        : ((await this.options.read(
+            `${this.options.repoPath}/actions/runs?head_sha=${sha}&per_page=100`,
+          )) as { total_count?: number; workflow_runs?: SuiteRunJson[] });
       const ownership = await this.scopeWorkflows(change, head, workflowRuns.workflow_runs ?? []);
       scoped = ownership.runs;
       if (ownership.ambiguous) problem = unattributed;
@@ -193,9 +216,19 @@ export class GitHubChecks {
       change.branch.startsWith(BATCH_BRANCH_PREFIX) && change.number !== undefined
         ? await this.readAllocationRecovery(jobs, scoped)
         : new Map<number, ForgeCheckState>();
+    let rules: Promise<BranchCheckRules> | undefined;
+    const rulesOf = (base: string) => {
+      rules ??= readBranchCheckRules(this.options.repoPath, base, this.options.pages);
+      return rules;
+    };
+    let required: Promise<string[] | undefined> | undefined;
+    const requiredNames = () => {
+      required ??= this.requiredNames(change, rulesOf);
+      return required;
+    };
     const read: ForgeCheck[] = [
-      ...(await this.withoutSupersededRuns(jobs, scoped, recovered)),
-      ...statuses.items.map((status) => {
+      ...(await this.withoutSupersededRuns(jobs, scoped, recovered, requiredNames)),
+      ...inPostedOrder(statuses.items).map((status) => {
         const state = STATUS_STATES[status.state] ?? ("pending" as const);
         // A status starts when it was first posted; a settled one finished at its last change.
         return {
@@ -210,10 +243,13 @@ export class GitHubChecks {
     read.push(...jobless(scoped, runs.items));
     if (change.number !== undefined && change.base)
       read.push(
-        ...(await this.unreported(change.number, change.base, [
-          ...runs.items.map((run) => run.name),
-          ...statuses.items.map((status) => status.context),
-        ])),
+        ...(await this.unreported(
+          change.number,
+          change.base,
+          await requiredNames(),
+          await rulesOf(change.base),
+          [...runs.items.map((run) => run.name), ...statuses.items.map((status) => status.context)],
+        )),
       );
     for (const run of scoped) {
       // A later run that passed decides an unfinished one, as it sets aside a
@@ -236,33 +272,88 @@ export class GitHubChecks {
         });
       }
     }
+    const complete =
+      !problem &&
+      runs.complete &&
+      statuses.complete &&
+      workflowRuns !== null &&
+      (workflowRuns.total_count ?? workflows.length) <= workflows.length;
     return {
-      items: read,
+      items:
+        firstRead !== undefined && complete
+          ? await this.withAwaitedRuns(read, scoped, head, firstRead)
+          : read,
       ...(problem ? { problem } : {}),
-      complete:
-        !problem &&
-        runs.complete &&
-        statuses.complete &&
-        workflowRuns !== null &&
-        (workflowRuns.total_count ?? workflows.length) <= workflows.length,
+      complete,
     };
+  }
+
+  /**
+   * The reading of a pull request version nothing holds but runs GitHub may
+   * not have created yet (docs/forge.md, "A test run not created yet"): while
+   * the version is young, each workflow the newest other `pull_request`
+   * version ran and this one has no run of reads as pending. The other
+   * version is asked for only then, so a reading already waiting or failed
+   * costs no read more. An empty reading is left empty, since it is pending
+   * by itself and only a declaration ends it. One where a required check has
+   * not reported gets the rows too: that check alone arms no watch, and the
+   * rows keep one standing until the run is there.
+   */
+  private async withAwaitedRuns(
+    items: ForgeCheck[],
+    scoped: SuiteRunJson[],
+    head: string,
+    firstRead: number,
+  ): Promise<ForgeCheck[]> {
+    if (!mayStillRegister(firstRead, Date.now())) return items;
+    const reported = items.filter((item) => item.expected !== true);
+    const passes =
+      checkSnapshotSummary({ headSha: head, items: reported, absenceDeclared: false }).overall ===
+      "green";
+    if (!passes && !(reported.length < items.length && noCheckRan(reported))) return items;
+    const recent = await this.known<{ workflow_runs?: (SuiteRunJson & { head_sha?: string })[] }>(
+      "actions/runs?event=pull_request&per_page=30",
+    );
+    const others = (recent?.workflow_runs ?? []).filter((run) => run.head_sha !== head);
+    const usual = others
+      .filter((run) => run.head_sha === others[0]?.head_sha)
+      // A run that ended before any job leaves no row, yet it was created.
+      .filter(
+        (run) =>
+          !scoped.some((own) => own.workflow_id === run.workflow_id && own.event === run.event),
+      )
+      .map(
+        (run): HostWorkflow => ({
+          workflow: run.workflow_id,
+          event: run.event,
+          name: run.name ?? "workflow",
+        }),
+      );
+    return awaitingWorkflows(items, usual, firstRead, Date.now());
   }
 
   /**
    * What the base branch's rules wait for that has not reported at this
    * version (#1939), each held without a watch (`ForgeCheck.expected`): a
-   * check a `required_status_checks` rule names with no check run or status
-   * of that name, and a tool a `code_scanning` rule waits on with no check
-   * run of its name while GitHub reads the pull request blocked, since a
-   * passing scan leaves its check and a scan's merge protection shows only in
-   * that state. GitHub's page shows the first as expected and waiting for
-   * its status, as when Actions is off and its workflow never runs.
+   * check a `required_status_checks` rule or the branch's own protection
+   * names (`required`, or the rule sets alone where GitHub does not say what
+   * the branch protects) with no check run or status of that name, and a tool
+   * a `code_scanning` rule waits on with no check run of its name while GitHub
+   * reads the pull request blocked, since a passing scan leaves its check and a
+   * scan's merge protection shows only in that state. GitHub's page shows the
+   * first as expected and waiting for its status, as when Actions is off and
+   * its workflow never runs.
    */
-  private async unreported(number: number, base: string, reported: string[]) {
-    const rules = await readBranchCheckRules(this.options.repoPath, base, this.options.pages);
+  private async unreported(
+    number: number,
+    base: string,
+    required: string[] | undefined,
+    rules: BranchCheckRules,
+    reported: string[],
+  ) {
     const seen = new Set(reported);
     const held: ForgeCheck[] = [];
-    for (const context of rules.required)
+    for (const context of required ?? rules.required)
       if (!seen.has(context)) {
         seen.add(context);
         held.push({
@@ -588,13 +679,15 @@ export class GitHubChecks {
    * (INF-12323). A job cancelled after it started, such as one past its
    * timeout-minutes, which GitHub reads cancelled, still holds. One GitHub
    * says a newer run replaced reads pending while that run is not listed
-   * yet (`awaitsNewerRun`). A check the app cannot place in a workflow run
-   * counts as it reads, facts preserved.
+   * yet (`awaitsNewerRun`). A failed job its workflow lets fail holds nothing
+   * once its run ended in success (`failureAllowed`). A check the app cannot
+   * place in a workflow run counts as it reads, facts preserved.
    */
   private async withoutSupersededRuns(
     runs: CheckRunJson[],
     workflowRuns: SuiteRunJson[],
     recovered: Map<number, ForgeCheckState>,
+    requiredNames: () => Promise<string[] | undefined>,
   ): Promise<ForgeCheck[]> {
     const read = runs.map((run) => {
       const workflow = workflowRuns.find((item) => item.check_suite_id === run.check_suite?.id);
@@ -636,10 +729,16 @@ export class GitHubChecks {
       check: ForgeCheck,
       from: SuiteRunJson,
       later: SuiteRunJson[],
-    ): Promise<ForgeCheck[]> =>
-      check.state === "cancelled" && (await this.awaitsNewerRun(run, from, later, runs, messagesOf))
-        ? [{ name: check.name, state: "pending" }]
-        : [check];
+    ): Promise<ForgeCheck[]> => {
+      if (
+        check.state === "cancelled" &&
+        (await this.awaitsNewerRun(run, from, later, runs, messagesOf))
+      )
+        return [{ name: check.name, state: "pending" }];
+      if (check.state === "failure" && (await this.failureAllowed(run, from, requiredNames)))
+        return [{ ...check, state: "neutral", failureAllowed: true }];
+      return [check];
+    };
     const kept = await Promise.all(
       read.map(async ({ run, check }): Promise<ForgeCheck[]> => {
         const from = origin(run);
@@ -731,6 +830,71 @@ export class GitHubChecks {
       )
         return true;
     return false;
+  }
+
+  /**
+   * Whether a failed check is a job its workflow lets fail
+   * (`continue-on-error`). GitHub's check and job both read `failure` and
+   * name no such setting; only the run says so, by ending in success with
+   * the job failed. A run still going has not said it yet. A token's own
+   * check, such as a test report's, can sit in a run's check suite without
+   * being one of its jobs, so the run's success says nothing about it. One a
+   * rule requires still holds: GitHub refuses the merge for it, or, to a
+   * sign-in the rule exempts, would let it through (docs/forge.md, "A merge
+   * past the branch rules").
+   */
+  private async failureAllowed(
+    check: CheckRunJson,
+    run: SuiteRunJson,
+    requiredNames: () => Promise<string[] | undefined>,
+  ): Promise<boolean> {
+    if (check.id === undefined || run.id === undefined || !passed(run)) return false;
+    // A job shares its check's id. Asked for one at a time, never from the run's
+    // list: GitHub answered 502 to 5 of 24 lists of about 90 jobs.
+    const job = await this.known<ActionsJob>(`actions/jobs/${check.id}`);
+    if (job?.run_id !== run.id) return false;
+    const required = await requiredNames();
+    return required !== undefined && !required.includes(check.name);
+  }
+
+  /**
+   * The checks the branch a pull request goes into requires, by name, from its
+   * rule sets and its branch protection, or undefined where GitHub does not
+   * say. The branch itself names what its protection requires to anyone who
+   * can read it; the protection's own address answers only an administrator.
+   * A change that names no base, as a batch's does, has it read from the pull
+   * request.
+   */
+  private async requiredNames(
+    change: ForgeChange,
+    rulesOf: (base: string) => Promise<BranchCheckRules>,
+  ): Promise<string[] | undefined> {
+    if (change.number === undefined) return [];
+    const base =
+      change.base ??
+      (await this.known<{ base?: { ref?: string } }>(`pulls/${change.number}`))?.base?.ref;
+    if (!base) return undefined;
+    const branch = await this.known<{
+      protection?: { required_status_checks?: { contexts?: string[] } };
+    }>(`branches/${base.split("/").map(encodeURIComponent).join("/")}`);
+    if (!branch) return undefined;
+    const { required } = await rulesOf(base);
+    return [...required, ...(branch.protection?.required_status_checks?.contexts ?? [])];
+  }
+
+  /** One read of the repository's, or undefined where GitHub knows no such thing or refuses it. */
+  private async known<T>(path: string): Promise<T | undefined> {
+    try {
+      return (await this.options.read(`${this.options.repoPath}/${path}`)) as T;
+    } catch (caught) {
+      if (
+        isSignInForgeFailure(caught) ||
+        isTransientForgeFailure(caught) ||
+        allowanceResetOf(caught) !== undefined
+      )
+        throw caught;
+      return undefined;
+    }
   }
 
   /**
@@ -875,3 +1039,17 @@ const STATUS_STATES: Record<string, ForgeCheckState> = {
   error: "error",
   pending: "pending",
 };
+
+/**
+ * Statuses oldest first, as REST lists them, and by name within one second.
+ * GraphQL answers them in an order of its own and names no id to sort by, and
+ * a reading whose order moved would count as a changed one (`observeChecks`).
+ */
+function inPostedOrder(statuses: readonly StatusJson[]): StatusJson[] {
+  const key = (status: StatusJson) =>
+    status.created_at ? `${status.created_at} ${status.context}` : "";
+  return [...statuses].sort((a, b) => {
+    const [left, right] = [key(a), key(b)];
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+}

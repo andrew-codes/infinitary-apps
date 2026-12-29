@@ -2,6 +2,7 @@ import { CARD_REPLY_MAX_CHARS } from "@shared/cards";
 import { FIRSTMATE_SESSION_ID } from "@shared/observe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setup } from "../../../tests/helpers/cardServiceHarness";
+import type { EmittedCardInput } from "../session/tools";
 import { seedTask } from "../tasks/seedTask";
 import type { CardService } from "./cardService";
 
@@ -295,6 +296,80 @@ describe("card threads", () => {
       ),
     ).toBe("parts belong to the card's own task and author; leave them out of a contribution.");
     expect(cards.get(id)?.title).toBe("The meter reads in watts");
+    cards.dispose();
+  });
+
+  it("refuses a line on someone else's card that names a field its own task and author declare, open or closed, with nothing written", () => {
+    const { make } = fixture();
+    const cards = make();
+    const id = crewCard(cards);
+    const other = { actor: "crewmate", taskId: "t2" } as const;
+    const rating = { level: "low", why: "One file" } as const;
+    const owned: [string, Partial<EmittedCardInput>][] = [
+      ["required_actions", { requiredActions: [] }],
+      ["parts", { planParts: [] }],
+      [
+        "risk",
+        {
+          riskDeclaration: {
+            blast: rating,
+            behavior: rating,
+            undo: rating,
+            evidence: rating,
+            sensitivity: rating,
+            novelty: rating,
+            deps: rating,
+          },
+        },
+      ],
+      ["presentation", { presentationRevision: 1 }],
+      ["since_seen", { sinceSeen: "2026-12-26" }],
+      ["validation_request", { validationDecision: { request: "v1", action: "yes" } }],
+      ["allows", { allows: { action: "yes", covers: "the export check" } }],
+      ["standing", { standing: { covers: "the export check" } }],
+      ["browser controls", { browserButton: "Open browser" }],
+      ["browser controls", { browserPage: "https://example.test/" }],
+      [
+        "browser controls",
+        {
+          browserHandoff: { site: "example.test", reason: "Sign in.", after: "Check the export." },
+        },
+      ],
+    ];
+    const card = cards.get(id);
+    for (const closed of [false, true]) {
+      if (closed) cards.takeDown(id, "no-rows-left");
+      for (const [name, field] of owned)
+        for (const body of [undefined, "<p>Kilowatts now.</p>"]) {
+          const written = cards.messages(id).length;
+          const mutation = cards.contribute(
+            other,
+            {
+              id,
+              title: card?.title ?? "",
+              body: body ?? card?.body ?? "",
+              actions: [],
+              reply: "The footer reads it too.",
+              ...field,
+            },
+            {},
+          );
+          const where = `${name}, ${closed ? "closed" : "open"}, body ${body ? "new" : "same"}`;
+          expect(mutation, where).toMatchObject({
+            effect: "refused",
+            refusal: `${name} belong to the card's own task and author; leave them out of a contribution.`,
+          });
+          expect(cards.messages(id).length, where).toBe(written);
+        }
+    }
+    // A line naming none of them still lands.
+    expect(
+      cards.contribute(
+        other,
+        { id, title: "", body: "", actions: [], reply: "The footer reads it too." },
+        {},
+      ).effect,
+    ).toBe("reply-only");
     cards.dispose();
   });
 

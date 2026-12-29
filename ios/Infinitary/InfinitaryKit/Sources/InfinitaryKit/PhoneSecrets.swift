@@ -212,6 +212,9 @@ public struct PhoneApprovals: Decodable, Sendable, Equatable {
         /// The phone confirms the person and signs Allow for this task, or Allow for each task, over the card's ticked
         /// rows (`PhoneDecision.taskFormat`); the computer grants each row's task the allowance its own press grants.
         case allowTask
+        /// The phone confirms the person and signs the one Allow on a card that gives a secret to a connection for
+        /// good (docs/secrets.md, "Handing a kept secret to a connection"), whose confirmation says so.
+        case allowGive
         /// The phone refuses; a refusal needs no key.
         case deny
         /// An Only this time on a phone not enrolled: the press says where to set up, or to allow on the computer.
@@ -224,7 +227,7 @@ public struct PhoneApprovals: Decodable, Sendable, Equatable {
         /// while it cannot confirm the person (`PhoneApprovals.approvers`): then only those devices can allow.
         public func notice(computer: String, approvers: [String]? = nil) -> String? {
             switch self {
-            case .allow, .allowTask, .deny: return nil
+            case .allow, .allowTask, .allowGive, .deny: return nil
             case .setUpFirst:
                 guard let approvers else { return PhoneMessages.phoneCardsApprovalTurnOn(computer: computer) }
                 return approvers.isEmpty ? nil
@@ -233,6 +236,11 @@ public struct PhoneApprovals: Decodable, Sendable, Equatable {
                 return approvers == nil ? PhoneMessages.phoneCardsDoThisOn(computer: computer)
                     : PhoneMessages.phoneCardsApprovalComputer()
             }
+        }
+
+        /// The sentence the system's confirmation shows for one use allowed by this choice.
+        public func question(_ use: PhoneApprovals.Use) -> String {
+            self == .allowGive ? PhoneMessages.secretsGiveConfirm() : use.giving
         }
 
         /// The choice's name for UI tests: the phone's own Only this time and Not now keep theirs, and any other
@@ -251,6 +259,7 @@ public struct PhoneApprovals: Decodable, Sendable, Equatable {
         case "allow-once": return allows(use) ? .allow : .setUpFirst
         case "allow-task" where approvals?.formats?.contains(PhoneDecision.taskFormat) == true:
             return allows(use) ? .allowTask : .setUpFirst
+        case "allow-give": return allows(use) ? .allowGive : .setUpFirst
         default: return .onComputer
         }
     }
@@ -366,12 +375,12 @@ public struct PhoneApprovals: Decodable, Sendable, Equatable {
 
     /// Allows one use: the person confirms now, and the signature covers this home, request, digest,
     /// challenge, expiry and decision. Nothing is sent when the confirmation fails.
-    public func allow(_ use: PhoneApprovals.Use) async throws -> Outcome {
+    public func allow(_ use: PhoneApprovals.Use, reason: String? = nil) async throws -> Outcome {
         guard let key, standing == .enrolled, let enrolled = approvals?.device, let home = approvals?.home, let nonce = use.nonce
         else { throw PhoneError.refused(PhoneMessages.phoneSecretsTurnOnFirst()) }
         let message = PhoneDecision.message(home: home, device: key.device, generation: enrolled.generation,
             request: use.request, digest: use.digest, nonce: nonce, expires: use.expires)
-        let signature = try await key.sign(message, reason: use.giving)
+        let signature = try await key.sign(message, reason: reason ?? use.giving)
         return try await decide(["kind": "allow", "request": use.request, "device": key.device,
             "generation": enrolled.generation, "nonce": nonce, "signature": signature])
     }
@@ -415,11 +424,11 @@ public struct PhoneApprovals: Decodable, Sendable, Equatable {
         return try await decide(choice, use)
     }
 
-    /// Decides one use by a choice the phone makes itself: Only this time signs and Not now refuses. A choice made
-    /// elsewhere sends nothing.
+    /// Decides one use by a choice the phone makes itself: Only this time and a give's Allow sign and Not now
+    /// refuses. A choice made elsewhere sends nothing.
     public func decide(_ choice: Choice, _ use: PhoneApprovals.Use) async throws -> Outcome {
         switch choice {
-        case .allow: return try await allow(use)
+        case .allow, .allowGive: return try await allow(use, reason: choice.question(use))
         case .deny: return try await deny(use)
         case .setUpFirst, .onComputer, .allowTask: throw PhoneError.refused(PhoneMessages.phoneSecretsTurnOnFirst())
         }

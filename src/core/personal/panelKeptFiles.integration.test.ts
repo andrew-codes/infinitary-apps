@@ -66,7 +66,7 @@ describe("keeping a file through the process a file is set aside in", () => {
     expect(started()).toBe(2);
     db.close();
     expect(readdirSync(join(folder, "panel-files", "reports")).sort()).toEqual(
-      [`${piece.sha256}.file`, "kept.json"].sort(),
+      [`${piece.sha256}.file`, "kept.json", "kept-at.json"].sort(),
     );
   });
 });

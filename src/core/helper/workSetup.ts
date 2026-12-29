@@ -13,9 +13,9 @@ import type { InBackground } from "./words";
 
 /**
  * A Mac's window checks its work half (docs/view.md, "A Mac that runs
- * work"; `@shared/workSetup`) at every connection to its home, the first of
- * each launch included and never before a welcome, and on Try again or its
- * home's Fix it, with no new link:
+ * work"; `@shared/workSetup`) each time its home answers it as a computer on
+ * its list, the first of each launch included and never before, and on Try
+ * again or its home's Fix it, with no new link:
  *
  * 1. the work folder keeps the window's own grant, written again when it is
  *    missing; another device's grant, or a removal there that has not
@@ -162,7 +162,11 @@ export async function setUpWork(options: WorkSetupOptions): Promise<WorkSetupRep
       return { state: "blocked", reason: "no-background" };
     case "none":
       return null;
+    // Windows keeps the start waiting, and nothing the app did started the work.
+    case "held":
+      return { state: "blocked", reason: "not-started", ...gone };
     case "at-login":
+    case "starting":
       return { state: "starting", ...gone };
     default:
       break;

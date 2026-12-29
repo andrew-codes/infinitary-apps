@@ -6,6 +6,7 @@ import {
   emptyDraft,
 } from "@shared/cardDrafts";
 import type { CardNote } from "@shared/cardNotes";
+import { withoutQuestionWords } from "@shared/cardNoteTargets";
 import { CARD_ANSWERS_MAX_BYTES, CARD_MAX_ANSWERS, cardAnswersBytes } from "@shared/cards";
 import type { FrameAnswer } from "@shared/plugins/bridge";
 import type { KeptCardDraft } from "@shared/putOff";
@@ -127,7 +128,14 @@ export class CardDrafts {
    * may send in size or count.
    */
   change(cardId: string, change: CardDraftChange): CardDraftChanged {
-    return this.write(cardId, change, true);
+    if (!change.notes?.length) return this.write(cardId, change, true);
+    const body =
+      this.db
+        // i18n-exempt: SQL, never shown
+        .prepare<[string], { body: string }>("SELECT body FROM cards WHERE id = ?")
+        .get(cardId)?.body ?? "";
+    const notes = change.notes.map((note) => withoutQuestionWords(body, note));
+    return this.write(cardId, { ...change, notes }, true);
   }
 
   /**

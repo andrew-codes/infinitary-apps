@@ -35,14 +35,15 @@ export const TRANSCRIBE_FAILED = m.shellTranscribeFailed();
 
 /**
  * The voice notice for a recording that could not be turned into words: the
- * graphics card's memory when that is the reason (docs/architecture.md
- * section 8, "A graphics card too small for the model"), otherwise that it
- * failed.
+ * graphics card when it is the reason (docs/architecture.md section 8, "A
+ * graphics card too small for the model" and "A graphics card without 16-bit
+ * shaders"), otherwise that it failed.
  */
 export function transcribeFailedWords(error: unknown): string {
-  return error instanceof RecognizerError && error.failure === "graphics-memory"
-    ? m.shellTranscribeGraphicsMemory()
-    : m.shellTranscribeFailed();
+  const failure = error instanceof RecognizerError ? error.failure : null;
+  if (failure === "graphics-memory") return m.shellTranscribeGraphicsMemory();
+  if (failure === "graphics-f16") return m.shellTranscribeGraphicsUnsupported();
+  return m.shellTranscribeFailed();
 }
 
 /** The main message: what the captain is writing to the Firstmate, and its send (docs/composer.md). */

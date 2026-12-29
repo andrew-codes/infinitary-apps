@@ -163,6 +163,7 @@ async function play(events: readonly Event[]): Promise<void> {
           placed.add(group.task);
         }
       line.dispose();
+      await line.written();
       line = open();
     }
     clock.now += 2_000;

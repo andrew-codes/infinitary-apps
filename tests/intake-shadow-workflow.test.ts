@@ -3,14 +3,14 @@
  * "Intake"). The intent is the approved plan (INF-15909), its shadow part and its sending part
  * (INF-16041): it starts only on new issues, new comments, a timer and a manual start, never on a
  * pull request event or a pull request's code; every job runs on GitHub's hosted Ubuntu with no
- * cache; one job may write to issues and one may start the hand-off, both on main and neither with
+ * cache; one job may write to issues and two may start the hand-off, all on main and none with
  * an agent or the plan's token, which only the agent steps of jobs in the intake environment name;
  * and the agents hold no shell, web or write tool.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, normalize } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   claudeArgs,
@@ -23,6 +23,7 @@ import { BATCHES_PER_RUN } from "../scripts/intake/shadow/list.mjs";
 import { type Artifact, newestArtifact } from "../scripts/intake/shadow/newest-artifact.mjs";
 import { artifactReader, OWN_RUN } from "./helpers/intakeArtifacts";
 import { jobStarts, loadYamlFile } from "./helpers/releaseWorkflows";
+import { sparseCheckoutGaps } from "./helpers/sparseCheckout";
 
 type Step = {
   id?: string;
@@ -52,7 +53,8 @@ const workflow = loadYamlFile(FILE) as {
 };
 const jobs = Object.entries(workflow.jobs);
 const handoff = loadYamlFile(".github/workflows/intake-handoff.yml") as typeof workflow;
-const allJobs = [...jobs, ...Object.entries(handoff.jobs)];
+const lab = loadYamlFile(".github/workflows/intake-lab.yml") as typeof workflow;
+const allJobs = [...jobs, ...Object.entries(handoff.jobs), ...Object.entries(lab.jobs)];
 const TOKEN = "secrets.CLAUDE_CODE_OAUTH_TOKEN";
 const AGENT_JOBS = ["read", "draft", "check", "judge"];
 
@@ -96,17 +98,34 @@ describe("the intake shadow's workflow", () => {
   });
 
   // The plan's sender answer: the workflow's bot posts, from a job that holds issue writes only.
-  it("gives a write to the posting and hand-off jobs alone, one scope each, on main alone", () => {
+  it("gives a write to the posting job and the two that start a hand-off alone, one scope each, on main alone", () => {
     const writes = allJobs.flatMap(([id, job]) =>
       Object.entries(job.permissions ?? {})
         .filter(([, level]) => level !== "read" && level !== "none")
         .map(([scope, level]) => `${id} ${scope}: ${level}`),
     );
-    expect(writes).toEqual(["post issues: write", "hand-off actions: write"]);
+    expect(writes).toEqual([
+      "post issues: write",
+      "hand-off actions: write",
+      "read-lab actions: write",
+    ]);
     expect(workflow.permissions).toEqual({ contents: "read" });
     expect(handoff.permissions).toEqual({ contents: "read" });
     for (const id of ["post", "hand-off"])
       expect(workflow.jobs[id]!.if, id).toContain("github.ref == 'refs/heads/main'");
+    expect(lab.permissions).toEqual({ contents: "read" });
+    expect(lab.jobs["read-lab"]!.if).toBe("${{ github.ref == 'refs/heads/main' }}");
+  });
+
+  // INF-16043: the lab can write nothing here, so this side reads it, on a timer of its own.
+  it("starts a hand-off from the lab's reader only on news, and hands over without a lab it cannot read", () => {
+    expect(Object.keys(lab.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
+    const start = lab.jobs["read-lab"]!.steps.find((step) => step.run?.includes("gh workflow run"));
+    expect(start?.if).toBe("${{ steps.lab.outputs.news == 'true' }}");
+    const read = handoff.jobs["hand-off"]!.steps.find((step) =>
+      step.run?.includes("reproduce/lab.mjs"),
+    ) as Step & { "continue-on-error"?: boolean };
+    expect(read["continue-on-error"]).toBe(true);
   });
 
   it("posts only while the list says GitHub sends, and starts the hand-off only when something is owed", () => {
@@ -133,7 +152,7 @@ describe("the intake shadow's workflow", () => {
       }
     }
     expect(JSON.stringify(workflow).split(TOKEN)).toHaveLength(AGENT_JOBS.length + 1);
-    expect(JSON.stringify(handoff)).not.toContain("secrets.");
+    expect(JSON.stringify([handoff, lab])).not.toContain("secrets.");
   });
 
   // INF-17917: the judge names the answers that fit an issue before any draft can lead it.
@@ -165,36 +184,11 @@ describe("the intake shadow's workflow", () => {
   // The review of the shadow part: the gate's sparse checkout once left out a file its scripts
   // import, which only a run on GitHub would have shown.
   it("checks out every file each sparse job's scripts import", () => {
-    const importsOf = (file: string): string[] =>
-      [...readFileSync(file, "utf8").matchAll(/(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g)].map(
-        (m) => normalize(join(dirname(file), m[1]!)),
-      );
     for (const [id, job] of allJobs) {
-      const checkout = job.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
-      const sparse = String(checkout?.with?.["sparse-checkout"] ?? "")
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean);
-      if (!sparse.length) continue;
-      const covered = (file: string) =>
-        sparse.some((entry) => file === entry || file.startsWith(`${entry}/`));
-      const scripts = job.steps.flatMap((step) =>
-        [
-          ...(step.run ?? "").matchAll(/\bnode (scripts\/\S+\.mjs)/g),
-          ...String(step.with?.script ?? "").matchAll(/GITHUB_WORKSPACE\}\/(scripts\/\S+?\.mjs)/g),
-        ].map((m) => m[1]!),
-      );
-      expect(scripts.length, id).toBeGreaterThan(0);
-      const seen = new Set<string>();
-      const queue = [...scripts];
-      while (queue.length) {
-        const file = queue.pop()!;
-        if (seen.has(file)) continue;
-        seen.add(file);
-        expect(existsSync(file), `${id}: ${file}`).toBe(true);
-        expect(covered(file), `${id} imports ${file} outside its sparse checkout`).toBe(true);
-        queue.push(...importsOf(file));
-      }
+      const sparse = sparseCheckoutGaps(job);
+      if (!sparse) continue;
+      expect(sparse.scripts.length, id).toBeGreaterThan(0);
+      expect(sparse.gaps, id).toEqual([]);
     }
   });
 

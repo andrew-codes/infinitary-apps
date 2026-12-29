@@ -69,6 +69,20 @@ Trên một dự án Bitbucket, thủy thủ đoàn của bạn cũng có thể 
 Nếu một lần đăng nhập ngừng hoạt động, một thẻ sẽ yêu cầu bạn đăng nhập lại.
 Công việc cần đến nó sẽ chờ cho đến khi bạn đăng nhập lại.
 
+### Tổ chức chặn Infinitary {#an-organization-that-blocks-infinitary}
+
+Một tổ chức trên GitHub có thể giới hạn những ứng dụng được mở dự án riêng tư của họ, và GitHub ẩn các dự án đó với Infinitary cho đến khi tổ chức phê duyệt.
+Khi GitHub nêu tên tổ chức, **Thêm dự án** và thuyền phó của bạn cũng nêu tên đó, và tác vụ không khởi chạy được sẽ chờ trên một thẻ có tên tổ chức.
+Có hai cách để tiếp tục:
+
+- Một chủ sở hữu của tổ chức phê duyệt Infinitary trên trang GitHub mà thẻ liên kết tới.
+  Thành viên có thể gửi yêu cầu trên cùng trang đó.
+- Bạn chọn **Dùng GitHub CLI** trong **Cài đặt → Tích hợp**, trên máy tính chạy tác vụ.
+  Infinitary chỉ hỏi GitHub CLI về đăng nhập sau khi bạn chọn.
+
+Nếu tổ chức lại yêu cầu đăng nhập một lần của họ, thẻ liên kết tới trang đó trên GitHub.
+Tác vụ sẽ tự khởi chạy khi GitHub mở được dự án.
+
 ### Nhiều tài khoản trên một máy chủ mã nguồn {#several-accounts-on-one-host}
 
 Bạn có thể đăng nhập GitHub, GitLab, GitHub Enterprise hoặc Bitbucket bằng nhiều hơn một tài khoản, và mỗi dự án dùng đúng một tài khoản trong số đó cho mọi việc: clone, đẩy lên, các pull request của nó và tên mà các commit của nó mang.
@@ -116,6 +130,18 @@ Các tác vụ của nó đi cùng, và mọi tác vụ đều giữ nguyên mã
 Một dự án không còn kho lưu trữ nào sẽ rời khỏi danh sách: các tác vụ còn lại, nhãn và các tự động hóa của nó gia nhập dự án kia, và mã của nó không bao giờ được dùng lại.
 Để kết hợp hai dự án, hãy chuyển các kho lưu trữ của dự án này sang dự án kia.
 
+## Di chuyển thư mục của một dự án {#move-a-projects-folder}
+
+Một dự án có thể đi theo thư mục của nó đến vị trí mới trên máy tính nơi thuyền phó của bạn ở.
+
+1. Trước tiên, hãy tự di chuyển hoặc đổi tên thư mục.
+   Việc thay đổi trong Cài đặt không bao giờ di chuyển tệp.
+2. Mở dự án trong **Cài đặt → Dự án** và nhập vị trí mới vào **Thư mục**.
+3. Nhấn **Lưu chi tiết**.
+
+Các tác vụ đang mở sẽ đi cùng, kèm các commit và những chỉnh sửa chưa commit, và một thủy thủ đang làm dở vẫn làm tiếp.
+Hãy nhập thư mục đã di chuyển, không phải một bản sao khác của dự án: nếu thư mục không chứa công việc của một tác vụ đã bắt đầu, Infinitary sẽ nêu tên tác vụ đó và không thay đổi gì.
+
 ## Nhãn {#tags}
 
 Mỗi dự án giữ danh sách nhãn riêng, chẳng hạn bug, feature hoặc idea.
@@ -139,6 +165,12 @@ Một tác vụ chuyển sang dự án khác sẽ mất các nhãn của nó, tr
 Thủy thủ đoàn của bạn không bao giờ làm việc trực tiếp trong thư mục dự án của bạn.
 Mỗi thủy thủ làm việc trong bản sao làm việc riêng của dự án, trên nhánh riêng của mình.
 Các tệp của bạn giữ nguyên cho đến khi bạn gộp một thay đổi.
+
+Trên trang của dự án trong **Cài đặt → Dự án**, **Chạy trong** chọn nơi thủy thủ đoàn của bạn chạy các lệnh: **Bản sao làm việc**, là mặc định, hoặc một container cục bộ trên **Docker**, **Podman** hay **Apple container**.
+Trong container, lệnh truy cập được mạng cùng bản sao và thư mục riêng của tác vụ, không truy cập các tệp khác của máy tính của bạn.
+Hãy tự cài ứng dụng container và giữ nó chạy trên mỗi máy tính chạy tác vụ của dự án, nếu không các tác vụ đó sẽ không bắt đầu.
+Antigravity chạy các lệnh ngay trên máy tính, nên không nhận tác vụ trong dự án như vậy.
+Tác vụ đã bắt đầu vẫn ở nguyên chỗ khi bạn thay đổi mục này.
 
 ## Tập trung vào một dự án {#focus-on-one-project}
 
@@ -213,10 +245,12 @@ Khi một lô đã đạt kiểm tra mà nửa giờ sau vẫn chưa được g�
 Trong khi một tác vụ sửa chữa đang xử lý hoặc một bản sửa đang chờ bạn phê duyệt, bảng **Lô** chỉ hiển thị trạng thái (với **Xem bản sửa** hoặc **Mở thẻ** khi có một thẻ đang chờ bạn), và các thao tác can thiệp bằng tay vẫn nằm trong **Cài đặt → Dự án** dưới **Tự can thiệp**.
 Bảng cho biết điều đang diễn ra, như **đang sửa 14 phút** hoặc **đang chờ bạn 14 phút**, ai giữ bước tiếp theo và dòng báo cáo mới nhất của tác vụ sửa chữa, và chỉ hiện thanh kiểm tra trong khi các bước kiểm tra đang chạy.
 Dưới các thay đổi đang chờ, một dòng đếm bao nhiêu thay đổi khớp với lô tiếp theo, đang xây dựng lại, đang chờ sửa chữa, đang chờ một thay đổi khác mà nó được xây dựng trên đó (nêu theo mã của thay đổi đó) hoặc chưa kiểm tra, và nêu tên bản sửa của lô đang tạm giữ đang chờ ở đó, nên các con số cộng lại bằng số thay đổi đang chờ.
-Dòng đó cũng cho biết bao nhiêu thay đổi xung đột với nhánh mà công việc của bạn đi vào, hoặc đã thay đổi sau khi bạn phê duyệt.
+Dòng đó cũng cho biết bao nhiêu thay đổi xung đột với một thay đổi khác hoặc với nhánh mà công việc của bạn đi vào, không thể tham gia như đã phê duyệt, đang được thử, hoặc đã thay đổi sau khi bạn phê duyệt.
+Kết quả của mỗi thay đổi hiện ra ngay khi lượt thử của chính nó kết thúc, và được giữ cho đến khi lượt thử tiếp theo của nó kết thúc.
 Các con số vẫn còn sau khi khởi động lại và sau khi một lô được hợp nhất: khi đó dòng này kết thúc bằng việc đã kiểm tra cách đây bao lâu, như **đã kiểm tra 8 phút trước**, cho đến khi một lượt kiểm tra mới thay thế.
 Trong lúc các bước kiểm tra của một lô đang tạm giữ chạy lại với bản sửa của nó, dòng đó đếm các thay đổi đang chờ trên phiên bản của lượt chạy ấy, ghi **trên lượt chạy sớm**, và không yêu cầu thay đổi nào xây dựng lại cho đến khi lượt chạy đó trở thành phiên bản của lô; khi không có lượt chạy như vậy, dòng đó cho biết bao nhiêu thay đổi đang chờ lượt sửa chữa của lô.
-Thẻ chi tiết của bảng, mở từ nút trên đầu bảng hoặc từ hàng của một lô, mở ngay tại lô đó, liệt kê từng bước kiểm tra thất bại, bản sửa và các thay đổi trong lô, cùng cách từng thay đổi đang chờ vừa với lô tiếp theo, kể cả khi được kiểm tra với ảnh chụp của một lô đang tạm giữ mà không trộn công việc đang chờ vào phần sửa chữa của lô đó.
+Thẻ chi tiết của bảng, mở từ nút trên đầu bảng hoặc từ hàng của một lô, mở ngay tại lô đó, cho biết kiểm tra nào thất bại đầu tiên và bao nhiêu kiểm tra nữa sau đó, ai đang sửa và bằng bản sửa nào, cùng cách từng thay đổi đang chờ vừa với lô tiếp theo, kể cả khi được kiểm tra với ảnh chụp của một lô đang tạm giữ mà không trộn công việc đang chờ vào phần sửa chữa của lô đó.
+**Các kiểm tra** và **Thay đổi** được thu gọn bên dưới kèm số lượng, và các danh sách dài hơn chỉ hiện năm hàng cho đến khi bạn xem phần còn lại.
 
 Khi các kiểm tra của dự án bạn viết lại các tệp được sinh ra trên một lô (các tệp mà `.gitattributes` của dự án đánh dấu `linguist-generated`), một thay đổi chỉ xung đột với lô ở những tệp như vậy vẫn được đưa vào.
 Những tệp đó giữ bản của lô, lô viết lại chúng, và phần mô tả của pull request theo lô nêu tên chúng.
@@ -225,13 +259,20 @@ Những tệp đó giữ bản của lô, lô viết lại chúng, và phần m�
 Tuỳ chọn này bật trong dự án mới.
 Khi có đề nghị gộp, mô hình quyết định đối chiếu thẻ và danh sách tệp đã đổi với các chỉ dẫn thường trực của bạn, không đọc nội dung thay đổi.
 Nó cũng đọc hình vẽ rủi ro của thẻ, nên một chỉ dẫn có thể nêu các điểm trong đó, chẳng hạn “gộp mà không hỏi một thay đổi được chấm thấp ở mọi khía cạnh” hoặc “hỏi tôi trước về bất kỳ thay đổi nào bị chấm cao ở Hoàn tác”; một điểm mà thủy thủ bỏ trống không bao giờ được tính là thấp.
-Nếu một chỉ dẫn cho phép thay đổi này, ứng dụng gộp phiên bản được đề nghị và cho biết đã làm theo chỉ dẫn nào.
-Nếu bạn muốn tự quyết định, thẻ sẽ chờ bạn nhấn.
+Trước hết, mô hình đọc xem chính mỗi chỉ dẫn nói gì về việc gộp, nên một chỉ dẫn về cách làm việc, chẳng hạn thứ tự ảnh chụp màn hình, không cho phép lần gộp nào.
+Nếu một chỉ dẫn cho phép gộp thay đổi mà không cần bạn bao gồm thay đổi này, ứng dụng gộp phiên bản được đề nghị và cho biết đã làm theo chỉ dẫn nào.
+Nếu các chỉ dẫn của bạn bảo hỏi bạn, hoặc cấm ứng dụng gộp thay đổi này, việc gộp chờ bạn nhấn.
+Một chỉ dẫn cấm một số lần gộp, chẳng hạn “đừng bao giờ tự gộp thay đổi về thanh toán”, cũng giữ chúng lại trong dự án tự gộp, và ở đó một thay đổi cũng chờ bạn khi mô hình quyết định không thể biết chỉ dẫn đó có bao gồm nó hay không.
 Khi một bản sửa thay đổi phần việc bạn đã phê duyệt, chẳng hạn bản sửa của một lô bị dừng được dựng lại trên phần việc mới hơn, thẻ gộp mới của nó cũng được đối chiếu với các chỉ dẫn của bạn theo cách đó, nên bản sửa mà chỉ dẫn áp dụng sẽ được gộp mà không cần bạn nhấn.
 Nếu không có chỉ dẫn nào quyết định, cài đặt của dự án được áp dụng.
-Thuyền phó cũng có thể đặt một tác vụ tự gộp ngay khi bắt đầu, khi một chỉ dẫn của bạn nêu loại việc đó, chẳng hạn bản sửa của một lô bị dừng; thẻ gộp của nó vẫn chờ bạn nhấn khi chỉ dẫn đó bảo hỏi về thay đổi này, các điểm rủi ro của nó không đáp ứng chỉ dẫn đó, hoặc mô hình quyết định chưa đọc rõ chỉ dẫn đó; khi thẻ đã hiện, việc thay đổi chỉ dẫn đó sau này không dừng việc gộp.
+Thuyền phó cũng có thể đặt một tác vụ tự gộp ngay khi bắt đầu, khi một chỉ dẫn của bạn nêu loại việc đó, chẳng hạn bản sửa của một lô bị dừng; thẻ gộp của nó vẫn chờ bạn nhấn khi chỉ dẫn đó không nói rằng thay đổi được gộp mà không cần bạn hoặc bảo hỏi về thay đổi này, các điểm rủi ro của nó không đáp ứng chỉ dẫn đó, mô hình quyết định chưa đọc rõ chỉ dẫn đó, hoặc một chỉ dẫn khác cấm lần gộp này; khi thẻ đã hiện, việc thay đổi chỉ dẫn đó sau này không dừng việc gộp, nhưng một chỉ dẫn mới cấm việc gộp thì có.
 Khi bạn thêm hoặc đổi một chỉ dẫn trong lúc một lần gộp do chỉ dẫn của bạn chấp thuận vẫn đang chờ, mô hình quyết định đọc lại đúng phiên bản đó: việc gộp tiếp tục nếu vẫn có chỉ dẫn cho phép, nếu không thì chờ bạn, và tác vụ cho biết chỉ dẫn nào đã thay đổi.
 Tắt nó đi, và công việc vượt qua các kiểm tra có thể được gộp mà không hỏi bạn.
+
+**Hiện ghi chú khi công việc tự động gộp** được bật cho mọi dự án.
+Khi bật, công việc gộp mà không cần bạn nhấp để lại cho bạn ghi chú về những gì đã thay đổi.
+Khi tắt, công việc đó không để lại ghi chú nào: lần gộp hiện trong **Hoạt động**, và hồ sơ của tác vụ giữ ghi chú đó.
+Việc bị lỗi hoặc cần đến bạn vẫn đến dưới dạng thẻ, và ghi chú mà thủy thủ nói bạn phải đọc cũng vậy.
 
 **Gộp cần được rà soát** tự bật khi các quy tắc của dự án, hoặc pull request đầu tiên của dự án, cho thấy việc gộp phải chờ một người rà soát, và bạn có thể tự bật hoặc tắt nó.
 Khi tùy chọn này bật, mỗi pull request được mở dưới dạng bản nháp, và **Gửi đi rà soát** trên thẻ gộp của nó đánh dấu pull request là sẵn sàng để rà soát.

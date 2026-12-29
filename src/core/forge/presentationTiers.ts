@@ -138,7 +138,10 @@ export function tieredPresentationMarkdown(
     `## ${TIERED_STORY_HEADINGS[2]}`,
     ...at("before-after", {
       content: [
-        `**Before:** ${story.before.map(md).join(" ")}\n\n**After:** ${story.after.map(md).join(" ")}`,
+        // A short story's Before and After repeat Why and What changed (`brief`).
+        story.brief
+          ? ""
+          : `**Before:** ${story.before.map(md).join(" ")}\n\n**After:** ${story.after.map(md).join(" ")}`,
         !native && story.views.length ? CARD_ONLY_MEDIA_WORDS : "",
         views,
         story.noPicture ? md(story.noPicture) : "",
@@ -170,6 +173,38 @@ export function tieredPresentationMarkdown(
     .join("\n\n");
 }
 
+const LINE = "1px solid var(--line-1)";
+// The frame stylesheet's New tag, as words in the header rather than over a corner.
+const NEW_TAG =
+  '<span style="display:inline-block;padding:1px var(--space-1);font-family:var(--font-mono);font-size:var(--text-xs);font-weight:400;color:var(--fg-1);background:var(--accent-dim);border:1px solid var(--accent);border-radius:var(--radius-s)">New</span>';
+
+/** A changed view's header cells in `storyViewTable`. */
+export const STORY_CHANGED_HEAD = `<th scope="col">Before</th><th scope="col" style="border-inline-start:${LINE}">After</th>`;
+/** A new view's header cell in `storyViewTable`. */
+export const storyNewHead = (columns: number) =>
+  `<th scope="colgroup" colspan="${columns}">${NEW_TAG}</th>`;
+
+/**
+ * A view of a story on a card (INF-706, approved table): one boxed table per
+ * view, its caption above, Before and After only in the header, and the
+ * matching pictures in a row. `head` and each cell are the caller's own
+ * escaped markup.
+ */
+export function storyViewTable(head: string, rows: string[][], compare = false): string {
+  const cell = (markup: string, column: number, last: boolean) =>
+    `<td style="vertical-align:top${column ? `;border-inline-start:${LINE}` : ""}${last ? ";border-bottom:0" : ""}">${markup}</td>`;
+  const body = rows
+    .map(
+      (row, index) =>
+        `<tr>${row.map((markup, column) => cell(markup, column, index === rows.length - 1)).join("")}</tr>`,
+    )
+    .join("");
+  // A changed view of still pictures alone is marked for the bridge, which
+  // draws each row's pair as one picture split by a line (INF-16998's
+  // approved plan); a recording's poster is never part of one.
+  return `<table${compare ? " data-inf-compare" : ""} style="table-layout:fixed;border-collapse:separate;border-spacing:0;border:${LINE};border-radius:var(--radius-m);overflow:hidden"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
 /**
  * The glance shares every fact and file with the public record, not its risk
  * table. `mapPart` is the map part a map view draws in live; without it the
@@ -197,30 +232,16 @@ export function tieredPresentationCardBody(
       : "";
     return `<figure${demo} style="margin:0"><img src="${assetUrl(entry.poster ?? entry.asset)}" alt="${html(entry.alt)}" width="${poster.width}" height="${poster.height}"></figure>`;
   };
-  // INF-706 (approved table): one boxed table per view, its caption above,
-  // Before and After only in the header, and the matching pictures in a row.
-  const LINE = "1px solid var(--line-1)";
-  // The frame stylesheet's New tag, as words in the header rather than over a corner.
-  const NEW_TAG =
-    '<span style="display:inline-block;padding:1px var(--space-1);font-family:var(--font-mono);font-size:var(--text-xs);font-weight:400;color:var(--fg-1);background:var(--accent-dim);border:1px solid var(--accent);border-radius:var(--radius-s)">New</span>';
   const table = (
     head: string,
     rows: (RetainedPresentationMedia | undefined)[][],
     compare = false,
-  ) => {
-    const cell = (entry: RetainedPresentationMedia | undefined, column: number, last: boolean) =>
-      `<td style="vertical-align:top${column ? `;border-inline-start:${LINE}` : ""}${last ? ";border-bottom:0" : ""}">${entry ? media(entry) : ""}</td>`;
-    const body = rows
-      .map(
-        (row, index) =>
-          `<tr>${row.map((entry, column) => cell(entry, column, index === rows.length - 1)).join("")}</tr>`,
-      )
-      .join("");
-    // A changed view of still pictures alone is marked for the bridge, which
-    // draws each row's pair as one picture split by a line (INF-16998's
-    // approved plan); a recording's poster is never part of one.
-    return `<table${compare ? " data-inf-compare" : ""} style="table-layout:fixed;border-collapse:separate;border-spacing:0;border:${LINE};border-radius:var(--radius-m);overflow:hidden"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
-  };
+  ) =>
+    storyViewTable(
+      head,
+      rows.map((row) => row.map((entry) => (entry ? media(entry) : ""))),
+      compare,
+    );
   const views = story.views
     .map((view) => {
       if (view.map !== undefined) {
@@ -234,13 +255,13 @@ export function tieredPresentationCardBody(
         const rows = Array.from({ length: Math.ceil(view.after.length / columns) }, (_, index) =>
           view.after.slice(index * columns, index * columns + columns),
         );
-        return `<section><p>${html(view.caption)}</p>${table(`<th scope="colgroup" colspan="${columns}">${NEW_TAG}</th>`, rows)}</section>`;
+        return `<section><p>${html(view.caption)}</p>${table(storyNewHead(columns), rows)}</section>`;
       }
       const rows = Array.from(
         { length: Math.max(view.before.length, view.after.length) },
         (_, index) => [view.before[index], view.after[index]],
       );
-      return `<section><p>${html(view.caption)}</p>${table(`<th scope="col">Before</th><th scope="col" style="border-inline-start:${LINE}">After</th>`, rows, picturesOnly(story, view))}</section>`;
+      return `<section><p>${html(view.caption)}</p>${table(STORY_CHANGED_HEAD, rows, picturesOnly(story, view))}</section>`;
     })
     .join("\n");
   const fold = (title: string, lines: string[]) =>
@@ -261,8 +282,12 @@ export function tieredPresentationCardBody(
     `<h3>${TIERED_STORY_HEADINGS[2]}</h3>`,
     ...at("before-after", {
       content: [
-        `<p><strong>Before:</strong> ${story.before.map(html).join(" ")}</p>`,
-        `<p><strong>After:</strong> ${story.after.map(html).join(" ")}</p>`,
+        ...(story.brief
+          ? []
+          : [
+              `<p><strong>Before:</strong> ${story.before.map(html).join(" ")}</p>`,
+              `<p><strong>After:</strong> ${story.after.map(html).join(" ")}</p>`,
+            ]),
         views,
         story.noPicture ? `<p data-inf-no-picture>${html(story.noPicture)}</p>` : "",
       ]

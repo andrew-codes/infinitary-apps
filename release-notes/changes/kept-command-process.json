@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "kept-command-process",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Fewer short freezes while the crew works",
+      "body": "Each time a crewmate used one of its own commands, such as reading a page in its browser or reporting progress, the window could stop for a moment as the command's helper closed, up to a quarter of a second on a busy computer. One helper now stays open for all of them, and a crewmate's commands answer sooner too.",
+      "noPicture": "Nothing on screen looks different; the window just stops less often.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

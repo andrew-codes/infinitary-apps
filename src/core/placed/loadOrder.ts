@@ -1,15 +1,43 @@
-import type { LoadDemand } from "@shared/load";
-
-/** A waiting run as the line ranks it: its task's priority and holding, and its saved place. */
-export type InLine = { priority: number; holding: number; index: number };
+import { type LoadDemand, NORMAL_PRIORITY } from "@shared/load";
 
 /**
- * The order waiting runs may start in: most urgent first, then the run whose
+ * Where a task's runs stand in the line. `rebuild` is set only where the rebuild
+ * moves the task, so the words and the journal never name it for an urgent one.
+ */
+export type LineLevel = { priority: number; rebuild: boolean; rank: number };
+
+/**
+ * After urgent (0) and before high (1), whatever the task's own priority: the
+ * place of an approved change's owed rebuild (docs/heavy-runs.md, "Capacity and pressure").
+ */
+const REBUILD_RANK = 0.5;
+
+export function lineLevel(priority: number, rebuildOwed: boolean): LineLevel {
+  const rebuild = rebuildOwed && priority > REBUILD_RANK;
+  return { priority, rebuild, rank: rebuild ? REBUILD_RANK : priority };
+}
+
+/** A level as a run's facts and the journal carry it: nothing for a normal task. */
+export function levelFacts({ priority, rebuild }: LineLevel): {
+  priority?: number;
+  rebuild?: true;
+} {
+  return {
+    ...(priority === NORMAL_PRIORITY ? {} : { priority }),
+    ...(rebuild ? { rebuild: true as const } : {}),
+  };
+}
+
+/** A waiting run as the line ranks it: its task's rank (`LineLevel`) and holding, and its saved place. */
+export type InLine = { rank: number; holding: number; index: number };
+
+/**
+ * The order waiting runs may start in: lowest rank first, then the run whose
  * task holds the least memory (`taskHoldings`; INF-11418, the captain's "Least-held
  * first"), then their saved order, which is the order they joined.
  */
 export function compareInLine(a: InLine, b: InLine): number {
-  return a.priority - b.priority || a.holding - b.holding || a.index - b.index;
+  return a.rank - b.rank || a.holding - b.holding || a.index - b.index;
 }
 
 /**

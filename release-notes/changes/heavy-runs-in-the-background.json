@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "heavy-runs-in-the-background",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "Messages reach a crewmate while its heavy run waits or runs",
+      "body": "With System resource scheduler on, a crewmate's heavy run, such as a build or a test suite, can wait a long time for its turn. On Claude, a crewmate often sat inside that command, so your message waited until the run ended. Crewmates on Claude and OpenAI are now told to start heavy runs in the background, so they can read your message meanwhile and pick up again when the run ends. Crewmates on Antigravity work as before.",
+      "noPicture": "Nothing on screen changes; the difference is when a crewmate reads your message.",
+      "noDocsSite": "The docs site does not describe how a crewmate starts its heavy runs, and there is nothing to set.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

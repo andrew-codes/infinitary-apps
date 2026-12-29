@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "wait-for-late-test-run",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "A pull request waits for its tests to start before it reads as passed",
+      "body": "On GitHub, a pull request no longer reads as passed, or merges on its own, before its usual tests have started, or while a check its base branch requires has not reported. Before, a quick status from another service could pass first, and the merge could go out before any test ran. If a pull request skips any workflow that the project's latest other pull request ran, tests or not, it now waits up to ten minutes before it reads as passed.",
+      "noPicture": "The checks line keeps its layout and words; it only reads running or required for longer.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

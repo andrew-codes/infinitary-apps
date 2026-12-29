@@ -722,6 +722,7 @@ describe.skipIf(!windows)("a heavy run on Windows through its command", () => {
           return rows ?? [];
         };
         const rows = await sample();
+        await line.written();
         const [held] = JSON.parse(readFileSync(stateFile, "utf8")) as Array<{
           pid: number;
           admitted?: number;
@@ -817,6 +818,7 @@ describe.skipIf(!windows)("a heavy run on Windows through its command", () => {
         .catch((error: unknown) => {
           throw new Error(`the run never waited; it said: ${errors}`, { cause: error });
         });
+      await line.written();
       const [held] = JSON.parse(readFileSync(stateFile, "utf8")) as Array<{
         pid: number;
         caller?: { pid: number };

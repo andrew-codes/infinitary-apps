@@ -27,6 +27,8 @@ export type GitHttpHost = {
    * with the rest of the path and the query kept.
    */
   redirects: Map<string, string>;
+  /** The repositories it answers 404 for, as GitHub hides one the sign-in may not open; none until set. */
+  hides: (hidden: (pathname: string, authorization: string | undefined) => boolean) => void;
   close: () => Promise<void>;
 };
 
@@ -64,6 +66,7 @@ export async function startGitHttpHost(
   const seen: Exchange[] = [];
   const lfsObjects = new Map<string, Buffer>();
   const redirects = new Map<string, string>();
+  let hidden: Parameters<GitHttpHost["hides"]>[0] = () => false;
   const server: Server = createServer(async (req, res) => {
     const body = await readAll(req);
     const record = (status: number, replyHeaders: Record<string, string>, reply: Buffer) => {
@@ -89,6 +92,10 @@ export async function startGitHttpHost(
       }
     if (!signedIn(req.headers.authorization)) {
       record(401, { "www-authenticate": 'Basic realm="GitHub"' }, Buffer.alloc(0));
+      return;
+    }
+    if (hidden(url.pathname, req.headers.authorization)) {
+      record(404, { "content-type": "text/plain" }, Buffer.from("Repository not found.\n"));
       return;
     }
     if (url.pathname.endsWith("/info/lfs/objects/batch")) {
@@ -194,6 +201,9 @@ export async function startGitHttpHost(
     redirects,
     setRoot: (next) => {
       root = next;
+    },
+    hides: (next) => {
+      hidden = next;
     },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };

@@ -87,8 +87,10 @@ minimumReleaseAge: 0
 #   test's or hook's limit, and an expect.poll or vi.waitFor window, read the
 #   load clock tests/helpers/budgets.ts starts in each worker and end by their
 #   wall cap; a graded run (INFINITARY_PERF_BUDGETS=1, on a quiet host) keeps
-#   the wall clock (INF-1083; docs/test-cohorts.md, "Budgets"). Re-make them
-#   on an upgrade.
+#   the wall clock (INF-1083; docs/test-cohorts.md, "Budgets"). The runner also
+#   keeps what each passing test used of its limit on that clock
+#   (docs/testing/near-limit-tests.md). Re-make them on an upgrade;
+#   tests/wait-window.test.ts fails while either is missing.
 # - electron-vite: its CommonJS shim goes after a main chunk's last real
 #   import, found by parsing the chunk, never inside a string or comment that
 #   reads like an import (electron-vite 6.0.0-beta.4, docs/architecture.md

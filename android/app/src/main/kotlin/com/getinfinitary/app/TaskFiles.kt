@@ -160,7 +160,7 @@ private fun SoundRow(session: PhoneSession, soundKey: String, clip: PhoneTaskFil
             PhoneButton(PhoneMessages.`taskFilesListen`(), tag = "task-files-listen") {
                 CardSound.play(context, soundKey, PhoneJson.obj(
                     "src" to JsonPrimitive(clip.src), "caption" to JsonPrimitive(clip.caption), "durationMs" to JsonPrimitive(clip.durationMs),
-                ), CardBody.assets(context, session))
+                ), CardBody.assets(context, session)) { session.call.on }
             }
         }
         val playing = CardSound.clip

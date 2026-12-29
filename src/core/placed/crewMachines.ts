@@ -4,7 +4,7 @@ import type { LeftoversReport } from "@shared/leftoverPrograms";
 import type { BrowserRuleValues } from "@shared/managedPolicy";
 import type { ComputerSignIns, signInPlace } from "@shared/signIns";
 import type { placedTaskFolders, WorkingCopyBase, WorkOrderResponse } from "@shared/work";
-import type { CheckedOut, Unpushed } from "@shared/workCopies";
+import type { CheckedOut, OwnEarlierAt, Unpushed } from "@shared/workCopies";
 import { type ContractChangeName, contractChange } from "../connection/contractChanges";
 import type { JobExit } from "../jobs/jobManager";
 import type { SaveThere } from "../orchestrator/crewUpdates";
@@ -107,9 +107,12 @@ export type PlacedHost = {
   /**
    * These tasks' computer is in reach and caught up: their lanes go on, a
    * waiting start may start, and a move to or off it that waited goes on.
-   * The list is empty when only such a move waited.
+   * The list is empty when only such a move waited, or when every task went
+   * ahead: with `ahead`, the computer's other tasks still catch up and only
+   * these lanes go on, since the look at waiting starts and moves reads every
+   * open task and is done once, at the call that follows.
    */
-  caughtUp(taskIds: readonly string[]): void;
+  caughtUp(taskIds: readonly string[], ahead?: boolean): void;
   /**
    * The task's conversation opened here, or its reopen there at a turn's
    * end settled: what waited on its lane for that open goes now, once its
@@ -133,15 +136,17 @@ export type PlacedHost = {
    */
   toolsNow?(taskId: string): readonly string[] | undefined;
   /**
-   * How the task's conversation names the app's tools, which the home's
-   * answers to its tool calls there speak in (docs/axi-commands.md, "The switch").
-   */
-  appToolWordsOf?(taskId: string): import("../axi/appToolWords").AppToolWordsMode;
-  /**
    * What a bare task command shows of its task (`task-command-facts.md`),
    * read from the record as for a crewmate of this Mac (`CrewToolHooks.appCommandHome`).
    */
   taskCommandFacts?(taskId: string, command: string): Record<string, unknown>;
+  /** The review verdict the task's crewmate knew at its newest report (`TaskRuntime.explicitHeard`). */
+  reportHeard?(taskId: string): number | undefined;
+  /**
+   * A report kept before this Mac restarted was taken again: it keeps the verdict its crewmate
+   * knew when it made it, never the one it knows at the replay (docs/report-sort.md).
+   */
+  reportReplayed?(taskId: string, heard: number | undefined): void;
   /**
    * The model a conversation that opens on `machine` again - after that
    * computer restarted, or a turn ended that an open found running there -
@@ -396,6 +401,8 @@ export type CrewMachines = {
     since?: string,
     /** Approved versions the change may be built on, for the line count alone (`findsReplays`). */
     countFrom?: readonly ApprovedVersion[],
+    /** Batch versions' own earlier versions of the change, for the line count alone. */
+    ownEarlier?: readonly OwnEarlierAt[],
   ): Promise<WorkOrderResponse<"inf:working-copy:revision">>;
   /**
    * Whether the computer finds approved versions a rebase replayed under a
@@ -687,7 +694,11 @@ export type PlacedBrowserSink = {
     fact: InvokeRequest<"inf:work:browser">[0]["fact"],
     unstarted?: true,
   ) => void;
-  heardFrame: (task: string, frame: InvokeRequest<"inf:work:browser-frame">[0]["frame"]) => void;
+  heardFrame: (
+    task: string,
+    frame: InvokeRequest<"inf:work:browser-frame">[0]["frame"],
+    paced?: true,
+  ) => void;
   heardEvent: (
     deviceId: string,
     task: string,

@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batched-rebuild-test-first-copy",
+      "reason": "Test only: the batched rebuild test waits for the first copy of the task's branch before it commits, so its outcome no longer depends on timing; the app does not change."
+    }
+  ]
+}

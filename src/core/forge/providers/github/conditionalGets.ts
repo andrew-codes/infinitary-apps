@@ -108,12 +108,21 @@ function keyOf(input: RequestInfo | URL, init?: RequestInit): string | undefined
   ].join(" ");
 }
 
+const replayed = new WeakSet<Response>();
+
+/** Whether the answer is a kept one a 304 let the store replay, which GitHub does not count. */
+export function isReplayed(response: Response): boolean {
+  return replayed.has(response);
+}
+
 function replay(earlier: Kept, fresh: Response): Response {
   const headers = new Headers(earlier.headers);
   for (const [name, value] of fresh.headers) {
     if (!BODY_FRAMING.has(name)) headers.set(name, value);
   }
-  return new Response(earlier.body, { status: 200, statusText: "OK", headers });
+  const answer = new Response(earlier.body, { status: 200, statusText: "OK", headers });
+  replayed.add(answer);
+  return answer;
 }
 
 async function boundedText(response: Response): Promise<string | undefined> {

@@ -14,6 +14,10 @@ The build needs JDK 17 or later, an Android SDK named by `ANDROID_HOME`, and Go 
 - It compiles against API 37.2, because the Compose release in its bill of materials and `androidx.core` refuse an older one.
 - Kotlin, the Android Gradle plugin and Compose's bill of materials (which picks Material 3) are pinned together; a newer Compose release can raise the compile level again.
 
+A fresh clone holds none of the generated files Gradle reads,
+so run `pnpm install` at the repository's root first,
+which writes them ("Generated files"),
+and `node scripts/phone-files.ts` again after changing what they are written from.
 From `android/`, `./gradlew :kit:build :app:assembleDebug` builds both modules and `./gradlew :app:testDebugUnitTest` runs the app's tests in Robolectric on the JVM, with no device or emulator.
 The same run draws each screen's pictures into `android/app/build/outputs/roborazzi/`, since `android/gradle.properties` turns Roborazzi's recording on; no picture is compared with a kept one.
 `PhoneScreensTest` covers joining and the workspace, `PhoneHomeCardScreensTest` covers the Home card stage, and `PhoneSettingsScreensTest` covers Settings and its computer and appearance pages.
@@ -37,7 +41,7 @@ The Android check restores main's build of the library or makes its own (`.githu
 ## Generated files
 
 The same generators that write the iPhone app's files write the Android app's beside them, from the same sources, so the two phones never keep a second copy of the contract, the words or the theme.
-Each generator's `--check`, which `pnpm check` runs, refuses an Android file out of step with its source, and a merge batch regenerates them as it does the iPhone's (`scripts/batch-regenerate.ts`); `.gitattributes` marks each one generated.
+Git holds none of them: `pnpm install` writes them, and so does every job that runs Gradle (`docs/testing/phone-files.md`); `.gitattributes` marks each one generated.
 `scripts/phone-android.ts` names where each lands and how the generators write Kotlin.
 
 - `scripts/generate-phone-contract.ts` writes `PhoneContract.generated.kt` in the kit, the Kotlin twin of the Swift contract: its constants, request and change names, limits, addresses, SSH commands and the words its facts are told in.
@@ -45,9 +49,10 @@ Each generator's `--check`, which `pnpm check` runs, refuses an Android file out
 - `scripts/generate-messages.ts` writes each catalog language's `strings.xml`, `res/xml/locales_config.xml`, the kit's `PhoneMessages.generated.kt` and its fills table ("Words").
 - `scripts/generate-phone-theme.ts` writes the app's `PhoneTheme.generated.kt` and `PhoneGlanceColors.generated.kt`, the kit's `PhoneColorThemes.generated.kt`, and `launch_background` in `res/values/colors.xml` and `res/values-night/colors.xml`, which Android draws before any Kotlin runs.
   The app's theme, `Theme.Infinitary` in `res/values/themes.xml`, gives it to the launch window and, from Android 12, to the splash screen behind the icon, in the phone's own appearance, with bar icons that read on it (`launch_light_bars`); `LaunchWindowTest` reads the theme from the installed package in each appearance.
-- `scripts/generate-phone-cards.ts` writes the card and panel hosts into `android/app/src/main/assets/cards/` with the card fonts.
+- `scripts/generate-phone-cards.ts` writes the card and panel hosts and the card catalog file both read their words from into `android/app/src/main/assets/cards/` with the card fonts.
 - `scripts/generate-phone-settings.ts` writes the Settings words bundle, `assets/SettingsWords.generated.js`.
 - `scripts/generate-phone-scene.ts` and `scripts/generate-phone-conversation.ts` write the scene's data into the app's assets and the shared fixtures into the kit's and the app's test resources.
+- `scripts/generate-phone-call-turns.ts` writes the turns of a call and how the window draws them, once, into the iPhone kit's fixtures, which this kit's tests read too.
 
 The web bundles are built for Chromium 120 (`ANDROID_WEBVIEW_TARGET`), the System WebView a phone has after missing two years of updates.
 Where that build matches the iPhone's Safari 18 one byte for byte, git keeps it once.
@@ -81,6 +86,13 @@ Every message reaches Android as a string resource, compiled and checked by Andr
   and a line that joins it to written words keeps the app's direction and sets the written words apart,
   with `PhoneWords.led` where a key or a name leads them,
   as a Tasks row does its key and title.
+  A row written words lead and the app's own words follow,
+  such as a file's name and how much of it arrived,
+  is joined with `PhoneWords.row`,
+  the iPhone's form:
+  once any part holds a right-to-left letter the row is led by a right-to-left mark and each part set apart,
+  so its parts stand in the language's order;
+  a row all in Latin letters stays as it is.
   A line that read left to right around the app's Arabic would lose its order where it wraps, on Android before 16.
   `WrittenWordsOwnDirectionTest` reads them as drawn on Home, a card's face and back, the conversation, Tasks, a task's record and Activity, in English and Arabic.
 - Each message is a function on `PhoneMessages`, such as `` PhoneMessages.`fileCancel`(`name` = name) ``, backquoted because some blanks are Kotlin keywords.
@@ -102,6 +114,24 @@ The shrunk `ReleaseBuildCheck` then words every saved fact of `PhoneWords.genera
 A Play build that could not find its fills table refused every such board and showed no line saved with a fact (#1955); this check fails on that build.
 It is not AGP's own R8 run of the app, which also adds the rules libraries ship and those AGP writes for the app's activities and services; the release launch check runs that.
 
+## The Android 10 call check
+
+The kit compiles against the JDK, which has calls Android gained in later versions, and Android lint's `NewApi` check reads only the app module.
+Such a call builds and passes every JVM test,
+and on an older Android it closes the app with a `NoSuchMethodError`:
+`ByteArrayOutputStream.toString(Charset)`,
+which Android has from API 33,
+closed the app on Android 10 through 12L as it read a join link.
+So `:kit:animalsnifferMain`,
+part of `:kit:check` and so of the Android check's `:kit:build`,
+reads the kit's compiled classes with no Android SDK and fails on each call API 29 lacks,
+naming its file,
+line and signature.
+It compares them with `gummy-bears-api-29`, the calls of Android 10 and those D8 rewrites for it, which follows the app's `minSdk` in `android/app/build.gradle.kts`.
+It reads neither the app module's own classes nor the libraries the kit brings.
+
+Take the older form of the call: `toString(Charsets.UTF_8.name())`, not `toString(Charsets.UTF_8)`.
+
 ## The release launch check
 
 `android-release-launch.yml` installs a release bundle on an emulator and holds that the app keeps running, since a library's own rules can keep a class R8 then strips the constructor of.
@@ -110,8 +140,25 @@ Build 15 died at its start that way: glance-appwidget brings WorkManager 2.7.1 a
 The jar carries the Kotlin library and aapt2 that bundletool's Maven artifact leaves out, and needs no Gradle in the job.
 The app then starts, and the check presses Look around a sample, Home, the card pager's next card and Tasks by the tags the app publishes as resource names, waiting for each to show; the first screen draws before Home, the cards, Tasks and the sample's data are read.
 It then asks WorkManager for its diagnostics (`androidx.work.diagnostics.REQUEST_DIAGNOSTICS`), which runs one one-time work in the app's process, the way the widget's work runs.
-At least 30 seconds after the start it fails when the app's process died or was replaced, a step never showed, the crash buffer holds anything, an ANR names the app, or WorkManager gave no success for that work.
+At least 30 seconds after the start it fails when the app's process died or was replaced,
+a step never showed,
+the crash buffer holds anything but uiautomator's own crash,
+an ANR names the app,
+or WorkManager gave no success for that work.
+The check reads each window with `uiautomator dump`,
+and a run that has written its window can crash as it shuts down,
+when an accessibility event reaches the connection it just closed (`FATAL EXCEPTION: UiAutomation`,
+`Bad file descriptor`).
+It leaves out a crash of uiautomator only when the device log shows that same process starting uiautomator and the crash names no other process,
+and prints it when it passes;
+every other crash fails it,
+the app's web view's included.
 Its artifact keeps the screen and window after each step, the reading it judged and the device's log.
+
+The same check caught a second kind of break, which no debug build shows.
+R8 gave two values of `CardPage` that were both still needed one register, so Android refused the class with a `VerifyError` as the app started.
+Which version of so large a method R8 gets wrong cannot be told from its source or its size: one with more registers started.
+Its self-contained parts are composables of their own in `CardPageParts.kt`, which leaves R8 fewer values to place, so a new part that needs little of the page's state goes there.
 
 The Android check runs it wherever it runs the journeys, on a bundle it builds unsigned (`android.yml`, the `release-launch` job).
 A release runs it again on the signed bundle the bundle job keeps, in a job with no key or Play credential, and the upload to Play's internal track waits for it (`android-release.yml`; `docs/android.md`, "Releases on Google Play").
@@ -122,7 +169,13 @@ A release runs it again on the signed bundle the bundle job keeps, in a job with
 Each journey joins a disposable test home, so it needs a computer: `node scripts/phone-test-home.ts <output-json-outside-the-project>` starts one (`docs/ios.md`, "Disposable verification"), its control address answers `link` with an `infinitary://join` link, and `adb reverse` gives the emulator that link's port and the control address's port at 127.0.0.1.
 The journeys read both as instrumentation arguments, `joinLink` and `control`, and skip themselves without them.
 A link joins once and `revised-scroll-card` raises its cards once, so each Gradle run takes a fresh test home and a fresh link.
-It also starts with the app uninstalled (`adb uninstall com.getinfinitary.app`): an app still joined to an earlier test home opens that home out of reach without asking to join, so the first join of a run fails unless the app asks:
+The run's first round opens the link and accepts the app's question,
+waiting up to 30 seconds for it;
+every later round starts the app instead,
+since a joined app answers the link again by asking to add another computer,
+which the used key refuses.
+Each round waits for Home and answers the card alert ask with Not now, which a joined app with Play services shows as the join lands or seconds later, until answered.
+It also starts with the app uninstalled (`adb uninstall com.getinfinitary.app`), so the journeys time an app joined to this test home alone:
 
 ```sh
 ./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest \
@@ -135,6 +188,13 @@ It also starts with the app uninstalled (`adb uninstall com.getinfinitary.app`):
   It starts the app cold each pass: an app process already running when the trace starts records those sections only some of the time.
 - `cardSwipe` raises three cards through `revised-scroll-card` and flings the card row, tagged `card-row`, with `FrameTimingMetric`.
 - `tasksScroll` seeds 24 crewmates through `scene-drift-card`, answers its card, opens Tasks and flings its list, tagged `tasks-list`, with `FrameTimingMetric`.
+- `cardArrives` fills Home with 46 open cards,
+  0.93 MB,
+  through the test home's `full-list` control (`tests/helpers/phoneFullList.ts`) and has a new card arrive while Home is still,
+  and `choiceSent` throws the shown card toward its main choice on the same list and waits until the computer has the choice.
+- `cardSwiped` throws the shown card on that list and measures from the touch until the card after the next is prepared,
+  and `cardArrivesMidSwipe` does the same with a new card arriving while the finger holds the card.
+  These four read the longest `Choreographer#doFrame` section, the UI thread's work in one frame, with `TraceSectionMetric` beside `FrameTimingMetric` (`docs/android/ui-thread.md`).
 
 Macrobenchmark refuses emulators unless told otherwise, so the module passes `androidx.benchmark.suppressErrors=EMULATOR`.
 

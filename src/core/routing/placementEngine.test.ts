@@ -108,6 +108,29 @@ describe("evaluatePlacement on a Mac in ordinary use", () => {
     expect(decision.status).toBe("chosen");
     expect(decision.chosen?.computerId).toBeNull();
   });
+
+  // INF-18976's goal: "It works on the home and every computer that runs work, each reporting its
+  // runtimes as typed facts", and "A missing runtime refuses the start".
+  it("starts a task in a container only where its runtime is ready", () => {
+    const at = (state: "available" | "unavailable") => ({
+      ...thisMac,
+      tools: { ...thisMac.tools, "container-runtime.podman": state },
+    });
+    const decide = (candidate: typeof thisMac) =>
+      evaluatePlacement({
+        requirements: resolvePlacementRequirements({
+          home: { system: "macos", chip: "arm64" },
+          workingCopy: true,
+          runsIn: "podman",
+        }),
+        candidates: [candidate],
+        reservations: [],
+      }).status;
+    expect(decide(at("available"))).toBe("chosen");
+    expect(decide(at("unavailable"))).not.toBe("chosen");
+    // An older computer says nothing of a runtime.
+    expect(decide(thisMac)).not.toBe("chosen");
+  });
 });
 
 /**
@@ -1117,6 +1140,22 @@ describe("signInHold when no computer took the task", () => {
           : thisMac.resources,
     });
     expect(hold([signedOut, busyMini])).toBeUndefined();
+  });
+
+  // Outside issue #1731: signed in, and the project's organization stops the sign-in.
+  it("waits on the organization that stops this computer's sign-in", () => {
+    const block = {
+      kind: "not-approved",
+      host: "github.com",
+      organization: "acme",
+      page: "https://github.com/settings/connections/applications/Ov23li7sdJT3pjNDf3E7",
+    } as const;
+    const { projectSignIn: _, ...signedIn } = signedOut;
+    expect(hold([{ ...signedIn, projectBlock: block }])).toEqual({
+      computerId: null,
+      host: "github.com",
+      block,
+    });
   });
 
   it("waits on no sign-in when the project answered unknown, as a slow host does", () => {

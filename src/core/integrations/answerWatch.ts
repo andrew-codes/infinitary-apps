@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
-import type {
-  IntegrationActionSpec,
-  IntegrationAnswer,
-  IntegrationEventFilter,
-  IntegrationEventItem,
-  IntegrationEventSpec,
-  IntegrationLook,
+import {
+  type IntegrationActionSpec,
+  type IntegrationAnswer,
+  type IntegrationEventFilter,
+  type IntegrationEventItem,
+  type IntegrationEventSpec,
+  type IntegrationLook,
+  PlaceError,
 } from "./binding";
 
 /**
@@ -360,8 +361,9 @@ export async function lookAtAction(
     throw new Error(event?.checkFilter?.(filter) ?? "This connection has no read to watch.");
   const answer = await call(read.action, read.input);
   if (answer.refused || answer.confirm || answer.asking)
-    throw new Error(
+    throw new PlaceError(
       answer.refused ? answer.text : "The place asked before reading, so nothing was read.",
+      answer.said,
     );
   return lookAtAnswer(answer.text, cursor, filter);
 }

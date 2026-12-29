@@ -1,4 +1,5 @@
 export const READINGS: string[];
+export const LINK: RegExp;
 export function checkDigest(
   answer: unknown,
   batch: number[],

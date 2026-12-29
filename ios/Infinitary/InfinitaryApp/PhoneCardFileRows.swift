@@ -55,7 +55,8 @@ private struct PhoneCardFileList: View {
                 let size = received.map {
                     PhoneMessages.phoneCardFileProgress(received: PhoneFileSize.words($0), total: PhoneFileSize.words(file.bytes))
                 } ?? PhoneFileSize.words(file.bytes)
-                Text("\(Text(file.name).font(PhoneFont.mono).foregroundStyle(PhoneTheme.text)) · \(size)")
+                let line = PhoneWords.row([file.name, size])
+                (Text(line[0]).font(PhoneFont.mono).foregroundStyle(PhoneTheme.text) + Text(line[1]))
                     .font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary)
                     .lineLimit(1).truncationMode(.middle)
                     .accessibilityIdentifier("card-file-line")

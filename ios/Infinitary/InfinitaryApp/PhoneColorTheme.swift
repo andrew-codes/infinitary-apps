@@ -61,11 +61,11 @@ enum PhoneDrawnTheme: Hashable, Sendable {
     }
 
     /// What a card's or panel's page takes as its color theme (`phoneThemeRule`, CardRuntime/themeRule.ts): a built-in
-    /// theme's id, or an own theme's tokens.
+    /// theme's id, or an own theme's tokens with its look.
     var frameValue: PhoneJSON {
         switch self {
         case .builtIn(let theme): .string(theme.rawValue)
-        case .own(let entry): .object(entry.theme.tokens.mapValues(PhoneJSON.string))
+        case .own(let entry): .object(entry.theme.frameTokens.mapValues(PhoneJSON.string))
         }
     }
 
@@ -77,7 +77,7 @@ enum PhoneDrawnTheme: Hashable, Sendable {
 }
 
 /// The person's own themes the phone can draw, each palette built once from the computer's tokens. Colors resolve on
-/// any thread, so the table sits behind a lock. A theme's key carries its tokens' fingerprint, so a theme saved again
+/// any thread, so the table sits behind a lock. A theme's key carries the fingerprint of all a page takes, so a theme saved again
 /// under its name is a new trait value and every view resolves its colors again.
 enum PhoneOwnPalettes {
     struct Entry: Hashable, Sendable {
@@ -95,7 +95,7 @@ enum PhoneOwnPalettes {
         let entries = themes.map { theme -> Entry in
             let palette = PhonePalette(tokens: theme.tokens, base: theme.isDark ? .dark : .light)
             var print = Hasher()
-            for (name, value) in theme.tokens.sorted(by: { $0.key < $1.key }) { print.combine(name); print.combine(value) }
+            for (name, value) in theme.frameTokens.sorted(by: { $0.key < $1.key }) { print.combine(name); print.combine(value) }
             return Entry(key: "\(theme.id)#\(UInt(bitPattern: print.finalize()))", theme: theme, palette: palette)
         }
         table.withLock { $0 = Dictionary(entries.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }) }

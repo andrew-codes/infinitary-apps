@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "live-voice-says-why-no-gemini-voice",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Live voice says why no Gemini voice shows",
+      "body": "Google's row in Settings → Intelligence → Live voice used to say that Google lists no live voice for your Gemini key even when Google's list could not be read. It now says when Google does not offer Gemini on the network your first mate's computer uses, when the key's request limit is reached, when Google cannot be reached and when Google sends no list, each with what to try. When Google lists only live voices that calls can't use, the row names them and lists every Gemini voice calls support: Gemini 3.8 Live and Gemini 4 Live.",
+      "picture": {
+        "dark": "live-voice-says-why-no-gemini-voice-dark.webp",
+        "light": "live-voice-says-why-no-gemini-voice-light.webp",
+        "alt": "Settings, Live voice: Google's row is not connected and says that Google does not offer Gemini on the network the first mate's computer uses, with the settings to check"
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

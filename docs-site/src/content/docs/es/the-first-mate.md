@@ -92,7 +92,11 @@ Algunos botones siguen siendo tu propio clic incluso así: permitir siempre o ha
 Con los modelos en vivo de Gemini y Nova Sonic, que no marcan dónde empiezan tus turnos de habla, un botón que espera tu clic sigue siendo tu clic.
 En una llamada desde un teléfono, los botones que abren Ajustes, te pasan el navegador de una tarea o deciden una solicitud de secretos esperan tu clic en el ordenador.
 Una tarjeta que pides por su título pasa al frente esté donde esté, aunque la hayas apartado o se muestre dentro de la tarjeta de una automatización.
+No hace falta que digas el título exacto: nombra la tarjeta con tus propias palabras, por su tarea, la clave de su tarea o dónde está.
+Si tus palabras encajan con más de una tarjeta, te pregunta cuál quieres, y si no encaja ninguna, te lo dice y nombra la más parecida.
 En una llamada desde el ordenador, pide ver las tarjetas en una lista o en una pila, o ver la conversación. Si las vistas están una al lado de la otra, el foco del teclado pasa a la columna que pidas.
+En una llamada desde el ordenador, pide también ver una parte de la tarjeta que tienes delante, como un encabezado, una sección plegada, una pregunta o una figura: esa parte sube al principio de la tarjeta y se abre si estaba plegada.
+Di también palabras de esa parte y tu primer oficial las marca. Solo mueve la tarjeta cuando pides ver algo, y pregunta qué parte quieres cuando encajan dos.
 Funciona con todos los modelos de voz en directo salvo GPT-Live, que solo habla.
 
 Primero elige un modelo de voz en vivo en Configuración → **Inteligencia** → **Voz en vivo**.
@@ -110,6 +114,21 @@ Sus voces aparecen en cuanto terminas ese paso.
 Tu primera elección de cada proveedor muestra qué se le envía y quién cobra la llamada.
 Después, cada elección hace una breve llamada de prueba, y el modelo solo se conserva si esa llamada funciona; si no se conserva, la línea de debajo dice por qué.
 **Llamadas desactivadas**, arriba de la lista, olvida la elección.
+
+Debajo de la voz que elegiste, **Cómo suena** define cómo suenan las llamadas:
+
+- **Voz**: una de las voces propias de ese modelo. La primera es la que usaban las llamadas hasta ahora.
+- **Ritmo**: Más lento, Estándar o Más rápido.
+- **Espera antes de responder**: Estándar, o Más larga si haces pausas a mitad de una idea.
+
+**Escuchar**, junto a **Voz**, reproduce unos segundos de esa voz al ritmo que elegiste.
+La primera vez con cada voz y ritmo usa unos segundos de una llamada; la muestra se guarda en la computadora donde vive tu primer oficial, así que volver a oírla no cuesta nada.
+
+En Estándar, las llamadas suenan como siempre.
+A una voz que no tiene ajuste para su velocidad se le pide en sus instrucciones que mantenga el ritmo, y una voz sin ajuste para cuánto espera lo indica debajo de su fila.
+Un cambio llega a una llamada en curso en su siguiente pausa, y también puedes pedírselo a tu primer oficial, por ejemplo «a partir de ahora, habla un poco más despacio en las llamadas».
+Cuando lo pides en una llamada, Gemini 4 Live a veces dice que lo hará y no cambia nada; con esa voz, ajusta **Ritmo** en Ajustes o escríbele la petición a tu primer oficial.
+Si un proveedor rechaza un ajuste, la llamada sigue en Estándar y la línea debajo de la voz dice qué ajuste rechazó.
 
 Para llamar, presiona el icono de teléfono al final del cuadro de mensaje vacío, o presiona ⌥⌘C (Ctrl+Alt+C en Linux y Windows).
 Mientras dura la llamada:

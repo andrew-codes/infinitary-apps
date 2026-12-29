@@ -23,7 +23,7 @@ Ist auf diesem Computer Google Chrome oder Microsoft Edge installiert, läuft de
 Google lehnt die Anmeldung in einem Browser ab, der in eine App eingebaut ist; für eine Google-Anmeldung im Browser einer Aufgabe braucht dieser Computer daher Google Chrome, und ohne Chrome sagt das die Zeile unter dem Adressfeld.
 Auf einem Computer, den deine Organisation verwaltet, kann ihr Administrator Chrome oder Edge vorschreiben: Dann startet jeder Browser mit einem frischen Profil unter der Browserrichtlinie der Organisation, und ist keiner nutzbar, öffnet sich der Browser nicht, und das Crewmitglied und der Browser-Tab sagen, warum.
 Sein Fenster bleibt minimiert, und die Bilder, die das Crewmitglied von der Seite macht, holen es nie auf deinen Bildschirm.
-Es kann kurz erscheinen, wenn eine Website eine zweite Seite öffnet, und unter Linux auch, wenn der Browser startet.
+Es kann kurz erscheinen, wenn eine Website eine zweite Seite öffnet; unter Linux laufen Chrome und Edge ohne Fenster, sodass nichts erscheint.
 Nichts, was eine Seite verlangt, öffnet sich von selbst in deinem eigenen Browser oder in einer anderen App.
 Eine Anmeldung, die eine App auf deinem Computer erreichen will, etwa einen Authenticator, wird abgelehnt, solange das Crewmitglied steuert.
 Wenn du die Steuerung hast, fragt dich zuerst die Zeile über der Seite, oder sie sagt, dass die Seite eine andere App öffnen wollte.
@@ -36,6 +36,7 @@ Der Browser eines Crewmitglieds darf Folgendes öffnen:
 
 Solange das Crewmitglied steuert, sagt der Browser Nein, wenn eine Seite deine Kamera, dein Mikrofon, die Zwischenablage oder Mitteilungen verlangt.
 Eine Website, die einen Passkey verlangt, erfährt, dass es keinen gibt, und bietet deshalb einen anderen Weg an, etwa ein Passwort oder einen Code.
+Unter Linux gilt das auch, während du steuerst; eine Website, bei der du dich mit einem Sicherheitsschlüssel anmeldest, braucht dort also ihren anderen Weg.
 Braucht eine Seite eine Anmeldung, einen Code oder eine Zahlung, fragt das Crewmitglied dich ([weiter unten](#when-a-page-needs-you)).
 
 Der Browser stoppt, wenn das Crewmitglied ihn schließt, wenn du **Browser stoppen** drückst, wenn seine Aufgabe geschlossen wird, nach 30 Minuten ohne Nutzung, solange niemand zusieht, oder wenn Infinitary beendet wird.
@@ -177,6 +178,7 @@ Die Liste steht unter **Private Websites** in den Einstellungen → **Integratio
 
 Eine eingetragene Website öffnet sich über https oder http, von jeder Seite aus, wie in einem gewöhnlichen Browser.
 Sie erreicht nie ein Programm, das nur innerhalb des Computers selbst lauscht.
+Ein Link zu einer eingetragenen Website in einer Karte oder ihrem Verlauf öffnet sich ebenfalls in deinem Standardbrowser, über https oder http ([Links in einer Karte](/de/cards-and-decisions/#links-in-a-card)).
 
 ## Käufe und Buchungen sind deine Sache {#purchases-and-bookings-are-yours}
 

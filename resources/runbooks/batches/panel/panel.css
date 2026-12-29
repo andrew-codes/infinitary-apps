@@ -61,6 +61,16 @@
   background: var(--danger);
 }
 
+/* Cancelled checks neither passed nor failed: they keep the track's own quiet. */
+.fm-batches-panel-bar > .fm-batches-panel-bar-cancelled {
+  background: var(--idle);
+}
+
+.fm-batches-panel-more {
+  padding-inline: 20px 6px;
+  font-size: var(--text-xs);
+}
+
 .fm-batches-panel-count-failed {
   color: var(--danger);
 }
@@ -101,12 +111,12 @@
   color: var(--fg-1);
 }
 
-/* The details card (./cards/details.tsx): the same groups in full words, and
-   a table of the batches that ended in the last day. */
+/* The details card (./cards/details.tsx): the open batch's few lines and its folds,
+   then the changes waiting and left out, and the batches that ended in the last day. */
 .fm-batches-details {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 24px;
   color: var(--fg-2);
   font-size: var(--text-sm);
   container-type: inline-size;
@@ -115,7 +125,7 @@
 .fm-batches-details-repo {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 24px;
 }
 
 .fm-batches-details-said {
@@ -151,6 +161,63 @@
   margin: 0;
 }
 
+.fm-batches-details-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  align-self: stretch;
+  gap: 2px 12px;
+}
+
+/* A list's counts follow its heading; the open batch's state sits at the far end. */
+.fm-batches-details-head > .fm-batches-details-said {
+  flex: 1 1 auto;
+}
+
+.fm-batches-details-group .fm-batches-details-lead {
+  color: var(--fg-1);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.fm-batches-details-who-lit,
+.fm-batches-details-who .fm-batches-panel-chip {
+  color: var(--fg-1);
+}
+
+.fm-batches-details-report,
+.fm-batches-details-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.fm-batches-details-report {
+  color: var(--fg-3);
+}
+
+.fm-batches-details-checks {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-batches-details-bar {
+  inline-size: min(100%, 260px);
+}
+
+.fm-batches-details-folds {
+  align-self: stretch;
+  margin-block-start: 6px;
+  border-block-end: 1px solid var(--line-1);
+}
+
 .fm-batches-details-mono {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -177,7 +244,7 @@
   white-space: nowrap;
 }
 
-/* The changes waiting and left out: each fact in a column of its own, so a
+/* The changes waiting: each fact in a column of its own, so a
    long line reads down its states or its join times at a glance. The table
    is as wide as its words, so its columns stay close on a wide card; the
    title wraps rather than cut, and a state or a join time never wraps. */
@@ -229,25 +296,23 @@
   font-variant-numeric: tabular-nums;
 }
 
-.fm-batches-details-key-words {
+.fm-batches-details-whole {
   white-space: nowrap;
 }
 
-/* A left-out change's next step and why are sentences, which wrap. */
+/* Why a waiting change can't join, and a left-out change's next step and why, are sentences, which
+   wrap. A reason may name a 40-character commit id, wider than its column, which breaks. */
 .fm-batches-details-changes .fm-batches-details-sentence {
   min-inline-size: 14em;
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 
 /* A card narrower than its wide size, dragged so or beside a thread, cannot hold the state and
-   joins on one line each beside a readable title, and its frame never scrolls sideways: there
-   they wrap too, and a left-out change's sentences keep a shorter measure. The headings, states
-   and join times wrap only between words: without keep-all, Chinese or Japanese may break after
-   any character, so a column as narrow as one character reads down one character per line.
-   Titles and sentences, a left-out change's next step among them, keep the usual breaks, since
-   one written without spaces would otherwise push the table out of the card. Japanese breaks
-   between phrases (入る / タイミング), as its whole headings and join times, such as 入るタイミング,
-   are too wide beside a title on a phone's card; a browser without auto-phrase, such as the
+   joins on one line each beside a readable title, and its frame never scrolls sideways. Between
+   the two sizes they wrap, only between words: without keep-all, Chinese or Japanese may break
+   after any character, so a column as narrow as one character reads down one character per line.
+   Japanese breaks between phrases (入る / タイミング); a browser without auto-phrase, such as the
    iPhone's, keeps keep-all. */
 @container (max-width: 619px) {
   .fm-batches-details-changes .fm-batches-details-state,
@@ -272,8 +337,124 @@
   }
 }
 
+/* Narrower than that, as on a phone, a row is lines of its own: the task and its title, then its
+   state and when it joins. Its headings would name columns that are gone, so they are only read. */
+@container (max-width: 559px) {
+  .fm-batches-details-changes {
+    display: block;
+    inline-size: 100%;
+  }
+
+  .fm-batches-details-changes tbody {
+    display: block;
+  }
+
+  .fm-batches-details-changes thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .fm-batches-details-changes tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 10px;
+    padding-block: 6px;
+    border-block-start: 1px solid var(--line-1);
+  }
+
+  .fm-batches-details-changes td,
+  .fm-batches-details-changes .fm-batches-details-key {
+    padding: 1px 0;
+    border: 0;
+  }
+
+  .fm-batches-details-changes .fm-batches-details-title {
+    flex: 1 1 50%;
+    min-inline-size: 0;
+  }
+
+  /* Ends the title's line, so the state starts the next one however short the title is. */
+  .fm-batches-details-changes tbody tr::before {
+    content: "";
+    flex: 0 0 100%;
+    order: 1;
+  }
+
+  .fm-batches-details-changes .fm-batches-details-state,
+  .fm-batches-details-changes .fm-batches-details-joins {
+    min-inline-size: 0;
+    order: 2;
+  }
+
+  .fm-batches-details-changes .fm-batches-details-joins {
+    color: var(--fg-3);
+  }
+
+  .fm-batches-details-changes .fm-batches-details-joins:empty {
+    display: none;
+  }
+
+  .fm-batches-details-out > li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .fm-batches-details-out-next {
+    grid-column: 1 / -1;
+  }
+
+  .fm-batches-details-out .fm-batches-details-why {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The changes left out: the task, its title and its next step on a line, and under them why. */
+.fm-batches-details-out {
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-batches-details-out > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding-block: 8px;
+  border-block-start: 1px solid var(--line-1);
+}
+
 .fm-batches-details-why {
+  display: flex;
+  flex-direction: column;
+  grid-column: 2 / -1;
+  min-inline-size: 0;
   color: var(--fg-3);
+  overflow-wrap: anywhere;
+}
+
+.fm-batches-details-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0 0 8px;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.fm-batches-details-times > div {
+  display: flex;
+  gap: 5px;
+}
+
+.fm-batches-details-times dd {
+  margin: 0;
+  color: var(--fg-2);
 }
 
 /* The 6px dot sits on the words' x-height, as a status line's does. */
@@ -282,24 +463,6 @@
   margin-inline-end: 7px;
   vertical-align: 0.15em;
   line-height: 0;
-}
-
-.fm-batches-details-table {
-  border-collapse: collapse;
-  font-size: var(--text-xs);
-}
-
-.fm-batches-details-table th,
-.fm-batches-details-table td {
-  padding-block: 3px;
-  padding-inline: 0 12px;
-  text-align: start;
-  vertical-align: top;
-}
-
-.fm-batches-details-table th {
-  color: var(--fg-3);
-  font-weight: 500;
 }
 
 /* The batch the panel's row was pressed for: the card opens on it. A mark draws
@@ -311,22 +474,9 @@
   background: var(--accent-dim);
 }
 
-.fm-batches-details-table tr[aria-current="true"] td {
-  background: var(--accent-dim);
-}
-
-/* A table row draws no box shadow, and the card's frame clips at its edge, so its
-   focus ring is the ring's line as an outline inside the row; the first column's
-   start padding keeps it clear of the row's words. */
-.fm-batches-details-table th:first-child,
-.fm-batches-details-table td:first-child {
-  padding-inline-start: 4px;
-}
-
-.fm-batches-details-table tr:focus-visible {
-  outline: 1px solid var(--line-2);
-  outline-offset: -1px;
-  box-shadow: none;
+.fm-batches-details-folds button[aria-current="true"] {
+  /* Over the fold's own inline ground. */
+  background: var(--accent-dim) !important;
 }
 
 /* Under a held batch's row: who has the hold, bright while it is not the

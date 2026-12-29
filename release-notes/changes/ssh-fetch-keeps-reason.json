@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "ssh-fetch-keeps-reason",
+      "reason": "Internal: when fetching a project's folder over SSH fails, the line kept for the log and for the brief of the task that repairs the folder now names SSH's own reason, such as a refused key or an unknown host key, instead of git's closing line; no screen shows that line."
+    }
+  ]
+}

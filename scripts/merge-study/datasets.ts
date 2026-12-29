@@ -1,11 +1,9 @@
 import {
-  MERGE_QUESTION_VERSION,
   READING_QUESTION_VERSION,
   type MergeChoice,
-  type RadarReading,
 } from "@core/decisions/mergeQuestion";
 import { wordsSha } from "@core/decisions/mergeReadings";
-import { model, sha, splits, targets, type Split } from "./cases";
+import { model, sha, splits, targets, type Split, voted } from "./cases";
 import { freshTarget, group, through, type Original, type Row, type Source } from "./cohorts";
 import { snapshot } from "./history";
 import { exceptionTexts, type Pools } from "./vocabulary";
@@ -19,7 +17,7 @@ export type Manifest = {
   merge: string;
   reading: string;
   tokens: number;
-  readings: Record<string, RadarReading>;
+  readings: Record<string, string>;
   votes: Record<string, Ballot>;
   hashes: Record<string, string>;
 };
@@ -33,9 +31,8 @@ export function verifyLabels(rows: Row[], manifest: Manifest, pools: Pools) {
     manifest.snapshot !== snapshot ||
     manifest.through !== through ||
     manifest.model !== model ||
-    manifest.merge !== "merge14" ||
-    manifest.merge !== MERGE_QUESTION_VERSION ||
-    manifest.reading !== "reading11" ||
+    manifest.merge !== voted.merge ||
+    manifest.reading !== voted.reading ||
     manifest.reading !== READING_QUESTION_VERSION ||
     !Number.isSafeInteger(manifest.tokens) ||
     manifest.tokens <= 0 ||

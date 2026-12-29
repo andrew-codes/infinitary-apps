@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
 import { type LoadDemand, loadDemandSchema } from "@shared/load";
 import { z } from "zod";
 import type { Held } from "./loadRunCalls";
@@ -40,8 +39,10 @@ export class RestartPlaces {
   private places: RestartPlace[];
 
   constructor(
-    private readonly file: string,
+    file: string,
     private readonly opened: number,
+    /** Places never gate admission: a failed write keeps them in memory for the next one. */
+    private readonly write: (text: string) => void,
     private readonly closed?: (taskId: string) => boolean,
   ) {
     let saved: RestartPlace[] = [];
@@ -100,15 +101,7 @@ export class RestartPlaces {
   }
 
   private save(): void {
-    try {
-      mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
-      const temporary = `${this.file}.new`;
-      writeFileSync(temporary, JSON.stringify(this.places), { mode: 0o600 });
-      renameSync(temporary, this.file);
-    } catch {
-      // Places never gate admission: a failed write keeps them for this app lifetime,
-      // and the next change saves them, as the holds' join time is saved.
-    }
+    this.write(JSON.stringify(this.places));
   }
 }
 

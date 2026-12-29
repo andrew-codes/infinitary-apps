@@ -83,19 +83,42 @@ describe.skipIf(!chrome)("the person's own browser, never a task browser's Chrom
     await until(() => kept.pages().length === 0 || undefined);
   });
 
-  it("puts a task window brought out of the Dock back, and opens the person's own browser instead", async () => {
-    const handed: (string | undefined)[] = [];
-    const { open } = await opening();
-    const running = engine(undefined, undefined, undefined, (url) => handed.push(url));
-    const page = await running.open(open);
-    await page.load(local("/"));
-    const reading = running.pages()[0];
-    await reading?.undock();
-    await until(() => handed.length > 0 || undefined);
-    expect(handed).toEqual([undefined]);
-    expect(await until(async () => (await reading?.shown()) === false || undefined)).toBe(true);
-    page.close();
-  });
+  const linux = process.platform === "linux";
+  it.skipIf(linux)(
+    "puts a task window brought out of the Dock back, and opens the person's own browser instead",
+    async () => {
+      const handed: (string | undefined)[] = [];
+      const { open } = await opening();
+      const running = engine(undefined, undefined, undefined, (url) => handed.push(url));
+      const page = await running.open(open);
+      await page.load(local("/"));
+      const reading = running.pages()[0];
+      await reading?.undock();
+      await until(() => handed.length > 0 || undefined);
+      expect(handed).toEqual([undefined]);
+      expect(await until(async () => (await reading?.shown()) === false || undefined)).toBe(true);
+      page.close();
+    },
+  );
+
+  // Outside issue #1916: on Linux a task's Chrome has no window on the desktop.
+  it.runIf(linux)(
+    "hands the person's own browser nothing when a task page's window is brought out on Linux, and shows none",
+    async () => {
+      const handed: (string | undefined)[] = [];
+      const { open } = await opening();
+      const running = engine(undefined, undefined, undefined, (url) => handed.push(url));
+      const page = await running.open(open);
+      await page.load(local("/"));
+      const reading = running.pages()[0];
+      await reading?.undock();
+      // Elsewhere the Dock's watcher holds for 1.5 s after a page opens, then looks every 0.3 s.
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      expect(handed).toEqual([]);
+      expect(await reading?.shown()).toBe(false);
+      page.close();
+    },
+  );
 
   // Outside request #1988: on a Mac, Chrome reads a zoomed window as
   // maximized even in the Dock, and so every later window of a profile that

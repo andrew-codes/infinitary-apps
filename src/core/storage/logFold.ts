@@ -1,6 +1,11 @@
 import { ownInterval, REST_STEP_MS, type Repeat } from "../restClock";
 import type { AppDatabase } from "./db";
-import { type FoldedLog, type LogFolding, sqliteThread } from "./sqliteThread";
+import {
+  FOLDS_REACH_THE_DRIVE,
+  type FoldedLog,
+  type LogFolding,
+  sqliteThread,
+} from "./sqliteThread";
 
 /** How long a log is, in frames, before it is folded back: SQLite's own threshold. */
 export const LOG_FOLD_FRAMES = 1_000;
@@ -16,10 +21,14 @@ export const LOG_LIMIT_FRAMES = 16_000;
 export const FOLDS_IN_A_ROW = 6;
 
 /**
- * Has this writer cut the log's file back to `LOG_FOLD_FRAMES` pages, 4 MB at
- * SQLite's usual page, when it starts over a longer log. SQLite otherwise
+ * Has this writer cut the log's file back to `LOG_LIMIT_FRAMES` pages, 64 MB
+ * at SQLite's usual page, when it starts over a longer log. SQLite otherwise
  * keeps the file at the longest the log ever was, through a crash and a
  * restart too.
+ *
+ * Only a runaway log is cut: an ordinary log passes `LOG_FOLD_FRAMES` before
+ * its fold, and cutting the file there made the next commits past it grow the
+ * file again, which stalled saves on the main thread on a busy disk.
  *
  * A limit, not a truncating checkpoint: SQLite cuts only what follows the
  * first commit of the new log, whose every older frame is already in the
@@ -30,7 +39,17 @@ export const FOLDS_IN_A_ROW = 6;
  */
 export function limitLogFile(db: AppDatabase): void {
   const pageSize = Number(db.pragma("page_size", { simple: true }));
-  db.pragma(`journal_size_limit = ${LOG_FOLD_FRAMES * pageSize}`);
+  db.pragma(`journal_size_limit = ${LOG_LIMIT_FRAMES * pageSize}`);
+}
+
+/**
+ * Has this writer's own folds reach the drive (`FOLDS_REACH_THE_DRIVE`): those it
+ * makes at `LOG_LIMIT_FRAMES` and when it closes. It covers the header of a log
+ * that starts over too: one full sync inside that log's first commit, 6 ms at
+ * the middle on a Mac at rest, and on a busy one 10 at the middle and 59 at most.
+ */
+export function syncFoldsFully(db: AppDatabase): void {
+  db.pragma(FOLDS_REACH_THE_DRIVE);
 }
 
 export type LogFoldOptions = {

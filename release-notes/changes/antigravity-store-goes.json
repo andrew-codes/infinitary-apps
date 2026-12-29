@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "antigravity-store-goes",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Google and X content also goes from Antigravity's own conversation files",
+      "body": "Crewmates on Antigravity also keep their conversations in the Antigravity program's own files. Google and X content stayed there past its 30 days, and Delete Google content and Delete X content missed it. Infinitary now removes those files when a task closes, and from an open task once such content is due or you delete it, on every computer that runs work. That open task then goes on in a new conversation, with its brief, its working copy and Infinitary's own record of the earlier one. Files left by a first mate that ran on Antigravity go too.",
+      "noPicture": "Nothing on screen changes; the content goes from files on disk, and the Delete rows look as they did.",
+      "noDocsSite": "The integrations page already says what your crew read is deleted after 30 days, or at once when you delete it, and this makes that true of Antigravity's own files too.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -22,6 +22,9 @@ import type { AddressInfo } from "node:net";
  * channels, or has the server's search not ready (`searchReady`, 202).
  */
 
+/** The names of the stand-in's two forums, by their `DISCORD_STAND_IN` key; a test may rename ideas. */
+export const DISCORD_FORUM_NAMES = { ideas: "ideas", crashes: "crash-reports" } as const;
+
 /** The ids of the stand-in's bot, application, owner, server and channels, Discord snowflakes as Discord gives them. */
 export const DISCORD_STAND_IN = {
   bot: { id: "1312154487365537812", username: "Harbor Helper" },
@@ -37,7 +40,9 @@ export const DISCORD_STAND_IN = {
   releases: "1290431625753370698",
   /** A channel @everyone may not view and the bot's role is not let into. */
   staff: "1290431628622176308",
+  /** Two forums, whose posts are threads. */
   ideas: "1297002481305878540",
+  crashes: "1297002655512928317",
   category: "1290431622985384030",
   direct: "1312160020545171490",
 } as const;
@@ -100,6 +105,8 @@ export type DiscordStandInOpen = {
   at: number;
   /** The message it starts from, whose id it takes, as Discord does. */
   from?: string;
+  /** The id Discord gives it, where a test must know it beforehand. */
+  id?: string;
   /** A forum post's first message. */
   words?: string;
   /** A private thread the bot was added to, which only the server's active list names. */
@@ -123,6 +130,8 @@ export type DiscordStandIn = {
   openThread: (thread: DiscordStandInOpen) => string;
   /** Archive a thread at a time, which moves it to its channel's archived list. */
   archiveThread: (id: string, at: number) => void;
+  /** Open an archived thread again at a time, with no new message in it. */
+  reopenThread: (id: string, at: number) => void;
   /** Ids the server's search does not find yet. */
   unindexed: Set<string>;
   /** Whether the server's search is ready; until then it answers 202. */
@@ -145,6 +154,10 @@ export type DiscordStandIn = {
   messageContent: (on: boolean) => void;
   /** A Discord team owns the application, with the owner and a teammate as its members. */
   teamOwned: (on: boolean) => void;
+  /** The lists keep giving a thread's `last_message_id` as it stands now, until turned off: Discord's lists may lag. */
+  listsBehind: (id: string, on: boolean) => void;
+  /** Someone renames the forum `ideas`. */
+  nameForum: (name: string) => void;
   /** The bot joins or leaves the server. */
   inServer: (on: boolean) => void;
   close: () => Promise<void>;
@@ -179,6 +192,7 @@ export async function serveDiscord(
   let channelReadsFail = false;
   let ready = true;
   let history = true;
+  let ideasName: string = DISCORD_FORUM_NAMES.ideas;
   const unindexed = new Set<string>();
   const next: NextAnswer[] = [];
   const allowed = new Map<string, number>();
@@ -284,7 +298,14 @@ export async function serveDiscord(
           { id: S.owner.id, type: 1, allow: String(VIEW), deny: "0" },
         ],
       },
-      { id: S.ideas, type: 15, name: "ideas", position: 4, permission_overwrites: [] },
+      { id: S.ideas, type: 15, name: ideasName, position: 4, permission_overwrites: [] },
+      {
+        id: S.crashes,
+        type: 15,
+        name: DISCORD_FORUM_NAMES.crashes,
+        position: 5,
+        permission_overwrites: [],
+      },
     ].map((each) => ({ ...each, guild_id: S.server.id }));
   const channel = (id: string) => {
     const found =
@@ -292,7 +313,30 @@ export async function serveDiscord(
         ? { id, type: 1, recipients: [sam] }
         : (channels().find((each) => each.id === id) ?? threads.find((each) => each.id === id));
     if (!found) return undefined;
-    return { ...found, last_message_id: listed(id).at(-1)?.id ?? null };
+    return { ...found, last_message_id: newestOf(id) };
+  };
+  /**
+   * Discord's `last_message_id`: the newest message ever written there, which
+   * it keeps when that message is deleted.
+   */
+  const newestOf = (id: string) => newest.get(id) ?? listed(id).at(-1)?.id ?? null;
+  const newest = new Map<string, string>();
+  const behind = new Map<string, string | null>();
+  /** A thread as Discord's lists give it. */
+  const threadOut = (each: (typeof threads)[number]) => ({
+    ...each,
+    last_message_id: behind.has(each.id) ? behind.get(each.id) : newestOf(each.id),
+  });
+  /** A message lands in its channel; one in an archived thread opens the thread again, as Discord does. */
+  const land = (made: DiscordStandInMessage) => {
+    messages.push(made);
+    const before = newestOf(made.channel_id);
+    if (!before || BigInt(made.id) > BigInt(before)) newest.set(made.channel_id, made.id);
+    const thread = threads.find((each) => each.id === made.channel_id);
+    if (thread?.thread_metadata.archived) {
+      thread.thread_metadata.archived = false;
+      thread.thread_metadata.archive_timestamp = made.timestamp;
+    }
   };
   /** A channel's messages, oldest first. */
   const listed = (id: string) =>
@@ -398,7 +442,7 @@ export async function serveDiscord(
         return {
           status: 200,
           body: {
-            threads: threads.filter((each) => !each.thread_metadata.archived),
+            threads: threads.filter((each) => !each.thread_metadata.archived).map(threadOut),
             members: [],
           },
         };
@@ -499,7 +543,7 @@ export async function serveDiscord(
                 }
               : {}),
           });
-          messages.push(made);
+          land(made);
           return { status: 200, body: linkFor(made) };
         }
       }
@@ -549,7 +593,7 @@ export async function serveDiscord(
         const thread = newThread(id, String(body.name ?? ""));
         const first = asRecord(body.message);
         if (typeof first.content === "string")
-          messages.push(message(String(thread.id), bot, first.content, 40 + counter));
+          land(message(String(thread.id), bot, first.content, 40 + counter));
         return { status: 201, body: thread };
       }
       if (rest.join("/") === "threads/archived/public" && method === "GET") {
@@ -566,7 +610,7 @@ export async function serveDiscord(
         return {
           status: 200,
           body: {
-            threads: archived.slice(0, limit),
+            threads: archived.slice(0, limit).map(threadOut),
             members: [],
             has_more: archived.length > limit,
           },
@@ -627,16 +671,30 @@ export async function serveDiscord(
           }
         : {}),
     });
-    messages.push(made);
+    land(made);
     return made.id;
   };
   const openThread = (given: DiscordStandInOpen): string => {
     const owner = typeof given.by === "string" ? given.by : given.by.webhook;
-    const { id } = newThread(given.channel, given.name, given.from, given.at, owner, given.private);
+    const { id } = newThread(
+      given.channel,
+      given.name,
+      given.from ?? given.id,
+      given.at,
+      owner,
+      given.private,
+    );
     // A forum post's first message has the post's own id.
     if (given.words !== undefined)
       post({ channel: id, by: given.by, words: given.words, at: given.at }, id);
     return id;
+  };
+
+  const archive = (id: string, at: number, archived: boolean) => {
+    const found = threads.find((each) => each.id === id);
+    if (!found) throw new Error(`The stand-in Discord has no thread ${id}.`);
+    found.thread_metadata.archived = archived;
+    found.thread_metadata.archive_timestamp = new Date(at).toISOString();
   };
 
   const server = createServer((request: IncomingMessage, response: ServerResponse) => {
@@ -723,12 +781,8 @@ export async function serveDiscord(
     messages,
     post: (given) => post(given),
     openThread,
-    archiveThread: (id, at) => {
-      const found = threads.find((each) => each.id === id);
-      if (!found) throw new Error(`The stand-in Discord has no thread ${id}.`);
-      found.thread_metadata.archived = true;
-      found.thread_metadata.archive_timestamp = new Date(at).toISOString();
-    },
+    archiveThread: (id, at) => archive(id, at, true),
+    reopenThread: (id, at) => archive(id, at, false),
     unindexed,
     searchReady: (on) => {
       ready = on;
@@ -753,6 +807,13 @@ export async function serveDiscord(
     },
     messageContent: (on) => {
       content = on;
+    },
+    listsBehind: (id, on) => {
+      if (on) behind.set(id, newestOf(id));
+      else behind.delete(id);
+    },
+    nameForum: (name) => {
+      ideasName = name;
     },
     teamOwned: (on) => {
       team = on;

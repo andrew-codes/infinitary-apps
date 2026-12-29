@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "quick-check-common-branch-rules",
+      "reason": "Only the repository's pre-push checking and its documentation change; the app does not change."
+    }
+  ]
+}

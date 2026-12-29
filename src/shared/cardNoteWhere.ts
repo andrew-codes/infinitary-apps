@@ -1,9 +1,9 @@
 import { ElementType, parseDocument } from "htmlparser2";
 import { cardBodyHtml, cardBodyMarkup } from "./cardBodyMarkup";
-import { ELEMENT_TYPES, HEADING_TAGS } from "./cardHeadings";
-import type { CardNote, NoteWhere } from "./cardNotes";
-import { notePartIn } from "./cardNoteTargets";
-import { cardNavigationParts } from "./cardParts";
+import { ELEMENT_TYPES, HEADING_TAGS, NON_COPY } from "./cardHeadings";
+import { BODY_PART_START, type CardNote, type NoteWhere } from "./cardNotes";
+import { notePartIn, withoutQuestionWords } from "./cardNoteTargets";
+import { cardNoteParts } from "./cardParts";
 import { wordSaidBody } from "./i18n/said";
 
 /** The most characters one phrase of a note's place carries (docs/card-threads.md). */
@@ -64,13 +64,16 @@ export function noteWhere(card: NoteWhereBody, note: CardNote): NoteWhere | unde
   let reading: { body: string; start: number; part: Node; texts: Node[] } | undefined;
   let gone = true;
   for (const { body, at } of readings) {
-    const start = notePartIn(cardNavigationParts(body), note, at);
+    const start = notePartIn(cardNoteParts(body), note, at);
     if (start === undefined) continue;
     const document = parseDocument(cardBodyMarkup(body).html, { decodeEntities: true });
-    const part = findTarget(document.children as Node[], String(start));
+    const part =
+      start === BODY_PART_START
+        ? { type: ElementType.Tag, name: "body", children: document.children as Node[] }
+        : findTarget(document.children as Node[], String(start));
     if (!part) continue;
     gone = false;
-    const texts = textNodes(part);
+    const texts = partTexts(part);
     if (!landsOnExcerpt(texts.map((node) => node.data ?? "").join(""), part, note)) continue;
     reading = { body, start, part, texts };
     break;
@@ -108,9 +111,13 @@ export function noteWhere(card: NoteWhereBody, note: CardNote): NoteWhere | unde
   return Object.keys(words).length ? { found: true, ...words } : undefined;
 }
 
-/** Each note with its place stamped from the body shown, a stamp it arrived with replaced. */
+/**
+ * Each note as it is kept and sent: with none of a place's own words, and its place stamped from
+ * the body shown, a stamp it arrived with replaced.
+ */
 export function withNoteWhere(card: NoteWhereBody, notes: readonly CardNote[]): CardNote[] {
-  return notes.map(({ where: _sent, ...note }) => {
+  return notes.map((sent) => {
+    const { where: _sent, ...note } = withoutQuestionWords(card.body, sent);
     const where = noteWhere(card, note);
     return where ? { ...note, where } : note;
   });
@@ -119,17 +126,26 @@ export function withNoteWhere(card: NoteWhereBody, notes: readonly CardNote[]): 
 function findTarget(nodes: readonly Node[], start: string): Node | undefined {
   for (const node of nodes) {
     if (!ELEMENT_TYPES.has(node.type)) continue;
-    if (node.attribs?.["data-inf-target"] === start) return node;
+    if (node.attribs?.["data-inf-target"] === start || node.attribs?.["data-inf-words"] === start)
+      return node;
     const found = findTarget(node.children ?? [], start);
     if (found) return found;
   }
   return undefined;
 }
 
-/** The text nodes a Range counts, in document order; a template's content is no part of its element's tree. */
+/** A part's text nodes as the frame counts them (`annotationTexts`): the whole body's start at its first words. */
+function partTexts(part: Node): Node[] {
+  const texts = textNodes(part);
+  if (tag(part) !== "body") return texts;
+  const first = texts.findIndex((node) => node.data?.trim());
+  return first < 0 ? [] : texts.slice(first);
+}
+
+/** The text nodes a person can read, in document order: never a script's, a style's or a template's. */
 function textNodes(node: Node): Node[] {
   if (node.type === ElementType.Text) return [node];
-  if (!ELEMENT_TYPES.has(node.type) || node.name?.toLowerCase() === "template") return [];
+  if (!ELEMENT_TYPES.has(node.type) || NON_COPY.has(node.name?.toLowerCase() ?? "")) return [];
   return (node.children ?? []).flatMap(textNodes);
 }
 
@@ -260,7 +276,7 @@ function headingAbove(node: Node, part: Node, body: string, start: number): stri
         .map((text) => text.data ?? "")
         .join(""),
     );
-  const area = cardNavigationParts(body).find((candidate) => candidate.start === start)?.area;
+  const area = cardNoteParts(body).find((candidate) => candidate.start === start)?.area;
   return area && area.start !== start ? bounded(area.label) : undefined;
 }
 

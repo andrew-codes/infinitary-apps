@@ -343,6 +343,36 @@ describe("FirstmateAgent", () => {
     }
   });
 
+  // Intent: the approved plan for outside request #679. Asked about a page that
+  // described what only an alpha held, the first mate checked its installed
+  // version alone, so its own line's channel and offer reach it with the note
+  // that says how to answer from them.
+  it("serves its own build's channel and offered version with the note on answering from them", async () => {
+    let versions: RunningComputerVersion[] | undefined = [
+      {
+        id: "this-mac",
+        name: "Home",
+        role: "home",
+        connected: true,
+        version: "0.8.16",
+        channel: "stable",
+        offered: "0.8.17",
+      },
+    ];
+    const f = setup({ computerVersions: () => versions as RunningComputerVersion[] });
+    try {
+      const served = decodeContext(f.agent.buildContextBlock());
+      expect(served.computer_versions).toEqual(versions);
+      expect(String(served.own_build_note)).toContain(
+        "never say Infinitary cannot when only this build lacks it",
+      );
+      versions = undefined;
+      expect(decodeContext(f.agent.buildContextBlock())).not.toHaveProperty("own_build_note");
+    } finally {
+      await closeFixture(f);
+    }
+  });
+
   // Intent: INF-7554, piece 1 of the approved plan. Asked to restart
   // Infinitary on a computer its own computer reached over SSH, the first
   // mate said it could not; while a computer carries the SSH fact, the
@@ -952,7 +982,9 @@ describe("FirstmateAgent", () => {
     const cardId = action?.delivery?.captainAction?.cardId;
     const about = decodeContext(f.agent.buildContextBlock(undefined, undefined, cardId)).about;
     expect(about).toContain(`required captain action task_id ${action?.id}`);
-    expect(about).toContain("Answer with emit_card using this same id, task_id and reply");
+    expect(about).toContain(
+      "Answer with infinitary-card-axi emit using this same id, task_id and reply",
+    );
     expect(decodeContext(f.agent.buildContextBlock()).about).toBeUndefined();
     await Promise.resolve();
     await closeFixture(f);
@@ -972,7 +1004,7 @@ describe("FirstmateAgent", () => {
     const turn = session.prompts[0] as string;
     const asked = supervisor.cards.thread(card?.id ?? "").messages[0]?.id;
     expect(decodeContext(turn).about).toBe(
-      `about: card ${card?.id} (decision) "Pick one" - the captain replied in its thread as message ${asked}; answer it with an emit_card reply on this id naming answers_message ${asked}, since your closing words alone leave it open; when your reads leave its question open, start the read that settles it first (a steer's response_context names this card and message), and that reply says what you started; when their words, however put, say they need nothing more from this card and ask, correct or approve nothing, pass signs_off true with that reply instead of close_card; when their words decide what this decision asks, however put, pass settles with that reply, naming what they decided: its choices go and their message is its answer; when their words ask to see this card later, however put, pass puts_off with that reply naming the moment: the same card comes back then, so never promise to raise it yourself`,
+      `about: card ${card?.id} (decision) "Pick one" - the captain replied in its thread as message ${asked}; answer it with an infinitary-card-axi emit reply on this id naming answers_message ${asked}, since your closing words alone leave it open; when your reads leave its question open, start the read that settles it first (a steer's response_context names this card and message), and that reply says what you started; when their words, however put, say they need nothing more from this card and ask, correct or approve nothing, pass signs_off true with that reply instead of infinitary-card-axi close; when their words decide what this decision asks, however put, pass settles with that reply, naming what they decided: its choices go and their message is its answer; when their words ask to see this card later, however put, pass puts_off with that reply naming the moment: the same card comes back then, so never promise to raise it yourself`,
     );
     expect(turn).not.toContain("maybe on screen");
     expect(turn).toContain("[user]\nthe second option is wrong");
@@ -1326,5 +1358,29 @@ describe("FirstmateAgent", () => {
     expect(session.steerImages[0]).toEqual([followUp]);
     session.resolveNextPrompt();
     await tick();
+  });
+
+  // Issue 2261: the turn stayed open, and every later message waited on it.
+  it("ends the turn and serves the next message when where it landed cannot be read", async () => {
+    const f = setup();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(f.session, "servedState").mockImplementationOnce(() => {
+      throw new Error("EMFILE: too many open files");
+    });
+    await f.agent.converse("first");
+    f.session.emitTurnEnd("Noted.");
+    f.session.resolveNextPrompt();
+    await vi.waitFor(() => expect(f.agent.isBusy()).toBe(false));
+    expect(warned).toHaveBeenCalledWith(
+      expect.stringContaining("could not read where the turn landed"),
+      expect.any(Error),
+    );
+    warned.mockRestore();
+    await f.agent.converse("second");
+    await drained(f.session, 2);
+    expect(f.session.prompts[1]).toContain("second");
+    f.session.resolveNextPrompt();
+    await tick();
+    await closeFixture(f);
   });
 });

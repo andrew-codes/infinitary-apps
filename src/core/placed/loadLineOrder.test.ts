@@ -414,6 +414,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
       ["Y", 0],
     ]);
     before.line.dispose();
+    await before.line.written();
 
     const after = line(
       () => rows,
@@ -716,6 +717,7 @@ ${pid}  ${pid - 1}  ${pid} 0:00.03  3100 Tue Nov  3 21:25:10 2026
           // Restart LoadLine on the same holds file. Every run that could have been first,
           // the first waiting run of each priority, has no passing window left.
           activeLine.line.dispose();
+          await activeLine.line.written();
           lapsed.clear();
           activeLine = open();
           const restored = activeLine.line.snapshot().runs;

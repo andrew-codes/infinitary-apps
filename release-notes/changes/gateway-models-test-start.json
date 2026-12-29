@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "gateway-models-test-start",
+      "reason": "Changes only what two of the project's tests give the client to connect to as it starts, not the app."
+    }
+  ]
+}

@@ -35,7 +35,11 @@ import {
   isOfferedProvider,
   isProviderOff,
 } from "@shared/providers";
-import { allowanceProviderOf, CREDITS_SWITCH_PROVIDERS } from "@shared/quota";
+import {
+  allowanceProviderOf,
+  CREDITS_SWITCH_PROVIDERS,
+  type QuotaCreditsView,
+} from "@shared/quota";
 import { cutText } from "@shared/textCut";
 import {
   type AccountBackend,
@@ -62,6 +66,7 @@ import { AccountVaultCustom } from "./accountVaultCustom";
 import type { AccountVaultOptions } from "./accountVaultOptions";
 import { COPILOT_PROVIDER_ID, copilotMeterAuth } from "./copilotMeter";
 import { OPENAI_VOICE_MISSES, type OpenAiVoiceMiss } from "./customApiAccounts";
+import { type CustomApiSecrets, startCustomApiKeys } from "./customApiKeys";
 import { claudeLoginContext, MachineLogins } from "./machineLogins";
 import { ModelHoldBook } from "./modelHolds";
 import { modelLookup } from "./modelRuntime";
@@ -117,7 +122,7 @@ import { CUT_OFF_RANK, withReadableCutOff } from "./accountRecord";
 type Registry = {
   version: number;
   accounts: AccountRecord[];
-  /** Per-provider account pin: always wins selection while healthy. */
+  /** Per-provider pin: wins while healthy; nearly spent, crew work may leave it (`healthierThanPin`). */
   pins: Record<string, string>;
   /** One-active providers whose pre-update accounts ran the one-time active-pin migration. */
   oneActiveMigrated?: string[];
@@ -188,7 +193,7 @@ export class AccountVault {
       accountsDir: paths.accountsDir,
       readerListeners: this.readerListeners,
       liveAccounts: () => this.liveAccounts(),
-      requireAccount: (accountId) => this.requireAccount(accountId),
+      requireAccount: (accountId) => this.requireLiveAccount(accountId),
       refFor: (account) => this.refFor(account),
       saveRegistry: () => this.saveRegistry(),
       status: (accountId, statusOptions) => this.status(accountId, statusOptions),
@@ -482,6 +487,20 @@ export class AccountVault {
     this.pi.custom.close(accountId);
   }
 
+  /**
+   * Keeps the keys given from Secrets there and takes further ones
+   * (`customApiKeys.ts`); `save` is Settings' own save of a checked draft.
+   */
+  keepCustomKeysIn(keys: CustomApiSecrets, save: (draftId: string) => Promise<unknown>): void {
+    startCustomApiKeys({
+      keys,
+      save,
+      custom: this.pi.custom,
+      accounts: () => this.list().filter((account) => isCustomApiProvider(account.providerId)),
+      unread: () => this.registryUnread,
+    });
+  }
+
   customSave(draftId: string, paused: boolean): Promise<AccountRecord> {
     return this.customConnections.customSave(draftId, paused);
   }
@@ -654,6 +673,7 @@ export class AccountVault {
       delete account.goesByAnswers;
       this.saveRegistry();
     }
+    if (cutOff.class === "no_headroom") this.forgetServedOnCredits(account);
     if (
       cutOff.class === "no_headroom" &&
       (cutOff.resetsAt === undefined || cutOff.resetsAt <= now)
@@ -675,14 +695,18 @@ export class AccountVault {
     const standing = this.cutOff(accountId);
     if (standing && CUT_OFF_RANK[cutOff.class] < CUT_OFF_RANK[standing.class]) return;
     // The same cut-off seen again is the fact that already stands; only a
-    // spent allowance learns its reset.
+    // spent allowance learns its reset and what its credits are.
     if (standing?.class === cutOff.class) {
+      const learned = {
+        ...(cutOff.resetsAt !== undefined ? { resetsAt: cutOff.resetsAt } : {}),
+        ...(cutOff.creditsState !== undefined ? { creditsState: cutOff.creditsState } : {}),
+      };
+      const next = { ...standing, ...learned };
       if (
         account.cutOff &&
-        cutOff.resetsAt !== undefined &&
-        cutOff.resetsAt !== standing.resetsAt
+        (next.resetsAt !== standing.resetsAt || next.creditsState !== standing.creditsState)
       ) {
-        account.cutOff = { ...account.cutOff, resetsAt: cutOff.resetsAt };
+        account.cutOff = { ...account.cutOff, ...learned };
         this.saveRegistry();
       }
       return;
@@ -699,6 +723,9 @@ export class AccountVault {
         ? { leftPercent: seen.leftPercent }
         : {}),
       ...(cutOff.class === "refused" && cutOff.credits === true ? { credits: true as const } : {}),
+      ...(cutOff.class === "no_headroom" && cutOff.creditsState !== undefined
+        ? { creditsState: cutOff.creditsState }
+        : {}),
       stamp: {},
     };
     this.saveRegistry();
@@ -807,6 +834,8 @@ export class AccountVault {
    * Answers whether a hold ended.
    */
   noteReading(accountId: string, leftPercent: number): boolean {
+    if (leftPercent > 0)
+      this.forgetServedOnCredits(this.registry.accounts.find((entry) => entry.id === accountId));
     const standing = this.cutOff(accountId);
     if (standing?.class !== "no_headroom") return false;
     if (standing.leftPercent === undefined || leftPercent < standing.leftPercent) {
@@ -1273,7 +1302,10 @@ export class AccountVault {
       throw new Error("This account cannot keep going on credits.");
     }
     if (on) account.keepGoingOnCredits = true;
-    else delete account.keepGoingOnCredits;
+    else {
+      delete account.keepGoingOnCredits;
+      delete account.servedOnCredits;
+    }
     this.saveRegistry();
   }
 
@@ -1435,8 +1467,9 @@ export class AccountVault {
   /**
    * Whether the switch lets the account serve past its allowance now: it is
    * on, and no refusal the provider gave is held as a spent allowance - a
-   * refusal with the switch on is credits not answering, until a top-up
-   * (`noteCreditsAvailable`) or the reset ends the hold.
+   * refusal with the switch on is credits not answering, until a top-up,
+   * the reset or, where only another try tells, the captain's press ends the
+   * hold (`noteCreditsAvailable`).
    */
   servesOnCredits(accountId: string): boolean {
     return this.keepsGoingOnCredits(accountId) && this.cutOff(accountId)?.class !== "no_headroom";
@@ -1452,6 +1485,41 @@ export class AccountVault {
     if (this.cutOff(accountId)?.class !== "no_headroom") return false;
     this.clearCutOff(accountId);
     return true;
+  }
+
+  /**
+   * What the provider's answers say of the credits past the allowance, for
+   * a provider whose reading never names them (`LEARNED_CREDITS_PROVIDERS`):
+   * the refusal that holds the account now, or a paid request served past
+   * the spent allowance. Undefined is unknown, which it is again once the
+   * hold ends.
+   */
+  learnedCredits(accountId: string): QuotaCreditsView | undefined {
+    const standing = this.cutOff(accountId);
+    if (standing?.class === "no_headroom")
+      return standing.creditsState ? { state: standing.creditsState } : undefined;
+    const account = this.registry.accounts.find((entry) => entry.id === accountId);
+    return account?.keepGoingOnCredits && account.servedOnCredits
+      ? { state: "available", inUse: true }
+      : undefined;
+  }
+
+  /**
+   * The provider served a paid request past the spent allowance while the
+   * switch is on and no refusal is held. Answers whether that is news.
+   */
+  noteServedOnCredits(accountId: string): boolean {
+    const account = this.registry.accounts.find((entry) => entry.id === accountId);
+    if (!account || account.servedOnCredits || !this.servesOnCredits(accountId)) return false;
+    account.servedOnCredits = true;
+    this.saveRegistry();
+    return true;
+  }
+
+  private forgetServedOnCredits(account: AccountRecord | undefined): void {
+    if (!account?.servedOnCredits) return;
+    delete account.servedOnCredits;
+    this.saveRegistry();
   }
 
   /** Pin one account per provider (the selection override); null clears. */
@@ -1540,6 +1608,7 @@ export class AccountVault {
     // The new login's reading is its own: nothing tried on the old one stands.
     if (changed) {
       delete account.goesByAnswers;
+      delete account.servedOnCredits;
       delete account.quotaWait;
     }
     this.saveRegistry();
@@ -1668,6 +1737,13 @@ export class AccountVault {
 
   private requireAccount(accountId: string): AccountRecord {
     const account = this.get(accountId);
+    if (!account) throw new Error(`Unknown account "${accountId}".`);
+    return account;
+  }
+
+  /** The live registry row itself, so a change to it is what `saveRegistry` writes. */
+  private requireLiveAccount(accountId: string): AccountRecord {
+    const account = this.liveAccounts().find((entry) => entry.id === accountId);
     if (!account) throw new Error(`Unknown account "${accountId}".`);
     return account;
   }

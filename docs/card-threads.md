@@ -100,6 +100,7 @@ Card rows, revisions and threads remain on the record; they do not return after 
 A recoverable provider-failed turn or interruption is still an idle boundary, not a task close.
 Emission also rechecks the task at publication, so a completion check that finishes after closure cannot recreate a retired choice.
 A task that closes done keeps its crewmate's notes, the first mate's notes (cards with no actions) and the app's note of an automatic choice (`docs/fleet.md`, "Decision cards") on the stack until the captain closes them.
+A story note its merge closed unshown never reaches it (`docs/card-authoring.md`, "Merge notes turned off").
 A note asks nothing, so the close does not answer it, and an unread note must not vanish (FI3-419, FI3-1581).
 A question card still comes down with the close, and a dropped or cancelled task still retires everything.
 The crewmate is gone, so a captain reply on its kept note goes to the first mate, as on its own cards: its closing words land in the note's thread (`recordFirstmateThreadAnswer`), its reply naming the captain's message answers it, its turn's end after that answer releases the wait (`closeOut`), and the WI-12 refusal does not send it to steer a crewmate that is gone, so a card of its own on that task shows.
@@ -200,7 +201,13 @@ A crewmate passes it on `reply`; the first mate passes it on `emit_card` as a re
 The card resolves under the `settled-by-reply` action through the sign-off's path (`CardThreads.settle`): its choices go, and a card the captain had seen stays in front of them marked ended, with one Close and the line "Settled by your reply" and the author's words (`settledLineOf` in `src/shared/endedCard.ts`).
 The ended record keeps the captain's message as its answer, as written-in words, so the past card reads "Settled by your reply" with their words, and `answeredQuestionRefusal` counts the card as answered: every choice question on it is settled, as the app's Decline settles one, and a repeat is refused quoting their words.
 Unlike a sign-off, the mark ends a card still `asking` or `continues`, since the captain answered it in words instead of a choice.
-On a crewmate's answer task, a card without `continues` closes its task as answered, as the captain's choice on it would, and the close's wake to the first mate (`answer_task_closed`) carries the captain's words and the crewmate's line as `settled`, since the close ends the crewmate's turn before it could report; with `continues`, the crewmate goes on with the work their words decided.
+On a crewmate's answer task,
+a card without `continues` closes its task as answered once no other card on it still asks,
+as the captain's choice on it would,
+and the close's wake to the first mate (`answer_task_closed`) carries the captain's words and the crewmate's line as `settled`,
+since the close ends the crewmate's turn before it could report;
+with `continues`,
+the crewmate goes on with the work their words decided.
 The author judges the words; the rule's home is the thread steer's preamble for a crewmate and the about line of the first mate's turn, and the parameter says only what the mark does.
 The host refuses the mark with its reason and writes nothing (`crewmateSettleRefusal`, `firstmateSettleRefusal` in `cardSignOff.ts`): on anyone else's card, on a card with no choices, on an interim line, beside `signs_off`, without words or `answers_message`, when it names a message other than the one the card waits on, and on a card only the captain's click answers: a merge, settle, write or host action, a browser hand-off, or a marked yes (`allows`) or live validation question (`validation_request`) its task keeps on it.
 Where the mark is refused, the card's choices stay for the captain's click, and its author answers in the thread without the mark (the captain's plan on INF-11646: "Those choices stay.").
@@ -227,7 +234,7 @@ The card service reads it once (`CardService.place`, `cardPlaceOf` in `src/core/
 - `aside`: the captain put it aside (`Card.minimized`, `StageHold.aside`);
 - `waiting`: held off the stack for a story note's merge (`StageHold.forMerge`; "When a card reaches the stage"), for its writer's close-out, named as the first mate's turn end or the crewmate on its task reporting or ending its turn (`StageHold.writer`, else the card's author), or for its author's answer to a reply an older version sent it away on;
 - `inside`: a row of an automation card (`docs/automation.md`, "A run's card"), which the views draw only inside that card, so it takes that card's place, named beside it;
-- `ended`: closed by its author after the captain saw it, drawn marked ended until the captain closes it (`EndedCards`).
+- `ended`: closed by its author, or with its task before the captain answered, after they saw it, drawn marked ended until the captain closes it (`EndedCards`).
 
 The words come from `cardPlaceWords` (`src/shared/cardPlace.ts`), each led by the place's name.
 The crew's card read (`tasks card`, `CardService.cardRead`) and the first mate's `open_work` card read always carry `place`; the `open_work` index and overview and the context block's `open_cards` carry it only for a card not on the stack, and the `open_work` reads say a row without it is on the stack.
@@ -281,7 +288,13 @@ The rules and the click are in `docs/delivery-rigor.md`, "A card behind its chan
 An open decision card can rest on another task's state, such as "this starts only after that merges" (INF-16227; the PR #2043 case, where the task started a day later and nobody told the card's writer).
 When a task the card's title or the body its author wrote names by its exact recorded key (`taskKeysIn`, matched against the task record) starts, goes back to the backlog, starts again from it, is queued to start by itself or moved to wait for a Start before it started, merges, closes as done or is dropped after the card's latest revision, the card's author hears it once: its crewmate through the task's lane, or the first mate for its own card (`NamedTaskWakes`, `src/core/orchestrator/namedTaskWakes.ts`).
 The regions the host draws on a card - the fact strip, the follow-up rows, the held line and the review-questions line - are left out of the scan (`authorWrittenBody`), since the host keeps them current itself.
-A first start is the record's `startedAt`; a move into or out of the backlog, and a start policy set by a board move, an edit that changed it or a start, is a typed line on the task's timeline (`TaskEventStore.startMoves`); a close is the record's status and reason.
+A first start is the record's `startedAt`;
+a move into or out of the backlog,
+and a start policy set by a board move,
+an edit that changed it,
+a start or a merge whose after-merge step names the task,
+is a typed line on the task's timeline (`TaskEventStore.startMoves`);
+a close is the record's status and reason.
 The wake names the task's key and title, the change and its time, and when the card was last revised, and asks the author to re-read the card and revise it under the same id if what it says about that task no longer holds.
 The card's latest revision is its author's newest emitted offer in the current lifecycle (`CardService.authorRevisedAt`); a thread reply is not one.
 A crewmate's card naming its own task, a note, a host card and a closed card wake nothing.
@@ -330,6 +343,17 @@ The press writes one host line in the card's thread, Critique started, with any 
 The task names the card while it is away (`TaskView.awayCardId`), so opening it early brings it forward through `inf:cards:show` or the task's `show-card` move, which release the hold (`CardRelease.shown`), and the card shows its running line.
 On the desktop that is the task's row (`openTask`), its record's Show the card and Cards row, the crewmate view's card line, command search (listed as Away for its critique) and the call's voice; on both phones, the task's row (`PhoneBoard.opening`), its record's Show the card and Cards row, and any tap that opens on Home the card its task names as away (`PhoneCard.comesForward`), while another card held for its close-out stays held; and the first mate's `show-card` or `infinitary-axi card forward`.
 Every return to the stage, early or not, ends the send-away for good (`endCritiqueAway`): a later close-out never takes the card off again, and the task view and idle ladder read it as back.
+
+## A finding card away for its advice
+
+The captain's Advise press on a reviewer's Review finding card sends it away and brings it back by the same rules as a critiqued plan (`secondReadHolds`),
+read from the builder's record (`docs/delivery-rigor.md`,
+"Advising on review findings").
+The builder's task view names the card as away,
+and the reviewer's too while the review is open,
+so either task brings it forward early;
+command search lists it as Away for its advice,
+and a tap on a phone finds it through whichever task names it.
 
 ## The waiting line
 
@@ -448,7 +472,14 @@ A line saved before revisions kept their links says its links are unavailable (`
 
 **A quiet revision** updates a decision without bringing it back or counting it as new.
 What a decision asks is its title, the fields its body asks in (`cardFormKey` in `src/shared/cardQuestions.ts`: inputs, selects, text areas, their labels and legends, and the body's scripts), its buttons, and, when its body has no field or is a playable preview, the body itself, as a plan the buttons agree to is (`askedChange` in `src/shared/quietRevision.ts`).
-A plan card's Critique button and Critique line are the app's own, redrawn as a critique starts, runs and ends, so neither is part of what the plan asks (`docs/delivery-rigor.md`, "Critiquing a plan").
+A plan card's Critique button and Critique line,
+and a Review finding card's Advise button,
+Advice line and unanswered advice,
+are the app's own,
+redrawn as a second read starts,
+runs and ends,
+so none is part of what the card asks (`docs/delivery-rigor.md`,
+"Critiquing a plan" and "Advising on review findings").
 A note asks nothing, and a card whose button merges or discards work acts on the version it shows, so neither has a quiet revision.
 An update released on the stage is quiet when what it asks is what the update released before it on the lifecycle asked, and nobody but the app wrote in the thread between the two (`QuietUpdates` in `src/core/storage/quietUpdates.ts`, a reader of the observations `CardStore` writes).
 The captain read a quiet update when they read any update of the quiet run it ends, back to the last update that was not quiet (`QuietUpdates.read`), so `currentUpdateSeen` holds for it on every view, the phone's push included (`docs/card-evidence.md`, "What the captain saw"), and a sighting of an earlier update in that run still counts as seeing the card when a message's work ends (`seenCards`).
@@ -471,8 +502,15 @@ The about line replaces the maybe-hint:
 The first mate answers through the same `CARD_REPLY` shape: `emit_card` under the same id with `reply` and `answers_message` (on a revision the host writes its revision line, then the answer).
 Its `body` and `title` are optional: with the body left out, the call writes `reply` alone through `CardService.replyAs` and the card stays as it is, title included (`onReplyAlone`, `firstmateTools.ts`).
 A required body made the first mate resend a card only to answer under it, and a placeholder body sent beside the answer replaced the card's own (INF-6128).
-A required title made a first mate on commands open every sign-off with a reply alone the command refused before it ran, for want of `--title` (INF-15553), and one on typed tools write a title the host threw away.
-Each field's own description says a reply alone leaves it out, and each is short enough to be its placeholder in emit's call template, since that template is all a first mate on commands is served of either rule: body's, once worded past the placeholder's 64 characters, showed as `--body "<body>"`, and a Claude first mate on commands sent the card's body with every sign-off and settle reply, which the host refused (INF-16635).
+A required title made the first mate open every sign-off with a reply alone the command refused before it ran, for want of `--title` (INF-15553).
+Each field's own description says a reply alone leaves it out,
+and each is short enough to be its placeholder in emit's call template,
+since that template is all a first mate is served of either rule:
+body's,
+once worded past the placeholder's 64 characters,
+showed as `--body "<body>"`,
+and a Claude first mate sent the card's body with every sign-off and settle reply,
+which the host refused (INF-16635).
 A call with no body and no `reply` or no `id` is refused naming the fix, and nothing is shown; so is a call with a body and no title.
 A call with no body that names `reads`,
 `sql`,
@@ -503,7 +541,7 @@ and a line never moves its card;
 while a line asks nothing;
 and `review_task_id` labels the findings a body relays.
 An empty list names nothing, and neither does `holds_place` false, which every card reads as left out, so a call giving one still writes its line.
-`src/core/pi/cardTool.replyAloneReach.bounded.test.ts` checks it through typed tools,
+`src/core/pi/cardTool.replyAloneReach.bounded.test.ts` checks it through the tool itself,
 Pi and a command line on every reply alone shape:
 each of the five lists left out,
 empty or naming entries,
@@ -695,7 +733,11 @@ The rails keep their panels while folded, which is why `--rail-docked-*` (what t
 In place is the last rung - a segmented control in the card's head swaps the body for the message list - and needs a stage under 720px: the window's 960px minimum never gives one, and the card overlay's narrow panel always does (`docs/card-overlay.md`).
 A line that arrives after the thread's first read - the captain's own reply, or its author's answer - turns the control to the thread, as it opens a collapsed thread beside the card.
 
-A message's words link every recorded task's key (`KeyedText`) and every address the safe opener takes, an https address anywhere or an http one to this computer, written as words (INF-7045's plan, part 2; `LinkedText`).
+A message's words link every recorded task's key (`KeyedText`) and every address the safe opener takes,
+an https address anywhere or an http one to this computer or to a name the captain's Private sites list covers,
+written as words (INF-7045's plan,
+part 2;
+`LinkedText`).
 The split is `splitCardBodyUrls` in `src/shared/linkify.ts`, so trailing punctuation and an unmatched closing bracket stay outside the link, and a key inside an address stays part of it.
 A click or Enter on the address, only the captain's own, opens it in the default browser through the app's opener; the phone's thread splits a message the same way (`docs/ios.md`, "Cards on the phone").
 
@@ -769,8 +811,18 @@ Cancellation and terminal session failure retire the task's open cards through `
   `stackActions.test.ts` owns `departureIndex`, `dismissalSuccessor` and the reply that moves nothing.
 - `crewmateCards.emit.test.ts` ("a card reaches the stage at its author's close-out") - the design's recorded exchanges A, B and C replayed at their offsets through the real card, thread and report paths, each answered only at its turn's end, and a card put aside that its crewmate answers mid-turn; `firstmateAgent.turns.test.ts` - case D on the first mate's own card and the mid-turn capture; `cardService.test.ts` - the kept card across a restart.
 - `tests/e2e/thread-waiting.spec.ts` - a reply under a Claude crewmate's card that meets a refusal shows the held waiting line, keeps it across a restart, and loses it to the crewmate's answer once another login serves.
-  `threadWait.test.ts`, `CardThread.test.tsx` and `workPosture.test.ts` own the wait per posture, its words and the row; `cardActions.settle.test.ts` and `crewmateCards.completion.test.ts` the typed hold on the posture and the checks refusal's thread answer.
-- `cardActions.settle.test.ts` ("the card thread") - the steer's shape and its `via: "thread"` record, the refusals, the host's revision line, the crewmate's own reply, the whose-turn fact, the context facts, a first mate card routing to a captain turn, and an image on a crewmate steer.
+  `threadWait.test.ts`,
+  `CardThread.test.tsx` and `workPosture.test.ts` own the wait per posture,
+  its words and the row;
+  `cardActions.thread.test.ts` and `crewmateCards.completion.test.ts` the typed hold on the posture and the checks refusal's thread answer.
+- `cardActions.thread.test.ts` ("the card thread") - the steer's shape and its `via: "thread"` record,
+  the refusals,
+  the host's revision line,
+  the crewmate's own reply,
+  the whose-turn fact,
+  the context facts,
+  a first mate card routing to a captain turn,
+  and an image on a crewmate steer.
 - `firstmateAgent.capture.test.ts` - the about-card line and the prose capture at turn end.
 - `cardStore.test.ts`, `reportSort.test.ts`, `threadGeometry.test.ts`, `observeService.test.ts` / `observe.frame.test.ts` (threads on the detail header).
 
@@ -874,7 +926,7 @@ a write naming `reads`,
 `sql` or `files`,
 a revision or a reply alone,
 from a crewmate or the first mate,
-is refused and writes nothing (`authorOnlyRefusal` in `cardThreads.ts`).
+is refused and writes nothing (`authorOnlyRefusal` in `contributionFields.ts`).
 So is one naming `holds_place` true or `asks_again` (INF-17157):
 `holds_place` is its author's declaration of how the card takes its place,
 and `asks_again` only passes the refusal of a question its own author repeats.
@@ -892,6 +944,27 @@ an unknown task, or any on a card with no record, is refused before anything is 
 five cards of someone else's,
 a line and each revision with or without `reply` and `answers_message`,
 and each state of the four fields (1,500 cases).
+
+A write that lands as a line names what the line left out (INF-18081).
+`review_task_id` labels the findings a card's own body relays, so a contribution naming it is refused, a line or a revision.
+So is one naming `required_actions`,
+`parts`,
+`risk`,
+`presentation`,
+`since_seen`,
+`validation_request`,
+`allows`,
+`standing` or browser controls,
+which the card's own task and author declare (`taskOwnedRefusal`,
+`contributionFields.ts`);
+`cardService.threads.test.ts` checks each on an open and a closed card,
+with the card's body and a new one.
+A first mate's `task_id` naming a task other than the card's own is refused, as on a line without a body; naming the card's own task is already so.
+The typed result's `leftOut` names the title,
+body or choices the write sent that differ from the card's,
+and `answering` true on a line that ends no captain question,
+and the receipt says each was left out.
+`firstmateLine.bounded.test.ts` checks the first mate's on five cards of someone else's and each state of seven fields (832 cases), and `sharedCards.test.ts` a crewmate's (32 cases).
 
 The record keeps who really wrote (migration `addCardContributions`).
 A thread line written by anyone but the card's answerer carries its contributor in `card_messages.contributor_json`: the first mate, or the crewmate by its task, with the host's own label such as "the crewmate on INF-12".
@@ -924,7 +997,11 @@ The author's own close-out still ends what its turn held, so its next turn revis
 A revision the stage takes at once, such as the first mate's on a card that waits on nobody, holds nothing and waits for no one's turn.
 
 The receipt is read from the typed result the host saved (`CardMutation`, `cardMutationText`), never written ahead of it: `created`, `revised`, `reply-only`, `unchanged` or `refused`, with the current revision, what stayed as it was, whether the captain sees it now or when the writer's turn ends, and what the line did to the captain's question.
-A first mate's line on someone else's card that ends no question and passed `answering` true adds that the mark did nothing there, and names each message the captain typed to the first mate in the main message box that has no answering card up and no work running, as still open, with the step that answers it: its own card with `answering` true.
+A line on someone else's card that ends no question and passed `answering` true adds that the mark did nothing there;
+a first mate's also names each message the captain typed to the first mate in the main message box that has no answering card up and no work running,
+as still open,
+with the step that answers it:
+its own card with `answering` true.
 
 Desktop and phone show the same words under such a line, from one owner (`contributorWords` in `threadWords.ts`, generated into `PhoneCardWords.contributor`): "Revised by …" under a revision's line, "Written by …" under a reply, and ", after the card closed" on a clarification.
 
@@ -945,6 +1022,12 @@ With Point at off, selecting text shows two small buttons under the words, Copy 
 Copy shows the copy key (⌘C, or Ctrl+C on Windows and Linux) and copies the selected words whole, through the window's own copy command on the card's frame, the one the key runs (`inf:window:copy`); a press on it leaves the frame's focus and selection in place, never writes the note's shortened excerpt, and reads Copied for a moment.
 Words in a choice's label can be selected and annotated like any other words, and the note is a text note on the choice's question: dragging across them leaves the choice as it was, while a click on them, a double-click's first click included, still picks it.
 Words in a link, a task key the body links among them, a button or a section's summary are annotated the same way, as a text note on the part around them, while a press on them keeps its own action; only words inside a field the person types in offer no Annotate.
+Any other selected words open a note too (`cardNoteParts` in `src/shared/cardParts.ts`).
+Words outside every part, such as a boxed row's or a fold's title, take it on their nearest block.
+Words that no single block or part holds take it on the whole body.
+Those blocks hold selected words only: Point at, ⇧V and the revision bars know the parts alone.
+A note runs from the selection's first word to its last, whatever empty edge the selection itself has.
+Select all notes the card's words.
 Annotate shows ⏎ as its key: a click on it, or Enter or Tab in the frame while the words are selected, opens the popover with the caret in its comment.
 Words can be selected by keys alone with Select words in the card, v in Vim and tmux, and the buttons follow them as they grow (`docs/keyboard.md`, "Selecting words by keys"); ⇧V there points at the part holding them.
 The buttons leave when a press in the card or the window clears the selection, and on Escape.
@@ -970,8 +1053,12 @@ A text note highlights only its selected range, including while queued and when 
 A whole-part note highlights its part instead.
 Notes identify parts by their normalized revision-navigation identity, preserving moved unchanged parts without guessing edited ones.
 A missing part says “This part is no longer in the card”.
+A home older than notes on blocks cannot find such a note's place and tells the author so, and the note's words and comment still arrive.
 A view without the body bridge says “This part cannot be shown in this view”, rather than declaring the part missing.
 Edit in that view explains that editing is unavailable, rather than silently doing nothing.
+A place's own question, such as Google's before it reads mail, is one part of its card whatever it says.
+A note whose words take it in sits on it whole and quotes the app's line for it (`docs/task-retention.md`, "Words from outside").
+The host makes the same of a note an older window sends.
 The author reads a Pointed at block after the captain's words, with the kind, excerpt, range offsets, body line and optional comment.
 Each note on a card's part also names its place in words, so a reader can tell which of many like words it marks: the label or line holding the picked words, the question legend or else the heading above them, and on a rule's run card (`docs/automation.md`, "A run's card") the row's task, card title and card id, as `body line 1, in "Start a plan now", under question "What happens with #406?", in the row for INF-12 "Plans for this round's issues" (card card-1)`.
 The host reads that place when the note is sent, from the card's body as the captain saw it and as the card's frame draws it (`cardBodyMarkup` over `cardBodyHtml`, whose part text the frame counts a note's characters in), with the app's own words in English or in the app's language, whichever holds the quoted words, and saves it on the note as `where` (`src/shared/cardNoteWhere.ts`), replacing any a view sent.

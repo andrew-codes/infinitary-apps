@@ -64,17 +64,21 @@ describe("a wait a step's thread reveals", () => {
     // INF-14081, part step-way-back: the tag wait comes first, with the link it needs, and
     // its tag pattern comes from the person's words or the project's own tags, never a kind of release.
     expect(about).toContain(
-      "For a release, link_tasks blocks from the task whose change it needs, then update_task side_effect true with moment tag and a moment_tag read from the person's words, or from the project's own tag names when they name no kind of release.",
+      "For a release, infinitary-task-axi link blocks from the task whose change it needs, then infinitary-task-axi update side_effect true with moment tag and a moment_tag read from the person's words, or from the project's own tag names when they name no kind of release.",
     );
-    expect(about).toContain("close_card on it with none is refused");
-    expect(about).toContain("link_tasks blocks from the task that does or watches it");
-    expect(about).toContain("update_task hold with on_event");
+    expect(about).toContain("infinitary-card-axi close on it with none is refused");
+    expect(about).toContain(
+      "infinitary-task-axi link blocks from the task that does or watches it",
+    );
+    expect(about).toContain("infinitary-task-axi update hold with on_event");
     // A run event never hears a run already going or a re-run (lookForRuns'
     // cursor starts at its first look), so such a wait goes through a link.
     expect(about).toContain(
       "for a run not yet started; a run already going or to be re-run takes the link from a crew task watching it",
     );
-    expect(about).toContain("name it in the step's words with update_task revise_required_action");
+    expect(about).toContain(
+      "name it in the step's words with infinitary-task-axi update revise_required_action",
+    );
     await closeFixture(f);
   });
 
@@ -90,7 +94,7 @@ describe("a wait a step's thread reveals", () => {
         actions: [{ id: "defer", label: "Not now", default: true }],
       } as never),
     ).toThrow(
-      "To change the step's words, such as naming a wait its thread revealed, use update_task revise_required_action; record that wait itself with link_tasks blocks from the task that does or watches the work, or update_task hold with on_event for an outside event still to come.",
+      "To change the step's words, such as naming a wait its thread revealed, use infinitary-task-axi update revise_required_action; record that wait itself with infinitary-task-axi link blocks from the task that does or watches the work, or infinitary-task-axi update hold with on_event for an outside event still to come. Use infinitary-task-axi update drop with a reason to cancel.",
     );
     await closeFixture(f);
   });
@@ -143,8 +147,8 @@ describe("a new body a first mate sends a step's card", () => {
         });
       await expect(refused).rejects.toThrow(
         answer.reply
-          ? /so a body sent to it is refused\. Nothing was written, your reply included\. To answer here, emit_card with this same id and reply, leaving body out; the host writes only the thread line\. To change the step's words, .*use update_task revise_required_action/
-          : /so a body sent to it is refused\. To answer here, emit_card with this same id and reply, leaving body out; the host writes only the thread line\. To change the step's words, .*use update_task revise_required_action/,
+          ? /so a body sent to it is refused\. Nothing was written, your reply included\. To answer here, infinitary-card-axi emit with this same id and reply, leaving body out; the host writes only the thread line\. To change the step's words, .*use infinitary-task-axi update revise_required_action/
+          : /so a body sent to it is refused\. To answer here, infinitary-card-axi emit with this same id and reply, leaving body out; the host writes only the thread line\. To change the step's words, .*use infinitary-task-axi update revise_required_action/,
       );
       expect(f.supervisor.cards.thread(card.id).messages.map((line) => line.who)).toEqual([
         "captain",

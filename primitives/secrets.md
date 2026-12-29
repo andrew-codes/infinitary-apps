@@ -47,7 +47,19 @@ The host supplies custody (`SecretCustody`), fresh authentication (`FreshAuthent
 Copy value is the one way a value leaves the owner for a person: only the window's own Settings request starts it, each press asks the requesting computer's confirmation, with the enrolled key and Touch ID on a paired Mac or Windows Hello on a paired PC, and the copy is journaled before the value moves ([`../docs/secrets.md`](../docs/secrets.md), "Copying a value").
 For a copy or move, values leave sealed to the other computer’s own lock: to a copy's lock the captain confirmed on that computer, or, at a move, to the destination's lock through a one-use pass that this computer's own fresh confirmation gives the owner (`confirmMove`, `sealForMove`; [`../docs/devices.md`](../docs/devices.md), "Secrets in a move").
 A move's destination alone also starts with the approving devices the move sealed for its lock, and the old computer among them; saved decisions never leave ([`../docs/devices.md`](../docs/devices.md), "Approving devices in a move").
-The agent facade contains only metadata/receipt reads, `inject`, `status`, `cancel` and `ask`, which asks the captain to keep a secret by name, place and reason and never carries a value; Infinitary draws the field, and only `SecretsSettings.keep`, called by the window's own request, writes what was typed ([`../docs/secrets.md`](../docs/secrets.md), "Asking to keep a secret").
+The agent facade contains only metadata/receipt reads,
+`inject`,
+`status`,
+`cancel`,
+`give`,
+`bring` and `ask`,
+which asks the captain to keep a secret by name,
+place and reason and never carries a value;
+Infinitary draws the field,
+and only `SecretsSettings.keep`,
+called by the window's own request,
+writes what was typed ([`../docs/secrets.md`](../docs/secrets.md),
+"Asking to keep a secret").
 `bring` asks the captain to bring secrets from another tool,
 or a key a page in the task's browser hides from the crewmate ([`../docs/secrets.md`](../docs/secrets.md),
 "Bringing a key a website shows"):
@@ -62,6 +74,13 @@ on a computer that runs work the tool runs there and its values cross to the hom
 only the ticked ones for Bring into Secrets,
 every value a `lines` source holds for Read it.
 A named JSON read only returns selected string fields to the protected owner; a run that names kept keys needs fresh approval and the same recipient and version checks as `inject`, and the result still contains no value.
+`give` asks the captain to hand a kept secret to a connection that runs a program:
+a brokered use whose one Allow keeps a hidden copy for that connection and variable,
+tried by starting the program before anything is saved ([`../docs/secrets.md`](../docs/secrets.md),
+"Handing a kept secret to a connection").
+It hands one to a service's key field the same way ([`../docs/secrets.md`](../docs/secrets.md), "The other places a key goes").
+A service that takes a key registers a `KeyPlace` ([`../src/core/secrets/keyPlaces.ts`](../src/core/secrets/keyPlaces.ts)) with its own check that the key works.
+The ask, the card, the confirmation, the copy, Replace and Forget come with it.
 Only a trusted controller can call `approve`; AXI has no approval, value getter, policy writer or global export.
 The optional [`../src/core/axi/secretsCommands.ts`](../src/core/axi/secretsCommands.ts) table uses the existing launcher, isolated command process and task channel independently of a browser.
 The channel organizes replies, not security principals.

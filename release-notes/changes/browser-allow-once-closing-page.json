@@ -1,0 +1,29 @@
+{
+  "entries": [
+    {
+      "id": "browser-allow-once-closing-page",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Allow once in a crewmate's browser no longer lets in a site that closes its own window",
+      "body": "In Google Chrome or Microsoft Edge, once you let one site reach a program on your computer with Allow once, a page of another site could reach that program too by sending a request and closing its window at once. The browser now checks a request whose page is gone too, and refuses it.",
+      "noPicture": "Nothing on screen changes: the browser decides which page's requests go through.",
+      "noDocsSite": "The page on the crew's browser already says Allow once lets that site reach the program; the fix makes it hold when another site's page closes.",
+      "provenance": {
+        "origin": "change"
+      }
+    },
+    {
+      "id": "browser-policy-header-page-address",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A site your organization's rules cover no longer passes on the page's full address",
+      "body": "Where your organization has Google Chrome or Microsoft Edge add a header to a site's requests, a crewmate's browser told any other site such a request was redirected to the full address of the page. It now tells only as much as the page allows, as your own browser does.",
+      "noPicture": "Nothing on screen changes: the browser sends less in a request.",
+      "noDocsSite": "The page on managing an organization says which header goes to which addresses, and that is unchanged.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -8,6 +8,7 @@
   "pastEndingFirstmateChose": "一等航海士が「{label}」を選びました",
   "pastEndingHostWithdrawal": "アプリが取り下げました",
   "pastEndingPutOffByReply": "あなたの返信で後回し",
+  "pastEndingQuietMerge": "表示しませんでした: 自動でマージされた作業のお知らせはオフです",
   "pastEndingSettledByReply": "あなたの返信で決まりました",
   "pastEndingTaskRetired": "タスクの終了とともに取り下げられました",
   "pastEndingUnknown": "閉じました",

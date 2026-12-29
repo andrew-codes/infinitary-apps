@@ -7,6 +7,7 @@ import {
 } from "@shared/automation";
 import type { AppDatabase } from "./db";
 import { indexedBy } from "./indexReadiness";
+import { outsideMarkIn, type RowScrub } from "./outsideDataScrub";
 import { prepared } from "./statements";
 
 /**
@@ -230,6 +231,40 @@ type RunRow = {
   found: string | null;
   source_commit: string | null;
 };
+
+/** What a run keeps that words from outside can be in. */
+export type RunTexts = Pick<RunRow, "fired_at" | "prompt" | "events" | "found">;
+
+/** A run's texts written again through `scrub` (`ScheduleStore.rewriteRuns`); only an event's summary holds words. */
+export function scrubbedRun(row: RunTexts, scrub: RowScrub): RunTexts & { replaced: number } {
+  const prompt = scrub(row.prompt, row.fired_at);
+  const found = row.found === null ? null : scrub(row.found, row.fired_at);
+  let events = row.events;
+  let replaced = prompt.replaced + (found?.replaced ?? 0);
+  if (row.events) {
+    try {
+      const items = JSON.parse(row.events) as unknown;
+      if (Array.isArray(items)) {
+        const next = items.map((item) => {
+          if (typeof item?.summary !== "string") return item;
+          const done = scrub(item.summary, row.fired_at);
+          replaced += done.replaced;
+          return done.replaced ? { ...item, summary: done.value } : item;
+        });
+        events = JSON.stringify(next);
+      }
+    } catch {
+      // Not a list of events: left as it was.
+    }
+  }
+  return {
+    fired_at: row.fired_at,
+    prompt: prompt.value,
+    events,
+    found: found?.value ?? null,
+    replaced,
+  };
+}
 
 function itemsOf(json: string | null): AutomationEventItem[] | undefined {
   if (!json) return undefined;
@@ -712,11 +747,12 @@ export class ScheduleStore {
    * A delivery still waiting has its own message (`InboxStore.rewritePending`).
    * Answers how many it replaced.
    */
-  rewriteRuns(scrub: (text: string, at: number) => { value: string; replaced: number }): number {
+  rewriteRuns(scrub: RowScrub): number {
     return this.db.transaction(() => {
       const rows = this.db
         .prepare(
-          "SELECT id, fired_at, prompt, events, found FROM schedule_runs WHERE instr(prompt, '[[') > 0 OR instr(COALESCE(events, ''), '[[') > 0 OR instr(COALESCE(found, ''), '[[') > 0",
+          `SELECT id, fired_at, prompt, events, found FROM schedule_runs
+           WHERE ${["prompt", "events", "found"].map(outsideMarkIn).join(" OR ")}`,
         )
         .all() as Pick<RunRow, "id" | "fired_at" | "prompt" | "events" | "found">[];
       const update = this.db.prepare(
@@ -724,29 +760,10 @@ export class ScheduleStore {
       );
       let replaced = 0;
       for (const row of rows) {
-        const prompt = scrub(row.prompt, row.fired_at);
-        const found = row.found === null ? null : scrub(row.found, row.fired_at);
-        let events = row.events;
-        let count = prompt.replaced + (found?.replaced ?? 0);
-        if (row.events) {
-          try {
-            const items = JSON.parse(row.events) as unknown;
-            if (Array.isArray(items)) {
-              const next = items.map((item) => {
-                if (typeof item?.summary !== "string") return item;
-                const done = scrub(item.summary, row.fired_at);
-                count += done.replaced;
-                return done.replaced ? { ...item, summary: done.value } : item;
-              });
-              events = JSON.stringify(next);
-            }
-          } catch {
-            // Not a list of events: left as it was.
-          }
-        }
-        if (count === 0) continue;
-        update.run(prompt.value, events, found?.value ?? null, row.id);
-        replaced += count;
+        const run = scrubbedRun(row, scrub);
+        if (run.replaced === 0) continue;
+        update.run(run.prompt, run.events, run.found, row.id);
+        replaced += run.replaced;
       }
       return replaced;
     })();

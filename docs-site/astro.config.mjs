@@ -202,6 +202,7 @@ export default defineConfig({
       customCss: ["./src/styles/infinitary.css"],
       components: {
         Head: "./src/components/Head.astro",
+        PageTitle: "./src/components/PageTitle.astro",
         SiteTitle: "./src/components/SiteTitle.astro",
         FallbackContentNotice: "./src/components/FallbackContentNotice.astro",
       },

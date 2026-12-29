@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "waiting-reviewer-keeps-cache",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "Claude reviewers use less of your plan while they wait",
+      "body": "When a Claude reviewer waits for a crewmate to fix its findings, clear a block or run its live proof, Infinitary now gives it a short look before Claude forgets its conversation, so the next read does not start over. The look changes nothing about the review.",
+      "noPicture": "The look happens out of sight and leaves no line, card or verdict behind; only plan usage changes.",
+      "noDocsSite": "No docs site page describes how a waiting reviewer's conversation is kept ready.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

@@ -15,16 +15,24 @@ import { capWithOverflow, MESSAGE_EXCERPT_LIMIT } from "../overflow";
 import { formatServedLocalTime } from "../prompts/timeZone";
 import { conversationOf } from "../session/tokenFile";
 import { withoutOutsideWords } from "../storage/outsideDataScrub";
-import type { TaskEventActor } from "../storage/taskEventStore";
+import type { TaskEvent, TaskEventActor, TurnEnd } from "../storage/taskEventStore";
 import type { AppUpdateWait, TaskActivity, TaskRecord } from "../storage/taskRecords";
 import type { TaskSession } from "../storage/taskSessionStore";
 import { promptDigest } from "./crewTranscript";
+import { RECOVERY_DETAILS } from "./hiddenSecrets";
 import { eventStartWait, gateAfterEventWait, waitingStep } from "./queueWait";
 import { declaredWorkWait, type WholeAsks } from "./reportEntry";
 import { liveGate, liveGates, matchesTimedHold } from "./taskHolds";
 import type { RelayedWords } from "./taskOrigin";
 import type { TaskService } from "./taskService";
 import type { TaskWriter } from "./taskWriter";
+import {
+  afterReportHeard,
+  type HeldCall,
+  type UnheardReports,
+  unheardReports,
+  withReportCall,
+} from "./unheardReports";
 
 const HOLD_LIFTED_SAID = said("recordStatusHoldLifted");
 
@@ -35,6 +43,9 @@ const ESCALATED_TIER: Record<IntelligenceBucket, SaidPart> = {
   medium: saidPart("recordEscalatedTierMedium"),
   low: saidPart("recordEscalatedTierLow"),
 };
+
+/** The events that are a real step by themselves (docs/automation.md, "The standstill clock"). */
+const STEP_KINDS = ["dispatched", "pr_opened", "review", "landed", "merged"] as const;
 
 /** A report saved at its call that no counted report followed (`TaskTurns.keptReport`). */
 export type KeptReport = {
@@ -190,6 +201,17 @@ function reportRecoveryOf(declared: ReportDeclaration | undefined) {
   };
 }
 
+/** The report a saved call holds, or undefined for any other event or one that is gone. */
+function heldCallOf(event: TaskEvent | undefined): HeldCall | undefined {
+  const kept = event?.data?.heldReport as { text?: unknown; summary?: unknown } | undefined;
+  if (!event || typeof kept?.text !== "string") return undefined;
+  return {
+    at: event.at,
+    text: kept.text,
+    summary: typeof kept.summary === "string" ? kept.summary : reportSummary(kept.text),
+  };
+}
+
 function hasDeclaration(record: TaskRecord): boolean {
   return (
     Boolean(record.delivery?.captainWait) ||
@@ -197,6 +219,14 @@ function hasDeclaration(record: TaskRecord): boolean {
     Boolean(record.delivery?.needsFirstmate) ||
     Boolean(record.delivery?.checkBack)
   );
+}
+
+/** The waits any turn but a quiet one ends: a started task's timed gate, and what its last report declared. */
+function waitsOf(record: TaskRecord) {
+  return {
+    continuation: record.status === "active" ? liveGates(record).continuation : null,
+    declared: hasDeclaration(record),
+  };
 }
 
 /**
@@ -216,6 +246,40 @@ export class TaskTurns {
     if (!row) return undefined;
     const workWait = row.workWait === null ? undefined : declaredWorkWait(JSON.parse(row.workWait));
     return { at: row.at, ...(workWait ? { workWait } : {}) };
+  }
+
+  /** When the task last started, opened or landed a change, or had a review event, by kind. */
+  latestSteps(id: string): Map<string, number> {
+    return this.writer.events.latestAtOfKinds(id, STEP_KINDS);
+  }
+
+  /** The ends of its turns after a moment, newest first, and the one before them. */
+  turnEndsSince(id: string, since: number): TurnEnd[] {
+    return this.writer.events.turnEndsSince(id, since);
+  }
+
+  /** When the turn a report ended began; undefined for a report kept before it said so. */
+  reportBeganAt(eventId: number): number | undefined {
+    return this.writer.events.reportBeganAt(eventId);
+  }
+
+  /** The captain's newest answer to one of its cards. */
+  latestCardAnswer(id: string): { at: number; text: string } | undefined {
+    return this.writer.events.latestCardAnswer(id);
+  }
+
+  /** The captain's newest answer to a card of `askerId` that named the task (`captainAnswers.ts`). */
+  latestAnswerNaming(
+    askerId: string,
+    id: string,
+    kind: "status" | "card_resolved",
+  ): { at: number; text: string } | undefined {
+    return this.writer.events.latestAnswerNaming(askerId, id, kind);
+  }
+
+  /** The first mate's newest steer of the task at or after a moment. */
+  latestFirstmateSteer(id: string, since: number): { at: number; text: string } | undefined {
+    return this.writer.events.latestFirstmateSteer(id, since);
   }
 
   /**
@@ -252,6 +316,17 @@ export class TaskTurns {
         recoveryRung: options.providerFailed ? 1 : 0,
         recoveryCount: 0,
         recoveryAt: null,
+      });
+    });
+    run();
+  }
+
+  /** A turn ended with a job running and no word of when its crewmate looks again (`jobLeftAt`). */
+  leaveJobRunning(id: string): void {
+    const run = this.writer.write(() => {
+      const record = this.writer.mustGet(id);
+      this.writer.patch(id, {
+        delivery: this.writer.mergeDelivery(record, { jobLeftAt: this.writer.now() }),
       });
     });
     run();
@@ -377,14 +452,15 @@ export class TaskTurns {
       declared?: ReportDeclaration;
       /** When its relay woke the first mate, if before the turn ended (INF-3926's finding 2). */
       askedAt?: number;
+      /** When the turn it ends began: a client may record its requests only as the turn ends. */
+      beganAt?: number;
     },
   ): number {
     const at = this.writer.now();
-    const summary = input.summary?.trim() || reportSummary(input.text) || null;
+    const words = redactObserveText(input.text);
+    const summary = redactObserveText(input.summary?.trim() ?? "") || reportSummary(words) || null;
     const recovery = reportRecoveryOf(input.declared);
-    const text = recovery.overflow
-      ? `${input.text}\n\nFull recovery details: ${recovery.overflow}`
-      : input.text;
+    const text = recovery.overflow ? `${words}${RECOVERY_DETAILS}${recovery.overflow}` : words;
     const wait = input.declared?.wait;
     const finished = input.declared?.finished === true;
     const request = input.declared?.needsFirstmate;
@@ -437,6 +513,7 @@ export class TaskTurns {
         data: {
           ...(summary ? { summary } : {}),
           ...(input.usage ? { usage: input.usage } : {}),
+          ...(input.beganAt !== undefined ? { beganAt: input.beganAt } : {}),
           ...(wait ? { waitingOnCaptain: wait } : {}),
           ...(finished ? { finished: true } : {}),
           ...(input.declared?.needsFirstmate
@@ -457,10 +534,19 @@ export class TaskTurns {
     return run();
   }
 
+  /** Whether a wait an ordinary turn would end still stands (`clearDeclaration`), so none has run since it began. */
+  waitStands(id: string): boolean {
+    const record = this.writer.store.get(id);
+    if (!record) return false;
+    const { continuation, declared } = waitsOf(record);
+    return continuation !== null || declared;
+  }
+
   /**
    * A new turn started on the task: whatever its last report declared about
    * whose turn followed it no longer stands (FI3-435). Returns whether there
    * was a declaration to clear, so the caller re-reads the captain gate.
+   * A hold the first mate set is kept as ended until they hear of it (#2004).
    */
   clearDeclaration(id: string): boolean {
     const run = this.writer.write(() => {
@@ -470,21 +556,31 @@ export class TaskTurns {
       // hold - ends with any turn but a quiet look or a priority notice's,
       // which never call here (`CrewTurns.beginTurn`): the task is moving again, so the
       // wait no longer stands and the idle reminders count from this turn (INF-5145).
-      const timed = record.status === "active" && liveGates(record).continuation !== null;
-      const declared = hasDeclaration(record);
-      if (!declared && !timed) return false;
+      const { continuation, declared } = waitsOf(record);
+      const jobLeft = record.delivery?.jobLeftAt !== undefined;
+      if (!declared && continuation === null && !jobLeft) return false;
+      const endedHold =
+        continuation?.until !== undefined && this.holdSetAt(record) !== undefined
+          ? {
+              at: this.writer.now(),
+              reason: continuation.reason ?? "",
+              until: continuation.until,
+            }
+          : undefined;
       this.writer.patch(id, {
-        ...(declared
+        ...(declared || endedHold || jobLeft
           ? {
               delivery: this.writer.mergeDelivery(record, {
                 captainWait: undefined,
                 finishedAt: undefined,
                 needsFirstmate: undefined,
                 checkBack: undefined,
+                jobLeftAt: undefined,
+                ...(endedHold ? { endedHold } : {}),
               }),
             }
           : {}),
-        ...(timed ? { gate: null } : {}),
+        ...(continuation !== null ? { gate: null } : {}),
         updatedAt: this.writer.now(),
       });
       return true;
@@ -563,8 +659,14 @@ export class TaskTurns {
         // The hold owns the task's next move, as a park does: an earlier
         // check-back no longer stands (its time would read as this gate's,
         // the crewmate's own check-back), and the ladder's rungs start over.
-        ...(record.delivery?.checkBack
-          ? { delivery: this.writer.mergeDelivery(record, { checkBack: undefined }) }
+        // Nor does the news that an earlier hold ended: the first mate acted.
+        ...(record.delivery?.checkBack || record.delivery?.endedHold
+          ? {
+              delivery: this.writer.mergeDelivery(record, {
+                checkBack: undefined,
+                endedHold: undefined,
+              }),
+            }
           : {}),
         recoveryRung: 0,
         recoveryCount: 0,
@@ -649,6 +751,8 @@ export class TaskTurns {
           ...(typed?.refused ? { refused: typed.refused } : {}),
           ...(typed?.bypassWithheld ? { bypassWithheld: true } : {}),
           ...(typed?.contextOverflow ? { contextOverflow: true } : {}),
+          ...(typed?.startShortage ? { startShortage: true } : {}),
+          ...(typed?.replyRefused ? { replyRefused: typed.replyRefused } : {}),
           ...(serverReason ? { serverReason } : {}),
           ...(retry ? { retry, feedOnce: providerOutageFold(retry.since) } : {}),
         },
@@ -678,29 +782,62 @@ export class TaskTurns {
    * as the turn's result only when the turn ends clean (`recordReport`), but
    * a turn the provider fails, or a quit or crash cuts, after the call no
    * longer loses its words. A `note` with no feed line, so nothing routes
-   * on it; `keptReport` reads it back.
+   * on it; `keptReport` reads it back. The same write counts the call as one
+   * the first mate has not heard, which only a report wake they take clears
+   * (`reportHeard`), so none is lost to a quiet sort, a stop or a restart.
    */
   holdReport(id: string, input: { text: string; summary?: string }): number {
     const at = this.writer.now();
-    const summary = reportSummary(input.summary?.trim() || input.text);
+    const text = redactObserveText(input.text);
+    const summary = reportSummary(redactObserveText(input.summary?.trim() ?? "") || text);
     const line = saidLine(said("recordNoteTaskReportHeld", { summary }));
     const run = this.writer.write(() => {
-      this.writer.patch(id, { updatedAt: at });
-      return this.writer.addEvent({
+      const eventId = this.writer.addEvent({
         taskId: id,
         at,
         actor: "crewmate",
         kind: "note",
         text: line.text,
         data: {
-          heldReport: { text: input.text, ...(summary ? { summary } : {}) },
+          heldReport: { text, ...(summary ? { summary } : {}) },
           news: false,
           said: line.said,
         },
         feed: false,
       });
+      const record = this.writer.mustGet(id);
+      this.writer.patch(id, {
+        delivery: this.writer.mergeDelivery(record, {
+          reportCalls: withReportCall(record.delivery?.reportCalls, eventId),
+        }),
+        updatedAt: at,
+      });
+      return eventId;
     });
     return run();
+  }
+
+  /** The number of the task's newest report call (`ReportCalls`), 0 before its first. */
+  reportCallsMade(id: string): number {
+    return this.writer.store.get(id)?.delivery?.reportCalls?.made ?? 0;
+  }
+
+  /** The report calls a wake carrying call number `call` and its `words` names beside them. */
+  unheardReports(id: string, call: number | undefined, words: string): UnheardReports | undefined {
+    return unheardReports(this.writer.store.get(id)?.delivery?.reportCalls, call, words, (event) =>
+      heldCallOf(this.writer.events.get(event)),
+    );
+  }
+
+  /** The first mate took a report wake: what it told no longer waits to be told. */
+  reportHeard(id: string, told: { call: number; holdEndedAt?: number }): void {
+    const run = this.writer.write(() => {
+      const record = this.writer.store.get(id);
+      const cleared = record && afterReportHeard(record.delivery, told);
+      if (record && cleared)
+        this.writer.patch(id, { delivery: this.writer.mergeDelivery(record, cleared) });
+    });
+    run();
   }
 
   /**
@@ -713,14 +850,8 @@ export class TaskTurns {
     if (!held) return undefined;
     const counted = this.writer.events.lastReports(id).at(-1);
     if (counted && counted.id > held.id) return undefined;
-    const kept = held.data?.heldReport as { text?: unknown; summary?: unknown } | undefined;
-    if (typeof kept?.text !== "string") return undefined;
-    return {
-      eventId: held.id,
-      at: held.at,
-      text: kept.text,
-      summary: typeof kept.summary === "string" ? kept.summary : reportSummary(kept.text),
-    };
+    const kept = heldCallOf(held);
+    return kept && { eventId: held.id, ...kept };
   }
 
   /**

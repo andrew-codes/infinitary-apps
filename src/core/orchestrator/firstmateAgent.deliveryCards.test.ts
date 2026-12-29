@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Card } from "@shared/cards";
 import { parseServedInput } from "@shared/servedFrame";
 import { describe, expect, it, vi } from "vitest";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import {
   finish,
   note,
@@ -58,7 +59,7 @@ describe("FirstmateAgent answer delivery", () => {
     };
     // Without the declaration the refusal names the value that passes.
     await expect(tools.get("emit_card")?.execute("c1", answer)).rejects.toThrow(
-      /send it again with answering true: .*emit_card with id card-t58-1/,
+      /send it again with answering true: .*infinitary-card-axi emit with id card-t58-1/,
     );
     const shown = await tools.get("emit_card")?.execute("c2", { ...answer, answering: true });
     expect(shown?.content[0]?.text).toContain("Card shown");
@@ -94,7 +95,7 @@ describe("FirstmateAgent answer delivery", () => {
         related: ["t58"],
         answering: true,
       });
-    await expect(refused).rejects.toThrow(/emit_card with id card-t58-1/);
+    await expect(refused).rejects.toThrow(/infinitary-card-axi emit with id card-t58-1/);
     await expect(refused).rejects.not.toThrow(/answering true/);
     expect(f.supervisor.cards.snapshot()).toHaveLength(1);
   });
@@ -118,7 +119,7 @@ describe("FirstmateAgent answer delivery", () => {
         answering: true,
         ask_id: "",
       });
-    await expect(refused).rejects.toThrow(/emit_card with id card-t58-1/);
+    await expect(refused).rejects.toThrow(/infinitary-card-axi emit with id card-t58-1/);
     await expect(refused).rejects.not.toThrow(/answering true/);
     expect(f.supervisor.cards.snapshot()).toHaveLength(1);
   });
@@ -202,7 +203,7 @@ describe("FirstmateAgent answer delivery", () => {
       ],
     });
     // Its report puts the card on the stage.
-    await f.crewSpecs[0]?.tools
+    await heldTools(f.crewSpecs[0])
       ?.find((tool) => tool.name === "report")
       ?.run({ text: "The indexer holds the memory.", summary: "Found the indexer." });
     const answer = f.supervisor.cards.openCardsFor(work?.id ?? "")[0]?.id ?? "";
@@ -257,7 +258,7 @@ describe("FirstmateAgent answer delivery", () => {
         .find((card) => card.taskId === work?.id && card.title === "PR 58 merged");
     expect(crewCard()?.awaiting).toBe("close-out");
     expect(noticeOf(f)?.id).toBe(notice);
-    await f.crewSpecs[0]?.tools
+    await heldTools(f.crewSpecs[0])
       ?.find((tool) => tool.name === "report")
       ?.run({ text: "PR 58 merged.", summary: "PR 58 merged." });
     expect(crewCard()?.awaiting).toBeUndefined();
@@ -490,7 +491,7 @@ describe("FirstmateAgent answer delivery", () => {
         { id: "recheck", label: "Check again tomorrow" },
       ],
     });
-    await f.crewSpecs[0]?.tools
+    await heldTools(f.crewSpecs[0])
       ?.find((tool) => tool.name === "report")
       ?.run({ text: "PR 58 merged.", summary: "PR 58 merged." });
     expect(noticeOf(f)).toBeUndefined();
@@ -890,7 +891,7 @@ it("recovers the complete accepted plan through the answer-close wake's task rea
     const handoff = JSON.parse(wake.body.replace("[fm-op] ", ""));
     // The receipt alone was insufficient: follow the read it actually supplies.
     expect(handoff.read).toEqual({ tool: "tasks", arguments: { key: tasks.get(taskId)!.key } });
-    const query = specs[0]!.tools.find((tool) => tool.name === handoff.read.tool)!;
+    const query = heldTools(specs[0]).find((tool) => tool.name === handoff.read.tool)!;
     const result = await query.run(handoff.read.arguments);
     const reads = [result.text!];
     for (const omitted of parseTasksQueryText(result.text!).omitted) {

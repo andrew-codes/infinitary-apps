@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "journeys-wait-for-unknown-reading",
+      "reason": "Test-only: the journeys that make the home's memory reading fail now share one helper that waits until the reading is unknown before a run joins the line, so nothing people use changes."
+    }
+  ]
+}

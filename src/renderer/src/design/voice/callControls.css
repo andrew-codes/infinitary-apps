@@ -89,7 +89,7 @@
 .call-bars i {
   width: 2px;
   height: 3px;
-  border-radius: 1px;
+  border-radius: calc(1px * var(--corners, 1));
   background: var(--accent);
 }
 .call-chip-buttons {

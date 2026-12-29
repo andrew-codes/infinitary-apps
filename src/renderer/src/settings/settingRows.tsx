@@ -46,6 +46,7 @@ export function SectionLabel({ children }: { children: React.ReactNode }) {
 export function SettingRow({
   id,
   title,
+  onTitle,
   titleTag,
   description,
   detail,
@@ -57,6 +58,8 @@ export function SettingRow({
   /** A stable hook for the row, so a control with no visible label is findable. */
   id: string;
   title: string;
+  /** Makes the title a button, for a row whose item has a page of its own. */
+  onTitle?: (() => void) | undefined;
   /** A short tag after the title, such as the first mate's computer's First mate. */
   titleTag?: React.ReactNode;
   description: React.ReactNode;
@@ -72,6 +75,13 @@ export function SettingRow({
   controlOnTitle?: boolean;
   error?: string | null;
 }) {
+  const named = onTitle ? (
+    <button type="button" className="fm-setting-title" onClick={onTitle}>
+      {title}
+    </button>
+  ) : (
+    title
+  );
   const titleText = titleTag ? (
     <div
       style={{
@@ -83,12 +93,12 @@ export function SettingRow({
         fontWeight: 500,
       }}
     >
-      {title}
+      {named}
       {titleTag}
     </div>
   ) : (
     <div style={{ fontSize: "var(--text-base)", color: "var(--fg-1)", fontWeight: 500 }}>
-      {title}
+      {named}
     </div>
   );
   return (

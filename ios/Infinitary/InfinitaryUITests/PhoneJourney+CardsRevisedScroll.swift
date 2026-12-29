@@ -32,6 +32,40 @@ extension PhoneJourney {
                                           first: first, actions: actions)
 
         XCTAssertTrue(problems.isEmpty, problems.joined(separator: "\n"))
+        try await verifyRowJoinsCardBeingRead()
+    }
+
+    /// INF-18817's approved plan: a waiting call joins its asker's open approval card, and the reader's place stays.
+    /// Data: the first mate's eight calls to one connection on one card, then a ninth while the sixth row is read.
+    /// Completion: the card names nine, the row being read stands where it stood, and the ninth row says it joined.
+    private func verifyRowJoinsCardBeingRead() async throws {
+        let fixture = try await home("approval-card")
+        let title = try XCTUnwrap(fixture["title"] as? String)
+        let reading = try XCTUnwrap(fixture["reading"] as? String)
+        XCTAssertTrue(cardHeading(title).waitForPresence(timeout: 10), app.debugDescription)
+        waitForShownBodyRevealed()
+        picture("approval-card at its top")
+        let scroll = app.scrollViews["card-scroll"].firstMatch
+        let row = app.webViews.staticTexts[reading].firstMatch
+        XCTAssertTrue(row.waitForPresence(timeout: 10), app.debugDescription)
+        reveal(row)
+        waitForSteadyTarget(scroll)
+        let place = row.frame.minY
+        picture("approval-card before a row joins")
+
+        let joins = try await home("approval-card-joins")
+        XCTAssertTrue(cardHeading(try XCTUnwrap(joins["title"] as? String)).waitForPresence(timeout: 20), app.debugDescription)
+        waitForShownBodyRevealed()
+        let kept = NSPredicate { _, _ in row.exists && abs(row.frame.minY - place) < 2 }
+        XCTAssertEqual(waitForPhonePredicate(kept, object: nil, timeout: 10), .completed,
+                       "The row being read stood at \(place) and stands at \(row.exists ? row.frame.minY : -1) once another joined\n\(app.debugDescription)")
+        waitForSteadyTarget(scroll)
+        XCTAssertEqual(row.frame.minY, place, accuracy: 2)
+        picture("approval-card after a row joined")
+        let joined = app.webViews.staticTexts[try XCTUnwrap(joins["joined"] as? String)].firstMatch
+        XCTAssertTrue(joined.waitForPresence(timeout: 10), app.debugDescription)
+        reveal(joined)
+        picture("approval-card its joined row")
     }
 
     /// The crewmate's revision in place, once the phone draws it: its revised line names the new version's changes.

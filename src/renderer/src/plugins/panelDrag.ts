@@ -363,16 +363,28 @@ function railShown(rail: HTMLElement): boolean {
   return rail.querySelector(RAIL_CONTENTS_SELECTOR) !== null;
 }
 
-function emptyRailZones(rail: HTMLElement, side: RailSide): { area: Box; top: Box; bottom: Box } {
+/**
+ * A rail's panel column, from its width less its outer padding each side. A
+ * panel's own box is wider where bars take room: it holds the bar's strip out
+ * to the window's edge.
+ */
+function railColumn(rail: HTMLElement, side: RailSide): { left: number; right: number } {
   const box = rail.getBoundingClientRect();
   const width = tokenPx(rail, "var(--rail-width)");
   const inset = tokenPx(rail, "var(--space-3)");
+  const left = side === "left" ? box.left : box.right - width;
+  return { left: left + inset, right: left + width - inset };
+}
+
+function emptyRailZones(rail: HTMLElement, side: RailSide): { area: Box; top: Box; bottom: Box } {
+  const box = rail.getBoundingClientRect();
+  const width = tokenPx(rail, "var(--rail-width)");
   const header = tokenPx(rail, "var(--rail-header-height)");
   const left = side === "left" ? box.left : box.right - width;
   const area = { left, right: left + width, top: box.top, bottom: box.bottom };
   const topEdge = box.top + tokenPx(rail, "var(--space-8)");
   const bottomEdge = box.bottom - tokenPx(rail, "var(--space-4)");
-  const across = { left: left + inset, right: left + width - inset };
+  const across = railColumn(rail, side);
   return {
     area,
     top: { ...across, top: topEdge, bottom: topEdge + header },
@@ -397,11 +409,7 @@ export function railTargets(panelId: string): PanelDropTarget[] {
     const panels = [
       ...rail.querySelectorAll<HTMLElement>(":scope > [data-side-panel]:not([hidden])"),
     ];
-    const first = panels[0];
-    const across = first?.getBoundingClientRect() ?? {
-      left: box.left + (Number.parseFloat(style.paddingLeft) || 0),
-      width: box.width - (Number.parseFloat(style.paddingLeft) || 0) * 2,
-    };
+    const across = railColumn(rail, side);
     const slot = rail.querySelector<HTMLElement>(":scope > [data-create-panel-slot]:not([hidden])");
     const more = rail.querySelector<HTMLElement>(":scope > [data-rail-more]");
     const contentTop = slot
@@ -427,7 +435,7 @@ export function railTargets(panelId: string): PanelDropTarget[] {
     return columnTargets(panelId, [group("top"), group("bottom")], {
       area: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
       left: across.left,
-      width: across.width,
+      width: across.right - across.left,
       gap,
     });
   });

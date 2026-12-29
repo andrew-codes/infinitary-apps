@@ -1,3 +1,5 @@
+import type { OwnEarlierAt } from "@shared/workCopies";
+import { ownWorkAt } from "../batches/ownEarlier";
 import { generatedPaths, git } from "./git";
 
 /** Text lines a diff adds and deletes. */
@@ -59,4 +61,31 @@ export async function countChangeLines(
     if (/^\d+$/.test(file.minus)) into.deleted += Number(file.minus);
   }
   return made.added || made.deleted ? { ...written, generated: made } : written;
+}
+
+/**
+ * The batch version a change's lines are counted from, with the change's own
+ * earlier versions it carried (`ownEarlier`) taken out first, as the combine
+ * does (`ownWork`, `../batches/ownEarlier`), so their files count as the
+ * change's own (docs/forge.md, "Line counts on merge cards"). The version
+ * itself where it carried none, or where which of its commits are theirs
+ * cannot be told, since the combine then leaves the change out.
+ */
+export async function batchCountBase(
+  repoDir: string,
+  read: { batch: string; head: string; main: string; ownEarlier: readonly OwnEarlierAt[] },
+): Promise<string> {
+  const { batch } = read;
+  const own = read.ownEarlier.find((entry) => entry.version === batch);
+  if (!own) return batch;
+  const work = await ownWorkAt({
+    repoDir,
+    version: batch,
+    changes: own.changes,
+    places: own.places,
+    from: batch,
+    theirs: read.head,
+    tip: read.main,
+  });
+  return work?.from ?? batch;
 }

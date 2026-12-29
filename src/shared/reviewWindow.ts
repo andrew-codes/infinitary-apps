@@ -9,6 +9,15 @@ import type { Through } from "./through";
 /** A window as milliseconds since the epoch, `since` no later than `until`. */
 export type ReviewWindow = { since: number; until: number };
 
+/**
+ * The order of a window searched with text, as its page heading states it in
+ * place of newest first: the text search's order (`selectTasks`), which the
+ * command's answer reads back from that heading.
+ */
+export const WINDOW_SEARCH_ORDER =
+  // i18n-exempt: served to the crew in English
+  "a typed key first, then title and goal finds newest first, then word finds by rank";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DAYS = /^\d+(?:\.\d+)?$/;

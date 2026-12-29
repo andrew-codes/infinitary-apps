@@ -61,18 +61,23 @@ export async function reviseLateFontDecision(core: Core) {
   return { decision, survey };
 }
 
+/** Keeps the project's typeface under `owner` and answers the style that sets a body in it. */
+export function keepLateFont(core: Core, owner: string): string {
+  const font = projectFontBytes();
+  const id = `${owner}-${createHash("sha256").update(font).digest("hex").slice(0, 32)}`;
+  const dir = crewmateCardPicturesDir(core.paths, owner);
+  mkdirSync(dir, { recursive: true });
+  keepContentFile(join(dir, cardTypefaceFileName(id, "woff2")), font);
+  return `<style>@font-face{font-family:"Harbour Face";font-weight:300 700;src:url("${cardTypefaceUrl(id, "woff2")}") format("woff2")}p,legend,label{font-family:"Harbour Face",sans-serif}</style>`;
+}
+
 function emitSurvey(
   core: Core,
   task: { id: string; title: string },
   decision: string,
   survey: string,
 ) {
-  const font = projectFontBytes();
-  const id = `${task.id}-${createHash("sha256").update(font).digest("hex").slice(0, 32)}`;
-  const dir = crewmateCardPicturesDir(core.paths, task.id);
-  mkdirSync(dir, { recursive: true });
-  keepContentFile(join(dir, cardTypefaceFileName(id, "woff2")), font);
-  const face = `<style>@font-face{font-family:"Harbour Face";font-weight:300 700;src:url("${cardTypefaceUrl(id, "woff2")}") format("woff2")}p,legend,label{font-family:"Harbour Face",sans-serif}</style>`;
+  const face = keepLateFont(core, task.id);
   const cards = core.services.supervisor.cards;
   cards.emitCrewmateCard(
     task.id,

@@ -1,7 +1,7 @@
 #!/bin/bash
 # phone-job.sh - runs inside the phone check's virtual Mac from phone.sh.
-#   prepare <in folder>: unpack the committed version phone.sh shared there
-#     and install its packages.
+#   prepare <in folder>: unpack the committed version phone.sh shared there,
+#     install its packages and write the phone's generated files.
 #   gate <out folder> <device>...: run scripts/test-phone.ts for the device,
 #     or with --both for one build run on both at once when it names two
 #     (INF-662), copy each one's results to <out folder>/<device>, and fail
@@ -50,7 +50,10 @@ case "${1:-}" in
     mkdir -p "$WORKING_COPY"
     cd "$WORKING_COPY" || exit 1
     tar -xf "$2/source.tar" || exit 1
-    pnpm install --frozen-lockfile
+    # The archive holds no git, which tells the written phone files from the committed ones.
+    git init --quiet &&
+      INFINITARY_PHONE_FILES=skip pnpm install --frozen-lockfile &&
+      node scripts/phone-files.ts
     ;;
   gate)
     [ "$#" -gt 2 ] || exit 2

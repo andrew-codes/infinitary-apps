@@ -375,6 +375,19 @@ describe("the connection serves the core to paired devices", () => {
     });
     for (const asked of [typeface, `task-pic-${"8".repeat(32)}.json`, "../task-pic/cards/x.json"])
       await expect(view.invoke("inf:cards:data", [asked])).rejects.toThrow(/data file/);
+    // A card's own library and engine (INF-17658's plan, section 3), a piece at a time by their minted names alone.
+    for (const kind of ["js", "bin"] as const) {
+      const library = `task-pic-${"7".repeat(32)}.${kind}`;
+      writeFileSync(join(core.paths.crewmatesDir, "task-pic", "cards", library), recorded);
+      expect(await view.invoke("inf:cards:library", [library, 38, 5])).toEqual({
+        size: 40,
+        data: recorded.subarray(38).toString("base64"),
+      });
+    }
+    for (const asked of [dataFile, `task-pic-${"6".repeat(32)}.bin`, "../task-pic/cards/x.js"])
+      await expect(view.invoke("inf:cards:library", [asked, 0, 1])).rejects.toThrow(
+        /card('s)? library/,
+      );
 
     view.sendRaw(JSON.stringify({ t: "leave" }));
     expect(await view.closed).toBe(CONNECTION_CLOSE.unpaired);
@@ -733,11 +746,10 @@ describe("the connection serves the core to paired devices", () => {
         abilities: { control: { on: false, fixed: "another-user" }, work: { on: true } },
       },
     ]);
-    const look = JSON.parse((await state.run({ area: "general" })).text) as {
-      action: string;
+    const look = JSON.parse((await state.run({ action: "device-remove" })).text) as {
       current: unknown;
-    }[];
-    expect(look.find((line) => line.action === "device-remove")?.current).toEqual({
+    };
+    expect(look.current).toEqual({
       devices: [{ id: grant.deviceId, kind: "work", name: "Mini" }],
     });
 
@@ -1332,7 +1344,7 @@ describe("a development run keeps the connection to loopback at its own port", (
   afterEach(async () => {
     await connection?.close();
     connection = undefined;
-    core?.dispose();
+    await core?.dispose();
     core = undefined;
     await catalogRefreshesSettled();
     rmSync(userDataDir, { recursive: true, force: true });
@@ -1394,7 +1406,7 @@ describe("a core a unit test boots announces only to the run's own dns-sd stand-
   let core: Core | undefined;
 
   afterEach(async () => {
-    core?.dispose();
+    await core?.dispose();
     core = undefined;
     await catalogRefreshesSettled();
     rmSync(userDataDir, { recursive: true, force: true });

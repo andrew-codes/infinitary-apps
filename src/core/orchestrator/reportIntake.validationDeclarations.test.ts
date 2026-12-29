@@ -194,7 +194,7 @@ const CASES: Record<Field, Case> = {
     kept: (env, declared) => {
       const [file] = declared.files ?? [];
       expect(env.reportEvent()?.text).toContain(
-        `Files handed on, kept for steer_crewmate files_from ${env.tasks.get(env.taskId)?.key}: ${file?.file} (${fileSizeWords(file?.size ?? 0)}).`,
+        `Files handed on, kept for infinitary-crew-axi steer files_from ${env.tasks.get(env.taskId)?.key}: ${file?.file} (${fileSizeWords(file?.size ?? 0)}).`,
       );
     },
   },

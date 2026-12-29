@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "phone-deleted-practice-version-base",
+      "reason": "A phone check requested on a change started on another change still compares it with the practice version underneath after that version's ref is deleted, so it runs only the phone parts the change reaches; this changes only how the project checks its own changes."
+    }
+  ]
+}

@@ -37,4 +37,22 @@ describe("the account a project takes when several accounts could serve it", () 
       await accountForOrigin(services({ kind: "use", account: "5821403" }), ORIGIN, "7310442"),
     ).toBe("5821403");
   });
+
+  // Outside issue #679: no account opens it, and GitHub names the organization that stops them.
+  it("names the organization that stops every account, with its page", async () => {
+    const page = "https://github.com/settings/connections/applications/Ov23li7sdJT3pjNDf3E7";
+    const block = {
+      kind: "not-approved",
+      host: "github.com",
+      organization: "acme",
+      page,
+    } as const;
+    const refused = accountForOrigin(services({ kind: "none", host: "github.com", block }), ORIGIN);
+    await expect(refused).rejects.toThrow(
+      `GitHub says acme limits which apps can open its projects, and it has not approved Infinitary. One of its owners can approve it at ${page}, and a member can ask them to there. Or choose Use GitHub CLI in Settings, Integrations.`,
+    );
+    await expect(refused).rejects.toMatchObject({
+      refusal: { refused: "organization-blocks", organization: "acme", page },
+    });
+  });
 });

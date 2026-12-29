@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "claude-company-proxy",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Claude sessions use the proxy in your Claude Code settings",
+      "body": "When your own Claude Code settings file set a proxy or a certificate authority, Claude sessions Infinitary started ignored both and went straight to the provider. First mate, crewmate and question sessions now use them, and so do Claude's sign-in, status and allowance runs, on each computer that runs work with that computer's own file. Infinitary leaves proxy addresses out of its logs.",
+      "noPicture": "Nothing on screen changes; only the route Claude's requests take does.",
+      "docsSite": [
+        "subscriptions-and-quota"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

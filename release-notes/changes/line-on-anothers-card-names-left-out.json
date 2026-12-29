@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "line-on-anothers-card-names-left-out",
+      "reason": "Only the crew reads the change: when a crewmate or the first mate writes a line on a card it did not make, the reply it gets back names each part of its write the line left out, and refuses a task or review label the line cannot carry. What people see on the card and its thread stays the same."
+    }
+  ]
+}

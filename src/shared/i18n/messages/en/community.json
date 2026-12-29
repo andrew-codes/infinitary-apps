@@ -1,0 +1,162 @@
+{
+  "communityAbout": "About",
+  "communityAdd": "Add",
+  "communityAddNamed": "Add {name}",
+  "communityAdded": "Added",
+  "communityAddedNoPanels": "You added no panels yet.",
+  "communityAddedNoRunbooks": "You added no runbooks yet.",
+  "communityAllFiles": "All files",
+  "communityAllKinds": "All",
+  "communityAwayAdd": "{computer} is out of reach, so nothing can be added now.",
+  "communityAwayRead": "{computer} is out of reach. What people share shows once it is back.",
+  "communityBackTo": "Back to {tab}",
+  "communityBy": "by {author} · v{version}",
+  "communityByAuthor": "by {author}",
+  "communityCrewCare": "Rigor",
+  "communityCrewChanges": "Reviews of a change to {files}",
+  "communityCrewCondition": "{what}: {values}",
+  "communityCrewEvery": "Every crewmate",
+  "communityCrewFiles": "Only in a new project, or one with a file named {files}",
+  "communityCrewInProject": "Project",
+  "communityCrewKind": "Kind of task",
+  "communityCrewNone": "No crewmate",
+  "communityCrewPersonal": "Your personal workspace",
+  "communityCrewPlace": "Place",
+  "communityCrewProject": "A project",
+  "communityCrewProjects": "Only in these projects: {projects}",
+  "communityCrewSkills": "Every crewmate can open its skills.",
+  "communityCrewWho": "Crew who get it",
+  "communityDoorPanels": "Panels people share",
+  "communityDoorPanelsLine": "Find a panel someone made and add it.",
+  "communityDoorRunbooks": "Runbooks people share",
+  "communityDoorRunbooksLine": "Find a runbook someone wrote and add it.",
+  "communityFileCount": {
+    "plural": "count",
+    "one": "{count} file",
+    "other": "{count} files"
+  },
+  "communityFind": "Find a runbook or panel",
+  "communityGuideWhen": "First mate uses it when",
+  "communityInside": "What is in it",
+  "communityLicense": "License",
+  "communityMine": "Mine",
+  "communityMineFailed": "Could not read what you made.",
+  "communityMineGone": "Its files are gone from your repository, so Community no longer offers it.",
+  "communityMineHarmful": "Withdrawn from Community as harmful.",
+  "communityMineNoPanels": "You made no panels yet. Ask the first mate to make one.",
+  "communityMineNoRunbooks": "You made no runbooks yet. Ask the first mate to make one.",
+  "communityMineNotShared": "Not shared.",
+  "communityMineShared": "Shared as version {version}.",
+  "communityMineSharing": "Being shared. A card asks you before anything is public.",
+  "communityMineSignedOut": "Sign in to GitHub in Settings to see whether it is shared.",
+  "communityMineTakenBack": "You took it back. People who added it keep their copy.",
+  "communityMineTakingBack": "Being taken back. A card asks you before anything changes.",
+  "communityMoreBy": "More by {author}",
+  "communityNewestPanels": "Newest panels",
+  "communityNewestRunbooks": "Newest runbooks",
+  "communityNoMatch": "Nothing shared matches “{words}”.",
+  "communityNoMatchPanels": "No panels match “{words}”.",
+  "communityNoMatchRunbooks": "No runbooks match “{words}”.",
+  "communityNoPanels": "No panels are shared yet.",
+  "communityNoRunbooks": "No runbooks are shared yet.",
+  "communityNotRead": "Not read yet.",
+  "communityNothing": "Nothing",
+  "communityOtherFiles": "Not shown as text: {files}.",
+  "communityOutOfReach": "Could not reach the list. Last read: {ago}.",
+  "communityOutOfReachNever": "Could not reach the list. Check the internet connection, then try again.",
+  "communityPanelCount": {
+    "plural": "count",
+    "one": "{count} panel",
+    "other": "{count} panels"
+  },
+  "communityPanels": "Panels",
+  "communityPanelsBest": {
+    "plural": "count",
+    "one": "{count} panel, best match first",
+    "other": "{count} panels, best match first"
+  },
+  "communityPanelsNewest": {
+    "plural": "count",
+    "one": "{count} panel, newest first",
+    "other": "{count} panels, newest first"
+  },
+  "communityPanelsPlace": "Shared panels",
+  "communityPartCount": {
+    "plural": "count",
+    "one": "{count} card part",
+    "other": "{count} card parts"
+  },
+  "communityPlaceWords": "find, add, browse, other people",
+  "communityReading": "Reading the list…",
+  "communityReadingFiles": "Reading its files…",
+  "communityReport": "Report",
+  "communityReportNamed": "Report {name}",
+  "communityRepository": "Repository",
+  "communityRunbooks": "Runbooks",
+  "communityRunbooksBest": {
+    "plural": "count",
+    "one": "{count} runbook, best match first",
+    "other": "{count} runbooks, best match first"
+  },
+  "communityRunbooksNewest": {
+    "plural": "count",
+    "one": "{count} runbook, newest first",
+    "other": "{count} runbooks, newest first"
+  },
+  "communityRunbooksPlace": "Shared runbooks",
+  "communityShareNewVersion": "Share new version",
+  "communityShareNewVersionNamed": "Share a new version of {name}",
+  "communityShared": "Runbooks and panels people share",
+  "communityShowAllCount": {
+    "plural": "count",
+    "one": "Show {count}",
+    "other": "Show all {count}"
+  },
+  "communityShowAllPanels": {
+    "plural": "count",
+    "one": "Show {count} panel",
+    "other": "Show all {count} panels"
+  },
+  "communityShowAllRunbooks": {
+    "plural": "count",
+    "one": "Show {count} runbook",
+    "other": "Show all {count} runbooks"
+  },
+  "communityShowAllVersions": {
+    "plural": "count",
+    "one": "Show {count} version",
+    "other": "Show all {count} versions"
+  },
+  "communityShowMore": "Show more",
+  "communityShowMoreCount": {
+    "plural": "count",
+    "one": "Show {count} more",
+    "other": "Show {count} more"
+  },
+  "communitySkillCount": {
+    "plural": "count",
+    "one": "{count} skill",
+    "other": "{count} skills"
+  },
+  "communityTabFind": "Find",
+  "communityTabMine": "Mine",
+  "communityTabsUpdateThere": "Update Infinitary on {computer} to see what you added and made.",
+  "communityTakeBack": "Take back",
+  "communityTakeBackFailed": "Taking it back could not start. Try again.",
+  "communityTakeBackNamed": "Take {name} back",
+  "communityTryAgain": "Try again",
+  "communityUnreadable": "This version of Infinitary cannot read the newest list. Update Infinitary to see it.",
+  "communityUpdateThere": "Update Infinitary on {computer} to see what people share.",
+  "communityVersionShared": "{version}, shared {day}",
+  "communityVersions": {
+    "plural": "count",
+    "one": "Version",
+    "other": "Versions"
+  },
+  "communityWhichKind": "Which kind",
+  "communityWhyGone": "It is no longer shared.",
+  "communityWhyMoved": "The list now names other files for this version, so it cannot be added.",
+  "communityWhyTaken": "Something with this name is already here. Remove it first, then add this one.",
+  "communityWhyUnfetched": "Its files could not be fetched. Try again later.",
+  "communityWhyUnusable": "This version of Infinitary cannot add it."
+}

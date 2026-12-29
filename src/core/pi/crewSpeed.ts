@@ -1,5 +1,5 @@
 import type { AssistantMessageEvent } from "@earendil-works/pi-ai";
-import type { CrewSpeed, SpeedSelection } from "@shared/crewSpeed";
+import { type CrewSpeed, type SpeedSelection, tierConfirmsSpeed } from "@shared/crewSpeed";
 import { type SpeedOffer, speedOfferFor } from "@shared/providers";
 import type { SessionSpec } from "../session/session";
 import { type CrewTurn, crewFacade } from "./crewFacade";
@@ -115,7 +115,8 @@ export function speedRuntime(
             attempt.refusal = true;
           if (
             (event?.type === "response.completed" || event?.type === "response.done") &&
-            typeof response?.service_tier === "string"
+            typeof response?.service_tier === "string" &&
+            tierConfirmsSpeed(offer, response.service_tier)
           ) {
             selection = { ...selection, confirmed: response.service_tier };
             record();

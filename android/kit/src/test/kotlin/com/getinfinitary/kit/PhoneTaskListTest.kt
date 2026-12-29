@@ -64,6 +64,9 @@ class PhoneTaskListTest {
                     assertEquals("$key: its mark", want["mark"].text, status.mark)
                     assertEquals("$key: its reason", want["reason"].text, status.reason)
                     assertEquals("$key: its priority mark", want["priority"].text, PhoneTaskList.priority(row.task)?.raw)
+                    // Where a search's words matched (INF-8383 part 2).
+                    assertEquals("$key: where the words matched", want["match"]["snippet"].text?.let { want["match"]["place"].text to it },
+                        PhoneTaskList.matchLine(row.task)?.let { it.place to it.snippet })
                 }
             }
         }

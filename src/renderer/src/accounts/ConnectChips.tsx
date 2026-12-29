@@ -517,7 +517,7 @@ export function AuthMethodChoice({
         {m.accountsConnectHow({ provider: provider.name })}
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <Button variant="secondary" size="sm" onClick={() => onPick("oauth")}>
+        <Button variant="primary" size="sm" onClick={() => onPick("oauth")}>
           {m.accountsConnectBrowser()}
         </Button>
         <Button variant="secondary" size="sm" onClick={() => onPick("api_key")}>
@@ -598,6 +598,21 @@ function SignInWarningStep({
   );
 }
 
+/**
+ * The app's own words for a sign-in's ways in, by the ids Pi sends (Codex
+ * asks this way), so no provider's inner words show (INF-17677). A question
+ * holding any other option keeps the provider's words whole.
+ */
+function signInWays(prompt: AuthPromptView): Readonly<Record<string, string>> | undefined {
+  const ways: Readonly<Record<string, string>> = {
+    browser: m.accountsConnectBrowser(),
+    device_code: m.accountsConnectDeviceCode(),
+  };
+  return prompt.kind === "select" && prompt.options?.every((option) => ways[option.id])
+    ? ways
+    : undefined;
+}
+
 export function AuthPromptPanel({
   prompt,
   promptValue,
@@ -611,12 +626,15 @@ export function AuthPromptPanel({
 }) {
   const entry = catalogEntry(prompt.providerId);
   const keyWhere = prompt.kind === "secret" ? entry?.keySignIn : undefined;
+  const ways = entry && signInWays(prompt);
   return (
     <div
       className="fm-connect-aside"
       style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 4 }}
     >
-      <div style={{ fontSize: "var(--text-sm)", color: "var(--fg-1)" }}>{prompt.message}</div>
+      <div style={{ fontSize: "var(--text-sm)", color: "var(--fg-1)" }}>
+        {ways ? m.accountsConnectHow({ provider: entry.name }) : prompt.message}
+      </div>
       {keyWhere && entry && (
         <div data-connect-key-where="" style={{ fontSize: "var(--text-sm)", color: "var(--fg-2)" }}>
           {m.accountsConnectKeyWhere({ site: keyWhere.site, provider: entry.name })}
@@ -627,11 +645,11 @@ export function AuthPromptPanel({
           {prompt.options.map((option) => (
             <Button
               key={option.id}
-              variant="secondary"
+              variant={ways && option.id === "browser" ? "primary" : "secondary"}
               size="sm"
               onClick={() => onAnswer(option.id)}
             >
-              {option.label}
+              {ways?.[option.id] ?? option.label}
             </Button>
           ))}
           <Button variant="ghost" size="sm" onClick={() => onAnswer(null)}>
@@ -652,6 +670,7 @@ export function AuthPromptPanel({
               type={prompt.kind === "secret" ? "password" : "text"}
               value={promptValue}
               placeholder={prompt.placeholder ?? ""}
+              aria-label={prompt.message}
               onChange={(event) => onPromptValue(event.target.value)}
               autoFocus
             />

@@ -37,6 +37,24 @@ vi.mock("../platform", async (importOriginal) => ({
   hostPlatform: () => on.platform,
 }));
 
+/**
+ * Reads of the working copy that never answer, as on a disk that does not:
+ * the ones whose key holds `reads.held`, given up at a limit short enough to
+ * wait for. Every other read is real.
+ */
+const reads = vi.hoisted(() => ({ held: undefined as string | undefined }));
+vi.mock("../workspace/heldReads", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../workspace/heldReads")>();
+  return {
+    ...real,
+    FOLDER_READ_LIMIT_MS: 1_000,
+    sharedRead: <T>(key: string, read: () => Promise<T>) =>
+      reads.held && key.includes(reads.held)
+        ? new Promise<T>(() => {})
+        : real.sharedRead(key, read),
+  };
+});
+
 // Each case starts the client two or three times.
 vi.setConfig({ testTimeout: 15_000 });
 
@@ -56,6 +74,7 @@ afterAll(async () => {
 
 afterEach(async () => {
   on.platform = process.platform;
+  reads.held = undefined;
   resetStoreLeasesForTest();
   await Promise.all(stores.splice(0).map((store) => store.flushed()));
 });
@@ -337,6 +356,54 @@ describe("a crewmate's Claude client let go while it waits", () => {
       await session.closed();
     }
   });
+
+  // A person's skill that shares a project skill's name is left out of their
+  // set, so names read only in part must not read as a changed set
+  // (docs/personal-resources.md).
+  it("goes on after a reopen when the project's skills were read only in part, at the start or now", async () => {
+    const b = box();
+    const home = join(b.cwd, "..");
+    for (const root of [join(home, ".agents"), join(b.cwd, ".claude")]) {
+      mkdirSync(join(root, "skills", "rivet-tally"), { recursive: true });
+      writeFileSync(
+        join(root, "skills", "rivet-tally", "SKILL.md"),
+        "---\nname: rivet-tally\ndescription: Tally rivets.\n---\nThe body.\n",
+      );
+    }
+    writeFileSync(join(home, "AGENTS.md"), "Personal tone: first.");
+    const skills = join(b.cwd, ".claude", "skills");
+    const spec = { ...b.spec, personalResources: true };
+    /** Opens or reopens the conversation while the project's skills are `held` or not, and prompts it once. */
+    const run = async (sessionId: string | undefined, held: boolean) => {
+      reads.held = held ? skills : undefined;
+      const { shape } = b.spec;
+      if (shape.turns !== "rolling") throw new Error("The box opens a rolling session.");
+      const record = {
+        ...shape.record,
+        ...(sessionId ? { resume: { backend: "claude" as const, sessionId } } : {}),
+      };
+      const session = await b.factory.open({ ...spec, shape: { ...shape, record } });
+      try {
+        script([]);
+        await session.prompt("Count the port hatch rivets.");
+        return { id: session.sessionId, renewal: session.takeRenewal?.() };
+      } finally {
+        session.dispose();
+        await session.closed();
+      }
+    };
+    const cut = await run(undefined, true);
+    expect(await run(cut.id, false)).toEqual({ id: cut.id, renewal: undefined });
+
+    const whole = await run(undefined, false);
+    expect(await run(whole.id, true)).toEqual({ id: whole.id, renewal: undefined });
+    // What was read whole still counts as changed.
+    writeFileSync(join(home, "AGENTS.md"), "Personal tone: second.");
+    expect((await run(whole.id, true)).renewal).toEqual({
+      from: whole.id,
+      changed: ["instructions"],
+    });
+  }, 40_000);
 
   it("reads the personal instructions anew when a start fails before the client takes its first prompt", async () => {
     // The open reads the settings once; the attach's read, after it has read

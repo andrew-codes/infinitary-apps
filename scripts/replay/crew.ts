@@ -174,6 +174,10 @@ export class CrewPlayback {
       setTimeout(() => {
         void (async () => {
           try {
+            // Every session says when a request begins, which is what tells the
+            // host its conversation now holds the folders a turn named; without
+            // it each later turn would name them again and match no recorded input.
+            for (const listener of state.listeners) listener({ type: "request_started" });
             const first = this.answering(state, text);
             // Words the recording holds no answer to from here - a close a
             // recording from before FI3-435 never saw, a nudge it never saw,
@@ -381,6 +385,7 @@ export class CrewPlayback {
             goal: text("goal"),
             why: text("why"),
             blocksMe: args.blocks_me === true,
+            ...(args.priority === "high" ? { priority: "high" as const } : {}),
           });
           break;
         default:

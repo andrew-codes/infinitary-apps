@@ -42,6 +42,7 @@ const SET: { [K in keyof SessionSpec]?: Partial<HeldSpec> } = {
   thinking: { thinking: { level: "high", quick: true } },
   instructions: { instructions: { base: "Fix the footer and its test." } },
   fenced: { fenced: true },
+  runsIn: { runsIn: "podman" },
   providerSearch: { providerSearch: false },
   personalResources: { personalResources: true },
   noClaudePluginSkills: { noClaudePluginSkills: true },
@@ -61,7 +62,6 @@ const SET: { [K in keyof SessionSpec]?: Partial<HeldSpec> } = {
     appCommands: [{ name: "note_progress" }] as unknown as HeldSpec["tools"],
     appCommandTool: true,
   },
-  shellCommands: { shellCommands: [{ name: "sql" }] as unknown as HeldSpec["tools"] },
   shape: {
     shape: { turns: "rolling", record: { dir: "/sessions", reattach: true, fresh: true } },
   } as Partial<HeldSpec>,
@@ -145,5 +145,21 @@ it("sends a reader's fence to a computer that lists fenced-reader, and refuses a
   };
   expect(() => askedSpec("pi", fenced, older)).toThrow(
     expect.objectContaining({ name: "ComputerBehindError", change: "fenced-reader" }),
+  );
+});
+
+it("sends a task's container to a computer that lists project-runs-in, and refuses any other", () => {
+  const contained = { ...BASE, runsIn: "docker" } as HeldSpec;
+  expect(askedSpec("pi", contained, THERE).runsIn).toBe("docker");
+  const older = {
+    ...THERE,
+    takes: {
+      ...TAKES_ALL,
+      listsChange: (_: string, change: string) => change !== "project-runs-in",
+    },
+  };
+  // Sent without it, every command would run on that computer itself (INF-18976's goal).
+  expect(() => askedSpec("pi", contained, older)).toThrow(
+    expect.objectContaining({ name: "ComputerBehindError", change: "project-runs-in" }),
   );
 });

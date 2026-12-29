@@ -8,6 +8,7 @@ import {
 } from "@shared/modelChoice";
 import { slotSchema } from "@shared/modelSlots";
 import { compareBandRank } from "@shared/quotaSignals";
+import { isReviewAdvice } from "@shared/reviewAdvice";
 import { z } from "zod";
 import type { DecisionStore, RoutingCandidateFact } from "../storage/decisionStore";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -21,7 +22,7 @@ import { chosen } from "./modelReason";
  * before INF-1714) or the crewmate runs on another model than it chose.
  */
 export function modelChoiceOf(
-  task: Pick<TaskRecord, "id" | "model">,
+  task: Pick<TaskRecord, "id" | "model"> & { shape?: Parameters<typeof isReviewAdvice>[0] },
   decisions: Pick<DecisionStore, "routing" | "routingFacts">,
 ): ModelChoice | undefined {
   const decision = chosen(decisions, task.id);
@@ -75,6 +76,7 @@ export function modelChoiceOf(
     candidates,
     ...(facts.selection.turns ? { turns: true as const } : {}),
     ...(reviewer ? { reviewer: reviewer.outcome } : {}),
+    ...(isReviewAdvice(task.shape) ? { advice: true as const } : {}),
     ...(dropped.length > 0 ? { dropped } : {}),
     ...(facts.unplaced !== undefined ? { unplaced: facts.unplaced } : {}),
   };

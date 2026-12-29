@@ -25,6 +25,7 @@ import {
   TRANSLATIONS_DIR,
 } from "../scripts/generate-messages";
 import { ANDROID_APP_FIXTURES, ANDROID_KIT, ANDROID_KIT_RESOURCES } from "../scripts/phone-android";
+import { PHONE_CARD_CATALOG } from "../scripts/phone-card-modules";
 import { scratchDir } from "./helpers/scratchDirs";
 
 // INF-4066's direction 1, which the captain started ("only start 1"): two
@@ -111,7 +112,7 @@ function write(cwd: string, path: string, text: string): void {
 /**
  * What the phone's card generator reads and writes besides the catalogs: the
  * generator and its module loader, the code it bundles, the TypeScript
- * settings that decide how that code compiles, and the hosts, fonts and
+ * settings that decide how that code compiles, and the hosts, catalog files, fonts and
  * record of the hosts' modules it writes, as the project keeps them.
  */
 const PHONE_CARD_FILES = [
@@ -121,24 +122,25 @@ const PHONE_CARD_FILES = [
   "tsconfig*.json",
   "src",
   "ios/Infinitary/CardRuntime",
+];
+/** The folders the card generator writes each phone's hosts and fonts into. */
+const PHONE_ASSET_FOLDERS = [
   "ios/Infinitary/InfinitaryApp/CardAssets",
   "android/app/src/main/assets/cards",
 ];
-/** The hosts the card generator writes for each phone, which bundle the whole compiled catalog. */
-const PHONE_HOSTS = [
-  "ios/Infinitary/InfinitaryApp/CardAssets",
-  "android/app/src/main/assets/cards",
-].flatMap((folder) =>
-  ["CardHost.generated.js", "PanelHost.generated.js"].map((name) => `${folder}/${name}`),
-);
+/**
+ * The catalog file the card generator writes for each phone, which bundles the whole compiled catalog for both hosts
+ * (scripts/generate-phone-cards.ts).
+ */
+const PHONE_CATALOGS = PHONE_ASSET_FOLDERS.map((folder) => `${folder}/${PHONE_CARD_CATALOG}`);
 
 /**
- * A host as regenerating it with one more message leaves the list of every
+ * A catalog file as regenerating it with one more message leaves the list of every
  * message: the new name on its own line, where `beside` sorts, as a change
  * adding the message next to `beside` in name order writes it.
  */
-function withMessage(host: string, id: string, beside: string): string {
-  const lines = host.split("\n");
+function withMessage(catalog: string, id: string, beside: string): string {
+  const lines = catalog.split("\n");
   const start = lines.indexOf("  const MESSAGES = {");
   const end = lines.indexOf("  };", start);
   const after = lines.findIndex(
@@ -159,9 +161,12 @@ function withMessage(host: string, id: string, beside: string): string {
 function project({ phoneCards = false } = {}): string {
   const root = scratchDir("catalog-merges-");
   if (phoneCards)
-    for (const path of git(REPO, "ls-files", "-z", "--", ...PHONE_CARD_FILES)
-      .split("\0")
-      .filter(Boolean)) {
+    for (const path of [
+      ...git(REPO, "ls-files", "-z", "--", ...PHONE_CARD_FILES).split("\0"),
+      // The hosts and fonts are written at install, never committed. Untracked files elsewhere stay behind: the
+      // scratch project would commit the desktop's compiled modules, which a rebuild then changes.
+      ...git(REPO, "ls-files", "-z", "--others", "--", ...PHONE_ASSET_FOLDERS).split("\0"),
+    ].filter(Boolean)) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       copyFileSync(join(REPO, path), join(root, path));
     }
@@ -182,7 +187,7 @@ function project({ phoneCards = false } = {}): string {
   const i18n = "src/shared/i18n";
   mkdirSync(join(root, i18n), { recursive: true });
   for (const name of readdirSync(join(REPO, i18n)))
-    if (/^[a-z]+\.ts$/.test(name)) copyFileSync(join(REPO, i18n, name), join(root, i18n, name));
+    if (/^[a-z]+\.ts$/i.test(name)) copyFileSync(join(REPO, i18n, name), join(root, i18n, name));
   cpSync(join(REPO, CATALOG_DIR), join(root, CATALOG_DIR), { recursive: true });
   cpSync(join(REPO, GLOSSARY_DIR), join(root, GLOSSARY_DIR), { recursive: true });
   symlinkSync(join(REPO, "node_modules"), join(root, "node_modules"));
@@ -207,7 +212,7 @@ function appendTerm(glossary: string, row: string): string {
  * A change on its own branch from main: it adds one message in every
  * language at the end of its area file and one German glossary term at the
  * end of the table, runs the compiler as the project asks, and commits;
- * with `phoneCards`, it also rebuilds the phone's card and panel hosts.
+ * with `phoneCards`, it also rebuilds the phone's card catalog files.
  */
 function change(
   root: string,
@@ -230,7 +235,7 @@ function change(
   if (phoneCards) {
     const built = node(root, "scripts/generate-phone-cards.ts");
     expect(built.stderr).toBe("");
-    for (const host of PHONE_HOSTS) expect(read(root, host)).toContain(`function ${id}()`);
+    for (const catalog of PHONE_CATALOGS) expect(read(root, catalog)).toContain(`function ${id}()`);
   }
   git(root, "add", "-A");
   git(root, "commit", "--quiet", "-m", `feat: ${id}`);
@@ -295,10 +300,11 @@ describe("two changes adding different messages", () => {
     expect(read(root, `${GLOSSARY_DIR}/de.md`)).toContain("| text size | Textgröße | |");
   });
 
-  // INF-4334: the phone's card and panel hosts bundle the whole compiled
+  // INF-4334: the phone's card and panel hosts bundled the whole compiled
   // catalog, and they listed every message on one line, so two changes that
   // each added a message and rebuilt the hosts clashed in them in a batch.
-  it("that each rebuild the phone's card and panel hosts combine with no clash in them", {
+  // The catalog file both hosts read now carries it (INF-16784's part 2).
+  it("that each rebuild the phone's card catalog files combine with no clash in them", {
     timeout: CARD_BUDGET_MS,
   }, () => {
     const root = project({ phoneCards: true });
@@ -328,13 +334,16 @@ describe("two changes adding different messages", () => {
     expect(combined.stdout).not.toContain("CONFLICT");
     expect(combined.status).toBe(0);
 
-    // The combined hosts are what the generator builds from the combined catalog.
     expect(node(root, "scripts/generate-messages.ts", "--check").stderr).toBe("");
     const check = node(root, "scripts/generate-phone-cards.ts", "--check");
     expect(check.stderr).toBe("");
     expect(check.status).toBe(0);
-    for (const host of PHONE_HOSTS) {
-      const text = read(root, host);
+    // The combined catalog files are what the generators build from the combined catalog: building again changes nothing.
+    expect(node(root, "scripts/generate-messages.ts", "--phone").stderr).toBe("");
+    expect(node(root, "scripts/generate-phone-cards.ts", "--files-only").stderr).toBe("");
+    expect(git(root, "status", "--porcelain")).toBe("");
+    for (const catalog of PHONE_CATALOGS) {
+      const text = read(root, catalog);
       expect(text).toContain("function settingsAppearanceTextSize()");
       expect(text).toContain("function settingsQueuePaused()");
     }
@@ -389,10 +398,6 @@ describe("a change built before the Android message generator", () => {
       `${ANDROID_KIT_RESOURCES}/PhoneMessageFills.generated.tsv`,
       `${ANDROID_APP_FIXTURES}/PhoneWords.generated.json`,
     ];
-    const before = node(root, "scripts/generate-messages.ts", "--check");
-    expect(before.status).toBe(1);
-    for (const path of stale) expect(before.stderr).toContain(`${path} is out of step`);
-
     const regenerated = node(root, ...BATCH_MESSAGES);
     expect(regenerated.stderr).toBe("");
     expect(regenerated.status).toBe(0);
@@ -406,7 +411,6 @@ describe("a change built before the Android message generator", () => {
 
     // What the batch's check names now is the layout the change carried, which is its own to fix.
     const after = node(root, "scripts/generate-messages.ts", "--check");
-    expect(after.stderr).not.toContain("is out of step");
     expect(after.stderr).toContain(`${catalogFile("en", id)}: keep its messages in name order`);
     expect(after.stderr).toContain(`${glossary}: keep the Terms rows in name order`);
   });
@@ -516,24 +520,24 @@ describe("a change written before the move", () => {
   });
 
   // INF-4091: the resolve step staged the phone's card host with three sets of
-  // conflict marks and answered that nothing was left. The hosts bundle the
-  // whole compiled catalog, so a change that adds a message regenerates them,
-  // and so does main's next change that adds one. The waiting change's name
-  // goes where main's sorts, so the hosts clash as two neighboring names do.
-  it("rebuilds the phone's card and panel hosts the change regenerated", {
+  // conflict marks and answered that nothing was left. The card catalog files
+  // bundle the whole compiled catalog, so a change that adds a message
+  // regenerates them, and so does main's next change that adds one. The waiting
+  // change's name goes where main's sorts, so they clash as two neighboring names do.
+  it("rebuilds the phone's card catalog files the change regenerated", {
     timeout: CARD_BUDGET_MS,
   }, () => {
     const root = project({ phoneCards: true });
     beforeTheMove(root);
     waitingChange(root, () => {
-      for (const host of PHONE_HOSTS) {
+      for (const catalog of PHONE_CATALOGS) {
         const regenerated = withMessage(
-          read(root, host),
+          read(root, catalog),
           "settingsQueuePaused",
           "settingsAppearanceTextSize",
         );
-        expect(regenerated).not.toBe(read(root, host));
-        write(root, host, regenerated);
+        expect(regenerated).not.toBe(read(root, catalog));
+        write(root, catalog, regenerated);
       }
     });
     mainMoves(root, () => {
@@ -541,15 +545,15 @@ describe("a change written before the move", () => {
       expect(built.stderr).toBe("");
     });
     rebaseStops(root);
-    expect(unmerged(root)).toEqual(expect.arrayContaining(PHONE_HOSTS));
+    expect(unmerged(root)).toEqual(expect.arrayContaining(PHONE_CATALOGS));
 
     const resolved = node(root, "scripts/move-catalogs.ts", "resolve");
     expect(resolved.stderr).toBe("");
     expect(resolved.status).toBe(0);
     continueRebase(root);
 
-    for (const host of PHONE_HOSTS) {
-      const text = read(root, host);
+    for (const catalog of PHONE_CATALOGS) {
+      const text = read(root, catalog);
       expect(text.match(/^(<{7}|={7}|>{7})( .*)?$/gm)).toBeNull();
       expect(text).toContain("function settingsQueuePaused()");
       expect(text).toContain("function settingsAppearanceTextSize()");
@@ -557,6 +561,30 @@ describe("a change written before the move", () => {
     const check = node(root, "scripts/generate-phone-cards.ts", "--check");
     expect(check.stderr).toBe("");
     expect(check.status).toBe(0);
+    expect(node(root, "scripts/generate-phone-cards.ts", "--files-only").stderr).toBe("");
+    expect(git(root, "status", "--porcelain")).toBe("");
+  });
+
+  // The captain's approved plan: git holds no generated phone file, so a waiting change must not put one back.
+  it("drops a phone file main no longer holds, which the change edited", {
+    timeout: BUDGET_MS,
+  }, () => {
+    const root = project();
+    beforeTheMove(root);
+    waitingChange(root);
+    mainMoves(root, () => {
+      write(root, ".gitignore", `${read(root, ".gitignore")}/${STRINGS}\n`);
+      git(root, "rm", "--quiet", "--cached", STRINGS);
+    });
+    rebaseStops(root);
+    expect(unmerged(root)).toContain(STRINGS);
+
+    const resolved = node(root, "scripts/move-catalogs.ts", "resolve");
+    expect(resolved.stderr).toBe("");
+    expect(resolved.status).toBe(0);
+    continueRebase(root);
+
+    expect(git(root, "ls-files", "--", STRINGS)).toBe("");
     expect(git(root, "status", "--porcelain")).toBe("");
   });
 

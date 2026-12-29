@@ -114,7 +114,7 @@ let api: StubApi;
 
 beforeAll(async () => {
   tools = await firstmateTools();
-  const prompt = buildFirstmateSystemPrompt("claude");
+  const prompt = buildFirstmateSystemPrompt();
   api = await startStubApi((body) =>
     (body.system ?? []).some(
       (block) =>
@@ -251,7 +251,7 @@ describe("a Claude Code policy that turns permission bypass off and leaves auto 
 
   it("keeps the policy's deny rule on the first mate's own tool in ask-first mode", async () => {
     const b = claudeSeatBox(api, undefined, {
-      permissions: { ...BYPASS_OFF.permissions, deny: ["mcp__infinitary__crew_status"] },
+      permissions: { ...BYPASS_OFF.permissions, deny: ["mcp__infinitary__app_command"] },
     });
     const result = await seatCallsCrewStatus(b);
     expect(result).not.toContain("No crew right now.");
@@ -328,7 +328,7 @@ describe("a Claude Code policy that turns permission bypass off and leaves auto 
 
 // INF-15107's review, the captain's answer "Measure on the real Claude client first, then
 // document the result": a release build serves a Claude crewmate the app's tools as commands
-// (docs/axi-commands.md, "The switch"), so under a policy that turns bypass off its report is a
+// (docs/axi-commands.md, "Served as commands"), so under a policy that turns bypass off its report is a
 // Bash line in auto mode, no longer a call of the app's own tool server. The real launcher
 // reaches a real task channel; the report's own tool is a stand-in that keeps what it was sent.
 describe("a crewmate served the app's tools as commands, under a Claude Code policy", () => {

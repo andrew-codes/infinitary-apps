@@ -12,6 +12,7 @@ import { promptInput } from "./prompt";
 import { providerMessages } from "./providerRequest";
 import { panelOnRail } from "./scenarios/panelOnRail";
 import { PERSONAL_PANEL_PROMPT_MARKER, personalPanels } from "./scenarios/personalPanels";
+import { asScripted } from "./scriptedView";
 
 /**
  * A crewmate photographs the panel it builds when the first mate runs in
@@ -31,7 +32,7 @@ test.afterEach(endCommands);
 function captureAnswers(provider: MockProviderServer): string[] {
   let answers: string[] = [];
   for (const body of provider.requestBodies()) {
-    const read = providerMessages(body)
+    const read = providerMessages(asScripted(body))
       .filter((message) => message.role === "tool")
       .map((message) => message.text)
       .filter(

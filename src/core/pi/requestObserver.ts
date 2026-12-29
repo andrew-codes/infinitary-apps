@@ -152,6 +152,7 @@ export function observeRequests(
       return send(model, context, options);
 
     const { source: first, request } = observe(model, context, { ...options, maxTokens: budget });
+    request.partialAllowance = true;
     // Pi rejects a length-stopped summary. Keep both requests in the ledger,
     // but give Pi only the selected response, never the discarded partial summary.
     let selected: Promise<typeof first> | undefined;

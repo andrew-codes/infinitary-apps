@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "port-reopened-while-programs-start",
+      "kind": "fix",
+      "area": "devices",
+      "title": "Your devices find your first mate again after it changes where it listens",
+      "body": "When your first mate stopped listening for your devices and started again within a moment, a program the app was starting just then could still hold the port. The app then listened nowhere until something about your devices changed, so your phone and other computers could not reach your first mate. It now waits that moment out and listens. The same goes for Control from a web browser.",
+      "noPicture": "Nothing on screen changes; a device reaches your first mate where it would have found nothing, which a still picture cannot show.",
+      "noDocsSite": "No docs site page describes how the app listens for devices.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

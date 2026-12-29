@@ -6,7 +6,7 @@ import { STARTED_RUN_KEY } from "../tasks/taskOrigin";
 import type { TaskService } from "../tasks/taskService";
 import { standingApprovals } from "./mergeAuthorization";
 import type { MergeDirections } from "./mergeDirections";
-import { offerHead } from "./mergeIssuerWords";
+import { askedHead } from "./mergeIssuerWords";
 
 /** What a start reads ahead with, where the host has it; without either, each change is read in its turn. */
 export type MergeReadsAhead = {
@@ -69,7 +69,7 @@ export class MergeQuestionReads {
   private asked(): Question[] {
     return this.tasks.listLive().flatMap((record) =>
       standingApprovals(record.delivery).flatMap((approval) => {
-        const head = offerHead(approval);
+        const head = askedHead(approval);
         return head ? [{ record, review: approval.review?.id, head }] : [];
       }),
     );

@@ -10,8 +10,9 @@ import {
 } from "@shared/keptJobs";
 import type { StopOutcome } from "@shared/leftoverPrograms";
 import { contractChange, listsChange } from "../connection/contractChanges";
+import { pathRulesOf } from "../folderMove/pathRules";
 import type { WorkDevices } from "../placed/workDevices";
-import { removeAll } from "../removeWhole";
+import { removeUnlocking } from "../removePastRefusals";
 import type { KeptJob, KeptJobs } from "./keptJobs";
 import { runKeptCommand, STOP_TIME_MS } from "./leftoverPrograms";
 import { keptRoot } from "./taskStops";
@@ -47,7 +48,7 @@ export type KeptRunningOptions = {
  * computers counts its keeps again from 1 there.
  */
 export function keptJobId(job: Pick<KeptJob, "folder" | "computer">): string {
-  const name = basename(job.folder);
+  const name = pathRulesOf(job.folder).basename(job.folder);
   return job.computer === null ? name : `${name}@${job.computer}`;
 }
 
@@ -105,7 +106,7 @@ export class KeptRunning {
     const ran = await this.run(job, "remove");
     if (ran.outcome === "ran") {
       // There, the computer took the folder with the remove; here, it goes now.
-      if (job.computer === null) removeAll(job.folder);
+      if (job.computer === null) await removeUnlocking(job.folder);
       this.options.jobs.forget(job.computer, job.folder);
       options.say?.(`Removed the kept job "${job.label}" on ${where}.`);
       return { id, removed: true };
@@ -220,7 +221,7 @@ export async function runKeptJobHere(
     folder,
     timeMs,
   );
-  if (request.action === "remove" && ran.outcome === "ran") removeAll(folder);
+  if (request.action === "remove" && ran.outcome === "ran") await removeUnlocking(folder);
   return ran;
 }
 

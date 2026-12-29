@@ -1,0 +1,8 @@
+{
+  "exclusions": [
+    {
+      "id": "shorter-journey-waits",
+      "reason": "Internal: the end-to-end launcher closes a quit Mac app's pipes a quarter of a second after its process ends instead of after two seconds of load time, and the three computer work hours journeys run on the shortened tick. No shipped behavior changed."
+    }
+  ]
+}

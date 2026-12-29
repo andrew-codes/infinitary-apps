@@ -479,6 +479,35 @@ describe("a past card's task key", () => {
 });
 
 /**
+ * Turning off notes for work that merges on its own (`quiet-merge-notes.md`): a note closed
+ * unshown says so on its past card; an older desktop reads a card's ending strictly, so it
+ * gets the ending without the mark when its hello does not list the change.
+ */
+describe("a past card of a merge note never shown", () => {
+  const past = pastCardSchema.parse({
+    id: "meter-story",
+    taskId: "t1",
+    author: "crewmate",
+    title: "The upload survives restart",
+    meta: "crewmate",
+    body: "<p>Merged on its own at 9:30 AM</p>",
+    actions: [],
+    ending: { how: "host-withdrawal", at: 1, quietMerge: true },
+    answers: [],
+    messages: [],
+  });
+
+  it("says so to a reader that lists the change, and to an older one only that the app took it down", () => {
+    expect(pastCardFor("inf:cards:past", past, ["quiet-merge-notes"])).toEqual(past);
+    for (const channel of ["inf:cards:show", "inf:cards:past", "inf:cards:show-past"])
+      expect(pastCardFor(channel, past, ["past-card-files"])).toEqual({
+        ...past,
+        ending: { how: "host-withdrawal", at: 1 },
+      });
+  });
+});
+
+/**
  * INF-9315 part 1 (`past-card-files.md`): a past card carries its latest version's files for the
  * captain; an older desktop reads past cards strictly, so it gets the card without `files` when
  * its hello does not list `past-card-files`.
@@ -1213,5 +1242,69 @@ describe("app note compatibility", () => {
       JSON.parse(cardPushFor(entry, OWN_SPELLING, { ...reads, appNote })).payload;
     expect(pushed(false)).toEqual([unmarked]);
     expect(pushed(true)).toEqual([note]);
+  });
+});
+
+// A question its task's close took down (`card-ended-by-app.md`) is ended by
+// the app, `host`, which an older desktop's closed set of enders refuses, and
+// a refused card would take the whole stack down with it.
+describe("a card the app ended", () => {
+  const card = cardSchema.parse({
+    id: "card-t1-public",
+    taskId: "t1",
+    author: "crewmate",
+    priority: 30,
+    title: "Make the charts repository public?",
+    meta: "now",
+    body: "<p>The charts are ready to share.</p>",
+    actions: [],
+    status: "ready",
+    createdAt: 1,
+    seen: true,
+    ended: {
+      by: "host",
+      at: 2,
+      note: true,
+      line: "INF-12 failed before you answered, so nothing here was done.",
+      said: { m: "cardEndedTaskFailed", a: { task: "INF-12" } },
+    },
+  });
+  const reads = {
+    updates: true,
+    ended: true,
+    annotations: true,
+    files: true,
+    fileOrigins: true,
+    through: true,
+    skipped: true,
+    places: true,
+    liveReads: true,
+    answeredByCrewmate: true,
+    sent: true,
+    planSteps: true,
+  };
+
+  it("reaches a view without the change as one the first mate ended, its line whole, and one with it as it is", () => {
+    // Who can end a card, as a desktop from before the change reads it.
+    const olderEnder = z.enum(["crewmate", "firstmate"]);
+    const entry = {
+      seq: 1,
+      channel: "inf:cards",
+      frame: JSON.stringify({ t: "push", seq: 1, channel: "inf:cards", payload: [card] }),
+    };
+    const pushed = (endedByApp: boolean) =>
+      cardSchema.parse(
+        JSON.parse(cardPushFor(entry, OWN_SPELLING, { ...reads, endedByApp })).payload[0],
+      );
+    const [listed] = legacyCardSnapshot([card], { ...reads, endedByApp: false }) as Card[];
+    for (const older of [listed, pushed(false)]) {
+      expect(olderEnder.parse(older?.ended?.by)).toBe("firstmate");
+      expect(older?.ended).not.toHaveProperty("note");
+      expect(older?.ended?.line).toBe(
+        "INF-12 failed before you answered, so nothing here was done.",
+      );
+    }
+    expect(legacyCardSnapshot([card], { ...reads, endedByApp: true })).toEqual([card]);
+    expect(pushed(true)).toEqual(card);
   });
 });

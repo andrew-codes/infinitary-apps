@@ -93,6 +93,8 @@ export const FORGETTING_FILE = "forgetting.json";
 const SIGNED_OUT_FILE = "accounts.json";
 export const HEALTH_LOG = "health.log";
 export const HEALTH_LOG_MAX_BYTES = 64 * 1024;
+/** Each hour's highest count of calls per limit (`HostCalls`), beside the health log and bounded as it is. */
+export const CALLS_LOG = "calls.log";
 /** A short-lived sign-in renews this long before it runs out: ten of the tick's minutes. */
 export const RENEW_LEAD_MS = 10 * 60_000;
 
@@ -417,13 +419,13 @@ export class ForgeSignInStore {
   }
 
   /**
-   * One line of the health log, at the store's root beside every host's
-   * directory - never inside one, so signing out keeps the history. Past
-   * its size the log keeps its newest half, whole lines only.
+   * One line of a log at the store's root beside every host's directory -
+   * never inside one, so signing out keeps the history. Past its size the
+   * log keeps its newest half, whole lines only.
    */
-  appendHealth(line: string): void {
+  appendHealth(line: string, log = HEALTH_LOG): void {
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
-    const file = join(this.root, HEALTH_LOG);
+    const file = join(this.root, log);
     appendFileSync(file, `${line}\n`, { mode: 0o600 });
     if (statSync(file).size <= HEALTH_LOG_MAX_BYTES) return;
     const text = readFileSync(file);

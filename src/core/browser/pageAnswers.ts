@@ -1,4 +1,5 @@
 import { connect } from "node:net";
+import type { Duplex } from "node:stream";
 import { isLoopbackHost, originKey } from "./destinations";
 
 /**
@@ -36,6 +37,27 @@ export const probeLoopback: AnswerProbe = (host, port) =>
       done(error.code === "ECONNREFUSED" ? "refused" : "unknown"),
     );
   });
+
+/** The loopback of a task's container, which its pages reach in place of this computer's (`TaskEnvironments`). */
+export type InsideLoopback = {
+  probe: AnswerProbe;
+  /** Emits `connect` once something there answered, and `error` when nothing did. */
+  connect: (port: number) => Duplex;
+};
+
+/** Where a task's pages answer: its container's loopback when it has one. */
+export function answerProbeOf(
+  options: {
+    probe?: AnswerProbe;
+    inside?: (taskId: string) => Promise<InsideLoopback | undefined>;
+  },
+  taskId: string,
+): AnswerProbe {
+  return async (...ask) => {
+    const inside = await options.inside?.(taskId);
+    return (inside?.probe ?? options.probe ?? probeLoopback)(...ask);
+  };
+}
 
 export type AnswerTarget = { origin: string; host: string; port: number };
 

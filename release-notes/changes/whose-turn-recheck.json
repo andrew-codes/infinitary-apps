@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "whose-turn-recheck",
+      "reason": "Internal: a scheduled workflow keeps the labels that say whose turn each outside issue and pull request of this project is, and the reminder timer and this project's intake list ask the same rule; nothing in the app changes."
+    }
+  ]
+}

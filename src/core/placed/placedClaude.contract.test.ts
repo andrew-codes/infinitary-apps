@@ -41,7 +41,11 @@ import { RecordCopy } from "./recordCopy";
  * home: the cases about the home's staged copies run against one, since a
  * current computer sends none (`record-copy-leaves-staged.md`).
  */
-const BEFORE_1997 = changesWithout("record-copy-leaves-staged");
+const BEFORE_1997 = [
+  ...(changesWithout("record-copy-leaves-staged") ?? []),
+  // Every open needs a computer that runs the app's commands (PlacedOpens.open).
+  "app-command-tool",
+];
 
 /** The plain files a session's attach stages, under its staging folder: the rest are links to skills. */
 const STAGED_PLAIN = [
@@ -164,7 +168,10 @@ vi.mock("node:fs/promises", async (load) => {
     readFile: fsReads.told("read", actual.readFile, true),
     readlink: fsReads.told("link", actual.readlink),
     realpath: fsReads.told("link", actual.realpath),
-    open: fsReads.told("open", actual.open),
+    open: fsReads.told("open", (async (...args: Parameters<typeof actual.open>) =>
+      Object.assign(await actual.open(...args), {
+        sync: async () => {},
+      })) as typeof actual.open),
   };
 });
 
@@ -1080,11 +1087,10 @@ it("keeps a placed record's copy home up to date however many files the home's c
   const stagedDir = join(recordDir, "staged");
   const theirs = placedTaskFolders(join(world.computerDir, "tasks"), CREWMATE_TASK).sessions;
   const ask = devices.ask.bind(devices);
-  let copying = 0;
+  const home = homeCopies();
   const copies: ("answered" | "refused")[] = [];
   const sent = vi.spyOn(devices, "ask").mockImplementation(async (device, channel, args) => {
     if (channel !== "inf:session:copy") return ask(device, channel, args);
-    copying += 1;
     try {
       const answer = await ask(device, channel, args);
       copies.push("answered");
@@ -1092,8 +1098,6 @@ it("keeps a placed record's copy home up to date however many files the home's c
     } catch (caught) {
       copies.push("refused");
       throw caught;
-    } finally {
-      copying -= 1;
     }
   });
   const session = await world.factory.open({
@@ -1132,36 +1136,36 @@ it("keeps a placed record's copy home up to date however many files the home's c
       .toEqual({ ended, requests: ended + 1, waiting: 1 });
     await expect.poll(() => scheduled.size).toBe(1);
   };
-  /**
-   * The live copy a step armed, run until `done` holds and no order is in
-   * flight. The home writes each order's files off the calling thread, so no
-   * order in flight alone is not yet the copy's end.
-   */
-  const liveCopy = async (done: () => boolean) => {
-    const before = copies.length;
+  /** The live copy a step armed, run to its end, with every file it brought written. */
+  const liveCopy = async () => {
+    const before = home.ended();
     fireNext();
-    await expect
-      .poll(() => copies.length > before && copying === 0 && done(), { timeout: 5_000 })
-      .toBe(true);
+    await expect.poll(() => home.ended() > before && home.settled(), { timeout: 5_000 }).toBe(true);
   };
   inner.answer("loop");
   const asking = session.prompt("Run the footer check on Mac mini, file by file.");
   try {
     await waitingAfter(1);
-    await liveCopy(() => readdirSync(stagedDir).length > 0);
+    // An attach rebuilds the staged plugins there; the first copy brings them home whole.
+    await expect
+      .poll(() => Object.keys(filesOf(theirs)), { timeout: 5_000 })
+      .toEqual(expect.arrayContaining(STAGED_PLAIN));
+    await liveCopy();
+    expect(filesOf(recordDir)).toEqual(filesOf(theirs));
     const [current] = readdirSync(stagedDir);
     if (!current) throw new Error("The first copy brought no staged skills home.");
     // The staged skills of earlier sessions, which that computer removed as each later one staged its own.
-    while (plainNamesOf(recordDir).length <= SESSION_COPY_FROM_MAX)
+    // A fixed count, never a loop until the folder holds enough: with nothing in the set to copy, that
+    // loop holds the event loop for good, so no time limit can end it.
+    for (let set = 0; set < SESSION_COPY_FROM_MAX / STAGED_PLAIN.length; set += 1)
       cpSync(join(stagedDir, current), join(stagedDir, randomUUID()), { recursive: true });
+    expect(plainNamesOf(recordDir).length).toBeGreaterThan(SESSION_COPY_FROM_MAX);
     // The next step there, and its copy home.
     waiting.shift()?.();
     await waitingAfter(2);
-    const wanted = plainNamesOf(theirs).join("\n");
-    await liveCopy(() => plainNamesOf(recordDir).join("\n") === wanted);
+    await liveCopy();
     expect(copies).not.toContain("refused");
-    // The home creates a file before it writes the file's bytes.
-    await expect.poll(() => filesOf(recordDir)).toEqual(filesOf(theirs));
+    expect(filesOf(recordDir)).toEqual(filesOf(theirs));
   } finally {
     for (const go of waiting.splice(0)) go();
     await session.abort();

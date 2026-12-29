@@ -145,6 +145,24 @@ describe("controlling another Mac", () => {
       expect(words).not.toMatch(NEVER);
   });
 
+  // Outside request #3018: a computer added to run work only read that it took work while nothing ran there.
+  it("says a computer that cannot control takes work only once its work is set up", () => {
+    const refused: ViewMac = { ...AWAY, controlOff: true };
+    const rest =
+      "To control it from here, turn on Can control your first mate for this computer in Settings → Devices on MacBook Pro.";
+    expect(pillWords({ ...refused, workSetup: { state: "starting" } })).toBe(
+      `This computer is getting ready to take work for your first mate on MacBook Pro. It cannot control it. ${rest}`,
+    );
+    expect(pillWords({ ...refused, takesWork: true })).toBe(
+      `This computer takes work for your first mate on MacBook Pro. It cannot control it. ${rest}`,
+    );
+    const neither = `This computer cannot control your first mate on MacBook Pro. ${rest}`;
+    expect(
+      pillWords({ ...refused, workSetup: { state: "blocked", reason: "background-off" } }),
+    ).toBe(neither);
+    expect(pillWords(refused)).toBe(neither);
+  });
+
   it("says a file that cannot go to the Mac was not added, naming that Mac", () => {
     const words = "Only pictures and text files can go to MacBook Pro. Other files were not added.";
     expect(namedNoticeWords("file-other-mac", PRO)).toBe(words);

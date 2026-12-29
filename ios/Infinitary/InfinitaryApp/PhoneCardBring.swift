@@ -5,7 +5,7 @@ import SwiftUI
 /// "Bringing secrets from another tool"): one tick row per secret the Bring into Secrets button offers, as the Mac's
 /// SecretBringPicks draws them, on the card's face between its body and its buttons. No value is ever here: Bring sends
 /// the button's pass and the ticked rows' ids, and Infinitary runs or reads the source on the computer the card names.
-/// Split from PhoneCards.swift; the pane's state stays there.
+/// The pane's state stays in PhoneCardPane.swift.
 extension PhoneCardPane {
     /// The rows ticked now: the offer's own until the captain ticks one. A card raised again, after a read or a press the
     /// home could not finish, carries new passes, so it starts from its own offer; a refused press keeps its pass and ticks.
@@ -45,7 +45,7 @@ extension PhoneCardPane {
                             HStack(alignment: .firstTextBaseline, spacing: 0) {
                                 Text(row.name).font(PhoneFont.mono).foregroundStyle(row.cannot == nil ? PhoneTheme.text : PhoneTheme.secondary)
                                 if let place = row.place {
-                                    Text(" · " + place).font(PhoneFont.callout).foregroundStyle(PhoneTheme.secondary) // i18n-exempt: a separator between a name and its place
+                                    Text(PhoneWords.following(place)).font(PhoneFont.callout).foregroundStyle(PhoneTheme.secondary)
                                 }
                             }
                             if let note = row.note {

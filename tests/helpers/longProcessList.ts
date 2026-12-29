@@ -1,10 +1,13 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 
-// 32 arguments of 40 KiB add 1.25 MiB to the list, past the 1 MiB that spawnSync and execFileSync read
-// by default, while each stays under Linux's 128 KiB limit on one argument.
-const SHELLS = 32;
-const ARGUMENT_BYTES = 40 * 1024;
+// 56 arguments of 24 KiB add 1.3 MiB to the list, past the 1 MiB that spawnSync and execFileSync read
+// by default. On Apple chips macOS copies up to 32 KiB of a program's arguments and environment in one
+// piece; reading more fails at random with EIO while the program runs, and `ps` then lists only its name
+// (on GitHub's hosted Macs, 87 of 199,680 rows of 40 KiB arguments and none of 20,736 rows under 18 KB).
+// So each shell stays under that size and starts with no environment, whose length would count too.
+const SHELLS = 56;
+const ARGUMENT_BYTES = 24 * 1024;
 
 export type LongProcessList = { shells: ChildProcess[]; end: () => Promise<void> };
 
@@ -24,7 +27,7 @@ export async function longProcessList(
     const child = spawn(
       "/bin/sh",
       ["-c", "read line", "sh", `--holder-${shell}=${"x".repeat(ARGUMENT_BYTES)}`],
-      { stdio: ["pipe", "ignore", "ignore"], detached: leadsGroup(shell) },
+      { env: {}, stdio: ["pipe", "ignore", "ignore"], detached: leadsGroup(shell) },
     );
     shells.push(child);
     await once(child, "spawn");

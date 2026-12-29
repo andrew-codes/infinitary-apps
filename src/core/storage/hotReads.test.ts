@@ -11,6 +11,7 @@ import { TASK_CLOSED_EVENT, TASK_EVENTS_ID, withTaskEvents } from "../orchestrat
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { seedProject } from "../workspace/seedProject";
+import { setPendingQueryIndexes } from "./indexReadiness";
 import { ScheduleStore } from "./scheduleStore";
 import { TaskEventStore } from "./taskEventStore";
 
@@ -273,12 +274,32 @@ it("reads each task's hold rules again with no statement compiled again", async 
   }
 });
 
-// INF-17151's independent review: a merge card's redraw looked for approved versions by searching
-// every change of the project once for each commit under the change, 0.6 s on the main thread for
-// 256 commits in a project of 15,000 changes.
-it("finds the approved versions under a change in one pass over the project's versions", () => {
+// INF-19667: the minute pass looks for approved versions once for each open card, and each look read
+// every version of the project: 27 due in one turn held the main thread about 93 ms on a record of
+// 13,420 versions. INF-17151's independent review: while the index waits to be built after an
+// update, a look must still not search every change once for each commit, 0.6 s for 256 commits in a
+// project of 15,000 changes.
+it.each([
+  {
+    when: "by their commits alone",
+    waiting: [],
+    steps: [
+      "SEARCH v USING COVERING INDEX change_versions_head (head=?)",
+      expect.stringMatching(/^SEARCH c USING INDEX \S+ \(id=\?\)$/),
+    ],
+  },
+  {
+    when: "in one pass over the project's versions while the index waits to be built",
+    waiting: ["change_versions_head"],
+    steps: [
+      "SEARCH c USING INDEX changes_handle (repo_id=?)",
+      expect.stringMatching(/^SEARCH v .*\(change_id=\?\)$/),
+    ],
+  },
+])("finds the approved versions under a change $when", ({ waiting, steps }) => {
   const db = freshDatabase();
   try {
+    setPendingQueryIndexes(db, waiting);
     const tasks = new TaskService({ db, strict: true });
     seedProject(db, { id: "meter", name: "meter", path: scratchDir("infinitary-approved-under-") });
     const approved = "4f2a9c1d".repeat(5);
@@ -300,8 +321,9 @@ it("finds the approved versions under a change in one pass over the project's ve
       tasks.graph.approvedAmong({ id: "totals", repoId: "meter" }, under),
     );
     expect(result).toEqual([{ head: approved }]);
-    const versions = plans.flat().filter((step) => step.startsWith("SEARCH v "));
-    expect(versions).toEqual([expect.stringMatching(/\(change_id=\?\)$/)]);
+    expect(plans.map((plan) => plan.filter((step) => /^(SCAN|SEARCH) [cv] /.test(step)))).toEqual([
+      steps,
+    ]);
   } finally {
     db.close();
   }

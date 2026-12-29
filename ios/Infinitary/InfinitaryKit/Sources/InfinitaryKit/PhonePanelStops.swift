@@ -3,10 +3,12 @@
 /// drawn afresh. Android's `PhonePanelStops` keeps the same rule.
 public struct PhonePanelStops: Sendable, Equatable {
     public enum Sight: Sendable, CaseIterable {
-        /// The panel is folded, on a tab that is not showing or off for the project focus, or the app is not active.
+        /// The panel is on a tab that is not showing or off for the project focus, or the app is not active.
         case hidden
         /// Nothing shows it, but its own code must run to say whether it shows (`rail.show`).
         case deciding
+        /// It is folded in the column: nothing shows its page, whose words its header shows (`PhonePanelSaid`).
+        case header
         case inView
     }
 
@@ -22,8 +24,9 @@ public struct PhonePanelStops: Sendable, Equatable {
     public private(set) var waiting = false
     /// It drew afresh for a stop in view: the next one offers Retry.
     private var redrawn = false
-    /// It drew afresh out of sight since it last left `hidden`, so a page that keeps ending there cannot draw in a loop.
-    private var redrawnDeciding = false
+    /// It drew afresh out of view since it last left `hidden` or was last folded, so a page that keeps ending there cannot
+    /// draw in a loop.
+    private var redrawnUnseen = false
     /// A page made before the panel left `hidden` that has not answered since. iOS and Android can deliver the end of a
     /// process they ended while the app was away only after the app is active again, so that end is not one in view.
     private var unheard = false
@@ -36,7 +39,8 @@ public struct PhonePanelStops: Sendable, Equatable {
         let from = sight
         sight = next
         if next == .hidden { unheard = false; return false }
-        if from == .hidden { redrawnDeciding = false; unheard = true }
+        if from == .hidden { redrawnUnseen = false; unheard = true }
+        if from == .inView, next == .header { redrawnUnseen = false }
         guard waiting else { return false }
         made()
         return true
@@ -65,11 +69,11 @@ public struct PhonePanelStops: Sendable, Equatable {
             redrawn = true
             made()
             return .redraw
-        case .deciding where !redrawnDeciding:
-            redrawnDeciding = true
+        case .deciding where !redrawnUnseen, .header where !redrawnUnseen:
+            redrawnUnseen = true
             made()
             return .redraw
-        case .hidden, .deciding:
+        case .hidden, .deciding, .header:
             waiting = true
             return .wait
         }

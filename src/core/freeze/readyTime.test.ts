@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import { newKoffiGate } from "./koffiGate";
 import { READY_OF_SOURCE, READY_SAMPLE_MS, READY_SAMPLER_SOURCE } from "./readyTime";
 
 // INF-17894: "Make each main-thread freeze record say how long that thread was
@@ -64,6 +65,7 @@ class Mac {
           slots: this.slots,
           everyMs: READY_SAMPLE_MS,
           koffiPath: "koffi",
+          koffiGate: newKoffiGate(),
         },
       },
     };

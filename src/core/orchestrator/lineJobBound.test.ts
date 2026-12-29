@@ -7,6 +7,7 @@ import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { ComputerLoads } from "../placed/computerLoads";
 import { LoadLine } from "../placed/loadLine";
 import { processesFromPs } from "../placed/processResources";
+import { JOB_ASK_MS } from "./jobBound";
 
 fakeCrewTimersEachTest();
 
@@ -85,8 +86,6 @@ describe("the heavy-run job bound approved in INF-7916 part 2", () => {
       expect(sorts.some(({ rule }) => rule === "idle-nudge")).toBe(true);
       expect(line.snapshot().runs).toMatchObject([{ id: hold.id, state: "waiting" }]);
       await endTurn(crewmate, taskId);
-      // The running wrapper earns its one check-back ask at that end, which the crewmate declines.
-      await endTurn(crewmate, taskId, "Not waiting on it.");
       clock.now += 100;
       line.observe(
         {
@@ -109,6 +108,11 @@ describe("the heavy-run job bound approved in INF-7916 part 2", () => {
       await at(7_200_100);
       // The bound counts a run from its admission, so a run that only waited gets no note.
       expect(wakeLines()).toEqual([]);
+      // The running wrapper earns its one question 15 minutes after that end, which the crewmate declines.
+      clock.now = idleSince + 7_200_100 + JOB_ASK_MS;
+      await loads.refresh(computer.id);
+      await at(7_200_100 + JOB_ASK_MS);
+      await endTurn(crewmate, taskId, "Not waiting on it.");
 
       clock.now = idleSince + 7_200_100 + 7_199_999;
       await loads.refresh(computer.id);

@@ -61,7 +61,10 @@ export function said<N extends MessageName>(m: N, ...args: Args<N, SaidPart>): S
  */
 export const SAID_LIST = "[list]";
 
-type BareMessage = { [N in MessageName]: InputOf<N> extends undefined ? N : never }[MessageName];
+/** A message with no blanks. */
+export type BareMessage = {
+  [N in MessageName]: InputOf<N> extends undefined ? N : never;
+}[MessageName];
 
 /**
  * The app's own names worded as one list where the fact is shown: "the
@@ -82,9 +85,11 @@ export function saidList(
   };
 }
 
-/** Each part's name under its place, and what it fills under its place and its blank's name. */
-function numbered(parts: readonly SaidPart[]): NonNullable<SaidPart["a"]> {
-  const a: NonNullable<SaidPart["a"]> = {};
+/** Each fact's name under its place, and what it fills under its place and its blank's name. */
+function numbered<Fill>(
+  parts: readonly { m: string; a?: Record<string, Fill> | undefined }[],
+): Record<string, Fill | string> {
+  const a: Record<string, Fill | string> = {};
   for (const [at, part] of parts.entries()) {
     a[String(at)] = part.m;
     for (const [blank, value] of Object.entries(part.a ?? {})) a[`${at}.${blank}`] = value;
@@ -155,8 +160,31 @@ function wordTally(fills: Said["a"]): string | undefined {
 export const SAID_WORDS = "[words]";
 
 /** Words given in each language, worded where the fact is shown in that language, or in English. */
-export function saidWords(byLanguage: Readonly<Record<string, string>>): Said {
+export function saidWords(byLanguage: Readonly<Record<string, string>>): SaidPart {
   return { m: SAID_WORDS, a: { ...byLanguage } };
+}
+
+/**
+ * The name a fact carries in place of a message when it is a task note's own
+ * fact opened with "Noted:" (`saidNoted`). No catalog message can take it,
+ * since a message's name is a camelCase identifier.
+ */
+export const SAID_NOTED = "[noted]";
+
+/**
+ * A task note's fact opened with "Noted:" where it is shown. A note whose
+ * blanks hold only words, counts and times fills `feedNoted`; one that fills a
+ * blank with a message of its own would sit there two levels deep, so its name
+ * and fills sit under "0" and "0.blank" of a fact named `SAID_NOTED`. That keeps
+ * the shape every reader already checks and leaves a computer named in a blank
+ * where `placesAs` finds it; a reader from before has no message by that name
+ * and shows the English saved beside the fact.
+ */
+export function saidNoted(note: Said): Said {
+  const part = saidPartSchema.safeParse(note);
+  return part.success
+    ? said("feedNoted", { text: part.data })
+    : { m: SAID_NOTED, a: numbered([note]) };
 }
 
 /** A message to fill another fact's blank with: filled only with strings, counts and times. */
@@ -191,6 +219,10 @@ export function wordSaid(fact: Said | SaidPart): string | undefined {
   if (fact.m === SAID_WORDS) {
     const words = fact.a?.[currentLanguage()] ?? fact.a?.[SOURCE_LANGUAGE];
     return typeof words === "string" ? words : undefined;
+  }
+  if (fact.m === SAID_NOTED) {
+    const text = wordNumbered(fact.a)?.[0];
+    return text === undefined ? undefined : MESSAGES.feedNoted({ text });
   }
   if (!isMessage(fact.m)) return undefined;
   const given = fact.a ?? {};
@@ -231,7 +263,7 @@ export function retainedLine(text: string, fact: Said | undefined): ReaderLine {
   return fact ? { text: englishOf(fact) || text, said: fact } : verbatim(text);
 }
 
-export function saidLine(fact: Said): SaidLine {
+export function saidLine<F extends Said>(fact: F): { text: string; said: F } {
   return { text: englishOf(fact), said: fact };
 }
 
@@ -286,7 +318,7 @@ export const SAID_TITLE_MARK = "data-inf-said-title";
  * cannot word one of its facts, so the reader shows the English saved
  * beside it whole, never half in one language.
  */
-function wordSentence(parts: readonly SentencePart[]): string | undefined {
+export function wordSentence(parts: readonly SentencePart[]): string | undefined {
   const words: string[] = [];
   for (const part of parts) {
     const worded = typeof part === "string" ? part : wordSaid(part);

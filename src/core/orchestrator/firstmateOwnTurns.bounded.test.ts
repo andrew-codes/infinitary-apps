@@ -12,9 +12,11 @@ import {
   scriptedRecordsFlushed,
 } from "../../../tests/helpers/scriptedClaudeQuery";
 import type { ModelRuntime } from "../pi/types";
+import { turnTimeoutErrorMessage } from "../session/bounds";
 import type { ModelSession, SessionSpec } from "../session/session";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 import { FIRSTMATE_FAILURE_CARD_ID } from "./hostCards";
+import { FIRSTMATE_TURN_TIMEOUT_MS } from "./seat";
 
 /*
  * The captain's ask (INF-17886): "why you stayed idle after my last message?
@@ -142,7 +144,10 @@ const cutShort = (emit: (message: unknown) => void) => {
   emit(idle);
 };
 
-function world(opening?: Opening) {
+/** The two reads a message waits on before the client is asked to open, and once it has. */
+type Read = "source" | "ahead";
+
+function world(opening?: Opening, reading?: (read: Read) => Promise<void>) {
   const handed: Sheet[] = [];
   const read = new Set<SDKUserMessage>();
   const script = scriptedClaudeQuery({
@@ -157,6 +162,23 @@ function world(opening?: Opening) {
   const opened: ModelSession[] = [];
   const f = setup({
     now: () => Date.now() + later,
+    ...(reading
+      ? {
+          selfSourceFactsAsync: async () => {
+            await reading("source");
+            return {
+              computer: "Harbor Mac",
+              version: "0.8.21",
+              commit: null,
+              mutable: false,
+              root: "",
+              index: "",
+              availability: "unavailable",
+            };
+          },
+          mainThreadTurn: () => reading("ahead"),
+        }
+      : {}),
     piSeat: (spec) => {
       const open = async () => {
         const session = await claude.open({
@@ -190,15 +212,27 @@ function world(opening?: Opening) {
     };
   };
   const reads = (said: string) => [...read].filter((input) => delivers(input, said)).length;
+  /** Where these words are left to be read once a purge is done, `handedBefore` inputs into the case. */
+  const kept = (handedBefore: number, said: string) => {
+    const places = {
+      "an input": handed.slice(handedBefore).map(({ input }) => textOf(input)),
+      "a saved message": f.tasks.capture.listAsks().map((ask) => ask.text),
+      "the lane": lane.allFor(FIRSTMATE_RECIPIENT).map((row) => JSON.stringify(row)),
+    };
+    return Object.entries(places).flatMap(([place, texts]) =>
+      texts.some((text) => text.includes(said)) ? [place] : [],
+    );
+  };
   /** A client that reads and answers whatever it was handed, until nothing is left to do. */
   const finish = async () => {
     for (let round = 0; round < 12; round += 1) {
       await settle();
-      const live = script.harness();
+      // A conversation's client attaches on its first input, some steps after that is accepted.
+      const live = script.attachments.at(-1);
       const open = handed.flatMap((sheet, at) =>
-        !read.has(sheet.input) && sheet.end === live.end && !live.closed() ? [at] : [],
+        !read.has(sheet.input) && sheet.end === live?.end && !live.closed() ? [at] : [],
       );
-      if (open.length > 0) {
+      if (live && open.length > 0) {
         live.emit(running);
         for (const at of open) live.emit(take(at));
         live.emit(words);
@@ -223,7 +257,21 @@ function world(opening?: Opening) {
   const waitOut = () => {
     later += 60 * 60_000;
   };
-  return { f, script, opened, handed, heard, lane, until, settle, take, reads, finish, waitOut };
+  return {
+    f,
+    script,
+    opened,
+    handed,
+    heard,
+    lane,
+    until,
+    settle,
+    take,
+    reads,
+    kept,
+    finish,
+    waitOut,
+  };
 }
 
 async function run(c: Case) {
@@ -452,6 +500,7 @@ describe("a purge begun while the first mate's client is still opening", () => {
 
       let purged: Promise<void> | undefined;
       let done = false;
+      let handedBefore = 0;
       let openings = 0;
       const old: string[] = [];
       const w = world(async (spec, open) => {
@@ -482,6 +531,7 @@ describe("a purge begun while the first mate's client is still opening", () => {
       const purge = () => {
         purged = f.agent.reset().then(() => {
           done = true;
+          handedBefore = w.handed.length;
         });
       };
       const prepare = vi.fn(() => model.wait);
@@ -521,6 +571,7 @@ describe("a purge begun while the first mate's client is still opening", () => {
       await lookAtFiles();
       expect(w.reads(LATER)).toBe(1);
       expect(w.reads(REPORT)).toBe(0);
+      expect(w.kept(handedBefore, FIRST)).toEqual([]);
       const kept = await readdir(f.paths.firstmateSessionsDir).catch(() => []);
       expect(kept.filter((file) => old.some((id) => file.startsWith(id)))).toEqual([]);
       // One conversation serves from here on, and it is none of those the purge met.
@@ -529,5 +580,202 @@ describe("a purge begun while the first mate's client is still opening", () => {
       expect(f.agent.isBusy()).toBe(false);
       expect(f.supervisor.cards.get(FIRSTMATE_FAILURE_CARD_ID)).toBeUndefined();
     },
+  );
+});
+
+/*
+ * A message sent before the captain pressed Purge task data, wherever it was
+ * on its way to the first mate as the purge began (INF-18578, found while
+ * fixing the case above): the hand-off kept it in memory, past the lane the
+ * purge empties, and served it to the conversation opened after the purge.
+ *
+ * Rule: every message sent until the purge is done is deleted with the rest.
+ *   Nothing the next conversation is handed holds it, no record of it is
+ *   left, and the first message sent after the purge is delivered once.
+ * Rule (INF-18694): no line about a turn the purge or its time limit cut
+ *   reaches the next conversation. The digest of recent turns is empty once
+ *   the purge is done, and the first message after it comes alone.
+ *
+ * Bounded check, on the same real agent, Claude session and record, with the
+ * purge as the app runs it (every task, then the first mate): every order of
+ *   where the message was as the purge began: at each read it waits on before
+ *     its turn, in its turn (handed to the client, read, or being answered),
+ *     sent into a running turn (handed over or read), left with the client
+ *     after that turn closed, or on the lane for its retry, its client gone
+ *     or its turn cut by its time limit; or sent while the purge deletes the
+ *     tasks, or while it lets the conversation go
+ *   x whether a read it waits on ends while the purge runs or after it
+ *   x whether the client let go of closes at once or writes its last copy later.
+ * A message waiting on a client that opens is the check above.
+ */
+type Closes = "at once" | "late";
+type Way =
+  | { at: "read"; read: Read; turn: number; goesOn: "during" | "after" }
+  | { at: "turn" | "steer"; told: "handed" | "read" | "answering" }
+  | { at: "left with the client" }
+  | { at: "its retry"; after: "its client exits" | "its time limit" }
+  | { at: "tasks go" }
+  | { at: "conversation goes" };
+const WAYS: Way[] = [
+  ...(["handed", "read", "answering"] as const).map((told) => ({ at: "turn" as const, told })),
+  ...(["handed", "read"] as const).map((told) => ({ at: "steer" as const, told })),
+  ...(["its client exits", "its time limit"] as const).map((after) => ({
+    at: "its retry" as const,
+    after,
+  })),
+  ...(["left with the client", "tasks go", "conversation goes"] as const).map((at) => ({ at })),
+];
+const CLOSES: Closes[] = ["at once", "late"];
+
+/** What is left once a message sent around a purge, and one sent after it, have run their course. */
+const DELETED = {
+  leftIn: [],
+  digest: [],
+  besideLater: [],
+  saved: [LATER],
+  laterReads: 1,
+  lane: [],
+  busy: false,
+  failureCard: undefined,
+};
+
+/** Answers undefined for a read the message was served before. */
+async function purgedAround(way: Way, closes: Closes) {
+  let letGo = () => {};
+  const lastCopy = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  if (closes === "at once") letGo();
+  let reached = false;
+  let goOn = () => {};
+  const goesOn = new Promise<void>((resolve) => {
+    goOn = resolve;
+  });
+  const reads = { source: 0, ahead: 0 };
+  let done = false;
+  const w = world(
+    async (_, open) => {
+      const session = await open();
+      if (done) return session;
+      const closed = session.closed.bind(session);
+      vi.spyOn(session, "closed").mockImplementation(async () => {
+        await closed();
+        await lastCopy;
+      });
+      return session;
+    },
+    async (read) => {
+      reads[read] += 1;
+      if (way.at !== "read" || way.read !== read || way.turn !== reads[read]) return;
+      reached = true;
+      await goesOn;
+    },
+  );
+  const { f, handed, lane, until, settle, take } = w;
+  const say = async (...lines: unknown[]) => {
+    for (const line of lines) w.script.harness().emit(line);
+    await settle();
+  };
+  const send = () => void f.agent.converse(FIRST);
+
+  if (way.at === "tasks go" || way.at === "conversation goes") {
+    await f.agent.converse("report on the crew");
+    await w.finish();
+  } else if (way.at === "steer" || way.at === "left with the client") {
+    await f.agent.converse("report on the crew");
+    await until(() => expect(handed).toHaveLength(1));
+    await say(running, take(0), words);
+    if (way.at === "left with the client") await say(result("The crew is idle."));
+    send();
+    await until(() => expect(handed).toHaveLength(2));
+    if (way.at === "left with the client") await say(idle);
+    else if (way.told === "read") await say(take(1));
+  } else {
+    send();
+    await until(() => expect(reached || handed.length > 0).toBe(true));
+    if (way.at === "read") {
+      if (!reached) return undefined;
+    } else if (way.at === "its retry") {
+      if (way.after === "its client exits") w.script.harness().end();
+      else {
+        await say(running, take(0), words);
+        await w.opened[0]?.abort(turnTimeoutErrorMessage(FIRSTMATE_TURN_TIMEOUT_MS));
+      }
+      await until(() => expect(lane.allFor(FIRSTMATE_RECIPIENT)).toHaveLength(1));
+    } else if (way.told !== "handed")
+      await say(running, take(0), ...(way.told === "answering" ? [words] : []));
+  }
+
+  let handedBefore = 0;
+  let digest: unknown[] = [];
+  const tasksGone = f.supervisor.purgeAllTasks();
+  if (way.at === "tasks go") send();
+  const purged = tasksGone
+    .then(() => {
+      const conversationGone = f.agent.reset();
+      if (way.at === "conversation goes") send();
+      return conversationGone;
+    })
+    .then(() => {
+      done = true;
+      handedBefore = handed.length;
+      digest = f.settings.getFirstmateSeatDigest();
+    });
+  await settle();
+  if (way.at === "read" && way.goesOn === "during") goOn();
+  // The purge removes real folders, each of these after one of its own.
+  for (let look = 0; look < 20; look += 1) await stat(tmpdir());
+  await settle();
+  letGo();
+  await purged;
+  goOn();
+
+  await f.agent.converse(LATER);
+  await w.finish();
+  w.waitOut();
+  f.agent.pokeInbox();
+  await w.finish();
+  const later = handed.slice(handedBefore).find(({ input }) => delivers(input, LATER));
+  return {
+    leftIn: w.kept(handedBefore, FIRST),
+    digest,
+    besideLater: (parseServedInput(later ? textOf(later.input) : "") ?? []).filter(
+      (segment) => segment.kind === "wake",
+    ),
+    saved: f.tasks.capture.listAsks().map((ask) => ask.text),
+    laterReads: w.reads(LATER),
+    lane: lane.allFor(FIRSTMATE_RECIPIENT),
+    busy: f.agent.isBusy(),
+    failureCard: f.supervisor.cards.get(FIRSTMATE_FAILURE_CARD_ID),
+  };
+}
+
+describe("a message sent before a purge", () => {
+  it.each(
+    WAYS.flatMap((way) =>
+      CLOSES.map((closes) => ({ name: Object.values(way).join(", "), way, closes })),
+    ),
+  )("$name, closing $closes", async ({ way, closes }) => {
+    expect(await purgedAround(way, closes)).toEqual(DELETED);
+  });
+
+  it.each(
+    (["source", "ahead"] as const).flatMap((read) =>
+      (["during", "after"] as const).flatMap((goesOn) =>
+        CLOSES.map((closes) => ({ read, goesOn, closes })),
+      ),
+    ),
+  )(
+    "at each $read read it waits on, which ends $goesOn the purge, closing $closes",
+    async ({ read, goesOn, closes }) => {
+      let turn = 1;
+      for (; ; turn += 1) {
+        const left = await purgedAround({ at: "read", read, turn, goesOn }, closes);
+        if (!left) break;
+        expect(left, `at turn ${turn} of the ${read} read`).toEqual(DELETED);
+      }
+      expect(turn).toBeGreaterThan(1);
+    },
+    30_000,
   );
 });

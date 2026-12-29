@@ -136,7 +136,7 @@ function unknownOffer(offer: string | undefined, ids: readonly string[]): string
  * runbook's offer is kept on its task's approval card, and the captain's
  * pick on the row runs that choice's one effect: file and start, file for
  * later, or file nothing. The standing answer of the rule whose run started
- * the reader files an offer at once instead, up to a card's worth a round.
+ * the reader files an offer at once instead, up to `WRITE_ASK_CAP` a round.
  */
 export class BuildRows {
   constructor(
@@ -194,8 +194,8 @@ export class BuildRows {
     if ("refused" in read) return `Refused: ${read.refused} Nothing was kept.`;
     const id = `wa${randomUUID().replace(/-/g, "").slice(0, 12)}`;
     const at = this.host.now();
-    // The rule's standing answer files the offer with no row, up to a full
-    // card's worth per round of the rule, so one run never files without
+    // The rule's standing answer files the offer with no row, up to
+    // `WRITE_ASK_CAP` a round of the rule, so one run never files without
     // end; past that, its offers ask on the card again. Only a choice the
     // offer lets stand answers, so a file-nothing choice never stands.
     const standing = standingChoice(

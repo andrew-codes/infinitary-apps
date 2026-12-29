@@ -6,8 +6,9 @@ import { TaskService } from "./taskService";
 import { TIMELINE_CAP } from "./timelineCompaction";
 
 /**
- * Timeline compaction and the lines a once-only guard reads back (#1110,
- * #1784; docs/task-retention.md, "Ordinary timeline history";
+ * Timeline compaction and the lines the app reads back (#1110, #1784, and
+ * the captain's ask of Dec 25, 2026, to check the other guards for the same
+ * fault; docs/task-retention.md, "Ordinary timeline history";
  * docs/report-sort.md, "The next-move check"), checked over seeded random
  * histories of real writes on a started task and an unstarted one, each
  * long enough to pass the cap several times:
@@ -17,8 +18,13 @@ import { TIMELINE_CAP } from "./timelineCompaction";
  *    task: a move into or out of the backlog, an edit of its start policy,
  *    a record of the captain's stop, or a failed start back on request; nor
  *    the line that attached a message to it, nor a note a once-only guard
- *    looks for before it writes the note again.
- * 2. Every other ordinary line still folds: after each write the timeline
+ *    looks for before it writes the note again; nor a line of any kind but
+ *    the few that grow with the work, nor a note saving where the work is.
+ * 2. Of the facts whose newest line alone is read, that newest line stays
+ *    whole: a kept report, a fold and that it was told, a working copy's
+ *    start, a failed turn, and a stopped call that no later verdict on the
+ *    same call ended.
+ * 3. Every other ordinary line still folds: after each write the timeline
  *    holds at most TIMELINE_CAP lines, or at most one line compaction may
  *    fold (the compacted head, or a lone ordinary line).
  */
@@ -29,14 +35,16 @@ const STEPS = 1400;
 const STARTED = "started";
 const UNSTARTED = "unstarted";
 
-/** The provenance kinds docs/task-retention.md names as exempt, typed here rather than read from the code under test. */
-const PROVENANCE = new Set([
-  "decided",
-  "steered",
-  "interrupted",
-  "report",
-  "card_resolved",
-  "briefed",
+/** The kinds docs/task-retention.md says may fold, typed here rather than read from the code under test. */
+const FOLDS = new Set([
+  "created",
+  "note",
+  "progress",
+  "ci",
+  "review",
+  "failed",
+  "replied",
+  "compacted",
 ]);
 
 /**
@@ -59,7 +67,13 @@ const GUARD_NOTES: Record<string, unknown>[] = [
   { startedRun: { kind: "automation", ruleId: "nightly-sweep", run: 4 } },
   { modelWait: "openai-codex/sol" },
   { rerouted: { from: "openai-codex/sol", to: "openai-codex/terra" } },
+  { lostQuestion: { cardId: "card-1", title: "Make the charts public?", choices: ["Yes"] } },
   { mainCheckReadProblem: { problem: "GitHub answered 403" } },
+  { saved: { ref: "refs/infinitary/kept/started", sha: "a".repeat(40) } },
+  { startGo: { by: "captain" } },
+  { crewStarted: true },
+  { changes: { policies: { autonomy: true } } },
+  { mergeAuthorization: "approval-7", generation: 2 },
 ];
 const GUARD_KEYS = [
   "reworkHeld",
@@ -73,15 +87,23 @@ const GUARD_KEYS = [
   "startedRun",
   "modelWait",
   "rerouted",
+  "lostQuestion",
   "mainCheckReadProblem",
+  "saved",
+  "startGo",
+  "crewStarted",
+  "changes",
+  "mergeAuthorization",
 ];
 
 /** A guard line as the documents name it, read from the line's own kind and data. */
 function isGuardLine(event: TaskEvent): boolean {
-  if (event.kind === "card_raised" || event.kind === "ask") return true;
+  if (!FOLDS.has(event.kind)) return true;
   if (event.kind === "note" && GUARD_KEYS.some((key) => event.data?.[key] !== undefined))
     return true;
-  if (event.kind !== "note" && event.kind !== "status") return false;
+  // The policy a task was filed with, which its Timeline tab reads (docs/task-record.md, "Where a task's time went").
+  if (event.kind === "created") return event.data?.startPolicy !== undefined;
+  if (event.kind !== "note") return false;
   const data = event.data ?? {};
   const changes = data.changes as { startPolicy?: unknown } | undefined;
   return (
@@ -92,8 +114,28 @@ function isGuardLine(event: TaskEvent): boolean {
   );
 }
 
+/** What a line says of which only the newest is read back, as the documents name it. */
+function newestFacts(event: TaskEvent): string[] {
+  if (event.kind === "failed") return ["failed turn"];
+  if (event.kind !== "note") return [];
+  const facts = ["heldReport", "fold", "foldTold", "base"].filter(
+    (key) => event.data?.[key] !== undefined,
+  );
+  const verdict = event.data?.actionGate as { key: string } | undefined;
+  return verdict ? [...facts, `call ${verdict.key}`] : facts;
+}
+
+/** The lines whose fact no later line says again, a call's only while it stands stopped. */
+function newestLines(timeline: readonly TaskEvent[]): Map<string, TaskEvent> {
+  const newest = new Map<string, TaskEvent>();
+  for (const event of timeline) for (const fact of newestFacts(event)) newest.set(fact, event);
+  for (const [fact, event] of newest)
+    if ((event.data?.actionGate as { run: boolean } | undefined)?.run) newest.delete(fact);
+  return newest;
+}
+
 function mayFold(event: TaskEvent): boolean {
-  return !PROVENANCE.has(event.kind) && event.data?.journal !== true && !isGuardLine(event);
+  return event.data?.journal !== true && !isGuardLine(event);
 }
 
 function random(seed: number) {
@@ -117,6 +159,9 @@ function history(seed: number) {
   const db = freshDatabase();
   let now = 1_000;
   let messages = 0;
+  // A line saying a call ran may fold in the write that adds it, so each run
+  // is told here rather than read off the timeline.
+  const ran: string[] = [];
   const tasks = new TaskService({ db, now: () => now });
   seedTask(tasks, {
     id: STARTED,
@@ -138,7 +183,7 @@ function history(seed: number) {
       task,
       run: () => {
         tasks.turns.recordReport(task, { text: `Still watching the nightly run at ${now}.` });
-        return 0;
+        return 1;
       },
     },
     {
@@ -179,6 +224,36 @@ function history(seed: number) {
           data: { ...GUARD_NOTES[pick(GUARD_NOTES.length)] },
         });
         return 1;
+      },
+    },
+    {
+      name: "newest-only fact",
+      task,
+      run: () => {
+        const call = `call-${pick(4)}`;
+        const verdict = { tool: "Bash", key: call, mode: "ask" as const, step: "ask" as const };
+        [
+          () => tasks.turns.holdReport(task, { text: `The nightly run at ${now} is green.` }),
+          () => tasks.turns.holdFold(task, `conversation-${now}`),
+          () => tasks.turns.foldTold(task, `conversation-${now}`),
+          () => tasks.turns.recordTurnFailure(task, `The provider refused at ${now}.`),
+          () =>
+            tasks.note(task, "Its working copy is ready.", {
+              news: false,
+              data: { worktree: "/w", base: { ref: "main", sha: "b".repeat(40) } },
+            }),
+          () =>
+            tasks.noteActionVerdict(
+              task,
+              { ...verdict, run: false, input: "rm build" },
+              "Stopped.",
+            ),
+          () => {
+            tasks.noteActionVerdict(task, { ...verdict, run: true }, "Ran on a yes.");
+            ran.push(`call ${call}`);
+          },
+        ][pick(7)]?.();
+        return 0;
       },
     },
     {
@@ -240,10 +315,10 @@ function history(seed: number) {
       name: "failed-start",
       task: UNSTARTED,
       run: () => {
-        // The claim's own "starting" line carries no data and still folds.
         if (!tasks.starts.claimForDispatch(UNSTARTED)) return 0;
         tasks.starts.returnStart(UNSTARTED, { kind: "failed", reason: "no account served it" });
-        return 1;
+        // The claim's own line, and the failure's.
+        return 2;
       },
     },
     {
@@ -272,15 +347,15 @@ function history(seed: number) {
   const tick = () => {
     now += pick(2);
   };
-  return { db, tasks, next, tick };
+  return { db, tasks, next, tick, ran };
 }
 
-describe("timeline compaction keeps the lines a guard reads (#1110, #1784)", () => {
-  it("never folds a line a once-only guard reads back, and still folds every other ordinary line", () => {
+describe("timeline compaction keeps the lines the app reads back (#1110, #1784)", () => {
+  it("never folds a line the app reads back, and still folds every other ordinary line", () => {
     let longest = 0;
     let guardsPastCap = 0;
     for (let index = 0; index < CASES; index += 1) {
-      const { db, tasks, next, tick } = history(SEED + index);
+      const { db, tasks, next, tick, ran } = history(SEED + index);
       try {
         const kept = new Map(
           [STARTED, UNSTARTED].map((task) => [
@@ -293,6 +368,10 @@ describe("timeline compaction keeps the lines a guard reads (#1110, #1784)", () 
             ),
           ]),
         );
+        const newest = new Map(
+          [STARTED, UNSTARTED].map((task) => [task, new Map<string, string>()]),
+        );
+        const read = new Map([STARTED, UNSTARTED].map((task) => [task, 0]));
         for (let step = 0; step < STEPS; step += 1) {
           tick();
           const op = next();
@@ -309,7 +388,19 @@ describe("timeline compaction keeps the lines a guard reads (#1110, #1784)", () 
             guards.size + wrote,
           );
           for (const [id, line] of present) guards.set(id, line);
-          const foldable = timeline.filter(mayFold).length;
+          const facts = newest.get(op.task) as Map<string, string>;
+          const since = read.get(op.task) as number;
+          for (const [fact, line] of newestLines(timeline.filter(({ id }) => id > since)))
+            facts.set(fact, JSON.stringify(line));
+          for (const call of ran.splice(0)) facts.delete(call);
+          read.set(op.task, Math.max(...timeline.map(({ id }) => id)));
+          const standing = newestLines(timeline);
+          expect(
+            Object.fromEntries([...standing].map(([fact, line]) => [fact, JSON.stringify(line)])),
+            `${where}: the newest line of each fact, and of no fact that ended`,
+          ).toEqual(Object.fromEntries(facts));
+          const held = new Set(standing.values());
+          const foldable = timeline.filter((event) => mayFold(event) && !held.has(event)).length;
           if (timeline.length > TIMELINE_CAP) {
             expect(
               foldable,

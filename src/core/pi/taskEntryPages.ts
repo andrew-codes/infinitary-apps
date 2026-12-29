@@ -3,6 +3,8 @@ import { taskEntriesPagePrintsWhole } from "../axi/appToolAnswers";
 import { TASK_AXI_COMMAND } from "../axi/appToolRegistry";
 import { ANSWER_WHOLE_MAX_CHARACTERS } from "../session/answerFiles";
 import type { TaskQueryRow } from "../tasks/taskQuery";
+import type { Parts } from "../turnParts";
+import { listJson } from "./listJson";
 
 /**
  * The by-key fields that hold a history, each a list saved oldest first.
@@ -47,30 +49,31 @@ function fitsBands(text: string, most = ANSWER_WHOLE_MAX_CHARACTERS): boolean {
   );
 }
 
-/** The 1-based character offset of a list's entry in the list's own JSON. */
-function entryOffset(entries: readonly unknown[], index: number): number {
-  return index === 0 ? 2 : JSON.stringify(entries.slice(0, index)).length + 1;
-}
-
 /**
  * An entry too long for a page of its own, less its longest parts, each named
  * with its length and the offset read that gives the entry whole.
  */
-function entryThatFits(
+function* entryThatFits(
   entry: unknown,
   where: string,
   render: (entry: unknown) => string,
-): { entry: unknown; cut: boolean } {
+): Parts<{ entry: unknown; cut: boolean }> {
   if (fitsBands(render(entry)) || typeof entry !== "object" || entry === null)
     return { entry, cut: false };
+  yield;
   const kept: Record<string, unknown> = { ...entry };
   const omitted: string[] = [];
-  const size = (part: string) => JSON.stringify(kept[part])?.length ?? 0;
-  for (const part of Object.keys(kept).sort((a, b) => size(b) - size(a))) {
+  const sizes: { part: string; size: number }[] = [];
+  for (const [part, value] of Object.entries(kept)) {
+    sizes.push({ part, size: JSON.stringify(value)?.length ?? 0 });
+    yield;
+  }
+  for (const { part, size } of sizes.sort((a, b) => b.size - a.size)) {
     // i18n-exempt: served to the first mate and crew in English
-    omitted.push(`${part} (${size(part)} characters): read ${where}`);
+    omitted.push(`${part} (${size} characters): read ${where}`);
     delete kept[part];
     if (fitsBands(render({ ...kept, omitted }))) break;
+    yield;
   }
   return { entry: { ...kept, omitted }, cut: true };
 }
@@ -80,20 +83,21 @@ function entryThatFits(
  * at most `limit` of them, or with no limit as many as fit
  * `TASK_ENTRIES_DEFAULT_CHARACTERS`. It always holds at least one, so a read
  * never answers nothing where the newest entry alone is longer. `next` names
- * the read that continues past a count of the newest entries.
+ * the read that continues past a count of the newest entries. It rests as it
+ * measures and fits them.
  */
-export function renderTaskEntries(input: {
+export function* renderTaskEntries(input: {
   field: string;
   entries: readonly unknown[];
   skip: number;
   limit?: number;
   next: (skip: number) => string;
-}): { text: string; shown: number; cut: boolean } {
+}): Parts<{ text: string; shown: number; cut: boolean }> {
   const { field, entries, skip, limit } = input;
   const total = entries.length;
   // i18n-exempt: served to the first mate and crew in English
   if (total === 0) return { text: `field ${field}, no entries`, shown: 0, cut: false };
-  const { length } = JSON.stringify(entries);
+  const { length, starts } = yield* listJson(entries);
   const draw = (page: readonly unknown[]) => {
     const to = skip + page.length;
     // i18n-exempt: served to the first mate and crew in English
@@ -108,13 +112,16 @@ export function renderTaskEntries(input: {
   const left = total - skip;
   const page = entries.slice(limit === undefined ? 0 : Math.max(0, left - limit), left).reverse();
   // i18n-exempt: served to the first mate and crew in English
-  const where = `this field with offset ${entryOffset(entries, left - 1)}`;
-  const newest = entryThatFits(page[0], where, (entry) => draw([entry]));
+  const where = `this field with offset ${starts[left - 1]! + 1}`;
+  const newest = yield* entryThatFits(page[0], where, (entry) => draw([entry]));
   page[0] = newest.entry;
   const most = limit === undefined ? TASK_ENTRIES_DEFAULT_CHARACTERS : undefined;
   const fits = (count: number) => fitsBands(draw(page.slice(0, count)), most);
   let count = 1;
-  while (count < page.length && fits(count + 1)) count++;
+  while (count < page.length && fits(count + 1)) {
+    count++;
+    yield;
+  }
   return { text: draw(page.slice(0, count)), shown: count, cut: newest.cut };
 }
 
@@ -178,20 +185,19 @@ type EntryCut = {
  */
 export function taskEntryReads() {
   const cuts = new Map<string, EntryCut>();
-  const page = (id: string, cut: EntryCut, skip: number, limit = cut.limit) => ({
-    row: cut.row,
-    ...renderTaskEntries({
+  function* page(id: string, cut: EntryCut, skip: number, limit = cut.limit) {
+    const drawn = yield* renderTaskEntries({
       field: cut.field,
       entries: cut.entries,
       skip,
       ...(limit !== undefined ? { limit } : {}),
       next: (after) => listNext(id, after),
-    }),
-    field: cut.field,
-  });
+    });
+    return { row: cut.row, ...drawn, field: cut.field };
+  }
   return {
     /** The newest entries of a history field; undefined for any other field. */
-    first(row: TaskQueryRow, field: string, limit?: number): EntryRead | undefined {
+    *first(row: TaskQueryRow, field: string, limit?: number): Parts<EntryRead | undefined> {
       const entries = isEntryField(field) ? row[field as keyof TaskQueryRow] : undefined;
       if (!Array.isArray(entries)) return undefined;
       const id = randomUUID();
@@ -201,7 +207,7 @@ export function taskEntryReads() {
         entries,
         ...(limit !== undefined ? { limit } : {}),
       };
-      const read = page(id, cut, 0);
+      const read = yield* page(id, cut, 0);
       if (read.shown < entries.length) {
         cuts.set(id, cut);
         for (const old of [...cuts.keys()].slice(0, -KEPT_CUTS)) cuts.delete(old);
@@ -209,10 +215,10 @@ export function taskEntryReads() {
       return read;
     },
     /** The entries a `next` continues with; undefined when it names no kept history. */
-    next(
+    *next(
       next: string,
       asked: { key?: string; field?: string; offset?: number; limit?: number },
-    ): EntryRead | { text: string } | undefined {
+    ): Parts<EntryRead | { text: string } | undefined> {
       const at = listCursor(next);
       const cut = at && cuts.get(at.cut);
       if (!at || !cut || at.skip >= cut.entries.length) return undefined;
@@ -225,7 +231,7 @@ export function taskEntryReads() {
       if (!same)
         // i18n-exempt: served to the first mate and crew in English
         return { text: `This next continues ${cut.row.key}'s ${cut.field}; give it alone.` };
-      return page(at.cut, cut, at.skip, asked.limit);
+      return yield* page(at.cut, cut, at.skip, asked.limit);
     },
   };
 }

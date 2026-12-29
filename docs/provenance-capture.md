@@ -72,7 +72,7 @@ The data is `DecisionRecord` (`src/shared/provenance.ts`, zod schema):
 | `served.prompt` | the served text's sha256, the frame version, each segment's kind, origin, length, and inbox row id/ref; the session file, the Pi entry holding the exact text, and its parent entry (the tip of the prefix) |
 | `served.prompt.prefix` | message count and sha256 of the live context the prompt was appended to - after compaction and any failed-turn thinking strip, so what the model was sent rather than a rebuild |
 | `served.steers` | captain words steered into the running turn, located the same way |
-| `disposition` | `outcome` (`clean` / `failed` / `unreported`), the redacted error, what happened to the inbox rows (`acked` / `released` / `reassigned` / `none`), the asks and where they attached, Pi tool call ids (the exact join to arguments and results in the session), card ids emitted, tasks touched, and for a triage the verdict, the `supervision_outcomes` row id and the first mate's lane row an escalation handed off (the id the consuming first mate decision lists on its wake segment) |
+| `disposition` | `outcome` (`clean` / `failed` / `interrupted`, a first mate turn the captain interrupted / `unreported`), the redacted error, what happened to the inbox rows (`acked` / `released` / `reassigned` / `none`), the asks and where they attached, Pi tool call ids (the exact join to arguments and results in the session), card ids emitted, tasks touched, and for a triage the verdict, the `supervision_outcomes` row id and the first mate's lane row an escalation handed off (the id the consuming first mate decision lists on its wake segment) |
 
 A Pi session keeps, with its prompt, the live messages the prompt was appended to, and fingerprints them when its owner reads its served state (`ServedPrefix`, `src/core/pi/servedPrefix.ts`), through the digest a Claude-served seat uses (`PrefixDigest`, section 4).
 Nothing is serialized while Pi serves the prompt: the digest reads the messages ahead, one per turn of the event loop, while the model answers, so the read hashes only what is left.
@@ -123,10 +123,16 @@ Its record is the app's copy of the client's own transcript in the spec's record
 - `{kind: "contract", at, version, prompt_sha, instructions_sha?, tools_sha, tool_shas?, build?}` - written at attach and at each instructions change, only when it differs from the session's newest one (the `fm-contract` entry's job); `tool_shas` when the stamp names each tool's sha, and `build` when it names the app builds, so a conversation that starts over says whether the app was updated (`docs/claude-client.md`).
 - `{kind: "served", at, prompt: {textSha256, uuid} | null, steers: [{textSha256, uuid}]}` - written as each prompt settles, with the uuid the client acknowledged each message by.
   The client's transcript records the prompt as its own entry under that uuid and a steer folded into a running turn as an `attachment` (`queued_command`) whose `source_uuid` is that uuid, so a reader joins the two whenever the copy holds them.
+- `{kind: "cut", at, from, lines}` - written once,
+  as the app makes the cut copy a late first mate turn goes on in,
+  right after the copy's `contract` line (`docs/claude-client.md`,
+  "A late turn's cut copy").
+  `from` is the conversation it was cut from and `lines` how many of the copy's first lines came from there; `readSession` passes over those, so a reader of both conversations counts each turn once.
 
 The seat's `servedState()` reads the copy as it stands: the prompt's entry, the entry it follows and the chain before it (the prefix), and each steer's attachment.
 The prefix's sha256 is that of the chain's JSON, `JSON.stringify(chain)`, and the seat keeps it as the chain grows (`PrefixDigest`, `src/core/claude/prefixDigest.ts`): it hashes only the entries added since the last chain it read, and a chain that does not continue that one is read whole again.
 When a recorded session opens and while each turn runs, the seat reads the copy's new lines and hashes its chain one line per turn of the event loop (`SessionRecordStore.catchUp`), so a turn's close parses and hashes only what the turn added and the app's main thread keeps answering.
+When the app cannot read the saved copy, the `prefix` is null and the turn still ends.
 The client writes its transcript on its own schedule, so a location it has not written yet is null in the decision record (`prefix` too); the sidecar's uuids still find it later.
 
 The offline readers do exactly that (W1 S11): the one session reader (`src/core/storage/sessionReader.ts`) joins each turn to the contract that served it through the sidecar's uuids - a prompt by its own entry, a folded steer by its attachment's `source_uuid` - never through a location the decision record carried, and hands the session to the replay, the extractor and the corpus export in the Pi dialect (`docs/dispatch-extractor.md`).

@@ -11,6 +11,7 @@ import { APP_FRAME_SCHEME } from "@shared/csp";
 import type { TaskCardPicture, TaskCardSound } from "@shared/taskFiles";
 import type { TaskCardRow } from "@shared/tasks";
 import { Parser } from "htmlparser2";
+import type { Parts } from "../turnParts";
 import type { CardStore } from "./cardStore";
 
 export type CardHolds = {
@@ -141,16 +142,20 @@ export function cardHolds(card: Card): CardHolds {
 
 /**
  * The task's card rows (`CardStore.forTask`), each with what its card's
- * latest version holds, open or closed, for the record's Files tab.
+ * latest version holds, open or closed, for the record's Files tab, resting
+ * between the cards: a body that keeps a picture is parsed whole.
  */
-export function taskCardRowsWithHolds(
-  store: Pick<CardStore, "forTask" | "get">,
+export function* taskCardRowsWithHolds(
+  store: Pick<CardStore, "forTaskParts" | "get">,
   taskId: string,
   extraIds?: readonly string[],
   evidence?: readonly CardObservation[],
-): TaskCardRow[] {
-  return store.forTask(taskId, extraIds, evidence).map((row) => {
+): Parts<TaskCardRow[]> {
+  const rows: TaskCardRow[] = [];
+  for (const row of yield* store.forTaskParts(taskId, extraIds, evidence)) {
     const card = store.get(row.id);
-    return card ? { ...row, ...cardHolds(card) } : row;
-  });
+    rows.push(card ? { ...row, ...cardHolds(card) } : row);
+    yield;
+  }
+  return rows;
 }

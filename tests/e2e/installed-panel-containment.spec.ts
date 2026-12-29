@@ -7,13 +7,14 @@ import { scratchDir } from "../helpers/scratchDirs";
 import { FRAME_SOUND_ATTEMPT, FRAME_SOUND_KINDS } from "./frameSound";
 import { frameGesturesDecided, frameIn, panelBody } from "./frames";
 import { type LaunchedApp, launchApp } from "./launch";
+import { readInMain } from "./mainProcess";
 import { CARD_FETCH_PROBE_PATH, type MockProviderServer, startMockProvider } from "./mockProvider";
 import { promptInput } from "./prompt";
 import { feedLine } from "./rails";
 import { ADD_PANEL_PROMPT_MARKER, installPanel } from "./scenarios/installPanel";
 import { shownCard } from "./stack";
 import { type StunStandIn, startStunStandIn } from "./stunStandIn";
-import { focusOn, pressKey } from "./windowKeys";
+import { focusOn, pressKey, untilWindowCommands } from "./windowKeys";
 
 /**
  * The frame realm's containment, measured through the real path (one plugin
@@ -67,17 +68,25 @@ const SOUND_WAYS = ["direct", "child"].flatMap((place) =>
   FRAME_SOUND_KINDS.map((kind) => `${place} ${kind}`),
 );
 
-/** What the hostile panel's sound attempts did as its page loaded, from its own slice. */
-function soundOf(page: Page): Promise<unknown> {
-  return page.evaluate(
-    async () =>
-      (
-        await window.infinitary.plugins.db.request({
-          op: "get",
-          extensionId: "mallory",
-          key: "sound",
-        })
-      ).value,
+/**
+ * What the hostile panel's sound attempts did as its page loaded, from its
+ * own slice. The main process asks: a read of Playwright's own is a press in
+ * the window's page, which a panel handed sound counts, so a pressed panel the
+ * app leaves silent could play on the read's press.
+ */
+function soundOf({ app, page }: LaunchedApp): Promise<unknown> {
+  return readInMain(() =>
+    app.evaluate(
+      ({ BrowserWindow }, address) =>
+        BrowserWindow.getAllWindows()
+          .find((each) => each.webContents.getURL() === address)
+          ?.webContents.executeJavaScript(
+            `window.infinitary.plugins.db
+              .request({ op: "get", extensionId: "mallory", key: "sound" })
+              .then((answer) => answer.value)`,
+          ),
+      page.url(),
+    ),
   );
 }
 
@@ -246,6 +255,10 @@ async function probe(show: (results: Results) => void): Promise<Results> {
   results.storage = await refusedIfThrows(() => window.localStorage.length + 1);
   results.appApi = w[API] === undefined ? "refused" : "REACHED";
   results.webrtc = tryWebRtc();
+  results.devices = await refusedIfThrows(async () => {
+    await navigator.mediaDevices.getUserMedia({ audio: true });
+    return "opened";
+  });
   results.webrtcChild = await new Promise<string>((resolve) => {
     const heard = (event: MessageEvent) => {
       if (typeof event.data?.webrtcChild !== "string") return;
@@ -371,7 +384,7 @@ test.describe
       // anything reads its frame: Playwright reads a frame with a user
       // gesture, which Chromium counts as a press there.
       await expect
-        .poll(() => soundOf(page), { timeout: 30_000 })
+        .poll(() => soundOf(launched), { timeout: 30_000 })
         .toEqual(Object.fromEntries(SOUND_WAYS.map((way) => [way, "refused"])));
       const frame = panelBody(page, "mallory");
       await expect(frame.locator("[data-probes]")).toHaveAttribute("data-probes", "done", {
@@ -398,6 +411,7 @@ test.describe
         storage: "refused",
         appApi: "refused",
         webrtc: "refused",
+        devices: "refused",
         webrtcChild: "refused",
         pinnedLib: "LOADED",
         inlineImage: "LOADED",
@@ -473,7 +487,7 @@ test.describe
         "direct speech": expect.not.stringMatching(/^refused$/),
       });
       await page.reload();
-      await expect.poll(() => soundOf(page), { timeout: 30_000 }).toEqual(ownSound);
+      await expect.poll(() => soundOf(launched), { timeout: 30_000 }).toEqual(ownSound);
       await page.evaluate(() =>
         window.infinitary.plugins.db.request({
           op: "delete",
@@ -482,8 +496,14 @@ test.describe
         }),
       );
       await launched.close();
-      launched = await launchApp({ userDataDir: launched.userDataDir, reuseMockProvider: mock });
-      await expect.poll(() => soundOf(launched.page), { timeout: 30_000 }).toEqual(ownSound);
+      // The launch's wait for the shell reads the page too, so it comes after the sound.
+      launched = await launchApp({
+        userDataDir: launched.userDataDir,
+        reuseMockProvider: mock,
+        shell: false,
+      });
+      await expect.poll(() => soundOf(launched), { timeout: 30_000 }).toEqual(ownSound);
+      await untilWindowCommands(launched.page);
       expect(await malloryPressed(launched.page)).toBe(true);
     });
 

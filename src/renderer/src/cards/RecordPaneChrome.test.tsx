@@ -1,7 +1,7 @@
 import { DECLINE_LABEL } from "@shared/cardLeave";
 import { inLanguage } from "@shared/i18n/current";
 import type { RecordBar } from "@shared/recordBar";
-import { CLOSE_DONE_LABEL, recordOffersCloseDone } from "@shared/recordCloseDone";
+import { closeDoneLabel, recordOffersCloseDone } from "@shared/recordCloseDone";
 import { DROP_TASK_LABEL, HIDE_RECORD_LABEL } from "@shared/recordDrop";
 import { recordStartOf } from "@shared/recordStart";
 import type { TaskStatusReading } from "@shared/taskPresentation";
@@ -318,7 +318,7 @@ describe("task record action bar", () => {
     const started = open({ end: "stop-task", next: "continue" });
     expect(buttons(bar(started, { closeDone: true }))).toEqual([
       DROP_TASK_LABEL,
-      CLOSE_DONE_LABEL,
+      closeDoneLabel(),
       "Continue",
     ]);
     const row = marked(bar(started, { closeDone: true }), "data-record-footer")?.children?.[0];
@@ -328,8 +328,11 @@ describe("task record action bar", () => {
     // An idle started task with nothing for the captain still offers it.
     expect(buttons(bar(open({ end: "stop-task", next: null }), { closeDone: true }))).toEqual([
       DROP_TASK_LABEL,
-      CLOSE_DONE_LABEL,
+      closeDoneLabel(),
     ]);
+    // INF-17311's goal: the button reads "in the window's language".
+    const german = inLanguage("de", () => buttons(bar(started, { closeDone: true })));
+    expect(german).toContain("Als fertig schließen");
   });
 
   it("offers Close as done on started work only, never while it starts or on a saved answer", () => {

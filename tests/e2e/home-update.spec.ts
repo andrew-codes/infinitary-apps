@@ -11,6 +11,7 @@ import { type LaunchedApp, launchApp } from "./launch";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { regionShot } from "./pictures";
 import { promptInput } from "./prompt";
+import { joinByLink } from "./replacedPage";
 import { HELD_CALL_MARKER, heldCall, heldCallPipe, releaseHeldCall } from "./scenarios/heldCall";
 import { pressKey, runFromSearch, untilFocused } from "./windowKeys";
 
@@ -46,10 +47,7 @@ const OFFERED = "99.0.0";
 async function viewJoining(home: LaunchedApp): Promise<LaunchedApp> {
   const invite = await home.page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
   const view = await launchApp({ env: { INFINITARY_DEVICE_NAME: VIEW } });
-  // Joining starts the window over, so its answer may never return to this page.
-  await view.page.evaluate((link) => {
-    void window.infinitary.devices.join(link);
-  }, invite.link);
+  await joinByLink(view.page, invite.link);
   await expect(view.page.locator("[data-remote-control]")).toHaveAttribute(
     "data-remote-control",
     "in-reach",

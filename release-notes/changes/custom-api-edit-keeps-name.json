@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "custom-api-edit-keeps-name",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "A custom API connection keeps the name you give it in its edit form",
+      "body": "When you change a custom API connection's name in its edit form and save, Settings and every list of your connections now show the new name, and it stays after a restart. Before, the connection went on showing its old name.",
+      "noPicture": "The connection's row looks as it did; it now shows the name you saved.",
+      "noDocsSite": "The docs site does not describe editing a custom API connection's name; this fix makes the edit form do what it already offers.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

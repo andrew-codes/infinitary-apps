@@ -88,6 +88,8 @@ async function quiesce(services: CoreServices, stopCopies: () => void): Promise<
   // end: each close's sweep records the jobs it kept as this computer's,
   // which the stop then names under the entry it makes.
   await services.leftovers.allSettled();
+  // After the crew too, whose last callbacks may still keep an answer.
+  await services.placed.answersWritten();
   services.stopGitRoute();
 }
 

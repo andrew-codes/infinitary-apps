@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-rounds-use-github-draft",
+      "reason": "The project's own intake of outside issues hands each new issue to the maintainer's side with the reply already drafted on GitHub, so nothing reads or drafts it twice; the app is unchanged."
+    }
+  ]
+}

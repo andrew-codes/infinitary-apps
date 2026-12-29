@@ -25,15 +25,15 @@ Tiếp theo là ba lựa chọn, mỗi lựa chọn nói rõ nó làm gì:
 - **Máy tính khác**: thuyền phó của bạn chạy trên một máy tính khác, và bạn điều khiển nó từ máy này.
 - **Máy đang chạy sẵn**: bạn kết nối tới một thuyền phó đang chạy sẵn trên máy tính khác, và điều khiển nó từ đây.
 
-<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="Lần mở đầu tiên: thuyền phó ở giữa cửa sổ, lời chào mừng, câu hỏi nên hoạt động ở đâu, và ba lựa chọn Máy tính này, Máy tính khác và Máy đang chạy sẵn phía trên ô tin nhắn." width="995" height="560" />
-<img class="picture-light" src="/pictures/first-launch-light.webp" alt="Lần mở đầu tiên: thuyền phó ở giữa cửa sổ, lời chào mừng, câu hỏi nên hoạt động ở đâu, và ba lựa chọn Máy tính này, Máy tính khác và Máy đang chạy sẵn phía trên ô tin nhắn." width="995" height="560" />
+<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="Lần mở đầu tiên: thuyền phó ở giữa cửa sổ, lời chào mừng, câu hỏi nên hoạt động ở đâu, và ba lựa chọn Máy tính này, Máy tính khác và Máy đang chạy sẵn." width="995" height="650" />
+<img class="picture-light" src="/pictures/first-launch-light.webp" alt="Lần mở đầu tiên: thuyền phó ở giữa cửa sổ, lời chào mừng, câu hỏi nên hoạt động ở đâu, và ba lựa chọn Máy tính này, Máy tính khác và Máy đang chạy sẵn." width="995" height="650" />
 
 Chọn một lựa chọn để mở nó.
 Bằng bàn phím, phím Tab đi tới từng lựa chọn, các phím mũi tên di chuyển giữa chúng, và Enter hoặc Space mở một lựa chọn.
 **‹ Nơi tôi hoạt động**, phía trên một lựa chọn đang mở, đưa bạn trở lại cả ba lựa chọn.
 Bên dưới các lựa chọn, thuyền phó cho biết bạn có thể chuyển nó sang máy tính khác sau, trong Cài đặt → Thiết bị.
 
-Ô tin nhắn ở phía dưới chưa nhận nhập chữ và ghi “Hãy kết nối gói đăng ký trước”.
+Ô tin nhắn chưa hiện ra; nó xuất hiện khi bạn đã kết nối một gói đăng ký.
 Không có gì khác hoạt động cho đến khi một gói đăng ký có thể trả lời thuyền phó của bạn.
 
 ### Trên máy tính do tổ chức của bạn quản lý {#on-a-computer-your-organization-manages}

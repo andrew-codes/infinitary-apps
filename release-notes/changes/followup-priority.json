@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "followup-priority",
+      "kind": "improvement",
+      "title": "Follow-ups arrive with a priority",
+      "body": "A crewmate that finds a problem outside its task now files it as high or normal. High is for a problem that stops you, is a security, privacy or compliance problem, or holds up a release or approved work, and your first mate reads each one. A normal one waits in the backlog for your Start.",
+      "area": "tasks",
+      "picture": {
+        "dark": "followup-priority-dark.webp",
+        "light": "followup-priority-light.webp",
+        "alt": "The record of a normal follow-up waiting in the backlog: why it was filed, then Waits for your Start above the Start button."
+      },
+      "noDocsSite": "No page says how a follow-up's priority is set or when the first mate reads one.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

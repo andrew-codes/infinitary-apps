@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "refused-reply-wake-tests-commands",
+      "reason": "Changes only the project's own tests: three test files expect the commands and the Discord words the app already shows now, one journey waits longer for its first cards, and nothing in the app changes."
+    }
+  ]
+}

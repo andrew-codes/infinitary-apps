@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "held-batch-names-the-change-at-fault",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A held batch no longer turns away a good fix",
+      "body": "One dropped connection, or another change's branch moving, could make a held batch refuse a fix that fits and ask for it to be rebuilt. The batch now reads the branch again, or names the change that moved. Your crew also hears what still stops the batch when it offers a fix.",
+      "noPicture": "This changes which change a held batch names as refused, not how any view looks.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

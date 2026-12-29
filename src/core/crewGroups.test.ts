@@ -18,8 +18,19 @@ import {
 const GIB = 1024 ** 3;
 const MANAGER = "/user.slice/user-1000.slice/user@1000.service";
 
+const unit = (pressure: string, limit: number) =>
+  `ManagedOOMMemoryPressure=${pressure}\nManagedOOMMemoryPressureLimit=${limit}\n`;
+const UNWATCHED = [0, 0, 0, 0].map((limit) => unit("auto", limit)).join("\n");
+
 // Read from a disposable Ubuntu 24.04 VM (systemd 255) with 3 GB of memory.
-function ubuntuVm(changes: { files?: Record<string, string | undefined>; refuse?: string[] } = {}) {
+function ubuntuVm(
+  changes: {
+    files?: Record<string, string | undefined>;
+    refuse?: string[];
+    /** What `systemctl show` says systemd-oomd watches around the person's session. */
+    oomd?: string;
+  } = {},
+) {
   const files: Record<string, string | undefined> = {
     "/proc/meminfo": "MemTotal:        2960756 kB\nMemFree:          1873420 kB\n",
     "/proc/self/cgroup": `0::${MANAGER}/app.slice/infinitary.service\n`,
@@ -39,6 +50,8 @@ function ubuntuVm(changes: { files?: Record<string, string | undefined>; refuse?
     run: async (file, args) => {
       calls.push([file, ...args]);
       const refused = (word: string) => changes.refuse?.includes(word) ?? false;
+      if (args.some((arg) => arg.startsWith("--property=ManagedOOM")))
+        return { ok: true, out: changes.oomd ?? UNWATCHED };
       if (args.includes("show"))
         return refused("show") ? { ok: false, out: "" } : { ok: true, out: `${MANAGER}\n` };
       if (args.includes("set-property")) return { ok: !refused("set-property"), out: "" };
@@ -143,8 +156,91 @@ describe("starting the groups", () => {
         "--",
         "true",
       ],
+      [
+        "systemctl",
+        "show",
+        "--property=ManagedOOMMemoryPressure,ManagedOOMMemoryPressureLimit",
+        "--",
+        "-.slice",
+        "user.slice",
+        "user-1000.slice",
+        "user@1000.service",
+      ],
     ]);
     expect(crewCeilingBytes()).toBe(1_421_201_408);
+  });
+
+  // #759: with Ubuntu's stock settings systemd-oomd watched the person's session
+  // alone, and in 3 of 8 lab runs picked the app over the runaway in the crew.
+  it("has systemd-oomd act on the crew alone, before the limit it holds the session to", async () => {
+    const watchedAt = async (oomd: string) => {
+      resetCrewGroups();
+      const { host, calls } = ubuntuVm({ oomd });
+      expect(await startCrewGroups(host)).toMatchObject({ kind: "on" });
+      return calls.filter((call) => call.some((word) => word.startsWith("ManagedOOM")));
+    };
+    const crewAt = (percent: number) => [
+      [
+        "systemctl",
+        "--user",
+        "set-property",
+        "--runtime",
+        "infinitary-crew.slice",
+        "ManagedOOMMemoryPressure=kill",
+        `ManagedOOMMemoryPressureLimit=${percent}%`,
+      ],
+    ];
+    const rest = [unit("auto", 0), unit("auto", 0), unit("auto", 0)];
+    // Ubuntu 24.04's own answer: 50% on user@1000.service, as a share of 2^32.
+    expect(await watchedAt([...rest, unit("kill", 2_147_483_648)].join("\n"))).toEqual(crewAt(25));
+    // Watched with no limit of its own: systemd-oomd's 60%.
+    expect(await watchedAt([...rest, unit("kill", 0)].join("\n"))).toEqual(crewAt(30));
+    // The lowest of two counts: 80% on the session, 50% on the slice above it.
+    expect(
+      await watchedAt(
+        [unit("auto", 0), unit("kill", 2_147_483_648), unit("kill", 3_435_973_837)].join("\n"),
+      ),
+    ).toEqual(crewAt(25));
+    // Nothing watched: the app brings no stop of its own.
+    expect(await watchedAt(UNWATCHED)).toEqual([]);
+  });
+
+  // Formal verification, bounded check. The rule: wherever systemd-oomd watches
+  // the session or a group above it, the crew's own limit is at most half of every
+  // one of those, and where it watches none of them the crew is not watched either.
+  // Half, since a limit that was only lower lost the race in 2 of 18 lab runs
+  // (docs/helper/memory-guard.md).
+  // Every choice of watched units, each in turn at every whole percent from 2 to
+  // 100 with the others at 100; an unwatched unit's 1% must not count.
+  it("always gives the crew at most half the limit of anything watched around it", async () => {
+    let cases = 0;
+    for (let watched = 0; watched < 16; watched += 1) {
+      for (let at = 0; at < 4; at += 1) {
+        for (let percent = 2; percent <= 100; percent += 1) {
+          cases += 1;
+          resetCrewGroups();
+          const units = [0, 1, 2, 3].map((index) =>
+            watched & (1 << index)
+              ? // Rounded as systemd rounds a percentage it is given.
+                unit("kill", Math.round(((index === at ? percent : 100) * (2 ** 32 - 1)) / 100))
+              : unit("auto", 42_949_672),
+          );
+          const { host, calls } = ubuntuVm({ oomd: units.join("\n") });
+          await startCrewGroups(host);
+          const set = calls.flat().find((word) => /^ManagedOOMMemoryPressureLimit=/.test(word));
+          const where = `units ${watched.toString(2)}, unit ${at} at ${percent}%`;
+          if (watched === 0) {
+            expect(set, where).toBeUndefined();
+            continue;
+          }
+          const lowest = watched & (1 << at) ? percent : 100;
+          const crew = Number(set?.match(/=(\d+)%$/)?.[1]);
+          expect(crew, where).toBeGreaterThanOrEqual(1);
+          expect(crew, where).toBeLessThanOrEqual(lowest / 2);
+        }
+      }
+    }
+    expect(cases).toBe(16 * 4 * 99);
   });
 
   it("sizes the ceiling from a container's limit above the person's systemd", async () => {
@@ -216,7 +312,7 @@ describe("starting the groups", () => {
   it("starts scopes without OOMPolicy where systemd refuses it on a scope", async () => {
     const { host, calls } = ubuntuVm({ refuse: ["OOMPolicy"] });
     expect(await startCrewGroups(host)).toMatchObject({ kind: "on", oomPolicy: false });
-    expect(calls.at(-1)).toEqual([
+    expect(calls.findLast((call) => call[0] === "/usr/bin/systemd-run")).toEqual([
       "/usr/bin/systemd-run",
       "--user",
       "--scope",

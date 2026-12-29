@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "stronger-model-retry-starts-at-once",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A retry on a stronger model starts right away",
+      "body": "When you turn down a crewmate's result and your first mate tries again on a stronger model, the new attempt now starts as soon as the first one is stopped. Before, it showed Starting and no crewmate began until your first mate's next turn.",
+      "noPicture": "No view changes: the retry starts where it used to wait.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

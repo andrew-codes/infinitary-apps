@@ -20,6 +20,7 @@ import {
 import type { PastRead } from "../../cards/PastCard";
 import type { Unprepared } from "../../cards/stageMarks";
 import { THREAD_CARD_MAX, threadPlacement } from "../../cards/threadGeometry";
+import { phoneCardWidth } from "../../phone/phoneLayout";
 import type { ShellLayout } from "../shellLayout";
 import { isHeldEntry, type StackEntry } from "../stack";
 
@@ -52,8 +53,8 @@ export type EntryView = {
    * opens the thread").
    */
   chatFirst?: true;
-  /** The thread's home while it is open; `none` with no thread. */
-  home: "beside" | "in-place" | "none";
+  /** The thread's home while it is open; `none` with no thread. `below` is the phone layout's, after the body. */
+  home: "beside" | "in-place" | "below" | "none";
   folded: boolean;
   /** The card column's width. */
   card: number;
@@ -77,6 +78,8 @@ export type EntryView = {
 
 export type ViewFacts = {
   layout: ShellLayout;
+  /** The phone layout: every entry as wide as its column, its thread under its body. */
+  phone?: boolean;
   threads: Record<string, CardMessage[]>;
   replyNotes?: Record<string, CardNote[]>;
   closedThreadIds: string[];
@@ -120,6 +123,27 @@ export function entryView(
   const collapsed =
     !pastCard && !ended && replyable && there && facts.closedThreadIds.includes(entry.id);
   const threadOpen = pastCard ? pastCard.messages.length > 0 : replyable && there && !collapsed;
+  if (facts.phone) {
+    const card = phoneCardWidth(facts.layout.windowWidth);
+    const request = facts.cards ? dockedCardOf(facts.cards, entry)?.card : undefined;
+    const browser = request !== undefined || entry.browserTaskId !== undefined;
+    // Nothing collapses a thread that takes no room beside the card.
+    const open = pastCard ? pastCard.messages.length > 0 : replyable && there;
+    return {
+      replyable,
+      threadOpen: open,
+      collapsed: browser,
+      ...(chatFirst && !open ? { chatFirst } : {}),
+      home: open ? "below" : "none",
+      folded: false,
+      card,
+      thread: 0,
+      width: card,
+      ...(request ? { request: { cardId: request.id, open: false } } : {}),
+      ...(browser && !request ? { crewColumn: true } : {}),
+      ...(past !== undefined ? { past } : {}),
+    };
+  }
   const sized = {
     width: openingCardWidth(pastCard?.width ?? entry.width, facts.defaultCardSize),
     dragged: facts.cardDrags[entry.id] ?? (entry.conversation ? CONVERSATION_WIDTH : undefined),

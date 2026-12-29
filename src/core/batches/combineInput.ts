@@ -19,12 +19,12 @@ import { heldVersions } from "./repairSet";
 export async function batchCombineInput(
   options: Pick<
     BatchesOptions,
-    "forgeFor" | "merged" | "unmergedBase" | "mergedBase" | "stackReplay"
+    "forgeFor" | "merged" | "unmergedBase" | "mergedBase" | "parentVersions" | "stackReplay"
   >,
   repo: RepoView,
   record: BatchRecord,
 ): Promise<Omit<CombineInput, "changes" | "at">> {
-  const { merged, unmergedBase, mergedBase } = options;
+  const { merged, unmergedBase, mergedBase, parentVersions } = options;
   return {
     repoDir: repo.path,
     defaultBranch: await resolvedWorkBranch(repo.workingBranch, () =>
@@ -36,6 +36,7 @@ export async function batchCombineInput(
     ...(merged ? { merged } : {}),
     ...(unmergedBase ? { unmergedBase } : {}),
     ...(mergedBase ? { mergedBase } : {}),
+    ...(parentVersions ? { parentVersions } : {}),
     held: heldVersions(record),
     versions: recordedVersions(record),
     ...(record.regenerated !== undefined ? { regenerates: true } : {}),

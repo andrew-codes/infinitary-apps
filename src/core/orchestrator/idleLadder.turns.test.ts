@@ -7,7 +7,11 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { fakeCrewmate, fakeCrewTimersEachTest } from "../../../tests/helpers/crewHarness";
+import {
+  fakeCrewmate,
+  fakeCrewTimersEachTest,
+  reopensRecorded,
+} from "../../../tests/helpers/crewHarness";
 import {
   idleLadderHarness,
   idleWakes,
@@ -30,8 +34,8 @@ describe("the start's idle sweep, a page of tasks per turn (INF-17647)", () => {
   const { clock, clockedSetup } = idleLadderHarness();
 
   function harness() {
-    const crewmate = fakeCrewmate();
-    const h = wakesThroughInbox(clockedSetup(crewmate));
+    const { open, prompts } = reopensRecorded();
+    const h = wakesThroughInbox(clockedSetup(fakeCrewmate(), { open }));
     /** One sweep, `between` run before each of its turns; answers how many turns it took. */
     const sweep = async (between: (turn: number) => void = () => {}) => {
       let turns = 0;
@@ -87,7 +91,7 @@ describe("the start's idle sweep, a page of tasks per turn (INF-17647)", () => {
       });
     };
     const card = (id: string) => h.cards().find((shown) => shown.id === nextMoveCardId(id));
-    return { ...h, crewmate, sweep, pass, idle, workstream, card };
+    return { ...h, prompts, sweep, pass, idle, workstream, card };
   }
 
   it("does what the pass in one turn does, for tasks past its first page of each kind", async () => {
@@ -105,9 +109,7 @@ describe("the start's idle sweep, a page of tasks per turn (INF-17647)", () => {
         else await h.pass();
       }
       // The nudged conversations open again one per turn of the main thread (INF-17249).
-      await vi.waitFor(() =>
-        expect(h.crewmate.promptCalls).toEqual(Array(STARTED).fill(IDLE_NUDGE_TEXT)),
-      );
+      await vi.waitFor(() => expect(h.prompts()).toEqual(Array(STARTED).fill(IDLE_NUDGE_TEXT)));
       expect(h.ops.filter((line) => line.includes("is begun work"))).toHaveLength(PARTS);
       if (way === "sweep") expect(turns).toBe(2 + 2 + 1);
       seen.push({

@@ -42,12 +42,12 @@ export async function newestArtifact(gh, name, workflow) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { name: { type: "string" }, workflow: { type: "string" } } });
+  const { values } = parseArgs({ options: { name: { type: "string" }, workflow: { type: "string" }, repository: { type: "string", default: process.env.GITHUB_REPOSITORY } } });
   if (!values.name || !values.workflow) {
-    console.error("Usage: newest-artifact.mjs --name NAME --workflow FILE.yml");
+    console.error("Usage: newest-artifact.mjs --name NAME --workflow FILE.yml [--repository OWNER/REPO]");
     process.exit(2);
   }
-  const gh = gitHubReader({ repository: process.env.GITHUB_REPOSITORY, token: process.env.GITHUB_TOKEN });
+  const gh = gitHubReader({ repository: values.repository, token: process.env.GITHUB_TOKEN });
   const newest = await newestArtifact(gh, values.name, values.workflow);
   // Standard output holds only the id, which the workflow reads; the log gets the rest.
   console.error(newest ? `${values.name}: ${newest.id}, created ${newest.created_at} by run ${newest.workflow_run.id}` : `${values.name}: none kept`);

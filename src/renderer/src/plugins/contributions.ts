@@ -1,3 +1,4 @@
+import type { RemovablePanelSource } from "@shared/personal/panelRemoval";
 import type { FrameTemplate, FrameTheme } from "@shared/plugins/frameDocument";
 import type { CardKindEntry, SettingsSectionEntry, SidePanelEntry } from "@shared/plugins/manifest";
 import type { ComponentType } from "react";
@@ -93,9 +94,10 @@ export type SidePanelBinding<T> = {
    * The captain may remove this panel - one built in their workspace, or
    * one added from elsewhere, never the app's own or a runbook's - from its
    * Settings → Panels row, the main window's remove zone or ⌫ on its
-   * chevron (`inf:plugins:remove`). `maker` names who made an added panel.
+   * chevron (`inf:plugins:remove`). `maker` names who made an added panel,
+   * null when it names nobody; `source` alone says whose files they are.
    */
-  removal?: { maker: string | null; sharedData?: true };
+  removal?: { maker: string | null; source: RemovablePanelSource; sharedData?: true };
   /** It came with a runbook, which takes it away when turned off. */
   runbook?: true;
 } & (
@@ -113,7 +115,7 @@ export type SidePanelContribution<T = unknown> = Contribution &
     /**
      * Host-rendered, from the manifest's plugin name - never plugin-authored.
      * `null` for the host's own UI, which the app does not attribute, and for
-     * the captain's own panels, which are theirs.
+     * the captain's own panels and the added ones that name no maker.
      */
     readonly attribution: string | null;
     /** One of the app's own panels (the built-in plugin). */

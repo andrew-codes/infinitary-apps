@@ -41,8 +41,20 @@ export type Launchctl = ((args: readonly string[]) => Promise<LaunchctlResult>) 
 /** `systemctl`, which every systemd step here asks with `--user` first. */
 export type Systemctl = Launchctl;
 
-/** Startup outcome: running, verified next login, refusal, unsupported setup, or unreadable facts. */
-export type InBackgroundNow = "running" | "at-login" | "failed" | "unavailable" | "unknown";
+/**
+ * Startup outcome: running, verified next login, refusal, unsupported setup,
+ * or unreadable facts. Task Scheduler's alone: `starting` while no run holds
+ * the work folder yet, and `held` while it keeps the start waiting and the
+ * app could not start the work itself (./windowsHeldTask.ts).
+ */
+export type InBackgroundNow =
+  | "running"
+  | "at-login"
+  | "failed"
+  | "unavailable"
+  | "unknown"
+  | "starting"
+  | "held";
 
 /**
  * A Mac agent's load, as `loadAgent` answers it: as `InBackgroundNow`, or
@@ -462,7 +474,12 @@ export async function launchdKeeps(
   job: string,
   bootout: LaunchctlResult,
 ): Promise<boolean> {
-  return !bootout.ok && (await launchctl(["print", job])).code !== LAUNCHD_NO_SUCH_SERVICE;
+  return !bootout.ok && (await launchdHolds(launchctl, job));
+}
+
+/** Whether launchd holds the job, one it cannot say about included. */
+async function launchdHolds(launchctl: Launchctl, job: string): Promise<boolean> {
+  return (await launchctl(["print", job])).code !== LAUNCHD_NO_SUCH_SERVICE;
 }
 
 /** Writes a Mac agent's file; launchd reads `~/Library/LaunchAgents` at every login by itself. */
@@ -536,6 +553,8 @@ export function launchdLifecycle(launchctl: Launchctl, uid: number) {
       const out = await launchctl(["bootout", job(label)]);
       return { kept: await launchdKeeps(launchctl, job(label), out), said: out.output };
     },
+    /** Whether launchd may still hold the job, a run it is ending included. */
+    holds: (label: string) => launchdHolds(launchctl, job(label)),
     /** Asks launchd to start the job's run, without `-k`, so a run going is left alone. */
     async start(label: string): Promise<boolean> {
       return (await launchctl(["kickstart", job(label)])).ok;

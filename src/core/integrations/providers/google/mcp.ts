@@ -7,7 +7,7 @@ import {
   SdkHttpError,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import { IntegrationOutcomeUnknown } from "../../binding";
+import { IntegrationOutcomeUnknown, PlaceError } from "../../binding";
 import type { GoogleKeptCalls, KeptCall } from "./keptCalls";
 
 /**
@@ -82,7 +82,7 @@ export type GoogleMcpOptions = {
 };
 
 /** Google's tool answered that it did not do it (`isError`), with Google's own words. */
-export class GoogleToolRefused extends Error {}
+export class GoogleToolRefused extends PlaceError {}
 
 /** One of the choices Google's question offers, as Google names and words it. */
 export type GoogleChoice = { value: string; label: string };
@@ -112,10 +112,10 @@ export type GoogleConfirm = {
 };
 
 /** The tool call stopped to ask the captain (`GoogleConfirm`). */
-export class GoogleAsksToConfirm extends Error {
+export class GoogleAsksToConfirm extends PlaceError {
   constructor(readonly confirm: GoogleConfirm) {
     // i18n-exempt: an error's words, which no person reads
-    super(`Google asks to confirm: ${confirm.message}`);
+    super(`Google asks to confirm: ${confirm.message}`, confirm.message);
   }
 }
 
@@ -511,8 +511,11 @@ export function googleMcp(options: GoogleMcpOptions): {
       }
       // Google failed while it held a change: whether it happened is not known.
       if (change && error.code === -32603)
-        throw new IntegrationOutcomeUnknown(`${options.label} failed: ${error.message}`);
-      throw new Error(`${options.label} refused: ${error.message}`);
+        throw new IntegrationOutcomeUnknown(
+          `${options.label} failed: ${error.message}`,
+          error.message,
+        );
+      throw new PlaceError(`${options.label} refused: ${error.message}`, error.message);
     }
     await letGo();
     if (SdkHttpError.isInstance(error))
@@ -612,7 +615,7 @@ export function googleMcp(options: GoogleMcpOptions): {
       const done = result as CallToolResult;
       if (done.isError) {
         const said = textOf(done);
-        throw new GoogleToolRefused(`${options.label} refused${said ? `: ${said}` : "."}`);
+        throw new GoogleToolRefused(`${options.label} refused${said ? `: ${said}` : "."}`, said);
       }
       if (done.structuredContent && typeof done.structuredContent === "object")
         return finished(done.structuredContent as Record<string, unknown>);

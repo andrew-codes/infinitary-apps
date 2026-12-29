@@ -352,6 +352,116 @@ describe("one task's facts on the crew summary and the task record", () => {
     });
   });
 
+  // The ask: in every language, a task's checks words (passed in 14m, running for 15m, failed
+  // after 9m) and their words on rest read in that language, in the crew summary and the record.
+  describe("the checks beside a task's pull request", () => {
+    afterEach(() => setCurrentLanguage("en"));
+    const MINUTE = 60_000;
+    /** The task with its checks as `delivery` reads them, worded in `language`. */
+    const factsIn = (language: string, delivery: Record<string, unknown>) => {
+      setCurrentLanguage(language);
+      const read = { ...task, delivery: { ...task.delivery, ...delivery } };
+      return taskFactsOf(read as unknown as TaskDetail, modelName);
+    };
+    const checksIn = (html: string): Node => {
+      let checks: Node | undefined;
+      walk(parseDocument(html) as unknown as Node, (node) => {
+        if (node.attribs?.["data-task-fact-checks"] !== undefined) checks = node;
+      });
+      if (!checks) throw new Error("No checks are drawn");
+      return checks;
+    };
+    const onRecord = (language: string, delivery: Record<string, unknown>) =>
+      checksIn(
+        renderToStaticMarkup(<TaskFactStrip facts={factsIn(language, delivery)} why focusable />),
+      );
+    const onSummary = (language: string, delivery: Record<string, unknown>) =>
+      checksIn(
+        renderToStaticMarkup(
+          <TaskFactRows facts={factsIn(language, delivery)} planView="dots" strip="summary" />,
+        ),
+      );
+    /** Checks that took `minutes` to end as `ci`, the last of them two minutes ago. */
+    const took = (ci: "green" | "red", minutes: number) => ({
+      ci,
+      ciStartedAt: now - (minutes + 2) * MINUTE,
+      ciFinishedAt: now - 2 * MINUTE,
+    });
+    const running = { ci: "pending", ciStartedAt: now - 15 * MINUTE };
+
+    it("say their state and how long, in German, on both", () => {
+      for (const [delivery, words] of [
+        [took("green", 14), "erfolgreich in 14 Min."],
+        [running, "laufend seit 15 Min."],
+        [took("red", 9), "fehlgeschlagen nach 9 Min."],
+        [took("green", 65), "erfolgreich in 1 Std. 05 Min."],
+        [took("red", 0), "fehlgeschlagen nach unter 1 Min."],
+      ] as const) {
+        expect.soft(textOf(onRecord("de", delivery))).toBe(words);
+        expect.soft(textOf(onSummary("de", delivery))).toBe(words);
+      }
+    });
+
+    it("keep the counts on the record and one state on the summary, in German", () => {
+      const read = (headSha: string) => ({
+        ...took("green", 14),
+        headSha: "0b91d32",
+        checks: {
+          headSha,
+          absenceDeclared: false,
+          items: [
+            { name: "lint", state: "skipped" },
+            { name: "unit", state: "success" },
+            { name: "journeys", state: "success" },
+          ],
+        },
+      });
+      expect(textOf(onRecord("de", read("0b91d32")))).toBe(
+        "1 übersprungen · 2 erfolgreich in 14 Min.",
+      );
+      expect(textOf(onSummary("de", read("0b91d32")))).toBe("erfolgreich in 14 Min.");
+      const older = read("a0cf68a");
+      expect(textOf(onRecord("de", older))).toBe("für diese Version nicht gelesen");
+      expect(textOf(onSummary("de", older))).toBe("für diese Version nicht gelesen");
+    });
+
+    it("say when they started and were last read on rest, in German", () => {
+      const rest = (delivery: Record<string, unknown>) =>
+        onRecord("de", delivery).attribs?.["aria-label"];
+      expect(rest({ ...running, ciAt: now })).toMatch(
+        /^laufend seit 15 Min\. · Gestartet \d{1,2}:\d{2} · gelesen \d{1,2}:\d{2}$/,
+      );
+      expect(rest({ ...running, ciAt: undefined })).toMatch(
+        /^laufend seit 15 Min\. · Gestartet \d{1,2}:\d{2}$/,
+      );
+      expect(rest({ ci: "pending", ciStartedAt: undefined, ciAt: now })).toMatch(
+        /^laufend · Gelesen \d{1,2}:\d{2}$/,
+      );
+    });
+
+    it("say a run started by hand, in German", () => {
+      const byHand = {
+        prNumber: undefined,
+        prUrl: undefined,
+        changeLabel: undefined,
+        ci: undefined,
+        runChecks: {
+          state: "cancelled",
+          at: now,
+          startedAt: now - 11 * MINUTE,
+          finishedAt: now - 2 * MINUTE,
+        },
+      };
+      expect(textOf(onRecord("de", byHand))).toBe("abgebrochen nach 9 Min.");
+      expect(textOf(onSummary("de", byHand))).toBe("abgebrochen nach 9 Min.");
+    });
+
+    it("put the time before the state where the language does, as Korean does", () => {
+      expect(textOf(onRecord("ko", took("green", 14)))).toBe("14분 만에 통과");
+      expect(textOf(onSummary("ko", took("green", 14)))).toBe("14분 만에 통과");
+    });
+  });
+
   it("cuts a long plan on the summary's line and lists it whole on the record (INF-484 move 5)", () => {
     // A release crewmate's plan as E16 found them: more items than the line holds.
     const items = Array.from({ length: 15 }, (_, i) => ({

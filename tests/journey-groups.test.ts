@@ -292,6 +292,26 @@ describe("timingsFromJourneyReports", () => {
     expect(written.macJobs).toEqual(macJobs);
   });
 
+  // INF-18909: the recorded managed collector journey ran on three hosted
+  // Mac jobs (batch runs 51823338282, 51855447752, 51879981287).
+  it("takes the median of repeated measurements on hosted Macs", () => {
+    const reports = [249_107, 248_092, 246_950].map((duration) => ({
+      config: { metadata: { actualWorkers: 1 } },
+      suites: [
+        {
+          specs: [
+            {
+              file: "managed-reporting.spec.ts",
+              tests: [{ results: [{ duration, status: "passed" }] }],
+            },
+          ],
+        },
+      ],
+    }));
+    const written = timingsFromJourneyReports(reports, [], timings, true);
+    expect(written.macHosted).toEqual({ "tests/e2e/managed-reporting.spec.ts": 248.1 });
+  });
+
   it("keeps the record's times for what a run did not measure", () => {
     const kept = readJourneyTimings();
     expect(timingsFromJourneyReports([], [], kept)).toEqual(kept);

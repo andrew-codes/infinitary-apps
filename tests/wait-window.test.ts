@@ -41,6 +41,9 @@ type Freeze = { stopMs: number; runMs: number } | undefined;
 /** A poll's own record, as it ended: the load time it counted, and when each attempt came after it started. */
 type Poll = { countedMs: number; attemptsMs: number[] };
 
+/** What a passed test used of its own limit, as our patched runner keeps it. */
+type LimitUse = { usedMs: number; limitMs: number };
+
 /**
  * The test's result, its file's - where a failed hook is reported - how long
  * the frozen work took, and the poll's own record when the test has a poll.
@@ -52,6 +55,7 @@ type Outcome = {
   fileError: string;
   waitedMs: number;
   poll: Poll | undefined;
+  limitUse: LimitUse | undefined;
 };
 
 /**
@@ -147,7 +151,12 @@ async function frozenRun(
     testResults: {
       status: string;
       message: string;
-      assertionResults: { title: string; status: string; failureMessages: string[] }[];
+      assertionResults: {
+        title: string;
+        status: string;
+        failureMessages: string[];
+        meta: { infinitaryLimitUse?: LimitUse };
+      }[];
     }[];
   };
   const file = existsSync(report)
@@ -166,6 +175,7 @@ async function frozenRun(
     fileError: file.message,
     waitedMs: doneAt - waitingAt,
     poll: existsSync(poll) ? (JSON.parse(readFileSync(poll, "utf8")) as Poll) : undefined,
+    limitUse: result.meta.infinitaryLimitUse,
   };
 }
 
@@ -240,8 +250,13 @@ describe("a test's time limit and its waits, on the load clock", () => {
 
     expect(frozenWriter.status).toBe("passed");
     expect(frozenWriter.waitedMs).toBeGreaterThan(7_000);
+    // INF-19681: the report says what the test used of its limit on the clock that limit read, not the frozen wall time.
+    expect(frozenWriter.limitUse?.limitMs).toBe(5_000);
+    expect(frozenWriter.limitUse?.usedMs).toBeGreaterThan(0);
+    expect(frozenWriter.limitUse?.usedMs).toBeLessThan(5_000);
 
     expect(gradedWriter.status).toBe("failed");
+    expect(gradedWriter.limitUse).toBeUndefined();
 
     // The poll's window is the budget less half a second to report its own mismatch.
     const window = 2_000 - 500;

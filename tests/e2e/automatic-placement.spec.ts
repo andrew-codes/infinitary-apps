@@ -11,6 +11,7 @@ import { HERE } from "../../src/shared/deviceNames";
 import * as m from "../../src/shared/i18n/messages.generated";
 import {
   AUTOMATIC_COMPUTER,
+  ONE_TASK_ROOM_WAIT,
   PLACEMENT_DEMANDS,
   placementNamedModelWait,
   placementWait,
@@ -25,6 +26,7 @@ import { type LaunchedApp, type LaunchOptions, launchApp, SHORT_TICK } from "./l
 import { MOCK_PROVIDER_ID, mockModelsJson } from "./mockModels";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { holdCpuBusy, homeReading, replayedCpu } from "./placementCpu";
+import { replayMemoryShort } from "./placementMemory";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
 import { promptInput } from "./prompt";
 import { providerMessages, served } from "./providerRequest";
@@ -32,7 +34,9 @@ import { seedQuotaFixture } from "./quotaFixtures";
 import { reportLine, taskKey } from "./rails";
 import { readSavedData } from "./savedData";
 import { GIT_STATUS_PROMPT_MARKER, gitStatus, MOCK_GIT_REPORT_PREFIX } from "./scenarios/gitStatus";
+import { HELD_CREW_PROMPT_MARKER, heldCrewReport } from "./scenarios/heldCrewReport";
 import { starterFor } from "./starters";
+import { MAC_ONLY_TAG } from "./tags";
 import { pressKey, pressWindowKey, typeInto } from "./windowKeys";
 
 /**
@@ -249,8 +253,10 @@ async function declareProfile(app: LaunchedApp): Promise<void> {
   expect(repo.placementRequirements).toEqual({ profile: PROFILE });
 }
 
-async function askForTask(app: LaunchedApp): Promise<{ key: string; id: string | undefined }> {
-  const title = `${GIT_STATUS_PROMPT_MARKER} in ${PROJECT}`;
+async function askForTask(
+  app: LaunchedApp,
+  title = `${GIT_STATUS_PROMPT_MARKER} in ${PROJECT}`,
+): Promise<{ key: string; id: string | undefined }> {
   const input = promptInput(app.page);
   await expect(input).toBeEnabled({ timeout: 30_000 });
   await input.fill(`${SPAWN_PROMPT_MARKER} ${title}`);
@@ -355,6 +361,161 @@ test("a new task in an Automatic project whose routing names no model starts on 
         body: JSON.stringify(await detail(), null, 2),
         contentType: "application/json",
       });
+    await app.close();
+  }
+});
+
+/** The words a task waits with while a Mac short on memory has a task at work, from their owner. */
+const ONE_TASK_WAIT = ONE_TASK_ROOM_WAIT.words;
+
+/** The words a task waits with where no start passes a Mac's memory check, from their owner. */
+const MEMORY_WAIT = placementWait(
+  [{ name: HERE.This, rejections: ["memory-busy"], capacity: null }],
+  PLACEMENT_DEMANDS[PROFILE],
+).words;
+
+type Asked = { key: string; detail: () => Promise<TaskDetail> };
+
+/** Asks for a task whose crewmate's turn runs until the journey lets it end. */
+async function askForHeldTask(app: LaunchedApp, name: string): Promise<Asked> {
+  const { key, id } = await askForTask(app, `${name}: ${HELD_CREW_PROMPT_MARKER} in ${PROJECT}`);
+  return {
+    key,
+    detail: () => app.page.evaluate((taskId) => window.infinitary.tasks.detail(taskId), id ?? ""),
+  };
+}
+
+async function expectState(task: Asked, state: string): Promise<void> {
+  await expect.poll(() => placementState(task.detail), { timeout: 90_000 }).toBe(state);
+}
+
+/**
+ * The app on a Mac short on memory: macOS's level stood in, a recorded
+ * reading of a Mac macOS warned on, and idle processors.
+ */
+async function launchShortOnMemory(
+  prefix: string,
+  pressure: "warning" | "critical",
+  crew: (userDataDir: string) => Pick<LaunchOptions, "env" | "modelsJson"> = () => ({}),
+): Promise<LaunchedApp> {
+  const userDataDir = scratchDir(prefix);
+  seedAutomaticProject(userDataDir);
+  const seeded = crew(userDataDir);
+  const app = await launchApp({
+    scenarios: [heldCrewReport],
+    userDataDir,
+    withMockProvider: true,
+    ...seeded,
+    env: { ...seeded.env, ...SHORT_TICK, INFINITARY_MEMORY_PRESSURE: pressure },
+  });
+  await declareProfile(app);
+  const memory = await replayMemoryShort(app);
+  await (await holdCpuBusy(app))();
+  await expect
+    .poll(() => homeReading(app), { timeout: 90_000 })
+    .toMatchObject({
+      status: "fresh",
+      observation: {
+        cpu: replayedCpu("available"),
+        memory: { ...memory, memoryPressure: pressure },
+      },
+    });
+  return app;
+}
+
+/** Lets one held crewmate turn end, once the app has asked its model. */
+async function endOneTurn(app: LaunchedApp): Promise<void> {
+  const mock = app.mockProvider;
+  if (!mock) throw new Error("Holding a turn needs the mock provider");
+  await expect.poll(() => mock.heldThreadAnswers(), { timeout: 45_000 }).toBeGreaterThan(0);
+  mock.releaseThreadAnswer(1);
+}
+
+// Outside request #929: on a 16 or 24 GB Mac no task started while macOS
+// warned about memory. One starts at a time there now, and the next says why
+// it waits.
+test("a Mac short on memory starts one Automatic task at a time and says so", {
+  tag: MAC_ONLY_TAG,
+}, async () => {
+  test.skip(process.platform !== "darwin", "only a Mac reads a memory pressure level");
+  test.setTimeout(240_000);
+  const app = await launchShortOnMemory("infinitary-one-task-", "warning", seedGrokCrew);
+  try {
+    const first = await askForHeldTask(app, "First");
+    await expectState(first, "started");
+    const { placement } = await first.detail();
+    expect(placement).toMatchObject({ computerId: null, oneTask: true });
+    expect(placement?.candidates[0]?.rejections).toEqual(["memory-busy"]);
+
+    const second = await askForHeldTask(app, "Second");
+    await expectState(second, ONE_TASK_WAIT);
+    const released = Date.now();
+    expect(await second.detail()).toMatchObject({ status: "open", startedAt: null });
+
+    await endOneTurn(app);
+    await expectState(second, "started");
+    expect((await second.detail()).startedAt).toBeGreaterThanOrEqual(released);
+    await expect(reportLine(app.page, first.key)).toBeVisible({ timeout: 45_000 });
+    await endOneTurn(app);
+    await expect(reportLine(app.page, second.key)).toBeVisible({ timeout: 45_000 });
+  } finally {
+    await app.close();
+  }
+});
+
+// The approved plan for #929 counts a task on a computer someone named too.
+// With no model routed, the Automatic task starts on the runtime default,
+// which sets no room aside.
+test("a Mac short on memory counts a task its project names it for", {
+  tag: MAC_ONLY_TAG,
+}, async () => {
+  test.skip(process.platform !== "darwin", "only a Mac reads a memory pressure level");
+  test.setTimeout(240_000);
+  const app = await launchShortOnMemory("infinitary-one-task-named-", "warning");
+  const runsOn = (computer: string | null) =>
+    app.page.evaluate(([id, on]) => window.infinitary.devices.runsOn(id, on), [
+      PROJECT_ID,
+      computer,
+    ] as const);
+  try {
+    // The project's saved computer is this Mac, so the first task goes there by name.
+    expect((await runsOn(null)).runsOn).toBeNull();
+    const named = await askForHeldTask(app, "Named");
+    await expect
+      .poll(async () => (await named.detail()).startedAt, { timeout: 90_000 })
+      .not.toBeNull();
+    expect((await runsOn(AUTOMATIC_COMPUTER)).runsOn).toBe(AUTOMATIC_COMPUTER);
+    const automatic = await askForHeldTask(app, "Automatic");
+    await expectState(automatic, ONE_TASK_WAIT);
+    const released = Date.now();
+    await endOneTurn(app);
+    await expectState(automatic, "started");
+    expect((await automatic.detail()).startedAt).toBeGreaterThanOrEqual(released);
+  } finally {
+    await app.close();
+  }
+});
+
+// The approved plan for #929 leaves critical as it was: nothing starts.
+test("a Mac at critical memory pressure starts no Automatic task", {
+  tag: MAC_ONLY_TAG,
+}, async () => {
+  test.skip(process.platform !== "darwin", "only a Mac reads a memory pressure level");
+  test.setTimeout(180_000);
+  const app = await launchShortOnMemory("infinitary-critical-", "critical");
+  try {
+    const task = await askForHeldTask(app, "Critical");
+    await expectState(task, MEMORY_WAIT);
+    // A later sweep compared again on newer readings, and still waits.
+    const sequence = async () => {
+      const reading = await homeReading(app);
+      return reading?.status === "fresh" ? reading.observation.sequence : 0;
+    };
+    const seen = await sequence();
+    await expect.poll(sequence, { timeout: 60_000 }).toBeGreaterThan(seen + 2);
+    expect(await task.detail()).toMatchObject({ status: "open", startedAt: null });
+    expect(await placementState(task.detail)).toBe(MEMORY_WAIT);
+  } finally {
     await app.close();
   }
 });

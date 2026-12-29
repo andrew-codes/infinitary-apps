@@ -124,9 +124,9 @@ echo "icon: $icon"
 echo "pictures: $(echo $pictures)"
 [ -n "$pictures" ] || { echo "the package installed no hicolor picture of $icon" >&2; exit 1; }
 for picture in $pictures; do
-  echo "$listed" | grep -qxF "$(dirname "$picture")" || { echo "$picture sits in a folder the hicolor index does not list" >&2; exit 1; }
+  grep -qxF "$(dirname "$picture")" <<< "$listed" || { echo "$picture sits in a folder the hicolor index does not list" >&2; exit 1; }
 done
-echo "$pictures" | grep -qxF "48x48/apps/$icon.png" || { echo "the package installed no 48x48 picture of $icon" >&2; exit 1; }'
+grep -qxF "48x48/apps/$icon.png" <<< "$pictures" || { echo "the package installed no 48x48 picture of $icon" >&2; exit 1; }'
 
 # Secrets keeps its keys in the session's secret store, so the Ubuntu
 # package recommends one, the Fedora package carries the same as a weak
@@ -292,7 +292,7 @@ echo "bad,name:x:4242:4242::/nonexistent:/usr/sbin/nologin" >> /etc/passwd
 code=0; env PKEXEC_UID=4242 "$allow" on || code=$?
 sed -i "/^bad,name:/d" /etc/passwd
 [ "$code" = 2 ] || { echo "the yes wrote a rule for an account sudoers cannot name, exit $code" >&2; exit 1; }
-! ls /etc/sudoers.d/ | grep -q "^infinitary-bad" || { echo "the yes left a rule for an account sudoers cannot name" >&2; exit 1; }
+! grep -q "^infinitary-bad" <<< "$(ls /etc/sudoers.d/)" || { echo "the yes left a rule for an account sudoers cannot name" >&2; exit 1; }
 env PKEXEC_UID="$uid" "$allow" on
 echo "rule: $(stat -c "%U:%G %a" /etc/sudoers.d/infinitary-tester)"
 if grep -q "requiretty" /etc/sudoers.d/infinitary-tester; then echo "requiretty line: kept"; else echo "requiretty line: none"; fi

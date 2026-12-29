@@ -1,3 +1,4 @@
+import { windowFrameDocument, windowFrameText } from "@shared/browserFrames";
 import { cardNavigationParts } from "@shared/cardParts";
 import {
   cardDataNames,
@@ -25,6 +26,7 @@ import type {
   FrameSound,
 } from "@shared/plugins/bridge";
 import { FRAME_ALLOW, FRAME_SANDBOX } from "@shared/plugins/containment";
+import { cardLibraryNames } from "@shared/plugins/frameBodyGuard";
 import { type FrameMount, type FrameTheme, frameTitle } from "@shared/plugins/frameDocument";
 import { frameVoteMessageSchema } from "@shared/plugins/frameVoteScript";
 import { frameReads } from "@shared/reads";
@@ -41,6 +43,7 @@ import {
 import { themeFrameStyle } from "../app/colorTheme";
 import { available } from "../app/focusRecovery";
 import { fontFrameStyle, useFontsDrawn } from "../app/fonts";
+import { type BodyCapture, holdCardSends, useBodyCapture } from "../capture/windowCapture";
 import { Button } from "../design";
 import type { ViewerLog } from "../design/cards/LogReader";
 import type { ViewerDemo } from "../design/cards/PictureViewer";
@@ -54,6 +57,7 @@ import type {
 } from "../plugins/frames/frameController";
 import { whenFrameHeld } from "../plugins/frames/frameFocus";
 import { describeFocus, openFrameLink } from "../plugins/frames/frameLink";
+import { postToFrame } from "../plugins/frames/postToFrame";
 import {
   dismissEmptyAnnotation,
   type OpenMarked,
@@ -71,6 +75,7 @@ import {
   knowledgeReferenceGesture,
   useKnowledgeLinks,
 } from "./knowledgeLinks";
+import { privateSitesNow, usePrivateSites } from "./privateSitesView";
 import {
   buildPrototypeSrcdoc,
   CHANGE_GUTTER_PX,
@@ -123,6 +128,28 @@ export function cardBodyHeight(reported: number, floor = MIN_BODY_HEIGHT): numbe
   return Math.max(floor, Math.ceil(reported));
 }
 
+/** How tall a card's body frame stands, and whether a page has been read whole in it yet. */
+export type BodyFrameHeight = { height: number; read: boolean };
+
+/**
+ * The frame's height after its page reports one. A revision's new page can
+ * draw a frame of only the part it has read so far (`initialized` false), and
+ * a frame cut to that part cuts the card's scroll with it, so the captain
+ * loses their reading place (INF-21472). Once one page has been read whole, a
+ * later one shortens the frame only when it has been read whole too.
+ */
+export function nextBodyFrameHeight(
+  now: BodyFrameHeight,
+  reported: number,
+  initialized: boolean,
+  floor?: number,
+): BodyFrameHeight {
+  const own = cardBodyHeight(reported, floor);
+  const height = now.read && !initialized ? Math.max(now.height, own) : own;
+  const read = now.read || initialized;
+  return height === now.height && read === now.read ? now : { height, read };
+}
+
 type BodyProps = {
   cardId?: string;
   /** The card whose links' counts the body draws, whether or not it takes replies (docs/card-links.md). */
@@ -152,6 +179,12 @@ type BodyProps = {
    */
   reads?: readonly string[];
   sql?: readonly string[];
+  /**
+   * The open card's camera and microphone (docs/live-prototype-security.md,
+   * "Camera and microphone"). Absent - a past card, an ended one, the card
+   * panel over other apps - its code is offered none.
+   */
+  capture?: BodyCapture;
   /** The size the card is shown at: the document's `data-width`. */
   width?: CardWidth;
   /** The card is maximized: the document's `data-inf-maximized` (docs/renderer.md, "Maximized cards"). */
@@ -349,7 +382,32 @@ type SrcdocProps = Omit<BodyProps, "inset"> & {
    * changing under it.
    */
   inPlace?: boolean;
+  /** The width the fact strip takes on one line, each time it lays out (`FrameMountSpec.onFactsLine`). */
+  onFactsLine?: (width: number | undefined) => void;
+  /** The body's frame height across the frames that draw it (`useBodyFrameHeight`). */
+  lastHeight?: React.MutableRefObject<BodyFrameHeight>;
 };
+
+/**
+ * The frame's height, and what takes each one its page reports. A revision can
+ * move the body to the other vehicle, as one that adds a figure's script does,
+ * which draws a new frame: it starts as tall as the frame it replaces, or the
+ * card's scroll would be cut to an empty one's.
+ */
+function useBodyFrameHeight({ lastHeight, floor }: SrcdocProps) {
+  const [frame, setFrame] = useState<BodyFrameHeight>(
+    () => lastHeight?.current ?? { height: MIN_BODY_HEIGHT, read: false },
+  );
+  useLayoutEffect(() => {
+    if (lastHeight) lastHeight.current = frame;
+  }, [lastHeight, frame]);
+  const takeHeight = useCallback(
+    (reported: number, initialized: boolean) =>
+      setFrame((now) => nextBodyFrameHeight(now, reported, initialized, floor)),
+    [floor],
+  );
+  return [frame.height, takeHeight] as const;
+}
 
 /**
  * Asks the body's frame for a fresh reading of its form; with
@@ -446,6 +504,7 @@ export function HtmlCardBody({ inset: chrome, lead, trail, ...saved }: BodyProps
   // vote drawing (docs/card-links.md, "What came in from the link").
   const sharing = useCardLinkCounts(given.linkCardId) !== undefined ? "shared" : "plain";
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const lastHeight = useRef<BodyFrameHeight>({ height: MIN_BODY_HEIGHT, read: false });
   const measured = useChromeInset(wrapperRef, chrome?.from, chrome?.gap ?? 0);
   // The chrome's box rides its own spacer at the start of the body, so the
   // body's first lines flow around it and its later headings clear it
@@ -493,9 +552,15 @@ export function HtmlCardBody({ inset: chrome, lead, trail, ...saved }: BodyProps
       }
     >
       {vehicle === "mount" ? (
-        <ScriptedCardBody {...props} links={links} knowledge={knowledge} />
+        <ScriptedCardBody {...props} links={links} knowledge={knowledge} lastHeight={lastHeight} />
       ) : (
-        <SrcdocCardBody key={sharing} {...props} links={links} knowledge={knowledge} />
+        <SrcdocCardBody
+          key={sharing}
+          {...props}
+          links={links}
+          knowledge={knowledge}
+          lastHeight={lastHeight}
+        />
       )}
     </div>
   );
@@ -597,11 +662,12 @@ function useDrawnAtWidth(
 function cardFrameSpec(
   props: SrcdocProps,
   frameRef: React.RefObject<HTMLIFrameElement | null>,
-  setHeight: (height: number) => void,
+  takeHeight: (reported: number, initialized: boolean) => void,
   drawing: DrawnAtWidth,
   onUnresponsive?: () => void,
   onDrawn?: (held: boolean) => void,
   controller?: () => FrameController | null,
+  privateSites: readonly string[] = [],
 ): FrameMountSpec {
   const admitted = () => props.admit?.() ?? true;
   const interaction = () => {
@@ -620,8 +686,15 @@ function cardFrameSpec(
     // The same catalog, executor and grant a panel's frame reads through.
     ...frameReads(props.reads ?? [], props.sql ?? []),
     actions: props.declaredActionIds,
+    holdSends: holdCardSends(
+      props.capture,
+      props.body,
+      () => frameRef.current,
+      props.onRefusedLink,
+    ),
     // Only the data files this body names, as the host kept them.
     data: new Set(cardDataNames(props.body)),
+    binary: new Set(cardLibraryNames(props.body).binary),
     ...(props.width ? { width: props.width } : {}),
     ...(props.maximized
       ? { maximized: isPreviewBody(props.body) ? ("preview" as const) : ("reading" as const) }
@@ -636,7 +709,9 @@ function cardFrameSpec(
     onInteraction: interaction,
     onLiveChange: interaction,
     addresses: true,
-    onResize: (reported) => setHeight(cardBodyHeight(reported, props.floor)),
+    privateSites,
+    onResize: takeHeight,
+    ...(props.onFactsLine ? { onFactsLine: props.onFactsLine } : {}),
     // A drawing counts at the frame's own width, once the frame is back at
     // it (./drawnAtWidth).
     onDrawn: (_height, width, held) => {
@@ -656,6 +731,7 @@ function cardFrameSpec(
         admitted,
         whenFocused: (then, otherwise) => whenFrameHeld(() => frameRef.current, then, otherwise),
         focusedOn: () => describeFocus(document.activeElement),
+        privateSites: privateSitesNow,
         open: (address) => window.infinitary.app.openExternal(address),
         onRefused: props.onRefusedLink,
         onOpened: props.onOpenedLink,
@@ -955,7 +1031,7 @@ function useBodyReveal(
 }
 
 /**
- * A settle card's fact strip, above its buttons so it stays in view however
+ * A settle card's fact strip, with its buttons so it stays in view however
  * long the body is (`splitSettleFacts`): the vehicle a body without a script
  * rides, without the body's inset or floor, so it is exactly as tall as the
  * strip. It declares no actions; its pull request link opens like a body's.
@@ -970,6 +1046,7 @@ export function CardFactsFrame(props: {
   theme: FrameTheme;
   title: string;
   width?: CardWidth;
+  onLine: (width: number | undefined) => void;
   onRefusedLink?: (href: string) => void;
   onOpenedLink?: () => void;
 }) {
@@ -986,6 +1063,7 @@ export function CardFactsFrame(props: {
       onAction={() => Promise.resolve()}
       onRefusedLink={props.onRefusedLink}
       onOpenedLink={props.onOpenedLink}
+      onFactsLine={props.onLine}
       inPlace
       {...(props.width ? { width: props.width } : {})}
     />
@@ -1014,7 +1092,7 @@ function useAuthorVotes(
       if (!frame || event.source !== frame) return;
       const message = frameVoteMessageSchema.safeParse(event.data);
       if (message.success && message.data.type === "questions" && latest.current)
-        frame.postMessage(authorVoteState(latest.current), "*");
+        postToFrame(frame, authorVoteState(latest.current));
     };
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
@@ -1022,7 +1100,7 @@ function useAuthorVotes(
   useEffect(() => {
     const frame = frameRef.current?.contentWindow;
     if (!shared || !input || !frame) return;
-    frame.postMessage(authorVoteState(input), "*");
+    postToFrame(frame, authorVoteState(input));
   }, [frameRef, shared, input]);
 }
 
@@ -1032,7 +1110,7 @@ function SrcdocCardBody(props: SrcdocProps) {
   const shared = useCardLinkCounts(props.linkCardId) !== undefined;
   useAuthorVotes(frameRef, props.linkCardId, shared);
   const [frameName] = useState(() => crypto.randomUUID());
-  const [height, setHeight] = useState(MIN_BODY_HEIGHT);
+  const [height, takeHeight] = useBodyFrameHeight(props);
   const [drawnDocument, setDrawnDocument] = useState("");
   const [reveal] = useState(props.reveal ?? false);
   const marksKey = props.marks?.join(",") ?? "";
@@ -1072,13 +1150,14 @@ function SrcdocCardBody(props: SrcdocProps) {
   const fade = reveal && fadeDocument === shown;
 
   const drawing = useDrawnAtWidth(frameRef, shown);
+  const privateSites = usePrivateSites();
   const controllerRef = useFrameController(
     frameRef,
     {
       ...cardFrameSpec(
         props,
         frameRef,
-        setHeight,
+        takeHeight,
         drawing,
         undefined,
         () => {
@@ -1088,6 +1167,7 @@ function SrcdocCardBody(props: SrcdocProps) {
           if (shown === srcdoc || props.inPlace) props.onDrawn?.();
         },
         () => controllerRef.current,
+        privateSites,
       ),
       ...(markup !== undefined ? { markup } : {}),
     },
@@ -1119,7 +1199,7 @@ function SrcdocCardBody(props: SrcdocProps) {
       sandbox={FRAME_SANDBOX}
       allow={FRAME_ALLOW}
       scrolling="no"
-      srcDoc={shown}
+      srcDoc={windowFrameDocument(shown)}
       onLoad={() => setLoaded(true)}
       data-frame-drawn={drawn ? "" : undefined}
       data-frame-reveal={fade ? "" : undefined}
@@ -1135,6 +1215,7 @@ type MountState =
   | { phase: "pending" }
   | { phase: "mounted"; mount: FrameMount }
   | { phase: "failed" }
+  | { phase: "unread" }
   | { phase: "stopped" };
 
 function ScriptedCardBody(props: SrcdocProps) {
@@ -1143,7 +1224,7 @@ function ScriptedCardBody(props: SrcdocProps) {
   const shared = useCardLinkCounts(props.linkCardId) !== undefined;
   useAuthorVotes(frameRef, props.linkCardId, shared);
   const [frameName] = useState(() => crypto.randomUUID());
-  const [height, setHeight] = useState(MIN_BODY_HEIGHT);
+  const [height, takeHeight] = useBodyFrameHeight(props);
   const [drawn, setDrawn] = useState(false);
   // Drawn while held: prepared, its scripts not started (`active`).
   const [heldDrawn, setHeldDrawn] = useState(false);
@@ -1159,7 +1240,7 @@ function ScriptedCardBody(props: SrcdocProps) {
   // A prepared page refused or stopped before the card was shown: shown, it
   // mounts afresh, as a card nobody prepared does, and Retry is that mount's.
   const preparedFailed = useRef(false);
-  const failed = (phase: "failed" | "stopped") => {
+  const failed = (phase: "failed" | "unread" | "stopped") => {
     setState({ phase });
     if (activeRef.current) {
       props.onDrawn?.();
@@ -1207,7 +1288,7 @@ function ScriptedCardBody(props: SrcdocProps) {
         ...(shared ? { votes: true as const } : {}),
       })
       .then((mount) => {
-        // Only a panel mount answers a refusal; a card's cap rejects below.
+        // Too many cards with drawings are open (the host's card cap); Retry asks again once one closes.
         if ("refused" in mount) {
           if (current) failed("failed");
           return;
@@ -1221,10 +1302,9 @@ function ScriptedCardBody(props: SrcdocProps) {
         }
       })
       .catch(() => {
-        // The host refused the mount: too many cards with drawings are open
-        // (its card cap). A body over the size limit never asks (`cardBodyVehicle`),
-        // so Retry, once one closes, asks again.
-        if (current) failed("failed");
+        // A code library the body runs could not be read, as when the computer that keeps it is out of reach. A body
+        // over the size limit never asks (`cardBodyVehicle`).
+        if (current) failed("unread");
       });
     return () => {
       current = false;
@@ -1235,33 +1315,39 @@ function ScriptedCardBody(props: SrcdocProps) {
 
   const documentKey = state.phase === "mounted" ? state.mount.url : undefined;
   const drawing = useDrawnAtWidth(frameRef, documentKey);
+  const privateSites = usePrivateSites();
+  const capture = useBodyCapture(props.capture, active, () => controllerRef.current);
   const controllerRef = useFrameController(
     frameRef,
-    cardFrameSpec(
-      props,
-      frameRef,
-      setHeight,
-      drawing,
-      () => {
-        // Removing the iframe detaches the wedged document; the browser reaps
-        // its dedicated process. The served document goes with it.
-        const mountId = mountIdRef.current;
-        mountIdRef.current = null;
-        if (mountId) void window.infinitary.plugins.unmountFrame(mountId).catch(() => {});
-        failed("stopped");
-      },
-      (held) => {
-        if (held) {
-          setHeldDrawn(true);
-          props.onHeld?.(false);
-          return;
-        }
-        if (revealDocument.current === null) revealDocument.current = mountIdRef.current;
-        setDrawn(true);
-        props.onDrawn?.();
-      },
-      () => controllerRef.current,
-    ),
+    {
+      ...cardFrameSpec(
+        props,
+        frameRef,
+        takeHeight,
+        drawing,
+        () => {
+          // Removing the iframe detaches the wedged document; the browser reaps
+          // its dedicated process. The served document goes with it.
+          const mountId = mountIdRef.current;
+          mountIdRef.current = null;
+          if (mountId) void window.infinitary.plugins.unmountFrame(mountId).catch(() => {});
+          failed("stopped");
+        },
+        (held) => {
+          if (held) {
+            setHeldDrawn(true);
+            props.onHeld?.(false);
+            return;
+          }
+          if (revealDocument.current === null) revealDocument.current = mountIdRef.current;
+          setDrawn(true);
+          props.onDrawn?.();
+        },
+        () => controllerRef.current,
+        privateSites,
+      ),
+      ...(capture ? { capture } : {}),
+    },
     theme,
     documentKey,
   );
@@ -1280,7 +1366,7 @@ function ScriptedCardBody(props: SrcdocProps) {
   );
   useActivation(controllerRef, active);
 
-  if (state.phase === "stopped" || state.phase === "failed") {
+  if (state.phase !== "pending" && state.phase !== "mounted") {
     return (
       <div
         data-card-body-stopped=""
@@ -1293,7 +1379,7 @@ function ScriptedCardBody(props: SrcdocProps) {
         }}
       >
         <p style={{ margin: 0, color: "var(--fg-3)", fontSize: "var(--text-sm)" }}>
-          {state.phase === "stopped" ? CARD_BODY_WORDS.stopped : CARD_BODY_WORDS.failed}
+          {CARD_BODY_WORDS[state.phase]}
         </p>
         <Button variant="secondary" size="sm" onClick={() => setAttempt((n) => n + 1)}>
           {m.cardBodyRetry()}
@@ -1310,7 +1396,7 @@ function ScriptedCardBody(props: SrcdocProps) {
       sandbox={FRAME_SANDBOX}
       allow={FRAME_ALLOW}
       scrolling="no"
-      src={state.mount.url}
+      src={windowFrameText(state.mount.url)}
       data-frame-mount={state.mount.mountId}
       data-frame-drawn={drawn ? "" : undefined}
       data-frame-held={heldDrawn && !drawn ? "" : undefined}

@@ -14,7 +14,9 @@ import {
   rmSync,
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import { CREW_SIGN_IN } from "../antigravity/antigravityHomes";
 import { encodeClaudeProjectDir } from "../claude/claudeTranscript";
+import { TASK_SEARCH_FILE } from "../paths";
 import { STOPS_FILE_NAME } from "../tasks/taskStops";
 
 /** The old home's staging folder for a move, with its mark; set aside with the record once answered. */
@@ -152,6 +154,26 @@ export const CLAUDE_PREFIX = "claude";
 /** A task's own folders that are this computer's only: its temporary files and a move's packs. */
 export const SKIPPED_IN_TASK = new Set(["temp", "move"]);
 
+/**
+ * The Antigravity sign-in's places in the record, by a file's path there: in
+ * a task's sessions, and in the folder of a first mate that an earlier
+ * version ran. One expression, since the record's thread reads it too
+ * (`RecordPlaces`).
+ */
+export const SIGN_IN_PLACES = new RegExp(
+  `^(?:firstmate|crewmates/[^/]+/sessions)/${CREW_SIGN_IN.source.slice(1)}`,
+  "i",
+);
+
+/**
+ * Whether the record's file at `path` is a sign-in, which belongs to this
+ * computer (docs/devices.md, "What stays"): no move or copy carries it,
+ * whatever kind of file stands there.
+ */
+export function signInStays(path: string): boolean {
+  return SIGN_IN_PLACES.test(path);
+}
+
 /** What SQLite keeps beside a database, which a database's own backup already holds. */
 export const DATABASE_SIDECARS = ["-wal", "-shm", "-journal"] as const;
 
@@ -188,9 +210,10 @@ function toRecordPath(path: string): string {
 /**
  * Every file of the record in `userData`, and of the first mate's Claude
  * conversations in `claudeDir`, as it stands now. Links and anything that is
- * not a plain file are left out, and so is what SQLite keeps beside a
- * database. With `kinds` false it reads only each file's size, opening none,
- * for the Ready list, and calls every file a plain one.
+ * not a plain file are left out, and so are what SQLite keeps beside a
+ * database and a sign-in (`signInStays`). With `kinds` false it reads only
+ * each file's size, opening none, for the Ready list, and calls every file a
+ * plain one.
  */
 export function listRecord(
   userData: string,
@@ -265,7 +288,7 @@ function* recordEntries(
       yield* walk(abs, path);
       return;
     }
-    if (!facts.isFile()) return;
+    if (!facts.isFile() || signInStays(path)) return;
     if (DATABASE_SIDECARS.some((suffix) => path.endsWith(suffix))) {
       const base = path.slice(0, path.lastIndexOf("-"));
       if (existsSync(join(dirname(abs), base.slice(base.lastIndexOf("/") + 1)))) return;
@@ -343,6 +366,18 @@ export function hashFile(
 
 export const MOVED_AWAY_DIR = "moved-away";
 
+/** Whether a first mate's record stands in the main data folder `homeData`, so its own app runs from it. */
+export function firstMateLivesIn(homeData: string): boolean {
+  return existsSync(join(homeData, "firstmate.db"));
+}
+
+/**
+ * What goes aside with a record: its roots, and the word index made from it
+ * (docs/task-record.md), which no move or copy carries, since any record's is
+ * made again where it opens.
+ */
+const ASIDE_ROOTS: readonly string[] = [...RECORD_ROOTS, TASK_SEARCH_FILE];
+
 /**
  * Sets the record in `userData` aside once the first mate moved away from
  * it, so nothing here opens it again: every record root, with what SQLite
@@ -355,7 +390,7 @@ export function setAsideRecord(
   also: readonly string[] = [],
 ): string {
   const aside = join(userData, MOVED_AWAY_DIR, move);
-  for (const root of [...RECORD_ROOTS, ...also]) {
+  for (const root of [...ASIDE_ROOTS, ...also]) {
     const from = join(userData, ...root.split("/"));
     const extras = DATABASE_SIDECARS.map((suffix) => `${from}${suffix}`);
     for (const each of [from, ...extras]) {
@@ -378,7 +413,7 @@ const RECREATED_DIR = "made-since";
  */
 export function restoreAside(userData: string, move: string, also: readonly string[] = []): void {
   const aside = join(userData, MOVED_AWAY_DIR, move);
-  for (const root of [...RECORD_ROOTS, ...also]) {
+  for (const root of [...ASIDE_ROOTS, ...also]) {
     const from = join(userData, ...root.split("/"));
     for (const each of [from, ...DATABASE_SIDECARS.map((suffix) => `${from}${suffix}`)]) {
       const kept = join(aside, relative(userData, each));
@@ -414,7 +449,7 @@ function pruneEmpty(dir: string): boolean {
 
 /** Removes what a move placed at the record's roots, after its own was set aside. */
 export function removePlaced(userData: string, also: readonly string[] = []): void {
-  for (const root of [...RECORD_ROOTS, ...also]) {
+  for (const root of [...ASIDE_ROOTS, ...also]) {
     const at = join(userData, ...root.split("/"));
     for (const each of [at, ...DATABASE_SIDECARS.map((suffix) => `${at}${suffix}`)])
       rmSync(each, { recursive: true, force: true });

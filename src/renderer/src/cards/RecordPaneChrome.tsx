@@ -1,7 +1,7 @@
 import { answerDoneRest } from "@shared/cardLeave";
 import type { DropTaskReview, TaskLifecycleOp } from "@shared/cards";
 import * as m from "@shared/i18n/messages.generated";
-import type { Said } from "@shared/i18n/said";
+import { type Said, wordedLine } from "@shared/i18n/said";
 import {
   computerMoveLine,
   MOVE_LABELS,
@@ -9,10 +9,17 @@ import {
   RECORD_NEXT_LABELS,
   type RecordBar,
 } from "@shared/recordBar";
-import { CLOSE_DONE_LABEL, closeDoneConfirm } from "@shared/recordCloseDone";
+import { closeDoneConfirm, closeDoneLabel } from "@shared/recordCloseDone";
 import { dropQuestionOf, dropRefusalOf } from "@shared/recordDrop";
 import type { TaskStatusReading } from "@shared/taskPresentation";
-import type { ComputerMoveView, DropEffects, MoveDestination, MoveOptions } from "@shared/tasks";
+import type {
+  ComputerMoveView,
+  DropEffects,
+  MoveAnswer,
+  MoveDestination,
+  MoveOptions,
+  TaskDetail,
+} from "@shared/tasks";
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { useCommandKeys } from "../app/keyHints";
@@ -250,7 +257,7 @@ export function RecordPaneChrome({
  */
 export type RecordCloseDone = {
   offered: boolean;
-  close: () => Promise<{ ok: boolean; text: string }>;
+  close: () => Promise<{ ok: boolean; text: string; said?: Said }>;
 };
 
 /**
@@ -265,7 +272,7 @@ export type RecordMove = {
   movable?: true;
   computerMove?: ComputerMoveView;
   options: () => Promise<MoveOptions>;
-  move: (to: string | null, leaveBehind?: boolean) => Promise<{ ok: boolean; text: string }>;
+  move: (to: string | null, leaveBehind?: boolean) => Promise<MoveAnswer>;
 };
 
 /**
@@ -296,8 +303,10 @@ export type RecordMove = {
 export function RecordPaneFooter({
   bar,
   effects,
+  questions,
   taskId,
   taskKey,
+  doneCloses,
   revision,
   notice,
   onRun,
@@ -309,9 +318,13 @@ export function RecordPaneFooter({
 }: {
   bar: RecordBar | null;
   effects: DropEffects | null;
+  /** The cards a drop takes down unanswered. */
+  questions?: TaskDetail["openQuestions"];
   /** Its task: the one key a refusal names that stays text (FI3-1271). */
   taskId: string;
   taskKey: string;
+  /** Whether Done closes the task; its hint promises a close only then. */
+  doneCloses?: boolean;
   /** Changes whenever the record does: a pending click clears on it. */
   revision: unknown;
   /** Why its last start did not happen, said between the slots at rest, beside Try again. */
@@ -409,7 +422,7 @@ export function RecordPaneFooter({
         setConfirming(null);
         if (!done.ok) {
           setClosingDone(false);
-          setError(done.text);
+          setError(wordedLine(done));
         }
       })
       .catch((caught: unknown) => {
@@ -427,7 +440,7 @@ export function RecordPaneFooter({
       .options()
       .then((options) => {
         setMoving(null);
-        if (!options.ok) setError(options.text);
+        if (!options.ok) setError(sentence(options));
         else {
           setPicking(options.destinations);
           setLeftBehind(
@@ -449,7 +462,7 @@ export function RecordPaneFooter({
       .move(to, leaveBehind)
       .then((done) => {
         setMoving(null);
-        if (!done.ok) setError(done.text);
+        if (!done.ok) setError(sentence(done));
         else {
           setPicking(null);
           setChosen(null);
@@ -467,7 +480,7 @@ export function RecordPaneFooter({
   const choosing = !asking && !askingDone && picking !== null;
   let confirmLine = "";
   if (askingDone) confirmLine = closeDoneConfirm(taskKey);
-  else if (asking) confirmLine = dropQuestionOf(taskKey, end, effects);
+  else if (asking) confirmLine = dropQuestionOf(taskKey, end, effects, questions);
 
   let endButton: React.ReactNode = null;
   let nextButton: React.ReactNode = null;
@@ -494,7 +507,7 @@ export function RecordPaneFooter({
         disabled={closingDone}
         onClick={confirmDone}
       >
-        {CLOSE_DONE_LABEL}
+        {closeDoneLabel()}
       </Button>
     );
   } else if (choosing) {
@@ -652,7 +665,7 @@ export function RecordPaneFooter({
             setConfirming("close-done");
           }}
         >
-          {CLOSE_DONE_LABEL}
+          {closeDoneLabel()}
         </Button>
       );
     if (bar.next === "show-card") {
@@ -668,7 +681,7 @@ export function RecordPaneFooter({
           pending={pending === "answer-done"}
           data-answer-done-control=""
           {...doneKeys}
-          note={answerDoneRest(taskKey)}
+          note={doneCloses ? answerDoneRest(taskKey) : undefined}
           onClick={() => run("answer-done")}
         >
           {RECORD_NEXT_LABELS["answer-done"]}
@@ -771,10 +784,15 @@ export function RecordPaneFooter({
 /** A sentence of a move as the first mate's computer sends it: its English, and the fact it was worded from. */
 type MoveSentence = { text: string; said?: Said | undefined };
 
-/** Words a move's sentence for this window; one without a fact, or with one this build cannot word, stays as sent. */
+/**
+ * Words a move's sentence for this window; one without a fact, or with one
+ * this build cannot word, stays as sent. A reason that says this computer in
+ * its own words, rather than in a blank, is named once it is worded.
+ */
 function useMoveSentence(): (line: MoveSentence) => string {
   const saidAs = useSaidAs();
-  return ({ text, said }) => (said && saidAs(said)) || text;
+  const hereAs = useHereAs();
+  return ({ text, said }) => (said && hereAs(saidAs(said))) || text;
 }
 
 /**

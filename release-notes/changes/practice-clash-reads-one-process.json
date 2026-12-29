@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "practice-clash-reads-one-process",
+      "reason": "Batch practice reads the clash of each waiting change with the changes ahead of it in one git process instead of one per change, so a long line with many clashing changes starts far fewer git processes; what practice decides and every word a person sees stay the same."
+    }
+  ]
+}

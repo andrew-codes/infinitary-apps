@@ -35,6 +35,11 @@ export type LitellmGatewayOptions = {
   /** Top-level fields refused as unknown even where `strict` would map them. */
   refuses?: readonly string[];
   /**
+   * Refuses a message carrying one of Claude's cache marks: any message, or
+   * only a tool's result, whose content the mark turns from text into parts.
+   */
+  refusesMarks?: "any" | "tool-result";
+  /**
    * The reply to a request that is not Save's check. Absent, every request is
    * answered as Save's check is: a firstmate_echo call, then the check text.
    */
@@ -73,6 +78,9 @@ const CLAUDE_FIELDS = new Set(["system", "thinking", "output_config", "metadata"
 
 export const CHECK_TEXT = "FIRSTMATE_CUSTOM_API_OK";
 export const THOUGHT_PIECES = ["The check asks me ", "to call the echo tool."] as const;
+
+export const MARK_REFUSAL = (index: number) =>
+  `messages.${index}.content.0.cache_control: Extra inputs are not permitted`;
 
 export const REPLAY_REFUSAL = (index: number) =>
   `messages.${index}.content.0.type: Expected \`thinking\` or \`redacted_thinking\`, but found \`tool_use\`. When \`thinking\` is enabled, a final \`assistant\` message must start with a thinking block.`;
@@ -144,6 +152,13 @@ export async function startLitellmGateway(
           (options.strict && !OPENAI_FIELDS.has(key) && !CLAUDE_FIELDS.has(key)),
       );
       if (unknown) return refuse(res, `${unknown}: Extra inputs are not permitted`);
+      const marked = (body.messages ?? []).findIndex(
+        (message) =>
+          cacheMarks(message) > 0 &&
+          (options.refusesMarks === "any" ||
+            (options.refusesMarks === "tool-result" && message.role === "tool")),
+      );
+      if (marked >= 0) return refuse(res, MARK_REFUSAL(marked));
       const id = ++n;
       const effort = body.reasoning_effort;
       const thinks = effort ? effort !== "none" : Boolean(options.thinksByDefault);
@@ -234,6 +249,11 @@ function decide(
     return { call: { name: "firstmate_echo", args: JSON.stringify({ text: CHECK_TEXT }) } };
   }
   return options.reply(body);
+}
+
+/** How many of Claude's cache marks a request, or one part of it, carries. */
+export function cacheMarks(part: unknown): number {
+  return JSON.stringify(part).split('"cache_control":{"type":"ephemeral"}').length - 1;
 }
 
 /** The assistant messages of a request that carry a tool call. */

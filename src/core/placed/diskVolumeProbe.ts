@@ -64,8 +64,14 @@ export const READ_VOLUME = `${READ_ONE}
   else parentPort.postMessage(read(workerData));
 `;
 
-/** A thread kept between readings: each path sent to it is answered with its volume's reading, in order. */
+/**
+ * A thread kept between readings, answering in order: a path with its volume's reading, and a
+ * list path by path, each answer naming its path.
+ */
 export const READ_VOLUMES = `${READ_ONE}
   const { parentPort } = require("node:worker_threads");
-  parentPort.on("message", (path) => parentPort.postMessage(read(path)));
+  parentPort.on("message", (asked) => {
+    if (Array.isArray(asked)) for (const path of asked) parentPort.postMessage([path, read(path)]);
+    else parentPort.postMessage(read(asked));
+  });
 `;

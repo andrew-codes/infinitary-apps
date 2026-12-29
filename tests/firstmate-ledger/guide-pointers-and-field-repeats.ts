@@ -135,7 +135,7 @@ export default [
   {
     rule: "captain_part follows a card naming the task: the first mate's own, or its crewmate's it revised or steered",
     home: { wake: "next move" },
-    says: "put that question to them on your own card naming it in task_id, or on its crewmate's card when one about it is up (revise that card with emit_card and its id, or steer the crewmate to ask it there), and record which with update_task captain_part.",
+    says: "put that question to them on your own card naming it in task_id, or on its crewmate's card when one about it is up (revise that card with infinitary-card-axi emit and its id, or steer the crewmate to ask it there), and record which with infinitary-task-axi update captain_part.",
   },
   {
     rule: "a decision its captain's words settled loses its choices, and their message is its answer",

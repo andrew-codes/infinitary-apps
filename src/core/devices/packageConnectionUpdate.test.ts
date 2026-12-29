@@ -284,18 +284,24 @@ describe("a joined Ubuntu package computer with no SSH server", () => {
     expect(there.installed()?.equals(bytes)).toBe(true);
   });
 
-  it("refuses an account that cannot install software with the line for someone who can", async () => {
-    const { at, there } = await ubuntuComputer("not-a-sudoer");
-    const answer = at.computers.update(at.deviceId, {
-      password: PASSWORD,
-      packageFallback: true,
-      connection: true,
-    });
-    await expect(answer).rejects.toThrow(m.devicesPackageAdminLine({ line: LINE }));
-    await expect(answer).rejects.toThrow(m.devicesPackageCannotInstall({ device: "Mac mini" }));
-    expect(there.installed()).toBeNull();
-    expect(at.work.version(at.deviceId)?.app).toBe(OLD);
-  });
+  it.each([
+    ["classic sudo, after the password", "not-a-sudoer"],
+    ["sudo-rs, before any prompt", "sudo-rs-refused"],
+  ] as const)(
+    "refuses an account that cannot install software with the line for someone who can, as %s refuses it",
+    async (_sudo, account) => {
+      const { at, there } = await ubuntuComputer(account);
+      const answer = at.computers.update(at.deviceId, {
+        password: PASSWORD,
+        packageFallback: true,
+        connection: true,
+      });
+      await expect(answer).rejects.toThrow(m.devicesPackageAdminLine({ line: LINE }));
+      await expect(answer).rejects.toThrow(m.devicesPackageCannotInstall({ device: "Mac mini" }));
+      expect(there.installed()).toBeNull();
+      expect(at.work.version(at.deviceId)?.app).toBe(OLD);
+    },
+  );
 
   it("leaves an older computer to Remote Login, and with none reaching it names the line that updates it there", async () => {
     const { at, there } = await ubuntuComputer("password", {

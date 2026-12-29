@@ -98,7 +98,11 @@ export const LIST_BOX_STYLE = {
   overflow: "hidden",
 } as const;
 
-/** What only the first mate's own computer's rows offer: its models, its own account and Retry. */
+/**
+ * What only the first mate's own computer's rows offer - its models, its own
+ * account and Retry - and Check for new models, which every computer's rows
+ * offer.
+ */
 export type RowExtras = {
   isFlagship?: boolean;
   hasModels?: boolean;
@@ -107,6 +111,10 @@ export type RowExtras = {
   onShowModels?: () => void;
   onResetSlots?: () => void;
   onCheckModels?: () => void;
+  /** Why Check for new models is dim on a computer that cannot take it yet. */
+  checkModelsOff?: string;
+  /** Why Keep going on credits is dim for this account on a computer that takes it for others. */
+  keepGoingOff?: string;
   modelCheck?: ModelCheckLine;
 };
 
@@ -371,6 +379,7 @@ export function AccountGroup({
               onShowModels={more.onShowModels ?? (() => {})}
               onResetSlots={more.onResetSlots ?? (() => {})}
               {...(more.onCheckModels ? { onCheckModels: more.onCheckModels } : {})}
+              {...(more.checkModelsOff ? { checkModelsOff: more.checkModelsOff } : {})}
               {...(more.modelCheck ? { modelCheck: more.modelCheck } : {})}
               useOn={useOn}
               {...(!useOn.off && useQuestions.has(question)
@@ -398,7 +407,7 @@ export function AccountGroup({
                       actions.saveBudget?.(account, budget) ?? Promise.resolve(),
                   }
                 : {})}
-              off={off}
+              off={more.keepGoingOff ? { ...off, keepGoing: more.keepGoingOff } : off}
               {...(place ? { place: place.who } : {})}
             />
             {refusal?.accountId === account.id ||

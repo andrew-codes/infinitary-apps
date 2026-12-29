@@ -2,7 +2,7 @@ import { APP_COMMAND_TOOL_NAME } from "../../../src/core/axi/names";
 import type { Scenario } from "../mockProvider";
 
 /**
- * A Claude crewmate that reports through its shell (docs/axi-commands.md, "The switch"): a
+ * A Claude crewmate that reports through its shell (docs/axi-commands.md, "Served as commands"): a
  * commission whose title carries this phrase calls `infinitary-task-axi report` in the Claude
  * client's own shell, then ends its turn once the call's answer comes back.
  */

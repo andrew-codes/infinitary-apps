@@ -1,7 +1,9 @@
 # Comparing merge models
 
 `pnpm score:merge --study` compares models on the merge question, not the separate question that reads a direction's risk condition.
-It uses the saved readings for every model, the app's `mergeChoice` and the ordinary [merge scorer's metrics](decision-models.md).
+It uses the saved risk readings for every model,
+counts every direction's words as permitting merges since it scores the answer alone,
+the app's `mergeChoice` and the ordinary [merge scorer's metrics](decision-models.md).
 It never substitutes another model after a failed call.
 It runs behind Observe's development gate and writes new files outside the checkout, including a Markdown results page.
 No app code loads the adapters, predictions or calibration files.
@@ -142,7 +144,8 @@ Only a failed 4B decoder gate calls for a second experiment with its larger sibl
 Report that conditional comparison separately; the same frozen cases no longer constitute an independent test of the decision to scale up.
 
 For a separate diagnostic, use `--split diagnostic --readings FILE`, with the `rows[].readings` from the original merge scorer's `--split all` report.
-It omits only the two twins whose table-row removal and runtime skip the named-test counts cannot reveal.
+It takes the benchmark's cases that name no account the merge would show,
+and omits only the two twins whose table-row removal and runtime skip the named-test counts cannot reveal.
 Never use the diagnostic to set a threshold.
 Unlike the study splits, some diagnostic projects merge by default.
 An abstention there can still result in a merge, so the merge count can exceed the number of answers.

@@ -3,6 +3,7 @@ import { gateActionSchema, gateVerdictSchema } from "./actionGate";
 import { crewApprovalSchema } from "./approvalMode";
 import { auditComputerSchema, auditEventSchema } from "./auditEvents";
 import {
+  CARD_LIBRARY_KINDS,
   CARD_MEDIA_KINDS,
   CARD_MEDIA_PIECE_BYTES,
   CARD_SOUND_KINDS,
@@ -25,9 +26,11 @@ import {
 import { privateSiteSchema } from "./privateSites";
 import { persistentAskSchema, persistentSelectionSchema, reasoningSchema } from "./reasoning";
 import { runbookSkillFilesSchema, servedRunbookSchema } from "./runbooks";
+import { containerRuntimeSchema } from "./runsIn";
 import { outsideDueSchema } from "./savedOutsideData";
 import { sourceIdentitySchema } from "./selfSource";
 import { inputReadEventSchema, SESSION_IMAGES_MAX } from "./sessionOrders";
+import { skippedProjectFileSchema } from "./skippedProjectFiles";
 import { placedCompactionSchema } from "./summaryPoint";
 import {
   heldSignInSchema,
@@ -67,6 +70,8 @@ export {
 export { CHECKED_FILES_MAX_PER_ORDER } from "./workCopyOrders";
 export { placedSecretsSchema } from "./workSecrets";
 export { HANDOVER_FILE_NAME, type HandoverFile, handoverFileSchema } from "./workTools";
+
+import { videoGenerationChoiceSchema } from "./videoGeneration";
 
 /**
  * A crewmate's conversation held on a computer that runs work (piece 8,
@@ -139,8 +144,8 @@ export function worktreesDirOf(dataDir: string): string {
 /**
  * Where a computer keeps one task's conversation, under the folder its
  * roster names (`tasksDir`), and its working copy, under the folder the
- * roster names for those (`worktreesDir`). The home writes the crewmate's
- * instructions with these paths, so the crewmate reads the folders it
+ * roster names for those (`worktreesDir`). The home names these paths in
+ * the crewmate's messages, so the crewmate reads the folders it
  * actually has. Both sides are Macs, so the separator is a slash.
  */
 export function placedTaskFolders(tasksDir: string, task: string, worktreesDir?: string) {
@@ -230,14 +235,17 @@ export const placedStateSchema = z.object({
   accountId: z.string().min(1).max(256).optional(),
   /** The home's personal set it read as it opened (`inf:session:personal`); absent when none. */
   personal: personalVersionSchema.optional(),
+  /** What the conversation opened without of the working copy's own files (`project-files-skipped.md`). */
+  skippedProjectFiles: z.array(skippedProjectFileSchema).optional(),
 });
 export type PlacedState = z.infer<typeof placedStateSchema>;
 
 /**
  * What the home opens a conversation with. The binding crosses as a
  * description, and the computer resolves it with its own sign-ins; the
- * instructions are the home's, written with the computer's folders; `tools`
- * names the crewmate tools to bind, each to callbacks that ask the home.
+ * instructions are the home's and name none of the task's folders, which the
+ * crewmate's messages do; `tools` names the crewmate tools to bind, each to
+ * callbacks that ask the home.
  */
 export const placedSpecSchema = z.object({
   /** Home build identity only; each computer resolves its own source path. */
@@ -306,8 +314,10 @@ export const placedSpecSchema = z.object({
   /**
    * The bridged app tools among `tools` reach the crewmate as task commands
    * in its shell there, and the model is served only the rest
-   * (docs/axi-commands.md, "The switch"). The home sends it only to a
-   * computer that lists `app-tool-commands` and supports a task channel.
+   * (docs/axi-commands.md). The home sends it only to a computer that lists
+   * `app-tool-commands` and supports a task channel, and every open names
+   * this or `appCommandTool`: a computer refuses one that names neither, as
+   * a home on an older version may send.
    */
   appCommands: z.boolean().optional(),
   /**
@@ -325,6 +335,13 @@ export const placedSpecSchema = z.object({
    * that lists `fenced-reader.md`, and keeps a reader at the home otherwise.
    */
   fenced: z.literal(true).optional(),
+  /**
+   * The container runtime the task's commands run in there
+   * (`SessionSpec.runsIn`). The home sends it only to a computer that lists
+   * `project-runs-in`, and that computer refuses the open where it cannot
+   * hold one: neither side falls back to a working copy.
+   */
+  runsIn: containerRuntimeSchema.optional(),
   /** The conversation to reopen, as the computer named it in an earlier state. */
   resume: z.string().min(1).max(4096).optional(),
   /** The provider's retries before a turn fails. */
@@ -640,6 +657,26 @@ export const workRequests = {
     response: doneSchema,
   },
   /**
+   * The home's Video generation switch and model, asked before each
+   * `generate_video` request the computer sends beside the crewmate
+   * (`video-generation.md`).
+   */
+  "inf:work:video-choice": {
+    effect: "read",
+    request: asked({}),
+    response: videoGenerationChoiceSchema.required(),
+  },
+  /** What a video the computer made beside the crewmate cost, booked at the home as a picture's is. */
+  "inf:work:video-usage": {
+    effect: "change",
+    request: asked({
+      accountId: z.string().min(1).max(256),
+      model: modelRefSchema,
+      usage: usageSchema,
+    }),
+    response: doneSchema,
+  },
+  /**
    * One crewmate call the computer's runtime cannot pass on its own under a
    * mode other than Full access, asked before it runs (`action-gate.md`):
    * the home decides it with the captain's yes and its reviewer, uses up a
@@ -676,6 +713,8 @@ export const workRequests = {
         action: z.string(),
         input: z.unknown(),
         reason: z.string().optional(),
+        /** The task's own waiting ask this call takes the place of (`integration-call-replaces.md`). */
+        replaces: z.string().optional(),
       }),
     }),
     response: integrationAnswerSchema,
@@ -744,6 +783,7 @@ export const workRequests = {
         "txt",
         "json",
         "log",
+        ...CARD_LIBRARY_KINDS,
       ]),
       offset: z.number().int().nonnegative(),
       size: z.number().int().positive().max(RECORDING_MAX_BYTES),
@@ -792,7 +832,7 @@ export const workRequests = {
   },
   /**
    * A background job the crewmate's shell started there ended; its `callId`
-   * is `job:<id>`. With `interrupted`, from protocol 8.15, it never exited:
+   * is `job:<id>:<its start>`. With `interrupted`, from protocol 8.15, it never exited:
    * that computer's run ended first, and its next start says so once -
    * `quit` when the run's own stop killed it, `crash` when the run ended
    * without one, so the command may have run on. A background task its
@@ -800,7 +840,7 @@ export const workRequests = {
    * with its description as the command; from protocol 9.2
    * (`CLIENT_JOB_ENDS_SINCE`), `client` when the client ended with it while
    * that computer ran on. It repeats safely: the home keeps each job's end
-   * once by its id, so an end asked again after a cut-off wakes nobody twice.
+   * once by its id and start, so an end asked again after a cut-off wakes nobody twice.
    */
   "inf:work:job-exit": {
     effect: "change",
@@ -815,6 +855,20 @@ export const workRequests = {
         interrupted: z.enum(["quit", "crash", "client"]).optional(),
         /** Its crewmate stopped it by its id (`job-stopped-by-owner.md`). */
         stopped: z.literal("owner").optional(),
+        /** The file on that computer its output is in, a subagent's its transcript (`job-real-ends.md`, as the rest). */
+        output: z.object({ path: z.string(), transcript: z.literal(true).optional() }).optional(),
+        /**
+         * A Claude client's task that ran to its end, in the client's words,
+         * `tail` being what it answered; or that neither that computer nor
+         * the client's end stopped (`stopped`), such as its crewmate did.
+         */
+        outcome: z.enum(["completed", "failed", "stopped"]).optional(),
+        /** With `interrupted`: nobody saw how it ended, so it may have finished. */
+        unseen: z.literal(true).optional(),
+        /** With `interrupted`: that computer's pause for an update stopped it. */
+        paused: z.literal(true).optional(),
+        /** When this run of it started, on that computer's clock: a resumed subagent runs again under its id. */
+        startedAt: z.number().int().nonnegative().optional(),
       }),
     }),
     response: doneSchema,
@@ -899,7 +953,12 @@ export const workRequests = {
     request: z.tuple([
       z.object({
         task: placedTaskIdSchema,
-        frame: taskBrowserFrameSchema.omit({ taskId: true }),
+        frame: taskBrowserFrameSchema.omit({ taskId: true, sharp: true }).extend({
+          /** The same picture at two pixels per point, once the page rested. */
+          still: taskBrowserFrameSchema.shape.data.optional(),
+        }),
+        /** For the views that watch with options (`paced-browser-pictures`), never the others. */
+        paced: z.literal(true).optional(),
       }),
     ]),
     response: doneSchema,
@@ -992,6 +1051,12 @@ export const placedRosterTaskSchema = z.object({
   running: z.object({ turn: z.number().int().positive(), orderId: workOrderIdSchema }).optional(),
   /** The newest event number it has written. */
   seq: z.number().int().nonnegative(),
+  /**
+   * The newest event number its home told it is kept for good: it has forgotten
+   * every event up to it (`roster-kept.md`). Absent while it has forgotten none,
+   * and from an older computer.
+   */
+  kept: z.number().int().nonnegative().optional(),
   state: placedStateSchema.optional(),
   /**
    * The computer's own account its conversation was last bound to there, also
@@ -1242,7 +1307,8 @@ export const workOrders = {
     }),
   },
   /**
-   * Removes only the task's provisioned temporary folder, after the
+   * Removes the task's provisioned temporary folder and the Antigravity
+   * program's own folder (`antigravity-store-goes.md`), after the
    * conversation is closed. Separate from the week-long leftover pass.
    * A pending answer is not final: the home asks again. With `keep`
    * (`kept-files-there.md`) the folder moves into that computer's
@@ -1260,14 +1326,20 @@ export const workOrders = {
     }),
   },
   /**
-   * Replaces the words from outside its conversation holds, once due, with
-   * their kind's note (`outside-data-there.md`; docs/task-retention.md,
-   * "Words from outside"): each kind's words read by its `until`, and the
-   * results of the calls that fetched a kind's words before they were
-   * fenced (`legacy`). `waiting` while it works; a conversation open there
-   * is let go of and opened again from its files, and `state` is its own
-   * after, unless `holdReopen` leaves the open to the home. `files` names what changed under its record's folder, by the
-   * names `inf:session:copy` uses, for the home to copy whole.
+   * Replaces the words from outside that computer holds for the task, once
+   * due, with their kind's note (`outside-data-there.md`;
+   * docs/task-retention.md, "Words from outside"): in its conversation, in
+   * the outputs saved apart from it and in what waits for the home to
+   * answer (`outside-words-in-outputs.md`). Due are each kind's words read
+   * by its `until`, and the results of the calls that fetched a kind's words
+   * before they were fenced (`legacy`). `waiting` while the conversation
+   * works, with nothing changed, or while something due is left, such as a
+   * running command's output, with what else was due already replaced. A
+   * conversation open there whose own files hold something due is let go of
+   * and opened again from them, and `state` is its own after, unless
+   * `holdReopen` leaves the open to the home. `files` names what changed
+   * under its record's folder, by the names `inf:session:copy` uses, for the
+   * home to copy whole, whichever `status` says.
    */
   "inf:session:delete-outside": {
     effect: "change",
@@ -1277,6 +1349,13 @@ export const workOrders = {
       files: z.array(z.string().regex(HANDOVER_FILE_NAME)).max(1024).optional(),
       /** Only `files` are due: the conversation is neither read nor let go of (`outside-files-stay.md`). */
       filesOnly: z.literal(true).optional(),
+      /**
+       * Whether the home knows of due words in the Antigravity program's own
+       * store, which goes whole then, or when the text there holds some;
+       * absent from a home that cannot open the conversation anew
+       * (`antigravity-store-goes.md`).
+       */
+      store: z.boolean().optional(),
       /**
        * The conversation it lets go of is not opened again there; the
        * answer says `reopen`, and the home opens it (`reattach-only-open.md`).
@@ -1291,6 +1370,8 @@ export const workOrders = {
       stays: z.array(z.string().regex(HANDOVER_FILE_NAME)).max(1024).optional(),
       /** With `holdReopen`: the conversation was let go of, for the home to open again. */
       reopen: z.literal(true).optional(),
+      /** The Antigravity program's own store went, so its conversation starts over at its next open. */
+      storeWent: z.literal(true).optional(),
     }),
   },
   /**

@@ -8,7 +8,6 @@
  */
 
 import type { Card } from "@shared/cards";
-import { closeDoneClosedRefusal, closeDoneNotStartedRefusal } from "@shared/recordCloseDone";
 import { queueStartedBacklogRefusal } from "@shared/taskQueue";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -35,12 +34,12 @@ fakeCrewTimersEachTest();
 
 describe("the task graph (R1)", () => {
   describe("a Start goes through the Firstmate first", () => {
-    const hooked = (cannot?: string, automaticReadsHours?: () => boolean) => {
-      const ctx = setup(fakeCrewmate(), automaticReadsHours ? { automaticReadsHours } : {});
+    const hooked = (cannot?: string | (() => string | undefined)) => {
+      const ctx = setup(fakeCrewmate());
       ctx.supervisor.setFirstmateHooks({
         notifyOp: (wake, origin, ref) =>
           ctx.inbox.enqueueWake(FIRSTMATE_RECIPIENT, wake, origin, ref),
-        firstmateCannotAnswer: () => cannot,
+        firstmateCannotAnswer: () => (typeof cannot === "function" ? cannot() : cannot),
         retryConverse: vi.fn(),
       });
       const task = ctx.supervisor.intake.plan({
@@ -93,17 +92,6 @@ describe("the task graph (R1)", () => {
       expect(tasks.timeline(task.id)).toHaveLength(timeline);
     });
 
-    it("tells the Firstmate to leave a direction's hours to Automatic only while Automatic reads them", async () => {
-      const asked = async (reads: boolean) => {
-        const { supervisor, inbox, task } = hooked(undefined, () => reads);
-        supervisor.hostOps.runTaskOp(task.id, "start-task");
-        await tick();
-        return inbox.allFor(FIRSTMATE_RECIPIENT)[0]?.facts;
-      };
-      expect(await asked(true)).toMatchObject({ kind: "captain-start", automaticReadsHours: true });
-      expect(await asked(false)).not.toHaveProperty("automaticReadsHours");
-    });
-
     it("starts at once, and says why, when the Firstmate's seat cannot answer", async () => {
       const { supervisor, tasks, task, notes, inbox } = hooked("your first mate is paused");
       expect(supervisor.hostOps.runTaskOp(task.id, "start-task")).toBeUndefined();
@@ -136,6 +124,35 @@ describe("the task graph (R1)", () => {
       supervisor.reconcileCutOffs();
       await tick();
       expect(tasks.get(lost.id)?.status).toBe("active");
+    });
+
+    // Intent: INF-19806's approved plan, piece 1: "A task the first mate was
+    // asked about just before a pause no longer waits for the pause to end.
+    // The person's own Start press gains the same end as ready work."
+    it("starts as it is at the next tick when the first mate pauses before reading it", async () => {
+      let cannot: string | undefined;
+      const { supervisor, tasks, inbox, task, notes } = hooked(() => cannot);
+      supervisor.hostOps.runTaskOp(task.id, "start-task");
+      const [row] = inbox.allFor(FIRSTMATE_RECIPIENT);
+      supervisor.reconcileCutOffs();
+      await tick();
+      expect(tasks.get(task.id)?.status).toBe("open");
+
+      // A turn already reading it still decides, whatever pauses meanwhile.
+      cannot = "your first mate is paused";
+      inbox.markDelivered([row?.id ?? 0]);
+      supervisor.reconcileCutOffs();
+      await tick();
+      expect(tasks.get(task.id)?.status).toBe("open");
+
+      inbox.release([row?.id ?? 0]);
+      supervisor.reconcileCutOffs();
+      await tick();
+      expect(tasks.get(task.id)?.status).toBe("active");
+      expect(inbox.allFor(FIRSTMATE_RECIPIENT)).toEqual([]);
+      expect(notes()).toContain(
+        "started without applying your standing directions: your first mate is paused",
+      );
     });
 
     // Intent: INF-3060's review (a quit is not a failed start). The first
@@ -811,7 +828,8 @@ describe("the task graph (R1)", () => {
     const key = tasks.get(unstarted.id)?.key || unstarted.id;
     await expect(supervisor.hostOps.closeDoneFromRecord(unstarted.id)).resolves.toEqual({
       ok: false,
-      text: closeDoneNotStartedRefusal(key),
+      text: `Cannot close ${key} as done: it has not started. Drop task drops it.`,
+      said: { m: "recordCloseDoneNotStarted", a: { key } },
     });
     expect(tasks.get(unstarted.id)?.status).toBe("open");
 
@@ -835,7 +853,11 @@ describe("the task graph (R1)", () => {
       data: { via: "task-card", onWord: true, captainWords: CLOSE_AS_DONE_PRESS, why: "word" },
     });
     const again = await supervisor.hostOps.closeDoneFromRecord(planned.id);
-    expect(again).toEqual({ ok: false, text: closeDoneClosedRefusal(key2) });
+    expect(again).toEqual({
+      ok: false,
+      text: `Cannot close ${key2} as done: it is already closed.`,
+      said: { m: "recordCloseDoneClosed", a: { key: key2 } },
+    });
     // The press reads as itself, never as one of the record's other buttons, and woke nobody.
     expect(tasks.taskCardClicksSince(0).map(({ op }) => op)).toEqual(["close-done", "start-task"]);
     expect(ops).toEqual([]);

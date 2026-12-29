@@ -84,12 +84,17 @@ extension PhoneJourney {
         let below = NSPredicate { _, _ in box.frame.minY >= heading.frame.maxY }
         XCTAssertEqual(waitForPhonePredicate(above, object: nil, timeout: 10), .completed, app.debugDescription)
         XCTAssertTrue(app.staticTexts["last-turn-you"].waitForPresence(timeout: 10), app.debugDescription)
-        // The newest round is the saved-rounds fixture's message, seeded about a minute before. Its revert icon stands
-        // 4.5 points taller than its bubble and leaves when the message's take-back minute ends, which moves the box by
-        // itself (phone run 51159010116), so the box is read once that minute is over and only the card's leaving counts.
-        XCTAssertTrue(app.buttons["last-turn-revert"].waitForAbsence(timeout: 60),
-                      "The newest message's take-back minute ends: \(app.debugDescription)")
+        // The newest round is the saved-rounds fixture's message, seeded about a minute before, so its revert icon
+        // usually still stands here and leaves when the take-back minute ends. Its 32 points stand taller than the
+        // one-line bubble, so the box is read with the icon and again once it left; a run that reaches this after the
+        // minute reads the card's leaving alone.
+        let revert = app.buttons["last-turn-revert"]
+        let withIcon = revert.exists ? box.frame : nil
+        XCTAssertTrue(revert.waitForAbsence(timeout: 60), "The newest message's take-back minute ends: \(app.debugDescription)")
         let top = box.frame
+        if let withIcon {
+            XCTAssertEqual(top.minY, withIcon.minY, accuracy: 1, "The revert icon leaving does not move the box at the top")
+        }
         _ = try await home("empty-cards")
         XCTAssertTrue(heading.waitForAbsence(timeout: 10), app.debugDescription)
         XCTAssertFalse(older.exists, "At the top only the newest exchange shows, card or no card: \(app.debugDescription)")
@@ -101,7 +106,7 @@ extension PhoneJourney {
         tapOnPhone(appearance)
         let pencilSwitch = app.switches["phone-pencil-top"]
         XCTAssertTrue(pencilSwitch.waitForPresence(timeout: 10), app.debugDescription)
-        tapOnPhone(pencilSwitch)
+        toggleOnPhone(pencilSwitch)
         XCTAssertEqual(waitForPhonePredicate(NSPredicate(format: "value == '0'"), object: pencilSwitch, timeout: 10), .completed)
         _ = try await home("hero-card")
         app.terminate(); try await launchPhoneApp(app)

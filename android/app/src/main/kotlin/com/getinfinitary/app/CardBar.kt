@@ -18,7 +18,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -38,6 +37,7 @@ import com.getinfinitary.kit.PhoneCard
 import com.getinfinitary.kit.PhoneCardLinks
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneSession
+import com.getinfinitary.kit.PhoneTheirs
 import com.getinfinitary.kit.flag
 import com.getinfinitary.kit.isNull
 import com.getinfinitary.kit.text
@@ -56,16 +56,15 @@ internal val CARD_BAR = 48.dp
 internal fun CardBar(
     session: PhoneSession, card: PhoneCard, enabled: Boolean, onPutAside: () -> Unit,
     links: PhoneCardLinks.View? = session.cardLinks.collectAsState().value,
-    counts: PhoneCardLinks.Counts? = session.cardLinkCounts.collectAsState().value[card.id],
+    counts: PhoneCardLinks.Counts? = session.cardLinkCounts.collectPart(card.id) { it[card.id] }.value,
     /** The captain's full-screen cards: the pager's count, which the bar shows while the pager's pill has stepped aside. */
     count: String? = null,
 ) {
     val palette = LocalPalette.current
-    val board = session.taskBoard.collectAsState()
     val taskId = card.aboutTaskId
     // The computer sends a live card's task by its id; the key comes from the board, and only that key's own change
     // redraws the bar, never another task's move.
-    val key by remember(taskId) { derivedStateOf { taskId?.let { id -> board.value?.tasks?.firstOrNull { it.id == id }?.key } } }
+    val key by session.taskBoard.collectPart(taskId) { board -> taskId?.let { id -> board?.tasks?.firstOrNull { it.id == id }?.key } }
     Row(
         Modifier.fillMaxWidth().heightIn(min = CARD_BAR).padding(start = PhoneTheme.space4, end = PhoneTheme.space2),
         verticalAlignment = Alignment.CenterVertically,
@@ -114,6 +113,21 @@ internal fun CardBar(
             Icon(PhoneIcons.minus, contentDescription = null, tint = palette.secondary, modifier = Modifier.size(18.dp))
         }
     }
+}
+
+/**
+ * INF-16705: someone else's pull request the card is about, named by its author, as the Mac's head names it. It leads
+ * the head's first line, under the bar, since a 320-wide bar's kind, key and controls leave it no width; it shortens in
+ * the middle, as the iPhone's does, so a long handle keeps "pull request".
+ */
+@Composable
+internal fun CardTheirsChip(theirs: PhoneTheirs, modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
+    Text(
+        theirs.label, style = PhoneFonts.micro, color = palette.secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+        modifier = modifier.border(1.dp, palette.line, CircleShape).padding(horizontal = 6.dp, vertical = 2.dp)
+            .semantics { contentDescription = "${theirs.label}. ${theirs.rest}" }.testTag("card-theirs"),
+    )
 }
 
 /** The kind of card in the Mac's chip: Past, Ended, Attention in the danger color, Note or Decision, as the iPhone's `kind`. */

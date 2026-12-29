@@ -77,11 +77,13 @@ export type Placed = {
    */
   placeFrom: "disk" | "count" | "events";
   /**
-   * Completions that conversation counted before the place was taken up from
-   * its count were lost with their events: the next one is taken as its
-   * stream's next (`PlacedLedger.keepObservationsLost`).
+   * The next completion is taken as its stream's next, whatever this Mac has
+   * counted of the stream: with nothing taken since a start here, a power cut
+   * may have lost that count, and since the place was taken up from that
+   * computer's (`PlacedSessions.takeCount`), the ones before it never came.
+   * Without it, one gap would refuse every later event of the conversation.
    */
-  observationsLost: boolean;
+  resumeObservations: boolean;
   /** The newest event kept for good, at a model turn's end. */
   kept: number;
   /** The newest turn's end kept. */
@@ -108,6 +110,13 @@ export type Placed = {
   batches: number;
   /** Reports answered since the last kept turn's end, given again to an adopting turn. */
   replays: CallLine[];
+  /**
+   * The ledger's first read, on the log thread, which fills `replays`: a
+   * conversation's open and its events wait for it, and the task is not caught
+   * up until it ends (`PlacedSessions.ready`): undefined once it has. It never
+   * rejects.
+   */
+  ledgerRead: Promise<void> | undefined;
   /** The existing event lane waits for adopting report callbacks to commit. */
   replaying?: Promise<void>;
   /** The newest reopen's answer being taken, on a turn of its own: events that computer sends after it wait. */
@@ -210,6 +219,8 @@ export function awaitRoster(device: Device): void {
 /** What a task's state reads of the home: its folders, and how its record copy reaches that computer. */
 export type PlacedHome = Pick<RecordCopyOptions, "devices" | "now" | "schedule"> & {
   readonly paths: AppPaths;
+  /** Resolves once everything the home saved before it is asked is on the disk (`OnDisk`). */
+  readonly onDisk?: () => Promise<void>;
 };
 
 /**
@@ -218,26 +229,31 @@ export type PlacedHome = Pick<RecordCopyOptions, "devices" | "now" | "schedule">
  * logged and the ledger is emptied in place, so a failure there never
  * stops the reach that loads it. The new stay is marked only once the
  * old folder is gone: a folder that can be neither renamed nor emptied
- * keeps its ended stay's mark, so the next load tries again.
+ * keeps its ended stay's mark, so the next load tries again. `held` is the
+ * ended stay's ledger while this Mac still holds it, whose late answers go
+ * where its folder went.
  */
 export function ledgerOfStay(
   task: string,
   stay: number,
-  home: Pick<PlacedHome, "paths" | "now">,
+  home: Pick<PlacedHome, "paths" | "now" | "onDisk">,
   log: (line: string) => void,
+  held: PlacedLedger | undefined,
 ): PlacedLedger {
   const dir = crewmatePlacedDir(home.paths, task);
-  const ledger = new PlacedLedger(dir);
+  const ledger = new PlacedLedger(dir, home.onDisk);
   if (stay === 0 || ledger.stay() === stay) return ledger;
   const ended = ledger.stay();
-  const gone = ledger.leave(`${dir}-before-${home.now()}`, (problem) =>
+  const aside = `${dir}-before-${home.now()}`;
+  const gone = ledger.leave(aside, (problem) =>
     // i18n-exempt: a log line, never shown to a person
     log(`could not set aside ${task}'s place of its stay ${ended}: ${errorText(problem)}`),
   );
   if (!gone) return ledger;
+  held?.left(aside);
   // i18n-exempt: a log line, never shown to a person
   log(`${task}'s place here was its stay ${ended}'s; set aside for stay ${stay}`);
-  const fresh = new PlacedLedger(dir);
+  const fresh = new PlacedLedger(dir, home.onDisk);
   try {
     fresh.keepStay(stay);
   } catch (caught) {
@@ -264,7 +280,7 @@ export function loadPlaced(
   // A stay ends at a move's commit: what was kept of it is set aside whole,
   // in memory and on disk, and the new stay counts from its first event.
   if (held) known.delete(task);
-  const ledger = ledgerOfStay(task, stay, home, log);
+  const ledger = ledgerOfStay(task, stay, home, log, held?.ledger);
   const kept = ledger.place();
   const placed: Placed = {
     task,
@@ -272,7 +288,7 @@ export function loadPlaced(
     stay,
     through: kept.kept,
     placeFrom: ledger.counted() ? "count" : "disk",
-    observationsLost: ledger.observationsLost(),
+    resumeObservations: true,
     kept: kept.kept,
     ended: kept.ended,
     session: undefined,
@@ -289,6 +305,7 @@ export function loadPlaced(
     chain: Promise.resolve(),
     batches: 0,
     replays: [],
+    ledgerRead: undefined,
     released: false,
     closed: false,
     openCalls: new Set(),
@@ -311,15 +328,30 @@ export function loadPlaced(
     spec: undefined,
   };
   known.set(task, placed);
-  // The reports a turn this Mac had not finished gave: a restart here replays them.
-  try {
-    placed.replays = ledger.reports(placed.ended);
-  } catch (caught) {
-    // A task loads wherever its computer is heard, its roster included: answers
-    // that cannot be read fail each call that needs them, not that computer.
+  // The reports a turn this Mac had not finished gave: a restart here replays
+  // them. A task loads wherever its computer is heard, its roster included, so
+  // its answers are read off the main thread, and answers that cannot be read
+  // fail each call that needs them, not that computer.
+  const unread = placed.replays;
+  const couldNotRead = (caught: unknown) =>
     // i18n-exempt: a log line for reading later, never shown in the window
     log(`could not read ${task}'s kept answers: ${errorText(caught)}`);
-  }
+  placed.ledgerRead = ledger
+    .indexed()
+    .then(() => {
+      // Set already meanwhile: a count taken up (`takeCount`) set the earlier
+      // conversation's reports aside, and a place moved past what that computer
+      // let go of (`passLetGo`) found them all an ended turn's.
+      if (placed.replays !== unread) return;
+      try {
+        placed.replays = ledger.reports(kept.ended);
+      } catch (caught) {
+        couldNotRead(caught);
+      }
+    }, couldNotRead)
+    .finally(() => {
+      placed.ledgerRead = undefined;
+    });
   return placed;
 }
 

@@ -22,6 +22,16 @@ on:
       - ".claude/skills/infinitary-design/assets/app-icon.svg"
       - ".github/workflows/docs-site-publish.yml"
       - "scripts/docs-site-whats-new.ts"
+      # What the What's new script loads, which the docs site's build runs
+      # (tests/docs-site-publish-workflow.test.ts holds the list whole).
+      - "scripts/batch-regenerate.ts"
+      - "scripts/desktop-build.ts"
+      - "scripts/github-errors.ts"
+      - "scripts/release-notes.ts"
+      - "scripts/review-records.ts"
+      - "src/core/pictureFormat.ts"
+      - "src/core/releaseNotes/catalog.ts"
+      - "src/shared/semver.ts"
       - "src/shared/i18n/languages.ts"
       - "release-notes/archive.json"
       - "release-notes/releases/**"
@@ -54,6 +64,15 @@ concurrency:
   group: docs-getinfinitary-live
   cancel-in-progress: false
   queue: max
+
+# A git fetch that stops receiving data never fails on its own, so the
+# checkout's tries never start and the job ends at its time limit. git gives
+# up when its downloads average under 1000 bytes a second for 60 seconds; a
+# healthy fetch from GitHub starts its pack within a second and moves
+# megabytes a second.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:
   # Its name leads with what started it (scripts/ci-job-names.mjs).
@@ -163,6 +182,14 @@ jobs:
             .claude/skills/infinitary-design/assets/app-icon.svg
             .github/workflows/docs-site-publish.yml
             scripts/docs-site-whats-new.ts
+            scripts/batch-regenerate.ts
+            scripts/desktop-build.ts
+            scripts/github-errors.ts
+            scripts/release-notes.ts
+            scripts/review-records.ts
+            src/core/pictureFormat.ts
+            src/core/releaseNotes/catalog.ts
+            src/shared/semver.ts
             src/shared/i18n/languages.ts
             release-notes/archive.json
             release-notes/releases/**

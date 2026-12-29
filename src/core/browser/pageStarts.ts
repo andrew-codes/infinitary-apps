@@ -19,7 +19,12 @@ import { processRoots } from "../placed/processRoots";
 import { hostPlatform } from "../platform";
 import { asTaskProgram } from "../taskPrograms";
 import { atUtilityQos } from "../utilityQos";
-import { type AnswerProbe, type AnswerTarget, probeLoopback } from "./pageAnswers";
+import {
+  type AnswerProbe,
+  type AnswerTarget,
+  answerProbeOf,
+  type InsideLoopback,
+} from "./pageAnswers";
 
 /**
  * The command that starts a task's page, as its crewmate saved it with
@@ -77,6 +82,10 @@ export type PageStartsOptions = {
   folderOf: (taskId: string) => string | undefined;
   /** Tries a loopback port; the real connection attempt when absent. */
   probe?: AnswerProbe;
+  /** Runs a task's commands in its container (`TaskShell.enter`); none for a task in a working copy, and a throw for a container that is not open. */
+  enterOf?: (taskId: string) => string | undefined;
+  /** The loopback of a task's container, where its page answers. */
+  inside?: (taskId: string) => Promise<InsideLoopback | undefined>;
   /** The system it runs on (tests); absent reads this computer's. */
   platform?: NodeJS.Platform;
 };
@@ -146,11 +155,11 @@ export class PageStarts {
     if (!log) return Promise.resolve({ kind: "failed", exit: null, log: "" });
     const platform = this.options.platform ?? hostPlatform();
     const windows = platform === "win32";
-    const sh = windows ? windowsBash() : "/bin/sh";
-    if (!sh) return Promise.resolve({ kind: "failed", exit: 127, log });
     let child: ChildProcess;
     try {
       mkdirSync(join(log, ".."), { recursive: true, mode: 0o700 });
+      const sh = this.options.enterOf?.(taskId) ?? (windows ? windowsBash() : "/bin/sh");
+      if (!sh) return Promise.resolve({ kind: "failed", exit: 127, log });
       const fd = openSync(log, "a", 0o600);
       // Below the window's priority, first for the system's out-of-memory
       // killer on Linux, in a process group of its own, with the person's
@@ -171,11 +180,12 @@ export class PageStarts {
       } finally {
         closeSync(fd);
       }
-    } catch {
+    } catch (error) {
+      writeLog(log, `${error instanceof Error ? error.message : String(error)}\n`);
       return Promise.resolve({ kind: "failed", exit: null, log });
     }
     const release = child.pid ? processRoots.add(child.pid, taskId, true) : () => undefined;
-    const probe = this.options.probe ?? probeLoopback;
+    const probe = answerProbeOf(this.options, taskId);
     const run: Running = {
       child,
       windows,

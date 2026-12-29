@@ -15,6 +15,7 @@ import {
   INBOX_ID,
   Inbox,
   mcpIntegration,
+  panelOffersIntegration,
   standInIntegration,
 } from "./index";
 
@@ -90,6 +91,7 @@ function registered(): Record<IntegrationKind, IntegrationBinding> {
       defaultDataDir: join(root, "elsewhere"),
       linkDir: join(root, "bin"),
     }).binding(),
+    panel: panelOffersIntegration({ panels: () => undefined }),
     "stand-in": standInIntegration({ dir: join(root, "stand-in") }),
   };
 }

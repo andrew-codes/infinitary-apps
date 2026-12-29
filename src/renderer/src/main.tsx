@@ -1,3 +1,4 @@
+import { followScrollBars } from "@shared/scrollBars";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { followAmbientMusic } from "./ambient/ambient";
@@ -30,6 +31,8 @@ if (!container) throw new Error("Renderer root element missing");
 countPresses();
 // The text cursor blinks only for a while after the last key or press (app/caretBlink.ts).
 followCaretBlink();
+// The shared scroll bar draws only where the system's bars take room (@shared/scrollBars).
+followScrollBars();
 // Personal details are hidden from the first frame, the window and the card
 // overlay alike, until the saved look says to show them (docs/private-details.md).
 startPrivateOnScreen(

@@ -112,10 +112,10 @@ const MB = 1024 * 1024;
 
 // docs/view.md, "What this app is": the pictures and project fonts it has shown are kept in
 // memory for the run, up to 64 MB, by their name.
-it("asks the first mate's computer once for a picture and a project font it keeps, and each time for a recording's piece", async () => {
+it("asks the first mate's computer once for a picture and a project font it keeps, and each time for a recording's or a code library's piece", async () => {
   const bytes = Buffer.from([137, 80, 78, 71]);
   const { view, asked } = windowOfPro((channel) =>
-    channel === "inf:cards:media"
+    channel === "inf:cards:media" || channel === "inf:cards:library"
       ? { data: bytes.toString("base64"), size: 9_000_000 }
       : { contentType: "image/png", data: bytes.toString("base64") },
   );
@@ -124,12 +124,16 @@ it("asks the first mate's computer once for a picture and a project font it keep
     expect(Buffer.from(await view.pictures.typeface("brand.woff2"))).toEqual(bytes);
     const piece = await view.pictures.recordingPiece("demo.mp4", 4_000_000, 4);
     expect({ ...piece, data: Buffer.from(piece.data) }).toEqual({ data: bytes, size: 9_000_000 });
+    const code = await view.pictures.libraryPiece("tracker.js", 1_048_576, 4);
+    expect({ ...code, data: Buffer.from(code.data) }).toEqual({ data: bytes, size: 9_000_000 });
   }
   expect(asked).toEqual([
     { channel: "inf:cards:picture", args: ["report.png"] },
     { channel: "inf:cards:typeface", args: ["brand.woff2"] },
     { channel: "inf:cards:media", args: ["demo.mp4", 4_000_000, 4] },
+    { channel: "inf:cards:library", args: ["tracker.js", 1_048_576, 4] },
     { channel: "inf:cards:media", args: ["demo.mp4", 4_000_000, 4] },
+    { channel: "inf:cards:library", args: ["tracker.js", 1_048_576, 4] },
   ]);
 });
 
@@ -249,6 +253,8 @@ it("keeps waiting for a sign-in's return through a replay, and stops at a reconn
 it.each<{
   what: string;
   channel: CoreInvokeChannel;
+  /** What the home lists beside the change, for a request that needs an earlier one too. */
+  lists?: string[];
   change: string;
   args: unknown[];
   plain?: unknown[];
@@ -278,6 +284,16 @@ it.each<{
     says: "Update Infinitary on MacBook Pro before checking for new models here.",
   },
   {
+    // docs/model-lists.md, "Checking one account now".
+    what: "a check for new models naming a computer that runs work",
+    channel: "inf:models:check",
+    lists: ["model-check"],
+    change: "model-check-on-computers",
+    args: ["acct-claude", "studio"],
+    plain: ["acct-claude"],
+    says: "Update Infinitary on MacBook Pro before checking for new models here.",
+  },
+  {
     what: "a file from the Crewmate tab",
     channel: "inf:task:steer",
     change: "crewmate-tab-files",
@@ -295,7 +311,7 @@ it.each<{
     says: "This message is too large to send to",
   },
 ])("refuses $what for an older home before sending it", async (row) => {
-  let changes: HomeLinkState["homeChanges"] = [];
+  let changes: HomeLinkState["homeChanges"] = row.lists ?? [];
   const { view, asked } = windowOfPro(() => ({ ok: true }), { changes: () => changes });
   const send = (args: unknown[]) => view.dispatch(row.channel, args);
   await expect(send(row.args)).rejects.toThrow(row.says);
@@ -305,7 +321,7 @@ it.each<{
     expect(asked).toEqual([{ channel: row.channel, args: row.plain }]);
   }
   asked.length = 0;
-  changes = [row.change];
+  changes = [...(row.lists ?? []), row.change];
   await send(row.args);
   expect(asked).toEqual([{ channel: row.channel, args: row.args }]);
 });

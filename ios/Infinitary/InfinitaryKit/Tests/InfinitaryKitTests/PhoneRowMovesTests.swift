@@ -8,7 +8,7 @@ import Testing
 /// `rowStartOf`, `rowControlsOf`, `dropAskOf`), which scripts/generate-phone-scene.ts records, so the phone offers, refuses
 /// and asks what the Mac does for the same row.
 struct PhoneRowMovesTests {
-    private struct Fixture: Decodable { let readings: [Reading]; let drops: [Drop] }
+    private struct Fixture: Decodable { let readings: [Reading]; let drops: [Drop]; let stops: [Stop] }
     private struct Reading: Decodable {
         let name: String
         let row: PhoneTask
@@ -45,8 +45,10 @@ struct PhoneRowMovesTests {
         let name: String
         let key: String
         let effects: PhoneTask.DropEffects?
+        let questions: [PhoneTask.OpenQuestion]
         let ask: DropAsk
     }
+    private struct Stop: Decodable { let key: String; let questions: [PhoneTask.OpenQuestion]; let sentence: String }
     private struct DropAsk: Decodable { let kind: String; let text: String?; let sentence: String?; let review: [String: [String]]? }
 
     private func fixtureData() throws -> Data {
@@ -158,7 +160,7 @@ struct PhoneRowMovesTests {
         let recorded = try fixture()
         #expect(recorded.drops.count > 4)
         for drop in recorded.drops {
-            switch PhoneRowMoves.dropAsk(drop.key, effects: drop.effects) {
+            switch PhoneRowMoves.dropAsk(drop.key, effects: drop.effects, questions: drop.questions) {
             case .ask(let sentence, let review):
                 #expect(drop.ask.kind == "ask", "\(drop.name): it asks")
                 #expect(sentence == drop.ask.sentence, "\(drop.name): the question")
@@ -167,6 +169,11 @@ struct PhoneRowMovesTests {
                 #expect(drop.ask.kind == "refused", "\(drop.name): it refuses")
                 #expect(text == drop.ask.text, "\(drop.name): why it cannot be dropped")
             }
+        }
+        #expect(recorded.stops.map(\.questions.count) == [0, 1, 2])
+        for stop in recorded.stops {
+            #expect(PhoneRowMoves.stopSentence(stop.key, questions: stop.questions) == stop.sentence,
+                    "started work with \(stop.questions.count) cards still asking")
         }
     }
 }

@@ -44,13 +44,18 @@
  *
  * Its ADDRESSES written as words are linked on a card's mount alone, once the
  * host's `keys` message says `addresses` (INF-7045): each https address, and
- * each http one to this computer, that src/shared/linkify.ts counts and the
- * safe opener takes, and that the bridge's `link` message can carry
+ * each http one to this computer or to a name the captain's Private sites
+ * list covers - the host's `sites` message, sent again on every change - that
+ * src/shared/linkify.ts counts and the safe opener takes, and that the
+ * bridge's `link` message can carry
  * (`ADDRESS_MAX`), becomes `<a href data-inf-address>` with the address as
  * written for its words, its trailing punctuation left outside. An address
  * longer than that stays words, and a link the author already wrote with
  * such an address is unwrapped to its words, so a press never posts a
- * message the bridge drops. Addresses link first, so a key inside an address
+ * message the bridge drops. When a `sites` message takes a name off the
+ * list, each address the bridge linked that no longer opens goes back to its
+ * words (`unlinkClosed`); an author's own link stays, and the window's gate
+ * refuses it on a press. Addresses link first, so a key inside an address
  * stays part of it, and where keys do (the same skip list, a choice's label
  * included). A press on one is any link's: the bridge's click handler posts
  * `link`, and the host opens it only from the captain's own press.
@@ -84,7 +89,8 @@ export const FRAME_LINK_SCRIPT = `  function keyLink(target) {
     }
     return depth < 0;
   }
-  // The safe opener's rule (linkify's isSafeCardHref), and the bridge's length cap: an address either would refuse stays words.
+  // The safe opener's rule (linkify's isSafeCardHref, listsPrivateSite and
+  // isWrittenOutHost), and the bridge's length cap: an address either would refuse stays words.
   function opens(address) {
     if (address.length > ADDRESS_MAX) return false;
     var url;
@@ -92,7 +98,36 @@ export const FRAME_LINK_SCRIPT = `  function keyLink(target) {
     if (url.protocol === "https:") return true;
     if (url.protocol !== "http:") return false;
     var host = url.hostname.toLowerCase();
-    return LOOPBACK_HOSTS.indexOf(host) >= 0 || host.slice(-LOCALHOST_SUFFIX.length) === LOCALHOST_SUFFIX;
+    if (LOOPBACK_HOSTS.indexOf(host) >= 0 || host.slice(-LOCALHOST_SUFFIX.length) === LOCALHOST_SUFFIX) return true;
+    return !writtenOut(host) && listed(host);
+  }
+  function listed(hostname) {
+    var host = hostname.toLowerCase().replace(/\\.$/, "");
+    if (host.length === 0) return false;
+    for (var i = 0; i < addresses.sites.length; i++) {
+      var site = addresses.sites[i];
+      if (site.charAt(0) === "." ? host.slice(-site.length) === site : host === site) return true;
+    }
+    return false;
+  }
+  function writtenOut(hostname) {
+    var host = hostname.toLowerCase().replace(/\\.$/, "");
+    if (host.indexOf(":") >= 0 || host.charAt(0) === "[") return true;
+    var last = host.slice(host.lastIndexOf(".") + 1);
+    return /^[0-9]+$/.test(last) || /^0x[0-9a-f]*$/.test(last);
+  }
+  // Each address the bridge linked that no longer opens goes back to its words; answers whether any did.
+  function unlinkClosed() {
+    if (!document.body) return false;
+    var changed = false;
+    document.querySelectorAll("a[data-inf-address]").forEach(function (link) {
+      if (opens(link.getAttribute("href") || "")) return;
+      var parent = link.parentNode;
+      if (!parent) return;
+      parent.replaceChild(document.createTextNode(link.textContent || ""), link);
+      changed = true;
+    });
+    return changed;
   }
   // Links the addresses in a text node; answers the text nodes left around them.
   function linkAddresses(node) {

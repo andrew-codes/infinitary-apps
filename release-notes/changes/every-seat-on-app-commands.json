@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "every-seat-on-app-commands",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Crewmates keep reporting without extra reviews, and an old computer updates first",
+      "body": "A crewmate's report or progress note with an apostrophe in it no longer waits for a safety review when it runs as one of the app's own commands. A task's Crewmate tab again shows a crewmate's cards, reports and progress as their own blocks instead of plain shell lines. A computer that runs work on a version too old for the app's commands gets no new crewmate until you update it, and its row offers the update.",
+      "noPicture": "The Crewmate tab's blocks and the update offer look as they did before; the change is when each appears.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

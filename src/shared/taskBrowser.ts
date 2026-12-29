@@ -178,8 +178,8 @@ export type TaskBrowserDialog = z.infer<typeof taskBrowserDialogSchema>;
 
 /**
  * A passkey request the browser told the site no to while the captain held
- * it (docs/task-browser.md, "A site's asks"): `engine` when the built-in
- * engine has no passkey to offer, `away` when Chrome would show its prompt
+ * it (docs/task-browser.md, "A site's asks"): `engine` when the browser has
+ * no passkey to offer, as the built-in engine and Chrome on Linux, `away` when Chrome would show its prompt
  * only on a computer the captain is not at.
  */
 export const taskBrowserToldSchema = z.object({
@@ -414,14 +414,57 @@ export const taskBrowserFactSchema = z.discriminatedUnion("state", [
 ]);
 export type TaskBrowserFact = z.infer<typeof taskBrowserFactSchema>;
 
+/** What an editable field takes, as a phone picks its keyboard by. */
+export const TASK_BROWSER_FIELD_KINDS = [
+  "text",
+  "email",
+  "password",
+  "code",
+  "number",
+  "phone",
+  "search",
+  "multiline",
+] as const;
+export type TaskBrowserFieldKind = (typeof TASK_BROWSER_FIELD_KINDS)[number];
+
+/**
+ * The page's focused editable field: its kind, and its box in the page's own
+ * points, absent while no part of it shows. It has no member for the
+ * field's value, name or label, so none can cross with a picture.
+ */
+export const taskBrowserFieldSchema = z.object({
+  kind: z.enum(TASK_BROWSER_FIELD_KINDS),
+  box: z.object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional(),
+});
+export type TaskBrowserField = z.infer<typeof taskBrowserFieldSchema>;
+
 /** One picture of a task's page while the captain watches it: a JPEG, base64. */
 export const taskBrowserFrameSchema = z.object({
   taskId: z.string().min(1).max(64),
   data: z.string().max(8_000_000),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
+  /** Only for a watch with options: the focused field, null when none has focus; absent when the page did not answer. */
+  field: taskBrowserFieldSchema.nullable().optional(),
+  /** `data` holds two pixels per point; `width` and `height` stay the page's own points. */
+  sharp: z.literal(true).optional(),
 });
 export type TaskBrowserFrame = z.infer<typeof taskBrowserFrameSchema>;
+
+/** The shortest time a watch may ask for between two pictures: ten a second. */
+export const TASK_BROWSER_PICTURE_GAP_MIN_MS = 100;
+
+/**
+ * What a small view asks of its watch (`paced-browser-pictures`,
+ * docs/task-browser.md, "Pictures for a small view"): at most one picture
+ * per `everyMs`, the newest, and with `still` one sharp picture once the
+ * page rests. A watch without options gets the page's stream as it comes.
+ */
+export const taskBrowserWatchSchema = z.object({
+  everyMs: z.number().int().min(TASK_BROWSER_PICTURE_GAP_MIN_MS).max(60_000),
+  still: z.boolean().optional(),
+});
+export type TaskBrowserWatch = z.infer<typeof taskBrowserWatchSchema>;
 
 /**
  * The captain's own input to a task's page while he has control

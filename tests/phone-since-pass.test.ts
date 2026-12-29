@@ -102,6 +102,15 @@ describe("a phone request finding its last pass", () => {
     });
   });
 
+  // The captain's approved "a carried pass names the run it came from" (docs/testing/worked-out-phone-values.md).
+  it("names the run a request's own last pass came from, and none for a version no run passed", () => {
+    expect(lastPass(runs, 47020608648, "9f74931a814210031e75483074bfb30113b22f1d")).toEqual({
+      commit: "9f74931a814210031e75483074bfb30113b22f1d",
+      run: 46974709317,
+    });
+    expect(lastPass(runs, 47020608648, "c1e1f0f040dcbfc34d07019786d34b313f3ca604")).toBeUndefined();
+  });
+
   it("takes no run of named parts, one device or a failure as a pass", () => {
     const others = [
       run(46991078644, "30cb6fda0c11c28207e3beb90cedfb5760a757f8", "success", "phone"),

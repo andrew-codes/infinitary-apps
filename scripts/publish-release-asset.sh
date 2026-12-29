@@ -13,9 +13,15 @@
 # to mark a full release: while no release is marked, GitHub shows the
 # newest full release as latest anyway. So a full release kept off the
 # badge first marks the release showing now, and checks it still shows once
-# the new one exists, marking it again if it moved. A create GitHub answers
+# the new one exists, marking it again if it moved. The record's release goes
+# on its tag when the tag is already there and names SOURCE_COMMIT: GitHub
+# lets a run's own token release on such a tag, but make neither a tag nor a
+# release naming a commit whose workflow files differ from main's
+# (docs/alpha.md, "When main's workflow files changed"). A create GitHub answers
 # with a server error is read back, and created once more only while the
-# release is still missing. Then, when the release already carries the zip
+# release is still missing. A spent rate limit is waited out, and only
+# GitHub's own answer that a release is missing makes one
+# (scripts/gh-patience.sh). Then, when the release already carries the zip
 # - a retry of the same release, whose rebuild never reproduces the same
 # bytes - the published bytes win:
 #
@@ -29,9 +35,11 @@
 #
 # Writes zip=<the artifact now published>, sha256=<its checksum> and
 # state=uploaded|identical|adopted to GITHUB_OUTPUT (stdout without one).
-# Environment: GH_TOKEN for gh, WORK (a scratch directory), and the fields
-# above.
+# Environment: GH_TOKEN for gh, WORK (a scratch directory), the fields above,
+# and RELEASE_WAIT_UNTIL, when a wait for GitHub must have ended.
 set -euo pipefail
+
+source "$(dirname "${BASH_SOURCE[0]}")/gh-patience.sh"
 
 MODE="${1:-}"
 REPO="${2:-}"
@@ -54,15 +62,43 @@ sha_of() { shasum -a 256 "$1" | awk '{print $1}'; }
 # The release the repository shows as latest, as "<id> <tag>", or nothing
 # when it has no full release to show.
 latest_release() {
-  local latest
-  if latest="$(gh api "repos/$REPO/releases/latest" --jq '"\(.id) \(.tag_name)"' 2>/dev/null)"; then
+  local latest full
+  if latest="$(patient_gh api "repos/$REPO/releases/latest" --jq '"\(.id) \(.tag_name)"')"; then
     echo "$latest"
-  elif [[ -n "$(gh api --paginate "repos/$REPO/releases?per_page=100" \
-    --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')" ]]; then
-    fail "could not read which release $REPO shows as latest"
+    return
   fi
+  full="$(patient_gh api --paginate "repos/$REPO/releases?per_page=100" \
+    --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')" \
+    || fail "could not read $REPO's releases"
+  [[ -z "$full" ]] || fail "could not read which release $REPO shows as latest"
 }
-mark_latest() { gh api --method PATCH "repos/$REPO/releases/${1%% *}" -f make_latest=true >/dev/null; }
+mark_latest() { patient_gh api --method PATCH "repos/$REPO/releases/${1%% *}" -f make_latest=true >/dev/null; }
+
+# Whether REPO holds TAG, with ASSETS then naming its files. An answer that
+# says neither fails: taken as a missing release, it would make a second one
+# or lose the bytes already published.
+read_release() {
+  local status=0
+  ASSETS="$(release_assets "$REPO" "$TAG")" || status=$?
+  ((status < 2)) || fail "GitHub did not say whether $REPO holds the release $TAG"
+  return "$status"
+}
+has_asset() { grep -qxF -- "$1" <<<"$ASSETS"; }
+
+# Whether REPO holds TAG as a tag, released or not.
+has_tag() {
+  local status=0
+  tag_named "$REPO" "$TAG" >/dev/null || status=$?
+  ((status < 2)) || fail "GitHub did not say whether $REPO holds the tag $TAG"
+  return "$status"
+}
+check_tag_source() {
+  local commit
+  : "${SOURCE_COMMIT:?Missing SOURCE_COMMIT}"
+  commit="$(patient_gh api "repos/$REPO/commits/$TAG" --jq .sha)"
+  [[ "$commit" == "$SOURCE_COMMIT" ]] \
+    || fail "$REPO's tag $TAG names $commit, not this release's source $SOURCE_COMMIT"
+}
 
 # GitHub can answer a create with a server error (HTTP 5xx) whether or not
 # it made the release; an alpha's record once met HTTP 500 with nothing
@@ -70,25 +106,29 @@ mark_latest() { gh api --method PATCH "repos/$REPO/releases/${1%% *}" -f make_la
 # it is still missing, created once more. Any other failure, or a second
 # one, fails the run.
 create_release() {
-  local answer="$WORK/create-answer"
-  mkdir -p "$WORK"
-  if gh release create "$TAG" "${CREATE[@]}" 2>"$answer"; then
-    cat "$answer" >&2
-    return
+  if patient_gh release create "$TAG" "${CREATE[@]}"; then return; fi
+  if [[ "$MODE" == adopt && "$GH_SAID" == *"HTTP 403: Resource not accessible by integration"* ]]; then
+    echo "::error title=GitHub refused the release's tag::This run's token may not tag $TARGET while main's .github/workflows/ files differ from that commit's. With a GitHub sign-in that may change workflow files, make the tag $TAG on that commit, then re-run this run's failed jobs; what was signed is kept (docs/alpha.md, \"When main's workflow files changed\")." >&2
   fi
-  cat "$answer" >&2
-  grep -qE 'HTTP 5[0-9]{2}([^0-9]|$)' "$answer" || fail "GitHub refused creating $REPO's release $TAG"
-  if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+  grep -qE 'HTTP 5[0-9]{2}([^0-9]|$)' <<<"$GH_SAID" || fail "GitHub refused creating $REPO's release $TAG"
+  if read_release; then
     echo "publish-release-asset: GitHub answered a server error, but $REPO holds $TAG" >&2
   else
     echo "publish-release-asset: GitHub answered a server error and $REPO holds no $TAG; creating it again" >&2
-    gh release create "$TAG" "${CREATE[@]}"
+    patient_gh release create "$TAG" "${CREATE[@]}" || fail "GitHub did not create $REPO's release $TAG"
   fi
 }
 
-if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+if ! read_release; then
   : "${TITLE:?Missing TITLE}" "${NOTES_FILE:?Missing NOTES_FILE}" "${TARGET:?Missing TARGET}"
-  CREATE=(--repo "$REPO" --target "$TARGET" --title "$TITLE" --notes-file "$NOTES_FILE")
+  CREATE=(--repo "$REPO" --title "$TITLE" --notes-file "$NOTES_FILE")
+  if [[ "$MODE" == adopt ]] && has_tag; then
+    check_tag_source
+    # Without --verify-tag, a tag deleted since the read would be made at main's tip.
+    CREATE+=(--verify-tag)
+  else
+    CREATE+=(--target "$TARGET")
+  fi
   [[ "${PRERELEASE:-false}" == true ]] && CREATE+=(--prerelease)
   [[ "${LATEST:-}" == false ]] && CREATE+=(--latest=false)
   HOLD_LATEST=false
@@ -111,22 +151,14 @@ if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
   fi
 fi
 
-if [[ "$MODE" == adopt ]]; then
-  : "${SOURCE_COMMIT:?Missing SOURCE_COMMIT}"
-  TAG_COMMIT="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
-  [[ "$TAG_COMMIT" == "$SOURCE_COMMIT" ]] \
-    || fail "$REPO's tag $TAG names $TAG_COMMIT, not this release's source $SOURCE_COMMIT"
-fi
-
-ASSETS="$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name')"
-has_asset() { grep -qxF -- "$1" <<<"$ASSETS"; }
+[[ "$MODE" != adopt ]] || check_tag_source
 
 ARTIFACT="$ZIP"
 LOCAL_SHA="$(sha_of "$ZIP")"
 if has_asset "$ZIP_NAME"; then
   PUBLISHED="$WORK/published"
   rm -rf "$PUBLISHED" && mkdir -p "$PUBLISHED"
-  gh release download "$TAG" --repo "$REPO" --pattern "$ZIP_NAME" --dir "$PUBLISHED"
+  held_release download "$REPO" "$TAG" --pattern "$ZIP_NAME" --dir "$PUBLISHED"
   PUBLISHED_SHA="$(sha_of "$PUBLISHED/$ZIP_NAME")"
   if [[ "$PUBLISHED_SHA" == "$LOCAL_SHA" ]]; then
     STATE=identical
@@ -142,7 +174,7 @@ if has_asset "$ZIP_NAME"; then
   [[ "$STATE" != identical ]] || rm -rf "$PUBLISHED"
 else
   # No --clobber: an asset that appeared since the listing fails the upload.
-  gh release upload "$TAG" --repo "$REPO" "$ZIP"
+  held_release upload "$REPO" "$TAG" "$ZIP"
   STATE=uploaded
 fi
 SHA256="$(sha_of "$ARTIFACT")"
@@ -150,13 +182,13 @@ SHA256="$(sha_of "$ARTIFACT")"
 SIDECAR="$WORK/sidecar"
 rm -rf "$SIDECAR" && mkdir -p "$SIDECAR"
 if has_asset "$ZIP_NAME.sha256"; then
-  gh release download "$TAG" --repo "$REPO" --pattern "$ZIP_NAME.sha256" --dir "$SIDECAR"
+  held_release download "$REPO" "$TAG" --pattern "$ZIP_NAME.sha256" --dir "$SIDECAR"
   read -r SIDECAR_SHA SIDECAR_NAME <"$SIDECAR/$ZIP_NAME.sha256"
   [[ "$SIDECAR_SHA" == "$SHA256" && "$SIDECAR_NAME" == "$ZIP_NAME" ]] \
     || fail "$REPO $TAG's $ZIP_NAME.sha256 names $SIDECAR_SHA $SIDECAR_NAME, not $SHA256 $ZIP_NAME"
 else
   printf '%s  %s\n' "$SHA256" "$ZIP_NAME" >"$SIDECAR/$ZIP_NAME.sha256"
-  gh release upload "$TAG" --repo "$REPO" "$SIDECAR/$ZIP_NAME.sha256"
+  held_release upload "$REPO" "$TAG" "$SIDECAR/$ZIP_NAME.sha256"
 fi
 
 {

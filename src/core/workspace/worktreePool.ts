@@ -1,9 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
-import { access, mkdir } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { git } from "./git";
+import { linkOutOf } from "./linkOut";
 import { OPERATION_UNDER_WAY } from "./operationUnderWay";
+import { repositoryAt } from "./taskClone";
+import { taskCloneAt } from "./taskCloneFile";
 
 /**
  * The warm worktree pool (scout fm3000-warm-worktree-pool-s1, captain's
@@ -16,8 +20,9 @@ import { OPERATION_UNDER_WAY } from "./operationUnderWay";
  *
  * Treehouse's safety rules, not its binary:
  * - fail closed: a slot is handed out only when git proves it is a
- *   detached, pristine checkout of THIS repository; anything else is
- *   retired, never reused;
+ *   detached, pristine checkout of THIS repository, and no link in its
+ *   dependency trees leads out of it; anything else is retired, never
+ *   reused;
  * - anything on disk the pool cannot explain is retired, not trusted;
  * - stale git bookkeeping is pruned whenever a slot leaves.
  *
@@ -98,7 +103,7 @@ export class WorktreePool {
           await this.retire(slot.dir);
           continue;
         }
-        if (!(await isPristineSlot(slot.dir, common))) {
+        if (!(await isReusable(slot.dir, common))) {
           await this.retire(slot.dir);
           continue;
         }
@@ -203,7 +208,7 @@ export class WorktreePool {
       // tree's log goes: a linked worktree's HEAD log is its own.
       await git(staging, ["reflog", "expire", "--expire=all", "--expire-unreachable=all", "HEAD"]);
       await this.serial(async () => {
-        if (!(await isPristineSlot(staging, common))) {
+        if (!(await isReusable(staging, common))) {
           await this.retire(staging);
           return;
         }
@@ -291,30 +296,51 @@ export class WorktreePool {
 }
 
 /**
- * Whether a slot may be handed out: the root of its own checkout, of the
+ * Whether the next task may have a slot: pristine, with dependency trees that
+ * stay inside it, since an install writes and deletes through a link that
+ * leaves it (`linkOutOf`). Asked at the park and again at the hand-out, so a
+ * slot parked by a version that did not ask is covered too. A start's own
+ * leftover copy (`copyToTakeBack`) is not asked: a repository may track such a
+ * link, and refusing its copy there would block that task for good.
+ */
+async function isReusable(dir: string, common: string): Promise<boolean> {
+  if (!(await isPristineSlot(dir, common))) return false;
+  try {
+    return (await linkOutOf(dir)) === null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether a slot is as a park leaves it: the root of its own checkout, of the
  * expected repository, detached (no task branch rides along), and holding
  * nothing but dependency trees - no change, no untracked or ignored file.
+ * `read` compares the files with another index, and `missing` lets a
+ * tracked file be absent (`copyToTakeBack`).
  */
-export async function isPristineSlot(dir: string, common: string): Promise<boolean> {
+export async function isPristineSlot(
+  dir: string,
+  common: string,
+  read: { env?: NodeJS.ProcessEnv; missing?: boolean } = {},
+): Promise<boolean> {
   try {
     await assertCheckoutOf(dir, common);
     // One status answers both questions: the branch header says whether HEAD
     // is detached, and the entries are everything the tree holds. Untracked
     // and ignored files are asked for explicitly, so a repository that hides
     // them in its config cannot make a dirty slot read as clean.
-    const status = await git(dir, [
-      "status",
-      "--porcelain=v2",
-      "--branch",
-      "--ignored",
-      "--untracked-files=normal",
-    ]);
+    const status = await git(
+      dir,
+      ["status", "--porcelain=v2", "--branch", "--ignored", "--untracked-files=normal"],
+      { env: read.env },
+    );
     const lines = status.split("\n").filter(Boolean);
     // Detached, as a parked slot must be: no task branch rides along.
     if (!lines.includes("# branch.head (detached)")) return false;
     return lines
       .filter((line) => !line.startsWith("# "))
-      .every((line) => isKeptDependencyTree(line));
+      .every((line) => isKeptDependencyTree(line) || (read.missing && isMissingFile(line)));
   } catch {
     return false;
   }
@@ -325,20 +351,44 @@ export async function isPristineSlot(dir: string, common: string): Promise<boole
  * be switched to it with nothing lost, as a start a quit cut short between
  * the copy's arrival and its branch switch leaves it: a pristine slot of
  * `repoDir`'s repository (`isPristineSlot`), with no git operation waiting
- * to be finished in it, on a commit a ref holds. "pool" when the pool
- * handed it over (`HANDOVER_REF` on its commit), "new" for any other such
- * copy, and null for anything else - a copy git cannot read included - which
- * the caller refuses to reuse.
+ * to be finished in it, on a commit a ref holds. Its `source` is "pool"
+ * when the pool handed it over (`HANDOVER_REF` on its commit), "new" for
+ * any other such copy. A copy with no index, as a quit between a seed's
+ * clone and the clone's `git reset` leaves one (`WorktreeSeeds.addDetached`),
+ * is `unindexed`: git reads its every file as untracked, so its files are
+ * compared with its commit through a scratch index instead, a file the
+ * clone had not reached yet counting as nothing lost, and the copy is left
+ * as it was (`finishIndex` writes its index). Null for anything else - a
+ * copy git cannot read included - which the caller refuses to reuse.
  */
-export async function copyToTakeBack(dir: string, repoDir: string): Promise<"pool" | "new" | null> {
+export async function copyToTakeBack(
+  dir: string,
+  repoDir: string,
+): Promise<{ source: "pool" | "new"; unindexed: boolean } | null> {
+  let scratch: string | undefined;
   try {
-    if (!(await isPristineSlot(dir, await commonDir(repoDir)))) return null;
-    const operations = await git(dir, [
-      "rev-parse",
-      "--path-format=absolute",
-      ...OPERATION_UNDER_WAY.flatMap((name) => ["--git-path", name]),
-    ]);
-    if (operations.split("\n").some((path) => path && existsSync(path))) return null;
+    const common = await commonDir(repoDir);
+    await assertCheckoutOf(dir, common);
+    const [index, ...operations] = (
+      await git(dir, [
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-path",
+        "index",
+        ...OPERATION_UNDER_WAY.flatMap((name) => ["--git-path", name]),
+      ])
+    ).split("\n");
+    if (!index) return null;
+    const found = await Promise.all([index, ...operations.filter(Boolean)].map(isThere));
+    if (found.slice(1).includes(true)) return null;
+    const unindexed = !found[0];
+    let env: NodeJS.ProcessEnv | undefined;
+    if (unindexed) {
+      scratch = await mkdtemp(join(tmpdir(), "infinitary-take-back-"));
+      env = { GIT_INDEX_FILE: join(scratch, "index") };
+      await git(dir, ["read-tree", "HEAD"], { env });
+    }
+    if (!(await isPristineSlot(dir, common, { env, missing: unindexed }))) return null;
     // A commit made on the detached copy is on no ref, and the switch would drop it.
     const held = await git(dir, [
       "for-each-ref",
@@ -355,10 +405,23 @@ export async function copyToTakeBack(dir: string, repoDir: string): Promise<"poo
       "--format=%(refname)",
       HANDOVER_REF,
     ]);
-    return marked ? "pool" : "new";
+    return { source: marked ? "pool" : "new", unindexed };
   } catch {
     return null;
+  } finally {
+    if (scratch) await rm(scratch, { recursive: true, force: true });
   }
+}
+
+/**
+ * Writes the index of a copy taken back without one (`copyToTakeBack`)
+ * from its commit, touching no file, then writes each tracked file the
+ * clone had not reached; `checkout-index` without `--force` overwrites no
+ * file already there.
+ */
+export async function finishIndex(dir: string): Promise<void> {
+  await git(dir, ["reset", "--quiet"]);
+  await git(dir, ["checkout-index", "--all", "--quiet"]);
 }
 
 /**
@@ -375,7 +438,10 @@ export async function detachedOnBranch(
   branch: string,
 ): Promise<boolean> {
   try {
-    if ((await ownCheckout(dir)) !== (await commonDir(repoDir))) return false;
+    const own = taskCloneAt(dir)
+      ? await commonDir(await repositoryAt(dir))
+      : await ownCheckout(dir);
+    if (own !== (await commonDir(repoDir))) return false;
     if ((await git(dir, ["rev-parse", "--abbrev-ref", "HEAD"])) !== "HEAD") return false;
     const head = await git(dir, ["rev-parse", "HEAD"]);
     const tip = await git(repoDir, [
@@ -410,6 +476,18 @@ export async function detachedOnBranch(
 /** Takes the handover mark off a copy now on its task's branch (`HANDOVER_REF`); a copy without one is left as it is. */
 export async function dropHandoverMark(dir: string): Promise<void> {
   await git(dir, ["update-ref", "-d", HANDOVER_REF]);
+}
+
+function isThere(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** `1 .D ...`: a tracked file gone from the tree, its index entry unchanged. */
+function isMissingFile(line: string): boolean {
+  return line.startsWith("1 .D ");
 }
 
 /** `! node_modules/` or `! packages/x/node_modules/` - an ignored dependency tree. */

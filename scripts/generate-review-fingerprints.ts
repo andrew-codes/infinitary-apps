@@ -32,6 +32,8 @@ import {
  *   node scripts/generate-review-fingerprints.ts            writes what it may
  *   node scripts/generate-review-fingerprints.ts --check    fails on a change
  *       with no record, and on a prompt value out of step
+ *   node scripts/generate-review-fingerprints.ts --write --check   repairs
+ *       recorded changes before checking, using the same wording load
  *   node scripts/generate-review-fingerprints.ts --record "<why>"   records
  *       that the served card texts' new words were read, and writes them
  *
@@ -175,9 +177,22 @@ async function main(): Promise<void> {
   const englishBefore = base ? englishAt(base) : (name: string) => site.english.get(name) ?? "";
   const siteRecords = base ? addedRecords(REPO_ROOT, SITE_RECORDS, base) : [];
   const wordingRecords = base ? addedRecords(REPO_ROOT, WORDING_RECORDS, base) : [];
-  if (args.includes("--check")) {
+  const check = args.includes("--check");
+  let had = readWording();
+  if (!check || args.includes("--write")) {
+    const docs = reviewedFingerprints(site, englishBefore, siteRecords);
+    writeFingerprints(docs.recorded);
+    const wording = reviewedWording(had, before, now, wordingRecords);
+    had = wording.values;
+    const path = join(REPO_ROOT, WORDING_FILE);
+    const generated = generatedJson(had);
+    if (!existsSync(path) || readFileSync(path, "utf8") !== generated) writeFileSync(path, generated);
+    const held = [...docs.held, ...wording.held];
+    if (held.length > 0) console.log(`Left as they were, with no record that their change was read: ${held.join("; ")}`);
+  }
+  if (check) {
     const problems = [
-      ...TEXTS.filter((name) => !holds(readWording(), current, name)).map(
+      ...TEXTS.filter((name) => !holds(had, current, name)).map(
         (name) => `${WORDING_FILE} does not hold ${name}'s words: once they are read, run ${RECORD_COMMAND}`,
       ),
       ...unrecordedWording(before, now, wordingRecords).map(
@@ -192,15 +207,6 @@ async function main(): Promise<void> {
     for (const problem of problems) console.error(errorLine(problem, { title: "Review records" }));
     if (problems.length > 0) process.exit(1);
     console.log("The review records check passed.");
-    return;
-  }
-  const docs = reviewedFingerprints(site, englishBefore, siteRecords);
-  writeFingerprints(docs.recorded);
-  const wording = reviewedWording(readWording(), before, now, wordingRecords);
-  writeFileSync(join(REPO_ROOT, WORDING_FILE), generatedJson(wording.values));
-  const held = [...docs.held, ...wording.held];
-  if (held.length > 0) {
-    console.log(`Left as they were, with no record that their change was read: ${held.join("; ")}`);
   }
 }
 

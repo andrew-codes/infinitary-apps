@@ -305,6 +305,7 @@ describe("the Claude switch card's Move", () => {
             },
             settings: {
               getFirstmateModel: () => gemini,
+              getFirstmateAccount: () => "acct_ag1",
               setFirstmateAccount: (id) => seatUpdates.push(id),
             },
             firstmate: { applyAccountSetting },

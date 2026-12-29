@@ -27,11 +27,12 @@ import {
   keptApprovalLine,
 } from "./mergeAuthorization";
 import { renderWake, type TypedWake } from "./wakes";
+import { ROUND_REST_MS } from "./watchGate";
 
 /**
  * The check watch's own clock and outcomes (docs/forge.md, "The check
  * watch"), over the real task record and inbox with a scripted read. The
- * whole path - check_change, the supervisor's tick and steer, a restart -
+ * whole path - infinitary-change-axi check, the supervisor's tick and steer, a restart -
  * is `crewWatch.git.test.ts` ("the host's check watch").
  */
 
@@ -267,14 +268,14 @@ describe("CheckWatcher", () => {
     expect(reads).toEqual([minutes(1) + 1_000, minutes(1) + 2_000]);
   });
 
-  it("reads every minute for 10 minutes, then every 2, writing nothing but its clock", async () => {
+  // INF-18500's approved plan, part 4: a watch reads at every round, 30 seconds apart with room.
+  it("is ready again for every 30 second round, writing nothing but its clock", async () => {
     const { reads, steers, at, watch } = setup();
-    for (let minute = 1; minute <= 30; minute++) await at(minutes(minute));
-    expect(reads).toEqual(
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30].map(minutes),
-    );
+    const looks = Array.from({ length: 60 }, (_, look) => (look + 1) * 30_000);
+    for (const look of looks) await at(look);
+    expect(reads).toEqual(looks);
     expect(steers).toEqual([]);
-    expect(watch()).toMatchObject({ head: HEAD, tries: 20 });
+    expect(watch()).toMatchObject({ head: HEAD, tries: 60 });
   });
 
   it("wakes once when the checks are still running at its bound, naming them, and stops", async () => {
@@ -283,7 +284,7 @@ describe("CheckWatcher", () => {
     expect(steers).toHaveLength(1);
     expect(steers[0]?.once).toBe(`check-watch:${HEAD}:1000000:end`);
     expect(renderWake(steers[0] as TypedWake)).toBe(
-      "The checks on PR #7 at cafe000 are still running after 2h: linux-checks (pending). The app stopped watching them: read them with check_change, and report a blocker if they never finish.",
+      "The checks on PR #7 at cafe000 are still running after 2h: linux-checks (pending). The app stopped watching them: read them with infinitary-change-axi check, and report a blocker if they never finish.",
     );
     expect(watch()).toBeUndefined();
     const readsAtEnd = reads.length;
@@ -302,7 +303,48 @@ describe("CheckWatcher", () => {
     answer({ kind: "failed", transient: false, problem: "GitHub answered 404 to GET /repos/o/r" });
     await at(minutes(4));
     expect(steers.map((wake) => renderWake(wake))).toEqual([
-      "The app could not read the checks on your pull request, so it stopped watching them: GitHub answered 404 to GET /repos/o/r. Read them with check_change; if that fails too, report it as a blocker.",
+      "The app could not read the checks on your pull request, so it stopped watching them: GitHub answered 404 to GET /repos/o/r. Read them with infinitary-change-axi check; if that fails too, report it as a blocker.",
+    ]);
+    expect(watch()).toBeUndefined();
+  });
+
+  // INF-18500: 8 check watches ended on Dec 25, 2026 in a burst refusal. Each
+  // had waited out a spent allowance past its two hours, and the read at the
+  // reset, sent beside every other watch's, was refused for the burst.
+  it("waits through a burst refusal past its two hours, and lets the next answered read decide", async () => {
+    const { answer, at, steers, reads, watch, start, tasks } = setup();
+    seedDelivery(tasks, "t1", {
+      checks: {
+        headSha: HEAD,
+        items: [{ name: "linux-checks", state: "pending" }],
+        absenceDeclared: false,
+      },
+    });
+    const refusedUntil = (ms: number): WatchedReading => ({
+      kind: "failed",
+      transient: true,
+      problem: "GitHub answered 403: You have exceeded a secondary rate limit.",
+      retryAt: start + ms,
+    });
+    answer(refusedUntil(minutes(125)));
+    await at(minutes(70));
+    answer(refusedUntil(minutes(127)));
+    await at(minutes(125));
+    expect(steers).toEqual([]);
+    expect(watch()).toMatchObject({ head: HEAD, nextAt: start + minutes(127) });
+    // Nobody was told these checks run on past the watch.
+    expect(tasks.get("t1")?.delivery?.ciToldRunning).toBeUndefined();
+    await at(minutes(126));
+    expect(reads).toEqual([minutes(70), minutes(125)]);
+    answer({
+      kind: "finished",
+      head: HEAD,
+      change: "PR #7",
+      checks: [{ name: "linux-checks", state: "success" }],
+    });
+    await at(minutes(127));
+    expect(steers.map((wake) => wake.facts)).toMatchObject([
+      { kind: "checks-settled", outcome: "finished" },
     ]);
     expect(watch()).toBeUndefined();
   });
@@ -313,7 +355,7 @@ describe("CheckWatcher", () => {
     await at(minutes(1));
     await at(minutes(2));
     expect(steers.map((wake) => renderWake(wake))).toEqual([
-      "Your pull request is no longer open where the project lives, so the app stopped watching its checks. Read it with check_change and carry on.",
+      "Your pull request is no longer open where the project lives, so the app stopped watching its checks. Read it with infinitary-change-axi check and carry on.",
     ]);
     expect(watch()).toBeUndefined();
   });
@@ -809,6 +851,9 @@ describe("CheckWatcher while a kept merge waits on the branch's rules (#1170)", 
     "host-queue": true,
     "host-removed": true,
     questions: true,
+    decisions: true,
+    continuation: true,
+    allowance: true,
   };
   const EVERY_READINESS: (ForgeReadiness | undefined)[] = [
     "clean",
@@ -968,7 +1013,7 @@ describe("CheckWatcher while its run waits in its CI's queue", () => {
     for (let minute = 1; minute <= 120; minute++) await at(minutes(minute));
     expect(steers).toHaveLength(1);
     expect(renderWake(steers[0] as TypedWake)).toBe(
-      "The checks on PR #7 at cafe000 have not started after 2h: waited 2h in its CI's queue; linux-checks (pending). The app stopped watching them: read the project's runs and runners with read_workflow, and report a blocker if no machine takes them.",
+      "The checks on PR #7 at cafe000 have not started after 2h: waited 2h in its CI's queue; linux-checks (pending). The app stopped watching them: read the project's runs and runners with infinitary-forge-axi workflow, and report a blocker if no machine takes them.",
     );
     expect(watch()).toBeUndefined();
   });
@@ -985,7 +1030,7 @@ describe("CheckWatcher while its run waits in its CI's queue", () => {
     for (let minute = 1; minute <= 120; minute++) await at(minutes(minute));
     expect(steers).toHaveLength(1);
     expect(renderWake(steers[0] as TypedWake)).toBe(
-      "The checks on PR #7 at cafe000 are still running after 2h (waited 2h in its CI's queue): linux-checks (pending). The app stopped watching them: read them with check_change, and report a blocker if they never finish.",
+      "The checks on PR #7 at cafe000 are still running after 2h (waited 2h in its CI's queue): linux-checks (pending). The app stopped watching them: read them with infinitary-change-axi check, and report a blocker if they never finish.",
     );
   });
 
@@ -998,7 +1043,7 @@ describe("CheckWatcher while its run waits in its CI's queue", () => {
     expect(steers).toHaveLength(1);
     // Two hours of running after 1h 40m held in the queue: 3h 40m in all.
     expect(renderWake(steers[0] as TypedWake)).toBe(
-      "The checks on PR #7 at cafe000 are still running after 3h 40m (waited 1h 40m in its CI's queue, ran 2h): linux-checks (pending). The app stopped watching them: read them with check_change, and report a blocker if they never finish.",
+      "The checks on PR #7 at cafe000 are still running after 3h 40m (waited 1h 40m in its CI's queue, ran 2h): linux-checks (pending). The app stopped watching them: read them with infinitary-change-axi check, and report a blocker if they never finish.",
     );
   });
 
@@ -1071,13 +1116,13 @@ describe("CheckWatcher while its run waits in its CI's queue", () => {
 describe("armWatch", () => {
   it("keeps the watch on the head it already reads, and starts over on a new one", () => {
     const first = armWatch(undefined, HEAD, 0);
-    expect(first).toEqual({ head: HEAD, since: 0, nextAt: minutes(1), tries: 0 });
+    expect(first).toEqual({ head: HEAD, since: 0, nextAt: ROUND_REST_MS, tries: 0 });
     const read = { ...first, tries: 3, nextAt: minutes(8) };
     expect(armWatch(read, HEAD, minutes(7))).toBe(read);
     expect(armWatch(read, "beadbeef", minutes(7))).toEqual({
       head: "beadbeef",
       since: minutes(7),
-      nextAt: minutes(8),
+      nextAt: minutes(7) + ROUND_REST_MS,
       tries: 0,
     });
   });

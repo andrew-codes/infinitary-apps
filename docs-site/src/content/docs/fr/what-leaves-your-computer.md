@@ -33,6 +33,13 @@ Rien d’autre de votre projet ne les accompagne.
 Désactivez **Génération d’images** dans Réglages → **Intelligence** et rien ne part.
 Voir [Génération d’images](/fr/subscriptions-and-quota/#image-generation).
 
+## Les vidéos que crée votre équipage {#videos-your-crew-makes}
+
+Quand un équipier crée une vidéo, sa consigne et l’image de départ qu’il nomme, s’il y en a une, partent vers xAI grâce à votre abonnement Grok, et la vidéo revient.
+Rien d’autre de votre projet ne les accompagne.
+Désactivez **Génération de vidéos** dans Réglages → **Intelligence** et rien ne part.
+Voir [Génération de vidéos](/fr/subscriptions-and-quota/#video-generation).
+
 ## Vos projets vont là où ils sont hébergés {#your-projects-go-where-they-live}
 
 Un équipier travaille dans une copie de travail de votre projet sur votre ordinateur.
@@ -47,6 +54,9 @@ Les ordinateurs et téléphones que vous ajoutez communiquent avec l’ordinateu
 Réglages → **Appareils** indique comment ils le trouvent.
 **Par Internet** indique « Jamais. Infinitary n’ouvre pas cet ordinateur à Internet. »
 
+Quand vous activez les notifications dans un navigateur associé, votre ordinateur envoie le titre et les premiers mots de chaque nouvelle carte au service de notifications de ce navigateur, exploité par Google, Mozilla, Microsoft ou Apple.
+Elles sont chiffrées de bout en bout, donc seul ce navigateur peut les lire : le service sait qu’une notification est arrivée, mais jamais ce qu’elle dit.
+
 Une connexion que vous saisissez pour un autre ordinateur va une fois à cet ordinateur.
 L’ordinateur où vit votre second n’en garde aucune copie.
 Voir [Vos autres ordinateurs](/fr/your-other-computers/).
@@ -56,6 +66,7 @@ Voir [Vos autres ordinateurs](/fr/your-other-computers/).
 Quand vous appuyez sur **Créer le lien** ou **Mettre à jour le lien** dans le panneau de partage d’une carte, cette carte part vers notre service de partage, scellée sur votre ordinateur avec une clé qui fait partie du lien, si bien que nous ne pouvons pas la lire.
 Elle ne contient que ce que le panneau vous a montré : ce que vous avez masqué reste masqué, et le fil, la tâche et les fichiers joints restent sur votre ordinateur.
 Les votes et les notes laissés sur la page sont scellés de la même façon, et votre ordinateur les relit pour les afficher sur la carte.
+L’exception est l’image et le titre que le panneau montre sous **Aperçu dans les publications et les discussions** : toute personne qui voit le lien les voit, et notre service de partage peut les lire pendant qu’il répond à une demande du lien.
 **Mettre fin au lien** supprime le tout.
 Voir [Partager une carte sous forme de lien](/fr/share-a-card/).
 
@@ -130,15 +141,17 @@ Cette recherche n’envoie aucun de vos contenus et aucun identifiant.
 La première recherche de chaque jour, et la première de chaque mois, indique aussi qu’elle est la première, pour qu’Infinitary Labs puisse compter combien d’ordinateurs utilisent Infinitary.
 Cela se produit quel que soit l’interrupteur **Diagnostics**, et une copie installée avec Homebrew ne l’envoie pas.
 Une nouvelle version n’est téléchargée que lorsque vous choisissez de mettre à jour.
+Si ce téléchargement est lent ou s’interrompt, Infinitary peut récupérer le même fichier sur GitHub, qui voit alors l’adresse internet d’où vient la demande, comme n’importe quel site web.
 Vous pouvez aussi appuyer vous-même sur **Rechercher les mises à jour**.
 Voir [Mettre à jour et supprimer Infinitary](/fr/update-and-remove/).
 
 ## Les panneaux et procédures partagés {#shared-panels-and-runbooks}
 
-Infinitary lit une fois par jour la liste publique des panneaux et procédures que les gens partagent, un seul fichier sur GitHub, et la relit quand vous demandez d’en ajouter un.
-La requête est la même depuis chaque ordinateur : elle ne contient ni compte, ni identifiant, ni décompte, et rien sur vous ou votre travail.
+Infinitary lit une fois par jour la liste publique des panneaux et procédures que les gens partagent, un seul fichier sur GitHub, et la relit quand vous ouvrez **Communauté** dans les Réglages ou demandez d’en ajouter un.
+La requête indique la version de la liste déjà reçue, pour qu’une liste inchangée ne soit pas renvoyée.
+Elle ne contient ni compte, ni identifiant, ni décompte, et rien sur vous, votre travail ou ce que vous cherchez.
 GitHub voit l’adresse internet d’où elle vient, comme n’importe quel site web.
-Quand vous demandez d’ajouter un élément de la liste, ses fichiers viennent du dépôt public de son auteur sur GitHub.
+Quand vous ouvrez un élément de la liste ou demandez de l’ajouter, ses fichiers viennent du dépôt public de son auteur sur GitHub.
 
 ## La dictée {#dictation}
 
@@ -147,11 +160,20 @@ La première fois que vous l’utilisez, elle demande avant de télécharger une
 Même si votre second fonctionne sur un autre ordinateur, le son ne quitte pas celui sur lequel vous dictez.
 Chaque ordinateur a sa propre touche de dictée, son propre interrupteur et son propre modèle vocal.
 
+## Une carte qui utilise votre caméra ou votre micro {#a-card-that-uses-your-camera-or-microphone}
+
+Ce qu’une carte voit ou entend par une caméra ou un micro que vous avez autorisé reste sur cet ordinateur jusqu’à ce que vous appuyiez sur un élément de la carte.
+Cet appui peut en envoyer une petite partie avec votre réponse, comme un score, un mouvement ou un instant de son.
+Elle va à votre second ou à l’équipier qui a écrit la carte, et donc au fournisseur avec lequel ils réfléchissent.
+Voir [Une carte qui utilise votre caméra ou votre micro](/fr/cards-and-decisions/#a-card-that-uses-your-camera-or-microphone).
+
 ## Les appels avec votre second {#calls-with-your-first-mate}
 
-Un appel est le seul moment où votre voix quitte votre ordinateur.
-Pendant un appel que vous avez lancé, ce que vous dites, le titre, le texte et les choix de la carte devant vous, ainsi que les réponses parlées de votre second, vont au modèle de voix en direct que vous avez choisi, avec votre propre connexion ou clé : à xAI pour Grok Voice, à Google pour Gemini, à OpenAI pour GPT-Live et GPT-Realtime, à Amazon pour Nova Sonic, ou à OpenRouter, qui les transmet à xAI.
+Un appel envoie votre voix pendant que vous parlez.
+Pendant un appel que vous avez lancé, ce que vous dites, le titre, le texte et les choix de la carte devant vous, le titre, le titre de tâche et la clé de tâche de chacune de vos cartes ouvertes, ainsi que les réponses parlées de votre second, vont au modèle de voix en direct que vous avez choisi, avec votre propre connexion ou clé : à xAI pour Grok Voice, à Google pour Gemini, à OpenAI pour GPT-Live et GPT-Realtime, à Amazon pour Nova Sonic, ou à OpenRouter, qui les transmet à xAI.
+GPT-Live, qui ne fait que parler, ne reçoit pas la liste de vos cartes ouvertes.
 Choisir un modèle passe aussi un court appel de test, qui envoie des mots fixes, pas votre voix.
+**Écouter**, dans les réglages de la voix, envoie aussi des mots fixes, pas votre voix, et seulement la première fois pour chaque voix et chaque débit.
 Rien ne part tant que vous n’avez pas accepté l’écran d’approbation de ce fournisseur dans Réglages → **Intelligence** → **Voix en direct**.
 Un appel depuis votre téléphone ou votre tablette envoie votre voix à votre ordinateur par la même connexion que le reste de son travail ([Vos autres ordinateurs et votre téléphone](#your-other-computers-and-your-phone)), et votre ordinateur la transmet ensuite.
 Infinitary garde sur votre ordinateur, sous forme de texte, les mots entendus et dits, et ne garde jamais le son.
@@ -198,6 +220,16 @@ Votre clic sur **Envoyer l’avis** le publie, publiquement, sous votre propre c
 - Avant votre clic, une seule chose part vers GitHub : une recherche de tickets similaires, dont les mots passent le même contrôle.
 
 Voir [Obtenir de l’aide](/fr/get-help/#send-feedback-from-the-app).
+
+## Un panneau ou une procédure que vous partagez {#a-panel-or-runbook-you-share}
+
+C’est vous qui lancez un partage : appuyez sur **Partager** sur un panneau ou une procédure que vous avez créés, ou demandez à votre second.
+Une carte montre chaque fichier, la fiche et le compte GitHub, et votre clic sur **Partager publiquement** les publie, lisibles par tous.
+
+- Les fichiers vont dans un dépôt GitHub public à vous, et une pull request les inscrit dans le projet public d’Infinitary.
+- Votre compte GitHub reçoit aussi une copie de ce projet, dont GitHub a besoin pour la pull request.
+- Infinitary arrête un partage qui contient une clé, un chemin vers votre dossier personnel ou un détail personnel qu’il connaît, sauf si vous dites que ce détail doit être public.
+- Avant votre clic, Infinitary ne fait que lire sur GitHub : votre compte, votre dépôt de ce nom et les fiches déjà présentes.
 
 ## Un signalement que vous envoyez depuis votre téléphone {#a-report-you-send-from-your-phone}
 

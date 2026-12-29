@@ -80,15 +80,31 @@ on:
         description: With suite full, a JSON array of the full suite's groups to run alone, each as its matrix entry; empty runs all sixteen
         type: string
         default: ""
-      # Only verify.yml's call takes it, from contributors.yml's call
-      # (docs/testing.md, "An outside contributor's pull request").
+      # Only verify.yml's call takes it, from contributors.yml's call or an
+      # alpha cut's (docs/testing.md, "An outside contributor's pull request";
+      # docs/alpha.md, "Failed alpha checks").
       confirm_in_group:
         description: With suite full, confirm a failed group's failed journey files, three rounds, in the group's own job, which passes when they pass
+        type: boolean
+        default: false
+      # Only verify.yml's call takes it, from the swept batch's call
+      # (docs/testing.md, "The swept batch").
+      confirm:
+        description: With suite full, confirm a failed group's failed journey files, three rounds, in the group's own job, which stays failed
         type: boolean
         default: false
 
 permissions:
   contents: read
+
+# A git fetch that stops receiving data never fails on its own, so the
+# checkout's tries never start and the job ends at its time limit. git gives
+# up when its downloads average under 1000 bytes a second for 60 seconds; a
+# healthy fetch from GitHub starts its pack within a second and moves
+# megabytes a second.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:
   source-desktop:
@@ -307,10 +323,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
         # Scope Node headers to this install, never to Electron rebuilds.
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       # The virtual display, desktop libraries, Electron's sandbox helper and
       # Playwright's FFmpeg, as ci.yml's critical path prepares them.
       - uses: ./Application Support/firstmate/.github/actions/linux-desktop
+        with:
+          working-directory: Application Support/firstmate
+      # The browser door's journey opens the app in a plain headless Chromium
+      # beside the Electron window (docs/browser-door.md); Electron's own
+      # Chromium cannot stand in, since Playwright launches only its own build.
+      - uses: ./Application Support/firstmate/.github/actions/browser-chromium
         with:
           working-directory: Application Support/firstmate
       # The pinned encoder a demo journey records with, from the Actions cache.
@@ -381,23 +404,28 @@ jobs:
           SHARD: ${{ matrix.shard }}
           GROUP_COUNT: ${{ matrix.groups }}
           SCREEN: 2560x1600x24
-      # An outside pull request's confirm of this group (inputs.confirm_in_group;
-      # docs/testing.md, "An outside contributor's pull request"): once its
-      # journeys failed, the journey files the log names as failed
+      # This group's own confirm, for the swept batch (inputs.confirm;
+      # docs/testing.md, "The swept batch"), and for an outside pull request
+      # and an alpha cut (inputs.confirm_in_group; "An outside contributor's
+      # pull request"; docs/alpha.md, "Failed alpha checks"): once its journeys failed, the journey files the log names as failed
       # (scripts/group-confirm.mjs) run three more rounds on the same machine
       # and version on the virtual screen, as the swept batch's confirm runs
-      # a failed Linux journey's files (scripts/batch-confirm.ts), so the
-      # group passes only when every round passes. A run that never printed
-      # its closing summary, left journeys unrun, or named no failed file
-      # failed for something no rerun answers, so the group stays failed.
+      # a failed Linux journey's files (scripts/batch-confirm.ts). An outside
+      # pull request's or a cut's group passes when every round passes; a batch's stays
+      # failed whatever they answer. A run that never printed its closing
+      # summary, left journeys unrun, or named no failed file runs nothing
+      # again here.
       - id: confirm-read
         name: Read the failed journey files
-        if: ${{ !cancelled() && inputs.confirm_in_group && inputs.suite == 'full' && steps.journeys.outcome == 'failure' }}
+        if: ${{ !cancelled() && (inputs.confirm_in_group || inputs.confirm == true) && inputs.suite == 'full' && steps.journeys.outcome == 'failure' }}
         env:
           LOG: ${{ runner.temp }}/journeys.log
         run: node scripts/group-confirm.mjs
-      - name: Confirm the failed journey files, three rounds
-        if: ${{ !cancelled() && inputs.confirm_in_group && inputs.suite == 'full' && steps.journeys.outcome == 'failure' && steps.confirm-read.outcome == 'success' }}
+      # The watch and the failures job read this step by its name
+      # (scripts/batch-stop.mjs, JOB_CONFIRM_STEPS).
+      - id: confirm
+        name: Confirm the failed journey files, three rounds
+        if: ${{ !cancelled() && (inputs.confirm_in_group || inputs.confirm == true) && inputs.suite == 'full' && steps.journeys.outcome == 'failure' && steps.confirm-read.outcome == 'success' }}
         timeout-minutes: 60
         env:
           FILES: ${{ steps.confirm-read.outputs.files }}
@@ -406,6 +434,14 @@ jobs:
           scripts/on-screen.sh node scripts/batch-confirm.ts --files "$FILES"
           echo "::warning title=Passed on its confirm::$FILES failed once and passed three more rounds on the same version."
           printf '### Passed on its confirm\n\n%s failed once and passed three more rounds on the same version.\n' "$FILES" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the failed confirm's evidence
+        if: ${{ always() && inputs.confirm && steps.confirm.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ format('confirm-failures-linux-journeys-{0}-{1}', matrix.lane, matrix.shard) }}
+          path: Application Support/firstmate/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
       # Linux runs every test it can (docs/testing.md, "Tests that need a
       # Mac"): a test that skipped here without MAC_ONLY_TAG runs on no Mac
       # either, so the job fails on it, whether its journeys passed or failed.

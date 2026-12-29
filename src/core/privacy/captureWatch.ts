@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { type CaptureDevice, captureDeviceOf } from "@shared/captureDevices";
+import { CAPTURE_DEVICES, type CaptureDevice, captureDeviceOf } from "@shared/captureDevices";
 import type { CaptureStop } from "@shared/load";
 import { inCrewShell } from "../placed/loopbackCaller";
 import { ProcessAttribution, type ProcessReading, readProcesses } from "../placed/processResources";
@@ -13,21 +13,23 @@ import {
   systemProcessReader,
   type TaskPlace,
   taskOfProcess,
-} from "./appDataWatch";
+} from "./privacyLog";
 
 /**
- * Stops a crewmate's program that opens the microphone on a Mac, or asks macOS for it
- * (docs/macos-privacy.md, "A crewmate's program and the microphone"). macOS
- * gives a permission to a whole app and holds Infinitary responsible for
- * every program it starts, so the yes a person gave for dictation and calls
- * would let any of them record without a question.
+ * Stops a crewmate's program that opens the microphone or the camera on a Mac, or asks macOS for it
+ * (docs/macos-privacy.md, "A crewmate's program, the microphone and the
+ * camera"). macOS gives a permission to a whole app and holds Infinitary
+ * responsible for every program it starts, so the yes a person gave for
+ * dictation, calls and cards would let any of them record without a question.
  *
  * The watch hears of an opening from macOS's log, so it acts after the
  * device has opened, never before. macOS logs a program's own question for
  * access the same way as an opening, so a program that asks is stopped too,
  * though it has opened nothing. A request that only asks whether the
  * permission is held (`preflight=yes`, which every browser makes as it
- * starts) is passed over.
+ * starts) is passed over, except the one macOS's camera service makes about
+ * a program as its pictures start (`checkedAsItOpens`): macOS logs no other
+ * line for that opening once the permission is held.
  */
 
 /** How long a stop stays in the readings, so a home that missed a few still reads it. */
@@ -44,8 +46,8 @@ export const NAMING_LIMIT_MS = 3_000;
 
 /**
  * Chromium's switch for a made-up microphone and camera, bare or with a value
- * (`=device-count=2`), which its audio helper carries too. macOS logs a real request for it all the same, though no
- * sound is taken in, so a crewmate's test of a voice feature would fail. A
+ * (`=device-count=2`), which its audio helper carries too. macOS logs a real request for it all the same, though nothing
+ * is taken in, so a crewmate's test of a voice feature would fail. A
  * program that carries the switch on purpose goes on as well.
  */
 const MADE_UP_DEVICE_SWITCH = /(?:^|\s)--use-fake-device-for-media-stream(?:=|\s|$)/;
@@ -57,6 +59,7 @@ const RUN = Date.now().toString(36);
 
 type Opening = {
   device: CaptureDevice;
+  check: boolean;
   answer: Promise<PrivacyAnswer>;
   answered: (answer: PrivacyAnswer) => void;
 };
@@ -65,7 +68,7 @@ type Kept = Omit<CaptureStop, "agoMs"> & { at: number };
 export type CaptureWatchOptions = {
   /** The app's process, which macOS names as responsible for the programs it starts. */
   self: number;
-  /** The app's own bundle, ending in `/`; its helpers there open the microphone for dictation and calls. */
+  /** The app's own bundle, ending in `/`; its helpers there open the devices for dictation, calls and cards. */
   ownBundle: string | undefined;
   processes: () => Promise<ProcessReading[] | null>;
   /** One program's parent, read alone when `processes` could not be. */
@@ -119,14 +122,15 @@ export class CaptureWatch {
   }
 
   private async read(line: PrivacyLogLine): Promise<void> {
+    if (line.kind === "prompting") return;
     if (line.kind === "context") {
-      const device = line.preflight ? undefined : captureDeviceOf(line.service);
-      if (!device) return;
+      const device = captureDeviceOf(line.service);
+      if (!device || (line.preflight && !CAPTURE_DEVICES[device].checkedAsItOpens)) return;
       let answered: Opening["answered"] = () => {};
       const answer = new Promise<PrivacyAnswer>((done) => {
         answered = done;
       });
-      this.openings.set(line.request, { device, answer, answered });
+      this.openings.set(line.request, { device, check: line.preflight, answer, answered });
       return;
     }
     const opening = this.openings.get(line.request);
@@ -136,7 +140,7 @@ export class CaptureWatch {
       this.openings.delete(line.request);
       return;
     }
-    if (!this.startedHere(line)) {
+    if (!startedHere(line, this.options) || (opening.check && line.asksItself)) {
       this.openings.delete(line.request);
       return;
     }
@@ -148,12 +152,16 @@ export class CaptureWatch {
     } finally {
       this.judging.delete(judged);
     }
+    // One pause covers every device a program opens, so the last one judged lets it go.
+    const judging = [...this.judging].some((other) => other.startsWith(`${line.accessing} `));
+    if (!judging && this.held.has(line.accessing)) this.send(line.accessing, "SIGCONT");
   }
 
   /**
    * The program is held (SIGSTOP) before anything is read, so it takes in no
-   * more sound while its task is found, which needs it alive. A program from
-   * the app's own bundle is read first instead, so dictation never pauses.
+   * more sound or pictures while its task is found, which needs it alive. A program from
+   * the app's own bundle is read first instead, so dictation and a card's camera never pause.
+   * One still held when this returns goes on.
    */
   private async opened(pid: number, path: string | undefined, opening: Opening): Promise<void> {
     const { ownBundle } = this.options;
@@ -171,39 +179,13 @@ export class CaptureWatch {
       return;
     }
     const browsers = this.options.ownBrowsers?.();
-    if (browsers && [pid, ...above].some((each) => browsers.has(each))) {
-      this.send(pid, "SIGCONT");
-      return;
-    }
+    if (browsers && [pid, ...above].some((each) => browsers.has(each))) return;
     const command = await this.options.commandOf(pid).catch(() => undefined);
-    if (command && MADE_UP_DEVICE_SWITCH.test(command)) {
-      this.send(pid, "SIGCONT");
-      return;
-    }
-    if ((await within(opening.answer, ANSWER_WAIT_MS)) === "refused") {
-      this.send(pid, "SIGCONT");
-      return;
-    }
+    if (command && MADE_UP_DEVICE_SWITCH.test(command)) return;
+    if ((await within(opening.answer, ANSWER_WAIT_MS)) === "refused") return;
     const taskId = await within(naming, NAMING_LIMIT_MS);
     this.send(pid, "SIGKILL");
     this.keep(opening.device, basename(path ?? "").slice(0, PROGRAM_NAME_MAX), taskId);
-  }
-
-  /**
-   * Whether the app started the program. Once the background app that did has
-   * ended, as at an update, macOS holds the program responsible for itself and
-   * still names the app's file as what started it.
-   */
-  private startedHere(line: Extract<PrivacyLogLine, { kind: "attribution" }>): boolean {
-    const { self, ownBundle } = this.options;
-    if (line.accessing === self) return false;
-    if (line.responsible === self) return true;
-    return Boolean(
-      ownBundle &&
-        line.responsible === line.accessing &&
-        line.startedBy?.startsWith(ownBundle) &&
-        !line.program?.startsWith(ownBundle),
-    );
   }
 
   /** The programs above one, nearest first, up to the app: from the table, or read one at a time without it. */
@@ -273,13 +255,32 @@ async function within<T>(answer: Promise<T>, ms: number): Promise<T | undefined>
   }
 }
 
+/**
+ * Whether the app started the program. Once the background app that did has
+ * ended, as at an update, macOS holds the program responsible for itself and
+ * still names the app's file as what started it.
+ */
+export function startedHere(
+  line: Extract<PrivacyLogLine, { kind: "attribution" }>,
+  { self, ownBundle }: { self: number; ownBundle: string | undefined },
+): boolean {
+  if (line.accessing === self) return false;
+  if (line.responsible === self) return true;
+  return Boolean(
+    ownBundle &&
+      line.responsible === line.accessing &&
+      line.startedBy?.startsWith(ownBundle) &&
+      !line.program?.startsWith(ownBundle),
+  );
+}
+
 /** `/Applications/Infinitary.app/` for a program inside that app, or undefined for one in no app. */
 export function bundleOf(program: string): string | undefined {
   return /^.*?\.app\//.exec(program)?.[0];
 }
 
 /**
- * The microphone watch of one computer, the same on the home and on a Mac
+ * The microphone and camera watch of one computer, the same on the home and on a Mac
  * that runs work for it: the log it hears, and how a program's task is found.
  */
 export function startCaptureWatch(options: {
@@ -297,13 +298,7 @@ export function startCaptureWatch(options: {
     commandOf: systemProcessReader.command,
     ownBrowsers: () => processRoots.readOwnBrowsers(),
     ...(options.onStop ? { onStop: options.onStop } : {}),
-    taskOf: async (pid, rows) =>
-      ownerIn(pid, rows, processRoots.read(), processRoots.readGroups(), options.shellGroups) ??
-      (await taskOfProcess(pid, {
-        reader: systemProcessReader,
-        self: process.pid,
-        places: options.places(),
-      })),
+    taskOf: (pid, rows) => taskOfProgram(pid, rows, options),
   });
   const running = options.log({ line: (text) => watch.heard(text), ended: () => watch.unheard() });
   return {
@@ -313,6 +308,22 @@ export function startCaptureWatch(options: {
       watch.stop();
     },
   };
+}
+
+/** A program's task, by what the app started, else by the folder it or a program above it works in. */
+export async function taskOfProgram(
+  pid: number,
+  rows: readonly ProcessReading[],
+  options: { shellGroups: Pick<ShellGroups, "of">; places: () => readonly TaskPlace[] },
+): Promise<string | undefined> {
+  return (
+    ownerIn(pid, rows, processRoots.read(), processRoots.readGroups(), options.shellGroups) ??
+    (await taskOfProcess(pid, {
+      reader: systemProcessReader,
+      self: process.pid,
+      places: options.places(),
+    }))
+  );
 }
 
 /**

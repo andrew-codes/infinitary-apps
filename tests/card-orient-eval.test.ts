@@ -32,8 +32,8 @@ describe("the card orientation evaluation", () => {
     const now = await seat("new", "undo-choice");
     const before = await seat("old", "undo-choice");
     try {
-      const nowText = servedText(now);
-      const beforeText = servedText(before);
+      const nowText = await servedText(now);
+      const beforeText = await servedText(before);
       for (const [rewritten, earlier] of OLD_WORDS) {
         if (rewritten.trim()) expect(nowText).toContain(rewritten.trim());
         if (rewritten.trim()) expect(beforeText).not.toContain(rewritten.trim());

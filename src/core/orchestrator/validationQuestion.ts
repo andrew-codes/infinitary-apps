@@ -1,9 +1,15 @@
 import { type Card, mergeEffectOf, requestWriteEffectOf, settleEffectOf } from "@shared/cards";
+import * as m from "@shared/i18n/messages.generated";
 import {
+  CHECK_ROW_FIELD,
+  CHECK_ROW_VALUE,
+  checkRowField,
   standingGap,
   VALIDATION_GAPS_FIELD,
   type ValidationPermission,
+  type ValidationScenario,
 } from "@shared/liveValidation";
+import { cutText } from "@shared/textCut";
 import { resolveFirstmateCardId } from "../pi/cardTool";
 import type { EmittedCardInput } from "../session/tools";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -12,7 +18,14 @@ import { TaskService } from "../tasks/taskService";
 import { escapeCardText } from "./cardText";
 
 /** A card's binding to recorded validation requests (`emit_card.validation_request`). */
-export type ValidationBinding = { request: string; action: string; gaps?: string[] };
+export type ValidationBinding = {
+  request: string;
+  action: string;
+  /** The rest of one version's gaps, on one checklist (INF-1824). */
+  gaps?: string[];
+  /** The rest of the checks one card asks about, on one list (INF-18616). */
+  checks?: string[];
+};
 
 /**
  * The card a validation question goes up as: its id once shown, when it
@@ -30,8 +43,10 @@ export function stackAsks(cards: { get(id: string): Card | undefined }): ShownQu
   return (cardId, action) => cards.get(cardId)?.actions.some((item) => item.id === action) ?? false;
 }
 
-export function validationRequestsOf(binding: { request: string; gaps?: string[] }): string[] {
-  return [binding.request, ...(binding.gaps ?? [])];
+export function validationRequestsOf(
+  binding: Pick<ValidationBinding, "request" | "gaps" | "checks">,
+): string[] {
+  return [binding.request, ...(binding.gaps ?? []), ...(binding.checks ?? [])];
 }
 
 /** The task's recorded requests a binding names, in its order; refused when one is not on that task. */
@@ -51,8 +66,8 @@ export function validationPermissionsOf(
 /**
  * The shape a validation question keeps, whoever shows it: it never also
  * merges, settles or sends a write, its approval is an ordinary action, and
- * a checklist names distinct gaps with no author script or field beside
- * the captain's ticks (INF-1824).
+ * a list names distinct gaps, or distinct checks, with no author script or
+ * field beside the captain's ticks (INF-1824, INF-18616).
  */
 export function refuseValidationBinding(
   card: { actions: readonly Pick<Card["actions"][number], "id" | "effect">[]; body: string },
@@ -80,27 +95,35 @@ export function refuseValidationBinding(
   // again from another card would leave the first card's checklist live
   // while its click records nothing: the gap stays with the card asking it.
   for (const id of requests) {
-    const decision = permissions.find(
-      (item) => item.request.id === id && item.state === "requested",
-    )?.decision;
+    const asked = permissions.find((item) => item.request.id === id && item.state === "requested");
+    const decision = asked?.decision;
     if (decision && decision.card !== shown.id && shown.asks(decision.card, decision.action))
       throw new Error(
-        `Card refused: ${id} is already asked on card ${decision.card}, which is still up, and the captain answers it there.${shown.owns(decision.card) ? " That card is yours: revise it, or close it and ask the gap here." : ""}`,
+        `Card refused: ${id} is already asked on card ${decision.card}, which is still up, and the captain answers it there.${shown.owns(decision.card) ? ` That card is yours: revise it, or close it and ask ${asked?.request.kind === "gap" ? "the gap" : "it"} here.` : ""}`,
       );
   }
   if (requests.length <= 1) return;
+  const kind = binding.checks?.length ? "check" : "gap";
+  const listed = requests.map((id) => permissions.find((item) => item.request.id === id));
   if (
+    (binding.checks?.length && binding.gaps?.length) ||
     new Set(requests).size !== requests.length ||
-    requests.some(
-      (id) => permissions.find((item) => item.request.id === id)?.request.kind !== "gap",
-    )
+    listed.some((item) => item?.request.kind !== kind) ||
+    // Two asks about one check could take a yes and a no from one click.
+    (kind === "check" &&
+      new Set(listed.map((item) => item?.request.scenario)).size !== requests.length)
   )
     throw new Error(
-      "A checklist names distinct gap requests of one version; ask about a check approval or an effect on its own card.",
+      // i18n-exempt: served only to the agent whose card is refused
+      "A list names distinct requests of one kind, one as request and the rest in gaps for the gaps of one version or in checks for check approvals, never both. Ask about an effect on its own card.",
     );
-  if (/<script\b/i.test(card.body) || card.body.includes(VALIDATION_GAPS_FIELD))
+  if (
+    /<script\b/i.test(card.body) ||
+    [VALIDATION_GAPS_FIELD, CHECK_ROW_FIELD].some((field) => card.body.includes(field))
+  )
     throw new Error(
-      "A gap checklist card carries no script and no field of its own; the app draws the checklist.",
+      // i18n-exempt: served only to the agent whose card is refused
+      "A card listing gaps or checks carries no script and no field of its own; the app draws the list.",
     );
 }
 
@@ -108,6 +131,7 @@ export function refuseValidationBinding(
 export function validationRequestStrip(
   permissions: readonly ValidationPermission[],
   approvalLabel: string,
+  leftOut: readonly ValidationScenario[] = [],
 ): string {
   const permission = permissions[0] as ValidationPermission;
   const request = permission.request;
@@ -127,6 +151,8 @@ export function validationRequestStrip(
       "</dl></details>",
     ].join("");
   };
+  if (permissions.length > 1 && request.kind === "check")
+    return checkListStrip(permissions, approvalLabel, leftOut);
   if (permissions.length > 1) {
     // INF-1824: one checklist for a version's gaps. Rows start unticked;
     // the click accepts exactly the ticked rows and keeps the rest held.
@@ -165,7 +191,7 @@ export function validationRequestStrip(
       ["What it uses", permission.scenario.resources ?? ""],
       ["Cost of one run", permission.scenario.cost ?? ""],
     ];
-    return `<section class="inf-panel"><h3>Check approval</h3><dl>${entries.map(([name, value]) => `<dt>${escapeCardText(name)}</dt><dd>${escapeCardText(value)}</dd>`).join("")}</dl><p>${escapeCardText(approvalLabel)} covers every later run of this check in this task, after fixes and on later versions, while each run uses only these and costs no more than this. It grants no merge permission.</p></section>`;
+    return `<section class="inf-panel"><h3>Check approval</h3><dl>${entries.map(([name, value]) => `<dt>${escapeCardText(name)}</dt><dd>${escapeCardText(value)}</dd>`).join("")}</dl><p>${escapeCardText(approvalLabel)} covers every later run of this check in this task, after fixes and on later versions, while each run uses only these and costs no more than this. It grants no merge permission.</p>${leftOutLine(leftOut)}</section>`;
   }
   const entries: [string, string][] = [
     ["Version", request.head.slice(0, 7)],
@@ -184,6 +210,76 @@ export function validationRequestStrip(
     ? `<details><summary>Exact request</summary><pre>${escapeCardText(`${request.forgeWrite.host} ${request.forgeWrite.method} ${request.forgeWrite.path}\nBody SHA-256: ${request.forgeWrite.bodyDigest ?? "No body"}`)}</pre></details>`
     : "";
   return `<section class="inf-panel"><h3>Validation action</h3><dl>${entries.map(([name, value]) => `<dt>${escapeCardText(name)}</dt><dd>${escapeCardText(value)}</dd>`).join("")}</dl>${exact}<p>This choice grants no merge permission and covers only this action.</p></section>`;
+}
+
+/**
+ * INF-18616, the captain's picks: one row per check the card asks about, as
+ * the record holds it. Rows arrive ticked, so one click approves them all;
+ * the click approves exactly the ticked rows and declines the rest, and the
+ * core refuses it with none ticked (`checklistApprovesNothing`).
+ */
+function checkListStrip(
+  permissions: readonly ValidationPermission[],
+  approvalLabel: string,
+  leftOut: readonly ValidationScenario[],
+): string {
+  const text = escapeCardText;
+  const rows = permissions.map(({ request, scenario }, index) =>
+    [
+      // A step between questions shows the nearest group round the box it lands
+      // on, so without its own each step would show the whole list.
+      `<li class="inf-ask"><div role="group" aria-label="${text(scenario.action)}"><div class="inf-ask-head">`,
+      `<span class="inf-ask-n">${index + 1}</span>`,
+      `<span class="inf-ask-name inf-ask-call">${text(scenario.action)}</span>`,
+      `<label class="inf-ask-out"><input type="checkbox" name="${text(checkRowField(request.id))}" value="${CHECK_ROW_VALUE}" aria-label="${text(`${m.secretsRowsAllow()}: ${scenario.action}`)}" checked> ${text(m.secretsRowsAllow())}</label>`,
+      "</div>",
+      '<dl class="inf-ask-input">',
+      `<dt>${text(m.cardCheckListUses())}</dt><dd>${text(scenario.resources ?? "")}</dd>`,
+      `<dt>${text(m.cardCheckListCost())}</dt><dd>${text(scenario.cost ?? "")}</dd>`,
+      "</dl></div></li>",
+    ].join(""),
+  );
+  return [
+    '<section class="inf-check-list">',
+    `<fieldset data-inf-options-only><legend>${text(m.cardCheckListLead({ button: approvalLabel }))}</legend>`,
+    `<ol class="inf-asks">${rows.join("")}<li class="inf-asks-tally" data-of="${text(m.secretsRowsOf())}" data-ticked="${text(m.secretsRowsTicked())}"></li></ol>`,
+    "</fieldset>",
+    `<p>${text(m.cardCheckListCovers({ button: approvalLabel }))}</p>`,
+    leftOutLine(leftOut),
+    "</section>",
+  ].join("");
+}
+
+/** The longest a left-out check's words run on the panel's one line. */
+const LEFT_OUT_WORDS = 120;
+
+/** The panel's one line naming the planned checks this card does not ask about (`checksLeftOut`). */
+function leftOutLine(leftOut: readonly ValidationScenario[]): string {
+  if (!leftOut.length) return "";
+  const checks = leftOut
+    .map(({ action }) =>
+      action.length > LEFT_OUT_WORDS ? `${cutText(action, LEFT_OUT_WORDS - 1)}…` : action,
+    )
+    .join("; ");
+  return `<p data-inf-checks-left-out>${escapeCardText(m.cardCheckListLeftOut({ checks }))}</p>`;
+}
+
+/**
+ * What emit_card's answer adds when a card asking about checks leaves out
+ * planned ones that also need the captain's yes. It informs and refuses
+ * nothing: the host never reads the card's words.
+ */
+export function leftOutNotice(leftOut: readonly ValidationScenario[]): string {
+  if (!leftOut.length) return "";
+  // i18n-exempt: served only to the crewmate in the emit_card tool's answer
+  const checks = leftOut
+    .map(
+      ({ id, resources, cost }) =>
+        `${id} (uses ${JSON.stringify(resources)}${cost ? `, one run costs ${JSON.stringify(cost)}` : ""})`,
+    )
+    .join("; ");
+  // i18n-exempt: served only to the crewmate in the emit_card tool's answer
+  return ` Not in this ask, declaring what they use and holding no current yes: ${checks}. The captain's click approves only the checks this card lists, so its words name no others. To ask about these too, record a check request for each and revise this card with them in validation_request.checks.`;
 }
 
 /**

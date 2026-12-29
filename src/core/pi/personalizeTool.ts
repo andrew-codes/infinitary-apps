@@ -342,7 +342,10 @@ export function renderSurfacesSection(
             ? // i18n-exempt: served to the agent in its surfaces section, not shown to a person
               ` (from the runbook ${by})`
             : owner === "added"
-              ? ` (added, by ${by})`
+              ? // A folder's panel may name no maker (docs/personal-panels.md, "Shipping it").
+                by === undefined
+                ? " (added)"
+                : ` (added, by ${by})`
               : "";
       const extension =
         surface.kind === "personal"

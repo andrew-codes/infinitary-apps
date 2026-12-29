@@ -9,6 +9,7 @@ import { panelMessagesPath, RUNBOOK_PANEL_DIRS } from "../scripts/generate-messa
 import { claudeCrewmateTools, claudeToolsOf } from "../src/core/claude/claudeTaskTools";
 import { createCrewmateTools } from "../src/core/pi/crewmateTools";
 import { buildCrewmateSystemPrompt, buildFirstmateSystemPrompt } from "../src/core/pi/piResources";
+import { READ_PROJECT_FILE_TOOL, SEARCH_PROJECT_TOOL } from "../src/core/pi/projectReadTools";
 import { piToolsOf } from "../src/core/pi/toolSpec";
 import { SOURCE_INDEX_COMPARING_BUILDS } from "../src/core/selfSource/resolve";
 import { FIRSTMATE_TOOLS } from "../src/core/session/tools";
@@ -125,14 +126,18 @@ describe("generate-self-source", () => {
     );
 
     // The Firstmate's tools, read off the live agent (the one spec list
-    // both seats serve). The map indexes every one; the canonical
+    // both seats serve as commands). The map indexes every one; the canonical
     // inventory owns the count.
     const bound = await firstmateTools();
     const firstmate = bound.map((tool) => tool.name);
     expect(map.tools).toHaveLength(FIRSTMATE_TOOLS.length);
-    expect(map.tools.map((tool) => tool.name)).toEqual(firstmate);
-    // Both runtimes generate that same set, in order, on the Pi seat and
-    // the Claude seat alike.
+    // The map lists `read_more`, which serves the command tool's long answers, and
+    // not the project reads, which the seat holds beside its own tools.
+    const projectReads = [READ_PROJECT_FILE_TOOL, SEARCH_PROJECT_TOOL];
+    expect(map.tools.map((tool) => tool.name).filter((name) => name !== "read_more")).toEqual(
+      firstmate.filter((name) => !projectReads.includes(name)),
+    );
+    // Both runtimes generate that same set, in order.
     expect(piToolsOf(bound).map((tool) => tool.name)).toEqual(firstmate);
     expect(claudeToolsOf(bound).map((tool) => tool.name)).toEqual(firstmate);
     for (const tool of map.tools) {

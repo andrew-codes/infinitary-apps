@@ -20,6 +20,7 @@ import {
   type RepoDelivery,
   RUNS_ON_THIS_MAC,
 } from "@shared/repos";
+import { isReviewAdvice } from "@shared/reviewAdvice";
 import { SESSION_ORDER_ROOM } from "@shared/sessionOrders";
 import { cutText } from "@shared/textCut";
 import { roundLinesWords } from "@shared/vocabulary";
@@ -41,6 +42,7 @@ import { moveHoldsLane } from "./computerMoveEligibility";
 import { costCardId } from "./costLimits";
 import type { CrewCore } from "./crewCore";
 import type { LaneHold } from "./crewRuntime";
+import type { CrewmateRestart } from "./crewSession";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 import { premiumRetryPossible } from "./holds";
 import type { AccountServeability } from "./idleLadder";
@@ -83,12 +85,50 @@ export function isStandingNotice(row: InboxRow): boolean {
 }
 
 /**
- * A row that moves nothing by being read: a standing notice, or the priority
- * notice, which starts a turn of its own and still ends nothing the task
- * waits for.
+ * A restart kept on its lane before its new conversation opens, so the lane's
+ * sweep can open and serve it (`CrewSessions.waitingRestart`). Each replaces a
+ * conversation that could not go on, or opens a repair.
+ */
+export function waitsForItsOpen({ changed }: Pick<CrewmateRestart, "changed">): boolean {
+  return (
+    changed === "context" || changed === "refused" || changed === "crashed" || changed === "repair"
+  );
+}
+
+type CarryingFacts = Extract<
+  NonNullable<InboxRow["facts"]>,
+  { kind: "conversation-restart" | "task-priority-changed" }
+>;
+
+/** A row that can bring a cut crewmate back with nothing else to say its work goes on (`carriesWorkOn`). */
+export function mayCarryWorkOn(row: InboxRow): row is InboxRow & { facts: CarryingFacts } {
+  return row.facts?.kind === "conversation-restart" || row.facts?.kind === "task-priority-changed";
+}
+
+/**
+ * Whether the turn that reads this row may go on with work an earlier one was
+ * cut in, so its closing words must be heard. Saved on the row, since a retry,
+ * a relaunch or the lane's sweep may deliver it after whoever knew is gone.
+ */
+export function carriesWorkOn(row: InboxRow): boolean {
+  return mayCarryWorkOn(row) && row.facts.carriesOn === true;
+}
+
+/**
+ * The one owner of which rows move nothing by being read, so a turn of only
+ * these ends nothing its task waits for: a standing notice, the priority
+ * notice and the quiet look, which start turns of their own, and a new
+ * conversation's reason, which says how the crewmate reads on, never that its
+ * task moved. None does on a row that carries work on.
  */
 export function leavesTaskAsItWas(row: InboxRow): boolean {
-  return isStandingNotice(row) || isPriorityNotice(row);
+  if (carriesWorkOn(row)) return false;
+  return (
+    isStandingNotice(row) ||
+    isPriorityNotice(row) ||
+    row.facts?.kind === "quiet-look" ||
+    row.facts?.kind === "conversation-restart"
+  );
 }
 
 /** Whether a lane row is due as `InboxStore.pending` selects one, its limit aside. */
@@ -384,6 +424,20 @@ export class CrewFacts {
     ];
   }
 
+  /** The task's last turn was stopped, before its model took it or while it ran, and no model request came since. */
+  stopped(taskId: string): boolean {
+    if (this.core.tasks.get(taskId)?.turn.stage === "stopped") return true;
+    // A turn stopped while it ran rests as idle, so only its timeline tells the stop from an
+    // ordinary end.
+    const { cacheReadings, tasks } = this.core.options;
+    const last = cacheReadings?.(taskId, 1)[0];
+    // A row saved before the app kept request starts, or whose start it did not hear, holds none.
+    const since = last ? (last.requestStartedAt ?? last.at) : 0;
+    return tasks
+      .eventsOfKindBetween(taskId, "interrupted", since, this.core.now())
+      .some((event) => event.data?.effect === "aborted-turn");
+  }
+
   /**
    * A send recorded its row on the task's lane: the task's next turns take it and every row before
    * it, in the backlog or stopped too, and no row after it, until a stop or a move to the backlog
@@ -441,10 +495,7 @@ export class CrewFacts {
     const sessionFile = task ? undefined : this.core.options.tasks.get(taskId)?.sessionFile;
     const waited = (row: InboxRow) =>
       row.facts?.kind === "conversation-restart" &&
-      (row.facts.restart.changed === "context" ||
-        row.facts.restart.changed === "refused" ||
-        row.facts.restart.changed === "crashed" ||
-        row.facts.restart.changed === "repair") &&
+      waitsForItsOpen(row.facts.restart) &&
       sessionFile !== undefined &&
       row.facts.restart.from === sessionFile;
     const rest = withoutOlderNotices(this.core.options.inbox, taskId, rows).filter(
@@ -685,8 +736,8 @@ export class CrewFacts {
     // A cancelled move holds it until the computer it stays on confirmed the
     // cancel, so a heavy run the crewmate starts on hearing it is not refused.
     if (record?.shape?.move_cancel) return { kind: "move-cancel" };
-    // Paused for the hours in a direction: nothing starts a turn until a
-    // computer may take it (docs/helper.md, "When the hours in a direction end").
+    // Paused for its computer's own work hours: nothing starts a turn until a
+    // computer may take it (docs/helper/computer-work-hours.md).
     const paused = record?.shape?.hours_watch?.paused;
     if (paused && !record?.shape?.computer_move)
       return {
@@ -800,6 +851,9 @@ export class CrewFacts {
       const builder = this.core.options.tasks.get(record.parentId);
       // i18n-exempt: served to the first mate in the crew facts, like the lines beside it
       if (isPlanCritique(shape)) return `critiques ${builder?.key || record.parentId}'s plan card`;
+      // i18n-exempt: served to the first mate in the crew facts, like the lines beside it
+      if (isReviewAdvice(shape))
+        return `advises on the findings of ${builder?.key || record.parentId}`;
       return isRepairAssessment(shape)
         ? `assesses ${builder?.key || record.parentId}'s repair`
         : `reviews ${builder?.key || record.parentId}${sizeAt(record.delivery?.headSha, record.delivery?.reviewLines)}`;
@@ -970,10 +1024,8 @@ export class CrewFacts {
                 this.core.options.tasks.graph.children(record.id),
                 this.core.options.tasks.graph.awaitsFirstmateGo(record),
                 this.core.options.tasks.graph.awaitingTag(record),
-                crewFilingStateOf(
-                  record,
-                  this.core.options.tasks.crewFilingOrigin(record.id) !== undefined,
-                  () => this.core.options.tasks.starts.stoppedByCaptain(record),
+                crewFilingStateOf(record, this.core.options.tasks.crewFilingOrigin(record.id), () =>
+                  this.core.options.tasks.starts.stoppedByCaptain(record),
                 ),
               ),
             );

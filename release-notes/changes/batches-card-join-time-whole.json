@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "batches-card-join-time-whole",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A narrow Batches card on an iPhone or iPad keeps each join time on one line",
+      "body": "On an iPhone or iPad, a narrow Batches details card no longer splits a change's join time at its colon, such as 9: on one line and 25 PM on the next. The time now wraps, if at all, only before its AM or PM.",
+      "noPicture": "Only the iPhone and iPad split the time; the desktop app already drew it whole, so a desktop picture shows nothing new.",
+      "noDocsSite": "No docs site page shows how the Batches card's columns wrap; this keeps a join time's digits together.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

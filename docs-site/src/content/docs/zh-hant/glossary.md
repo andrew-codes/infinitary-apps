@@ -211,7 +211,7 @@ description: Infinitary 賦予特定意思的詞語，每一個用一兩句話�
 
 ### 私人網站（Private sites） {#private-sites}
 
-你列出的、位於公司、家中或 VPN 網路上的網站，讓任務的瀏覽器可以打開它們。
+你列出的、位於公司、家中或 VPN 網路上的網站，讓任務的瀏覽器和卡片上的連結可以打開它們。
 大副絕不會自己新增網站：它會用卡片問你。
 請看 [船員的瀏覽器](/zh-hant/the-crews-browser/#private-sites)。
 

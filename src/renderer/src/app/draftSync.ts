@@ -5,7 +5,7 @@ import {
   emptyDraft,
 } from "@shared/cardDrafts";
 import type { CardNote } from "@shared/cardNotes";
-import { CARD_REPLY_MAX_CHARS } from "@shared/cards";
+import { CARD_REPLY_MAX_CHARS, questionAnswers } from "@shared/cards";
 import type { FrameAnswer, FrameAnswers } from "@shared/plugins/bridge";
 import type { StoredReviewModelPick } from "@shared/reviewModelPick";
 
@@ -578,7 +578,7 @@ export function withDraftAnswers(
   const known = new Set(kept.map((answer) => answer.name));
   const merged = [...kept, ...answers.filter((answer) => !known.has(answer.name))];
   if (reading) return { ...reading, answers: merged };
-  const own = merged.filter(ownAnswer).length;
+  const own = questionAnswers(merged).filter(ownAnswer).length;
   // Counts the body gives once it is born; until then the footer shows none.
   return { answered: 0, of: 0, changed: own, picked: own, answers: merged };
 }

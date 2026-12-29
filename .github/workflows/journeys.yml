@@ -110,10 +110,23 @@ on:
       perf:
         type: boolean
         default: false
+    outputs:
+      proved:
+        description: "'true' once mark-the-change-proved posted the change's journeys success; empty when it skipped or did not post"
+        value: ${{ jobs.mark-the-change-proved.outputs.posted }}
 
 permissions:
   contents: read
   actions: read
+
+# A git fetch that stops receiving data never fails on its own, so the
+# checkout's tries never start and the job ends at its time limit. git gives
+# up when its downloads average under 1000 bytes a second for 60 seconds; a
+# healthy fetch from GitHub starts its pack within a second and moves
+# megabytes a second.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 # INF-3380 (the captain's direction A): a first-attempt request on a task branch replaces the
 # branch's older request of the same selection, waiting or running; a request naming other
@@ -264,6 +277,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         # Scope Node headers to this install, never to Electron rebuilds.
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       # The chooser's steps, which the branch check's journeys-list job runs
       # too and hands on as placement.
@@ -348,6 +362,8 @@ jobs:
         with:
           working-directory: Application Support/firstmate
       - run: pnpm install --frozen-lockfile
+        env:
+          INFINITARY_PHONE_FILES: skip
       # No development signing: running on the Mac, or running every named
       # test there (mac_all), never asks for a custom signature. Every journey
       # is an isolated source test on Electron's supplied signature; the
@@ -355,6 +371,12 @@ jobs:
       # Playwright's window recorder is not part of an install; a journey
       # that records would otherwise fetch it in the middle of its test.
       - run: pnpm exec playwright install ffmpeg
+      # The browser door's journeys open the app in a plain headless Chromium
+      # beside the Electron window (docs/browser-door.md), and each edited
+      # journey runs once here.
+      - uses: ./Application Support/firstmate/.github/actions/browser-chromium
+        with:
+          working-directory: Application Support/firstmate
       # The pinned encoder a demo journey records with, from the Actions cache.
       - uses: ./Application Support/firstmate/.github/actions/demo-encoder
         with:
@@ -441,8 +463,11 @@ jobs:
     runs-on: ${{ inputs.hosted && 'ubuntu-24.04' || fromJSON(vars.LINUX_QUEUES || '{}').light_gate || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     permissions:
       statuses: write
+    outputs:
+      posted: ${{ steps.mark.outputs.posted }}
     steps:
-      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+      - id: mark
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
         env:
           JOURNEYS: ${{ inputs.placement && fromJSON(inputs.placement)['journeys'] || needs.choose-journeys.outputs.journeys }}
         with:
@@ -456,3 +481,6 @@ jobs:
               description: `Run ${context.runId} passed the ${process.env.JOURNEYS} journeys the change requests`,
               target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
             });
+            // After the post, so ci.yml's hold-for-journeys skips only for a
+            // status that is there.
+            core.setOutput('posted', 'true');

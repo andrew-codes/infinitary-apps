@@ -152,6 +152,13 @@ describe("a move to a computer whose allowance for the task's model is spent", (
     expect(await h.supervisor.moves.requestComputerMove(task.id, PRO, "firstmate")).toEqual({
       ok: false,
       text: `${task.key || task.id} "${task.title}" cannot move: ${SPENT_WORDS}`,
+      said: {
+        m: "crewmateMoveCannot",
+        a: {
+          task: `${task.key || task.id} "${task.title}"`,
+          reason: SPENT_THERE.unavailableSaid,
+        },
+      },
     });
     expect(h.tasks.get(task.id)?.shape?.computer_move).toBeUndefined();
     expect(moveIn).not.toHaveBeenCalled();

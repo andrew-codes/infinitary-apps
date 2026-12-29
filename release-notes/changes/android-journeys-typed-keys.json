@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "android-journeys-typed-keys",
+      "reason": "Internal: the Android check's emulator keyboard no longer corrects the words a journey types, and a run stops before its first journey when it still does. Only how the project is tested changes, not the app."
+    }
+  ]
+}

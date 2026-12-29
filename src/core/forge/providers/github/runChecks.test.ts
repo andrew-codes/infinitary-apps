@@ -109,6 +109,7 @@ function setup(run: () => typeof RUN) {
     async () => {
       throw new Error("unexpected archive read");
     },
+    async () => "main",
   );
   const evidence = new WorkflowEvidenceService({
     tasks,

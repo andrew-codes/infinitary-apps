@@ -8,6 +8,7 @@ import {
   type TaskFactsPart,
 } from "@shared/cards";
 import type { ChangePresentation } from "@shared/changePresentation";
+import { namedCheck, redChecks } from "@shared/checkNames";
 import { checkSnapshotState, checkSnapshotSummary } from "@shared/checkSnapshot";
 import {
   checksDuration,
@@ -24,6 +25,7 @@ import type { ProjectSettingChange } from "@shared/projectFiles";
 import { projectRunbookId } from "@shared/runbooks";
 import { BATCH_CHECK_WORDS, CHECK_WORDS, REVIEW_WORDS, RUN_WATCH_WORDS } from "@shared/vocabulary";
 import { describe, expect, it } from "vitest";
+import batch3211 from "../../../tests/fixtures/batches/batch-checks-3211.json";
 import {
   SHORT_VALIDATION_MANIFEST,
   SHORT_VALIDATION_SECTION,
@@ -41,7 +43,7 @@ import { seedProject } from "../workspace/seedProject";
 import { CardService } from "./cardService";
 import { CHECK_VERDICT_WORDS } from "./checkVerdicts";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
-import { RUN_WATCH_TICK_MS, type RunReading, RunWatcher } from "./runWatch";
+import { type RunReading, RunWatcher } from "./runWatch";
 import {
   emittedSettleFacts,
   heldLine,
@@ -51,6 +53,8 @@ import {
   settleFactsTargetOf,
 } from "./settleCardFacts";
 import { filledSections } from "./storySections";
+
+const MINUTE = 60_000;
 
 /**
  * INF-3220: a merge card's Checks state read passed while the crewmate held
@@ -162,8 +166,7 @@ describe("a merge card's requested runs (INF-3220)", () => {
 
     await watcher.poll(now);
     // Read every minute while the device jobs wait: the wait keeps its start.
-    for (now += RUN_WATCH_TICK_MS; now < iPhoneStarted; now += RUN_WATCH_TICK_MS)
-      await watcher.poll(now);
+    for (now += MINUTE; now < iPhoneStarted; now += MINUTE) await watcher.poll(now);
     expect(cells()).toEqual([
       {
         label: "phone",
@@ -176,7 +179,7 @@ describe("a merge card's requested runs (INF-3220)", () => {
     reading = phoneRun(HEAD, "in_progress");
     const started = now;
     await watcher.poll(now);
-    now += 5 * RUN_WATCH_TICK_MS;
+    now += 5 * MINUTE;
     expect(cells()).toEqual([
       {
         label: "phone",
@@ -238,7 +241,7 @@ describe("a merge card's status line (INF-3709)", () => {
           name: "phone",
           attempt: 1,
           since: readAt,
-          nextAt: now + RUN_WATCH_TICK_MS,
+          nextAt: now + MINUTE,
           reading: { head: HEAD, url: PAGE, state: "queued", since: readAt, at: now - 60_000 },
         },
       ],
@@ -713,7 +716,8 @@ describe("a merge card's review draft (INF-8759 piece 2)", () => {
 // ran there in its details.
 describe("a merge card's batch check for a change sent back before (INF-5097)", () => {
   const now = Date.parse("2026-11-19T09:00:00Z");
-  const strip = () => {
+  type QueueStatus = NonNullable<Parameters<typeof seedDelivery>[2]["queueStatus"]>;
+  const strip = (status: Partial<QueueStatus> = {}) => {
     const db = openInMemoryDatabase();
     const tasks = new TaskService({ db, strict: true, now: () => now });
     seedTask(tasks, { id: "t1", title: "Read dates with a time zone", status: "completed" });
@@ -725,7 +729,10 @@ describe("a merge card's batch check for a change sent back before (INF-5097)", 
       checks: {
         headSha: HEAD,
         absenceDeclared: false,
-        items: [{ name: "typecheck-lint-build", state: "success" as const }],
+        items: [
+          { name: "typecheck-lint-build", state: "success" as const },
+          ...(status.kind ? [{ name: BATCH_CHECK, state: "failure" as const }] : []),
+        ],
       },
       queueStatus: {
         head: HEAD,
@@ -753,6 +760,7 @@ describe("a merge card's batch check for a change sent back before (INF-5097)", 
             change: "#35",
           },
         ],
+        ...status,
       },
     });
     const facts = new SettleFacts(
@@ -769,13 +777,27 @@ describe("a merge card's batch check for a change sent back before (INF-5097)", 
     );
     // Each of the app's own words carries its fact, so a window words it in its own language.
     expect(html.replace(/ data-inf-said="[^"]*"/g, "")).toContain(
-      `<details class="inf-foot-why" data-history="batch"><summary>${BATCH_CHECK_WORDS.sentBackSummary(3)}</summary><ul>` +
+      `<details class="inf-foot-why" data-history="batch" data-inf-disclosure="batch-history"><summary>${BATCH_CHECK_WORDS.sentBackSummary(3)}</summary><ul>` +
         `<li><a href="https://github.com/acme/meter/pull/31">#31</a>: Its date test fails on the batch's version. <span>${BATCH_CHECK_WORDS.neverRan(["journeys", "browser-tests"])}</span></li>` +
         "<li>#33: Its repair still fails the leap-year &lt;date&gt; test.</li>" +
         `<li>#35: Its repair breaks the export of dates. <span>${BATCH_CHECK_WORDS.neverRanUnknown}</span></li></ul></details>`,
     );
     expect(drawn("de", html)).toContain(
       "3-mal aus seinem Bündel zurückgeschickt #31 : Its date test fails on the batch's version. Dort nie gelaufen: journeys, browser-tests.",
+    );
+  });
+
+  it("says which check of a batch of one failed first, and its whole name on rest", () => {
+    const [first = "", second = ""] = batch3211.failed;
+    const html = strip({
+      kind: "failed",
+      words: `The batch's checks failed: ${batch3211.failed.join(", ")}`,
+      checks: namedCheck(redChecks([first, second], [], first)),
+    });
+    const [, line = ""] = /data-why="batch">(.*?)<\/p>/s.exec(html) ?? [];
+    expect(line.replace(/<[^>]+>/g, "")).toBe("Code checks and build (Linux) failed first");
+    expect(html).toContain(
+      `<span class="inf-foot-rest" data-rest="batch" aria-hidden="true">${first}</span>`,
     );
   });
 });

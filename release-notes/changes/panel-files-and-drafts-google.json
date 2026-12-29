@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "panel-files-and-drafts-google",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Google content also goes from files your panels kept and from panels being changed",
+      "body": "If a panel you had made read Google or X content, a file it kept, such as a PDF from your mail, stayed past the 30 days, and Delete Google content missed it. The copy of a panel's data that your crew works on while changing the panel was missed too. Both now go with the rest, also in an old record left behind when your first mate moved to another computer. A panel that still needs a file keeps it again, and its 30 days start over.",
+      "noPicture": "Nothing on screen changes; the data goes from files on disk, and the Delete Google content row looks as it did.",
+      "docsSite": [
+        "panels"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

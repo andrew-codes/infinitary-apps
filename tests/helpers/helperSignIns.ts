@@ -193,9 +193,13 @@ export function standInProviders() {
 /**
  * GitHub's device flow and its "who is this", as the computer asks them,
  * answered here: one pending answer, then the computer's own sign-in. The
- * test may make GitHub refuse it, as GitHub does once it no longer accepts one.
+ * test may make GitHub refuse it, as GitHub does once it no longer accepts one,
+ * and approve the next code as another account, whose number GitHub then names.
  */
 export function standInGitHub(options: { hold?: boolean } = {}) {
+  // Every sign-in is the one account's until a test approves another's.
+  const accounts = new Map<string, { login: string; id: number }>();
+  let signsIn = GITHUB_SIGN_IN;
   let hold = options.hold === true;
   const asked: { url: string; auth?: string }[] = [];
   let pending = 1;
@@ -220,14 +224,22 @@ export function standInGitHub(options: { hold?: boolean } = {}) {
     if (url === "https://github.com/login/oauth/access_token")
       return hold || pending-- > 0
         ? json(200, { error: "authorization_pending" })
-        : json(200, { access_token: GITHUB_SIGN_IN, token_type: "bearer", scope: "repo,workflow" });
-    if (url === "https://api.github.com/user")
-      return refuse ? json(401, { message: "Bad credentials" }) : json(200, { login: "octo-mini" });
+        : json(200, { access_token: signsIn, token_type: "bearer", scope: "repo,workflow" });
+    if (url === "https://api.github.com/user") {
+      const account = accounts.get(auth?.replace(/^Bearer /, "") ?? "");
+      return refuse
+        ? json(401, { message: "Bad credentials" })
+        : json(200, account ?? { login: "octo-mini" });
+    }
     return json(404, {});
   });
   return {
     asked,
-    approve: () => {
+    approve: (as?: { token: string; login: string; id: number }) => {
+      if (as) {
+        accounts.set(as.token, { login: as.login, id: as.id });
+        signsIn = as.token;
+      }
       hold = false;
       pending = 0;
     },
@@ -525,127 +537,139 @@ export async function joined(
   if (options.claudeLogin === "live") signIn(claudeDir);
   let held: Promise<HeldSignIns> | undefined;
   const logs: string[] = [];
-  const started = startHelper({
-    dataDir,
-    say: () => {},
-    retryMs: [20],
-    ...(options.dial ? { dial: options.dial } : {}),
-    log: (line) => logs.push(line),
-    ...(options.gitHelper ? { gitHelper: options.gitHelper } : {}),
-    ...(keychain ? { keychain } : {}),
-    ...(options.standbyLock ? { standbyLock: options.standbyLock } : {}),
-    signIns: (start) => {
-      held = startSignIns({
-        ...start,
-        codex: options.codex
-          ? {
-              check: async () => ({
-                state: "ready",
-                executable: "/usr/local/bin/codex",
-                version: "0.155.1",
-              }),
-              start: options.codex.start,
+  let conversationLoads = 0;
+  const begin = () => {
+    const started = startHelper({
+      dataDir,
+      say: () => {},
+      retryMs: [20],
+      ...(options.dial ? { dial: options.dial } : {}),
+      log: (line) => logs.push(line),
+      ...(options.gitHelper ? { gitHelper: options.gitHelper } : {}),
+      conversations: async (start) => {
+        conversationLoads += 1;
+        return (await import("../../src/core/helper/conversations")).startConversations(start);
+      },
+      ...(keychain ? { keychain } : {}),
+      ...(options.standbyLock ? { standbyLock: options.standbyLock } : {}),
+      signIns: (start) => {
+        held = startSignIns({
+          ...start,
+          codex: options.codex
+            ? {
+                check: async () => ({
+                  state: "ready",
+                  executable: "/usr/local/bin/codex",
+                  version: "0.155.1",
+                }),
+                start: options.codex.start,
+              }
+            : { check: async () => ({ state: "missing" }) },
+          tell: (channel, args) => {
+            if (channel === "inf:work:sign-in") {
+              const [request] = parseInvokeRequest(channel, args);
+              options.onStep?.(request.signInId, request.step);
             }
-          : { check: async () => ({ state: "missing" }) },
-        tell: (channel, args) => {
-          if (channel === "inf:work:sign-in") {
-            const [request] = parseInvokeRequest(channel, args);
-            options.onStep?.(request.signInId, request.step);
-          }
-          return start.tell(channel, args);
-        },
-        forges: (forgeOptions) =>
-          startComputerForges({
-            ...forgeOptions,
-            cli: options.githubCli ?? {
-              find: () => undefined,
-              token: async () => ({ problem: "missing", reason: "GitHub CLI is not installed" }),
-            },
-          }),
-        accounts: async (accountsOptions) => {
-          const accounts = await startComputerAccounts({
-            ...accountsOptions,
-            http: allowance.http,
-            clock: options.clock ?? false,
-            claudeList: {
-              read: async () => {
-                claude.listReads += 1;
-                // The client's own words when its list does not come back.
-                if (options.claudeModels === "no answer")
-                  throw new Error("Claude did not list its models in time.");
-                return options.claudeModels ?? CLAUDE_CLIENT_ROWS;
+            return start.tell(channel, args);
+          },
+          forges: (forgeOptions) =>
+            startComputerForges({
+              ...forgeOptions,
+              cli: options.githubCli ?? {
+                find: () => undefined,
+                token: async () => ({ problem: "missing", reason: "GitHub CLI is not installed" }),
               },
-              clientVersion: async () => CLAUDE_HAIKU_CATALOG_VERSION,
-            },
-            claude: {
-              available: () => true,
-              configDir: () => claudeDir,
-              run: async (args, folder, run) => {
-                if (args[0] === "auth" && args[1] === "login") {
-                  // What Claude Code 2.1.288 prints with no terminal, then the code it waits for.
-                  claude.browser.push(run?.env?.BROWSER);
-                  run?.onStdout?.(
-                    "Opening browser to sign in…\nIf the browser didn't open, visit: ",
-                  );
-                  run?.onStdout?.(`${CLAUDE_CODE_PAGE}\nPaste code here if prompted > `);
-                  const code = await run?.paste;
-                  claude.pasted.push(code);
-                  if (code !== CLAUDE_CODE)
-                    return {
-                      code: 1,
-                      stdout: "",
-                      stderr: "Login failed: Invalid authorization code",
-                    };
-                  signIn(folder);
-                  return { code: 0, stdout: "Login successful.", stderr: "" };
-                }
-                if (args[0] === "auth" && args[1] === "logout") {
-                  claude.logouts.push(folder);
-                  claude.signedIn.delete(folder);
-                  options.savedPasswords?.remove(folder);
-                  return { code: 0, stdout: "", stderr: "" };
-                }
-                const loggedIn = claude.signedIn.has(folder);
-                return {
-                  code: loggedIn ? 0 : 1,
-                  stdout: JSON.stringify({ loggedIn }),
-                  stderr: "",
-                };
+            }),
+          accounts: async (accountsOptions) => {
+            const accounts = await startComputerAccounts({
+              ...accountsOptions,
+              http: allowance.http,
+              clock: options.clock ?? false,
+              claudeList: {
+                read: async () => {
+                  claude.listReads += 1;
+                  // The client's own words when its list does not come back.
+                  if (options.claudeModels === "no answer")
+                    throw new Error("Claude did not list its models in time.");
+                  return options.claudeModels ?? CLAUDE_CLIENT_ROWS;
+                },
+                clientVersion: async () => CLAUDE_HAIKU_CATALOG_VERSION,
               },
-              ...(keychain
-                ? {}
-                : {
-                    readStore: async (folder: string) =>
-                      claude.signedIn.has(folder)
-                        ? {
-                            state: "present",
-                            auth: { accessToken: "standin-token" },
-                            // One Claude account per folder, as the stamp reads it.
-                            identity: { accountUuid: `standin-account-${folder}` },
-                          }
-                        : { state: "absent" },
-                  }),
-            },
-          });
-          const readAllowance = accounts.readAllowance;
-          return {
-            ...accounts,
-            readAllowance: async (reason) => {
-              const result = await readAllowance(reason);
-              claude.allowanceReads.push(reason);
-              return result;
-            },
-          };
-        },
-      });
-      return held;
-    },
-  });
-  if (!started.ok) throw new Error(started.reason);
-  runs.push(started.run);
-  // The helper's own connection, not the one joining dialed once to hear the home's name.
-  await expect.poll(() => started.run.state().contact).toBe("in-reach");
-  await expect.poll(() => work.inReach(deviceId)).toBe(true);
+              claude: {
+                available: () => true,
+                configDir: () => claudeDir,
+                run: async (args, folder, run) => {
+                  if (args[0] === "auth" && args[1] === "login") {
+                    // What Claude Code 2.1.288 prints with no terminal, then the code it waits for.
+                    claude.browser.push(run?.env?.BROWSER);
+                    run?.onStdout?.(
+                      "Opening browser to sign in…\nIf the browser didn't open, visit: ",
+                    );
+                    run?.onStdout?.(`${CLAUDE_CODE_PAGE}\nPaste code here if prompted > `);
+                    const code = await run?.paste;
+                    claude.pasted.push(code);
+                    if (code !== CLAUDE_CODE)
+                      return {
+                        code: 1,
+                        stdout: "",
+                        stderr: "Login failed: Invalid authorization code",
+                      };
+                    signIn(folder);
+                    return { code: 0, stdout: "Login successful.", stderr: "" };
+                  }
+                  if (args[0] === "auth" && args[1] === "logout") {
+                    claude.logouts.push(folder);
+                    claude.signedIn.delete(folder);
+                    options.savedPasswords?.remove(folder);
+                    return { code: 0, stdout: "", stderr: "" };
+                  }
+                  const loggedIn = claude.signedIn.has(folder);
+                  return {
+                    code: loggedIn ? 0 : 1,
+                    stdout: JSON.stringify({ loggedIn }),
+                    stderr: "",
+                  };
+                },
+                ...(keychain
+                  ? {}
+                  : {
+                      readStore: async (folder: string) =>
+                        claude.signedIn.has(folder)
+                          ? {
+                              state: "present",
+                              auth: { accessToken: "standin-token" },
+                              // One Claude account per folder, as the stamp reads it.
+                              identity: { accountUuid: `standin-account-${folder}` },
+                            }
+                          : { state: "absent" },
+                    }),
+              },
+            });
+            const readAllowance = accounts.readAllowance;
+            return {
+              ...accounts,
+              readAllowance: async (reason) => {
+                const result = await readAllowance(reason);
+                claude.allowanceReads.push(reason);
+                return result;
+              },
+            };
+          },
+        });
+        return held;
+      },
+    });
+    if (!started.ok) throw new Error(started.reason);
+    runs.push(started.run);
+    return started.run;
+  };
+  let run = begin();
+  const reached = async () => {
+    // The helper's own connection, not the one joining dialed once to hear the home's name.
+    await expect.poll(() => run.state().contact).toBe("in-reach");
+    await expect.poll(() => work.inReach(deviceId)).toBe(true);
+  };
+  await reached();
 
   const steps = (signInId: string): SignInStep[] =>
     pushes.filter((event) => event.signInId === signInId).map((event) => event.step);
@@ -704,8 +728,17 @@ export async function joined(
       if (!held) throw new Error("The computer's sign-ins never loaded.");
       return held;
     },
-    state: started.run.state,
-    stop: () => started.run.stop(),
+    state: () => run.state(),
+    stop: () => run.stop(),
+    /** How many times the computer loaded its conversations' code. */
+    conversationLoads: () => conversationLoads,
+    /** The computer's Infinitary quits and starts again on the same folder. */
+    restartComputer: async () => {
+      await run.stop();
+      await expect.poll(() => work.inReach(deviceId)).toBe(false);
+      run = begin();
+      await reached();
+    },
   };
 }
 

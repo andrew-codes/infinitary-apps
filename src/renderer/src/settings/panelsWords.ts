@@ -24,12 +24,12 @@ export const PANELS_WORDS = {
   },
   /** A row's Show switch, naming its panel. */
   show: (title: string) => m.settingsPanelsShow({ title }),
-  /** A row's button that opens its projects picker. */
+  /** A row's menu, naming its panel. */
+  actions: (title: string) => m.settingsPanelsRowActions({ title }),
+  /** The menu item that opens a row's projects picker. */
   get projects() {
     return m.settingsPanelsProjects();
   },
-  /** That button's name, naming its panel. */
-  projectsOf: (title: string) => m.settingsPanelsProjectsOf({ title }),
   /** The picker's question, naming the panel. */
   projectsLegend: (title: string) => m.settingsPanelsProjectsLegend({ title }),
   /** The key legend under the rails, one piece after each key pair. */
@@ -51,6 +51,9 @@ export const PANELS_WORDS = {
     },
     get projects() {
       return m.settingsPanelsKeysProjects();
+    },
+    get share() {
+      return m.settingsPanelsKeysShare();
     },
   },
 } as const;

@@ -113,6 +113,28 @@ const leaderRows = (pid: number) =>
 `) ?? [];
 
 describe("a computer's declared runs at the home", () => {
+  // INF-18976's goal: a contained task's container counts in the line for as long as it is open.
+  it("reads a task's open container on another computer as no running command", async () => {
+    const f = fixture();
+    const [run] = snapshot.runs;
+    if (!run) throw new Error("The recorded run is missing");
+    const seen = (runs: LoadSnapshot["runs"]) => {
+      f.ask.mockResolvedValueOnce({ runs });
+      return f.reader.refresh("mini").then(() => ({
+        busy: f.reader.hasTask("first", "mini"),
+        listed: f.reader.readProjection(() => f.reader.hasTask("first", "mini")),
+        job: f.reader.oldestLineJob("first", { id: "mini", label: "Mac mini" }, 0) !== undefined,
+      }));
+    };
+    const container = { ...run, ageMs: 60_000, container: true as const };
+    const none = { busy: false, listed: false, job: false };
+    const some = { busy: true, listed: true, job: true };
+    expect(await seen([container])).toEqual(none);
+    expect(await seen([{ ...container, state: "waiting" }])).toEqual(some);
+    const command = { ...run, id: "0d9c1b52-41a7-4c54-9f0b-7f7a4b1b6c1e", ageMs: 1_000 };
+    expect(await seen([container, command])).toEqual(some);
+  });
+
   // INF-2186: crewStatus's job check rebuilt the local declared-run queue per row.
   it("shares declared-run facts across one roster read without carrying freshness across reads", async () => {
     const f = fixture();
@@ -400,6 +422,8 @@ describe("a computer's line ranked by the home's priorities", () => {
     let work = start();
     // The home's record: each task's priority, every task placed on the computer "mini".
     const priorities = new Map<string, number>();
+    // Its tasks that owe an approved change's rebuild.
+    const rebuilds = new Set<string>();
     const ask = vi.fn(async (_device: string, _channel: string, args: unknown) =>
       work.answer(args),
     );
@@ -410,6 +434,7 @@ describe("a computer's line ranked by the home's priorities", () => {
       moving: () => [],
       priority: (taskId) => priorities.get(taskId),
       priorities: () => Object.fromEntries([...priorities].filter(([, level]) => level !== 2)),
+      rebuilds: () => [...rebuilds],
       work: {
         ask,
         inReach: () => true,
@@ -423,14 +448,16 @@ describe("a computer's line ranked by the home's priorities", () => {
       work.line.forTask(taskId).claim({ pid, demand: { cpu, memoryBytes: gib } });
     const order = () =>
       work.line.snapshot().runs.map((run) => [run.taskId, run.state, run.ahead, run.priority]);
-    const restart = () => {
+    const restart = async () => {
       work.line.dispose();
+      await work.line.written();
       work = start();
     };
     return {
       home,
       ask,
       priorities,
+      rebuilds,
       reconsider,
       claim,
       order,
@@ -467,7 +494,7 @@ describe("a computer's line ranked by the home's priorities", () => {
 
     // The record raises B to urgent too: the order goes again, and B, which joined first, leads.
     f.priorities.set("B", 0);
-    f.home.prioritiesChanged(["B"]);
+    f.home.levelsChanged(["B"]);
     await vi.waitFor(() => expect(f.ask).toHaveBeenCalledTimes(2));
     expect(f.ask.mock.calls[1]?.[2]).toEqual([
       { overrides: [], moving: [], priorities: { B: 0, C: 0 } },
@@ -480,7 +507,7 @@ describe("a computer's line ranked by the home's priorities", () => {
       ]),
     );
     // A change that leaves every placed task's priority as sent sends nothing.
-    f.home.prioritiesChanged(["elsewhere"]);
+    f.home.levelsChanged(["elsewhere"]);
     expect(f.ask).toHaveBeenCalledTimes(2);
 
     // An older home's order names no priorities: the line goes back to the order runs joined.
@@ -490,6 +517,49 @@ describe("a computer's line ranked by the home's priorities", () => {
       ["B", "waiting", 0, undefined],
       ["C", "waiting", 1, undefined],
     ]);
+  });
+
+  // INF-19640's approved plan: "The same rank holds on the first mate's computer and on every
+  // computer that runs work, through the home's load order, and after a restart."
+  it("sends the tasks there that owe an approved change's rebuild, whose runs start before high ones, also after a restart", async () => {
+    const f = computer();
+    f.priorities.set("high", 1);
+    f.priorities.set("rebuild", 3);
+    f.rebuilds.add("rebuild");
+    await f.home.refresh("mini");
+    expect(f.ask.mock.calls.map(([, , args]) => args)).toEqual([
+      [{ overrides: [], moving: [], priorities: { high: 1, rebuild: 3 }, rebuilds: ["rebuild"] }],
+    ]);
+    // A takes 4 of 7.6 processors; the high run and then the rebuild wait for 6 each.
+    expect((await f.claim("A", 4302, 4)).state).toBe("running");
+    await f.claim("high", 4403, 6);
+    await f.claim("rebuild", 4503, 6);
+    const rebuildFirst = [
+      ["A", "running", 0, undefined],
+      ["high", "waiting", 1, 1],
+      ["rebuild", "waiting", 0, 3],
+    ];
+    const byPriority = [
+      ["A", "running", 0, undefined],
+      ["high", "waiting", 0, 1],
+      ["rebuild", "waiting", 1, 3],
+    ];
+    expect(f.order()).toEqual(rebuildFirst);
+
+    await f.restart();
+    await f.home.refresh("mini");
+    expect(f.order()).toEqual(rebuildFirst);
+
+    // An older home's order names no rebuilds.
+    f.answer([{ overrides: [], moving: [], priorities: { high: 1, rebuild: 3 } }]);
+    expect(f.order()).toEqual(byPriority);
+    await f.home.refresh("mini");
+    expect(f.order()).toEqual(rebuildFirst);
+
+    // The repair is declared: the order goes again at once and the run ranks by its priority.
+    f.rebuilds.delete("rebuild");
+    f.home.levelsChanged(["rebuild"]);
+    await vi.waitFor(() => expect(f.order()).toEqual(byPriority));
   });
 
   it("ranks a low task's first run there when it asks, so it never passes a normal first in line", async () => {
@@ -527,7 +597,7 @@ describe("a computer's line ranked by the home's priorities", () => {
     ]);
 
     // The computer restarts; until the home's next order every run there reads as normal.
-    f.restart();
+    await f.restart();
     await f.home.refresh("mini");
     // V, urgent too, would fit beside A, but U's window ended with the restart: V waits behind it.
     expect(await f.claim("V", 4603, 1.5)).toMatchObject({
@@ -545,14 +615,14 @@ describe("a computer's line ranked by the home's priorities", () => {
 
   it("reconsiders this computer's own line when a task in it changes priority, and only then", async () => {
     const f = computer();
-    f.home.prioritiesChanged(["elsewhere"]);
+    f.home.levelsChanged(["elsewhere"]);
     expect(f.reconsider).not.toHaveBeenCalled();
-    f.home.prioritiesChanged(["here"]);
+    f.home.levelsChanged(["here"]);
     expect(f.reconsider).not.toHaveBeenCalled();
     f.priorities.set("here", 1);
-    f.home.prioritiesChanged(["here"]);
+    f.home.levelsChanged(["here"]);
     expect(f.reconsider).toHaveBeenCalledTimes(1);
-    f.home.prioritiesChanged(["here"]);
+    f.home.levelsChanged(["here"]);
     expect(f.reconsider).toHaveBeenCalledTimes(1);
   });
 
@@ -565,7 +635,7 @@ describe("a computer's line ranked by the home's priorities", () => {
 
     // The computer restarts. A ends before the home's order arrives, so N1, first before
     // the restart, starts, and N2 becomes first in line with a window of its own.
-    f.restart();
+    await f.restart();
     f.end(4302);
     expect(f.order()).toEqual([
       ["N1", "running", 0, undefined],

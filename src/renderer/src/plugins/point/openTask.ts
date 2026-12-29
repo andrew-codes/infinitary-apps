@@ -54,7 +54,7 @@ function showableRequiredAction(detail: Pick<TaskView, "status" | "requiredActio
 
 /**
  * Tasks rows and board tiles restore put-aside cards, then show the waiting
- * decision, a deferred required action, a plan card away for its critique,
+ * decision, a deferred required action, a card away for its critique or advice,
  * the newest showable card, or the record.
  * Use the task already presented to the row; bringing a held card forward
  * does not wait for a task lookup. Task links have their own record-only rule.
@@ -88,7 +88,7 @@ export async function openTask(value: OpenTaskValue, since = pressesSoFar()): Pr
       waitingCardId = presentTask(detail, useShellStore.getState().cards).waitingCardId;
     }
   }
-  // A plan card away for its critique comes forward early from its task's row
+  // A card away for its critique or advice comes forward early from its task's row
   // (docs/delivery-rigor.md, "Critiquing a plan").
   if (!waitingCardId && detail.awayCardId) {
     const away = detail.awayCardId;

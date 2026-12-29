@@ -148,6 +148,12 @@ export const changeReceiptSchema = z.object({
    * acquire this bit once when the record upgrades.
    */
   approved: z.boolean().optional(),
+  /**
+   * The repository's Show a note when work merges on its own was off as this
+   * merge was recorded (docs/card-authoring.md, "Merge notes turned off"):
+   * later turns of the switch never change it.
+   */
+  quiet: z.literal(true).optional(),
   at: z.number().nullable(),
 });
 export type ChangeReceipt = z.infer<typeof changeReceiptSchema>;

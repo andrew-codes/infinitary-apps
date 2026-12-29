@@ -317,6 +317,14 @@ export function mergedDirection(record: TaskRecord, head: string | undefined, ca
   return source?.head === head && (!cardId || source.cardId === cardId) ? source : undefined;
 }
 
+/** Whether neither a merge's receipt nor the close that merged names the captain: what "on its own" says. */
+export function mergedWithoutClick(
+  receipt: { by?: "captain" | undefined },
+  close: { actor?: string } | undefined,
+): boolean {
+  return receipt.by !== "captain" && close?.actor !== "captain";
+}
+
 /**
  * A story note's merge line once its change's receipt says merged
  * (INF-2678): when, who, its pull request, that the task continues while it
@@ -328,6 +336,7 @@ export function receiptMergedLine(
   close: { actor?: string; sentence?: string } | undefined,
   cardId: string,
 ): string {
+  const onItsOwn = mergedWithoutClick(receipt, close);
   const delivery = record.delivery;
   const label =
     delivery?.prNumber !== undefined
@@ -335,10 +344,8 @@ export function receiptMergedLine(
       : delivery?.changeLabel;
   return mergedLine({
     at: receipt.at,
-    ...(receipt.by !== "captain" && close?.actor !== "captain"
-      ? mergedSource(record, receipt.head, cardId)
-      : {}),
-    onItsOwn: receipt.by !== "captain" && close?.actor !== "captain",
+    ...(onItsOwn ? mergedSource(record, receipt.head, cardId) : {}),
+    onItsOwn,
     ...(label ? { change: { label, ...(delivery?.prUrl ? { url: delivery.prUrl } : {}) } } : {}),
     ...(close?.sentence ? { sentence: close.sentence } : {}),
     ...(close ? {} : { continues: true }),

@@ -75,7 +75,8 @@
 [data-panels-group] {
   border: 1px solid var(--line-1);
 }
-[data-panels-row] + [data-panels-row] {
+[data-panels-row] + [data-panels-row],
+[data-panels-share] + [data-panels-row] {
   border-top: 1px solid var(--line-1);
 }
 /* An open projects picker's accent edge is a bar that stops where the group's
@@ -100,6 +101,23 @@
   background: var(--bg-1);
   border: 1px solid var(--line-1);
   border-radius: var(--radius-m);
+}
+
+/* A row's title that opens its item's page (settingRows.tsx's onTitle). */
+.fm-setting-title {
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.fm-setting-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* The row a card, show-settings or a panel landed on (settingsLanding.ts):

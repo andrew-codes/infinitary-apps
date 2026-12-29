@@ -4,7 +4,7 @@ A drawing of a project's screens is the one exception: it takes that project's o
 Each part of an explanation gets its own figure, never one crowded drawing, and a figure carries its own names and numbers, the deciding one at display size, with one sentence beside it.
 
 A figure is inline SVG, written by hand.
-There is no helper to call: a card body loads nothing but the host's own copies of what it names - its pictures, and a preview's project fonts - and every mark below is ordinary SVG that any body - scripted or not - can carry.
+There is no helper to call: a card body loads nothing but the host's own copies of what it names - its pictures, its data files, its code libraries and binary files, and a preview's project fonts (`docs/card-authoring.md`) - and every mark below is ordinary SVG that any body - scripted or not - can carry.
 
 ## Scaling
 

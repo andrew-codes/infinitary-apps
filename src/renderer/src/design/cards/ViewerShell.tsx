@@ -1,8 +1,8 @@
-import { MAC_WINDOW_BUTTONS_CLEARANCE, TOP_BAR_HEIGHT } from "@shared/macWindowButtons";
+import { TOP_BAR_HEIGHT } from "@shared/macWindowButtons";
 import type React from "react";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { thisDesktop, WINDOW_CONTROLS_CLEARANCE } from "../core/desktop";
+import { topLinePadding } from "../core/desktop";
 import { fixedKeys } from "../core/fixedKeys";
 import { IconButton } from "../core/IconButton";
 
@@ -52,6 +52,24 @@ export function tabRing(event: KeyboardEvent, dialog: HTMLElement | null): boole
     return false;
   }
   return true;
+}
+
+/**
+ * A full-window viewer's keys, heard at the window's capture phase so they never reach what is under
+ * it, until the viewer starts leaving. The one listener stays put while the viewer is open and calls
+ * the newest `onKey`: a listener swapped while a key is being dispatched, as an earlier window
+ * listener's state change can make React do, never hears that key, and an Esc would go on to close
+ * what is under the viewer.
+ */
+export function useViewerKeys(leaving: boolean, onKey: (event: KeyboardEvent) => void): void {
+  const latest = useRef(onKey);
+  latest.current = onKey;
+  useEffect(() => {
+    if (leaving) return;
+    const hear = (event: KeyboardEvent) => latest.current(event);
+    window.addEventListener("keydown", hear, true);
+    return () => window.removeEventListener("keydown", hear, true);
+  }, [leaving]);
 }
 
 /**
@@ -172,10 +190,7 @@ export function ViewerShell({
             gap: "var(--space-3)",
             // Clear of the window controls, as the top bar is: the Mac's at
             // the left, or the app's own at the right.
-            padding:
-              thisDesktop().windowControls === "app"
-                ? `0 ${WINDOW_CONTROLS_CLEARANCE}px 0 var(--space-4)`
-                : `0 var(--space-4) 0 ${MAC_WINDOW_BUTTONS_CLEARANCE}px`,
+            padding: topLinePadding("var(--space-4)"),
             WebkitAppRegion: "drag",
           } as React.CSSProperties
         }

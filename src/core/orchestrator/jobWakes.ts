@@ -2,21 +2,25 @@ import { liveGates } from "../tasks/taskHolds";
 /**
  * A background job's wakes: one running past its bound, its exit, a turn
  * that ended while it ran, a timed wait that came due, and a heavy run that
- * stayed quiet while others waited or outgrew its ask.
+ * stayed quiet while others waited, outgrew its ask or filled the graphics chip.
  *
  * The wake envelope, `renderWake` and `WAKE_WORDS`, the map of every
  * kind's words, are in `wakes.ts`.
  */
 
 import { CAPTURE_DEVICES } from "@shared/captureDevices";
+import { englishOf } from "@shared/i18n/said";
 import { LOAD_COMMAND, type LoadRun } from "@shared/load";
+import { isMacosQuestion, MACOS_QUESTIONS } from "@shared/macosQuestions";
 import { formatDurationShort } from "@shared/quotaSignals";
 import { JOB_ID } from "../jobs/jobManager";
 import { capWithOverflow } from "../overflow";
 import type { CaptureStopFacts } from "../placed/captureStopNotices";
 import type { CrewMemoryFacts } from "../placed/crewMemoryNotices";
+import type { GraphicsRunFacts } from "../placed/graphicsRunNotice";
 import { ASK_TIMES, overMemoryBytes } from "../placed/overAsk";
 import type { OverAskFacts } from "../placed/overAskNotice";
+import type { QuestionEndedFacts } from "../placed/privacyWaitNotices";
 import type { QuietRunFacts } from "../placed/quietRun";
 import type { TaskGate, TaskRecord } from "../storage/taskRecords";
 import type { KindWords, TypedWake, WakeFacts, WakeLane, WakeTask } from "./wakes";
@@ -33,11 +37,17 @@ export type JobFacts =
    */
   | OverAskFacts
   /**
+   * The crewmate's running heavy run filled the graphics chip of a computer
+   * someone uses (INF-17878); nothing stopped it.
+   */
+  | GraphicsRunFacts
+  /**
    * The kernel held the crewmate's programs at the crew's memory ceiling, or
    * stopped one of them, on a Linux computer (#480); the app stopped nothing.
    */
   | CrewMemoryFacts
   | CaptureStopFacts
+  | QuestionEndedFacts
   | {
       /** A background job ran past its bound and no longer counts as the task moving. */
       kind: "job-bound";
@@ -112,8 +122,18 @@ export type JobFacts =
       tail?: string;
       /** It never exited: its computer's run, or its Claude client, ended first (`JobExit.interrupted`). */
       interrupted?: "quit" | "crash" | "client";
+      /** With `quit`: a stop signal nobody asked for ended Infinitary (`JobExit.unasked`). */
+      unasked?: true;
       /** Its owner stopped it by its id (`JobExit.stopped`). */
       stopped?: "owner";
+      /** The file its output is in, on the computer that ran it (`JobExit.output`). */
+      output?: { path: string; transcript?: true };
+      /** How a Claude client's task that ran to its end came out (`JobExit.outcome`). */
+      outcome?: "completed" | "failed" | "stopped";
+      /** Nobody saw how it ended (`JobExit.unseen`). */
+      unseen?: true;
+      /** Infinitary's pause for an update stopped it (`JobExit.paused`). */
+      paused?: true;
     };
 
 export type RunningJob = { jobId: string; command: string; startedAt: number };
@@ -381,16 +401,52 @@ export function jobBoundWake(task: WakeTask, job: BoundJob, now: number): TypedW
  */
 function renderJobExit(facts: Extract<WakeFacts, { kind: "job-exit" }>): string {
   const job = `${facts.to === "firstmate" ? "[fm-op]" : "[job]"} background job ${facts.jobId}`;
+  const ran = formatJobDuration(facts.durationMs);
+  const strayStop = facts.interrupted === "quit" && facts.unasked;
+  // i18n-exempt: a wake served to the owner's model, never shown to a person
+  const checkFirst = `This command may have sent that signal, as one that stops every process on a port does: check that it stops only its own processes before you run it again${leftWords(facts) ? `; ${leftWords(facts)}` : "."}`;
+  if (facts.unseen && strayStop)
+    // i18n-exempt: a wake served to the crewmate's model, never shown to a person
+    return `${job} did not report an end: "${facts.command}" had run for ${ran} when a stop signal nobody asked for ended Infinitary on this computer, and nobody saw how it ended. It may have finished. No exit will come. ${checkFirst}`;
+  if (facts.unseen && facts.interrupted !== "crash")
+    // i18n-exempt: a wake served to the crewmate's model, never shown to a person
+    return `${job} did not report an end: "${facts.command}" had run for ${ran} when ${facts.interrupted === "quit" ? "Infinitary stopped on the computer running it" : "the Claude Code process it ran in ended"}, and nobody saw how it ended. It may have finished. No exit will come; ${leftWords(facts) || "check what it left before you run it again."}`;
+  if (strayStop)
+    // i18n-exempt: a wake served to the owner's model, never shown to a person
+    return `${job} did not finish: "${facts.command}" was stopped after ${ran}, when a stop signal nobody asked for ended Infinitary on this computer. No exit will come. ${checkFirst}`;
   if (facts.interrupted === "quit")
-    return `${job} did not finish: "${facts.command}" was stopped after ${formatJobDuration(facts.durationMs)}, when Infinitary stopped on the computer running it. No exit will come; run it again if you still need its result.`;
+    // i18n-exempt: a wake served to the crewmate's model, never shown to a person
+    return `${job} did not finish: "${facts.command}" was stopped after ${ran}, when Infinitary stopped on the computer running it. No exit will come; ${leftWords(facts) || "run it again if you still need its result."}`;
   if (facts.interrupted === "crash")
     return `${job} did not finish there: "${facts.command}" was still running when Infinitary ended unexpectedly on the computer running it, and it may have kept running, even to the end. No exit will come; check what it left before you run it again.`;
   if (facts.interrupted === "client")
-    return `${job} did not finish: "${facts.command}" was stopped after ${formatJobDuration(facts.durationMs)}, when the Claude Code process it ran in ended. No exit will come; run it again if you still need its result.`;
+    // i18n-exempt: a wake served to the crewmate's model, never shown to a person
+    return `${job} did not finish: "${facts.command}" was stopped after ${ran}, when ${facts.paused ? "Infinitary paused this task for an update" : "the Claude Code process it ran in ended"}. No exit will come; ${leftWords(facts) || "run it again if you still need its result."}`;
   if (facts.stopped === "owner")
     // i18n-exempt: a wake served to the crewmate's model, never shown to a person
     return `${job} stopped: you stopped "${facts.command}" after ${formatJobDuration(facts.durationMs)}, and it exited ${facts.exitCode ?? "by signal"}${facts.tail !== undefined ? `. Output tail:\n${facts.tail}` : " with no output"}`;
+  if (facts.outcome === "stopped")
+    // i18n-exempt: a wake served to the crewmate's model, never shown to a person
+    return `${job} was stopped earlier: "${facts.command}" had run for ${ran} when it was stopped, perhaps by you. Run it again only if you still need it.${facts.output ? ` ${outputWords(facts.output)}.` : ""}`;
+  if (facts.outcome)
+    // i18n-exempt: a wake served to the crewmate's model, never shown to a person
+    return `${job} ${facts.outcome === "completed" ? "finished" : "failed"}: "${facts.command}" ended after ${ran}.${facts.outcome === "completed" ? " If its result has not reached you yet, use it from here rather than running it again." : ""}${facts.output ? ` ${outputWords(facts.output)}.` : ""}${facts.tail !== undefined ? ` Its result:\n${facts.tail}` : ""}`;
   return `${job} finished: "${facts.command}" exited ${facts.exitCode ?? "by signal"} after ${formatJobDuration(facts.durationMs)}${facts.tail !== undefined ? `. Output tail:\n${facts.tail}` : " with no output"}`;
+}
+
+/** Where a job's output is, a subagent's being its transcript. */
+function outputWords(output: { path: string; transcript?: true }): string {
+  // i18n-exempt: a wake served to the crewmate's model, never shown to a person
+  return output.transcript
+    ? `The subagent's transcript is ${output.path}, on the computer that ran it: a long file, so read its end or search it`
+    : `Its output is in ${output.path}, on the computer that ran it`;
+}
+
+/** What a job cut off left behind, to read before its work is done again; empty when nothing is known of it. */
+function leftWords(facts: Extract<WakeFacts, { kind: "job-exit" }>): string {
+  if (!facts.output && facts.tail === undefined) return "";
+  // i18n-exempt: a wake served to the crewmate's model, never shown to a person
+  return `use what it had already done, and run again only what is still missing.${facts.output ? ` ${outputWords(facts.output)}.` : ""}${facts.tail !== undefined ? ` Its output until then ended:\n${facts.tail}` : ""}`;
 }
 
 /** A job's run time in the words its exit wake has always used. */
@@ -421,8 +477,10 @@ export const JOB_WORDS: KindWords<JobFacts> = {
   "job-exit": (facts) => renderJobExit(facts),
   "heavy-run-quiet": (facts) => renderQuietRun(facts),
   "heavy-run-over-ask": (facts) => renderOverAsk(facts),
+  "heavy-run-graphics": (facts) => renderGraphicsRun(facts),
   "crew-memory": (facts) => renderCrewMemory(facts),
   "capture-stopped": (facts) => renderCaptureStop(facts),
+  "question-ended": (facts) => renderQuestionEnded(facts),
 };
 
 /** A check-back's steer under a captain gate: what still waits on them, and that this time asks them nothing. */
@@ -470,6 +528,21 @@ function renderCaptureStop(facts: CaptureStopFacts): string {
   return `The app stopped ${which} on ${facts.label} because it opened the ${words} or asked macOS for it. A person allowed the app itself to use the ${words}, never a task's program, and macOS cannot tell the two apart. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the app stops it each time. Use a recorded file instead, or in Chromium its made-up ${words} (\`--use-fake-device-for-media-stream\`), which the app lets go on, and if the work truly needs the ${words}, say so in your report. Say what was stopped in your next report.`;
 }
 
+/** A program the app ended because macOS asked about it on a Mac where nobody answered. */
+function renderQuestionEnded({ label, question, program }: QuestionEndedFacts): string {
+  const place = isMacosQuestion(question)
+    ? englishOf({ m: MACOS_QUESTIONS[question].place })
+    : undefined;
+  // i18n-exempt: a wake served to the crewmate, never shown to a person
+  const which = program ? `your program \`${program}\`` : "one of your programs";
+  // i18n-exempt: a wake served to the crewmate, never shown to a person
+  const asked = place ? `may read ${place}` : "may have a permission that program needs";
+  // i18n-exempt: a wake served to the crewmate, never shown to a person
+  const needs = place ? `needs ${place}` : "needs that permission";
+  // i18n-exempt: a wake served to the crewmate, never shown to a person
+  return `The app ended ${which} on ${label}: macOS asked on that Mac's own screen whether Infinitary ${asked}, held the program until someone answers, and got no answer for 2 minutes with nobody seen using that Mac. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the question still stands there, and a program that meets it is held and ended again. A wide search is what usually meets it, so read a folder you can name instead. If the work ${needs}, put up one card that names ${label} and ${place ?? "the permission"} and asks for macOS's question to be answered on that Mac, and run the program again once macOS has its answer there. Say what was ended in your next report.`;
+}
+
 /** A run past its ask as its crewmate hears it: what it uses beside what it declared, and the two ways on. */
 function renderOverAsk(facts: OverAskFacts): string {
   const { demand, use } = facts;
@@ -482,11 +555,22 @@ function renderOverAsk(facts: OverAskFacts): string {
       : // i18n-exempt: a wake served to the crewmate, never shown to a person
         `has used ${use.used.toFixed(1)} processors on average over the last ${formatDurationShort(use.overMs)}. You declared ${demand.cpu}. That is at least ${ASK_TIMES * use.times} times your ask, so other work there slows. If the run was not meant to spread this far, such as more workers than you planned, ${stop}. If the work needs this many`;
   // i18n-exempt: a wake served to the crewmate, never shown to a person
-  const moved = facts.moved
+  return `Your heavy run ${facts.hold} on ${facts.label} ${words}, leave it running and declare that next time. Say which in your next report. The app stopped nothing.${movedWords(facts)}`;
+}
+
+/** Said when the app moved the command its crewmate waited on, to reach it (`moveWaitingCommands`). */
+function movedWords(facts: { moved?: true }): string {
+  // i18n-exempt: a wake served to the crewmate, never shown to a person
+  return facts.moved
     ? " To reach you now, the app moved the command you were waiting on to the background: it keeps running, and your client tells you when it ends."
     : "";
+}
+
+/** A run that fills the graphics chip as its crewmate hears it: how full, how much of that is the run, and the two ways on. */
+function renderGraphicsRun(facts: GraphicsRunFacts): string {
+  const percent = (part: number) => `${Math.round(part * 100)}%`;
   // i18n-exempt: a wake served to the crewmate, never shown to a person
-  return `Your heavy run ${facts.hold} on ${facts.label} ${words}, leave it running and declare that next time. Say which in your next report. The app stopped nothing.${moved}`;
+  return `Your heavy run ${facts.hold} on ${facts.label} has kept the graphics chip ${percent(facts.busyFraction)} busy for ${formatDurationShort(facts.overMs)} while someone uses that computer, so its screen may lag for them. Its programs made up ${percent(facts.runPart)} of that use. If this work can wait, stop it with \`${LOAD_COMMAND} cancel ${facts.hold}\` where it loses little, and set a check-back for a time they are likely away. If the person asked for it now, keep going. Say which in your next report. The app stopped nothing.${movedWords(facts)}`;
 }
 
 /** A quiet heavy run as its crewmate hears it: what it holds, how long, and how many wait. */

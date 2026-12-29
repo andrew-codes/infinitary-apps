@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PROJECT_MAC_GROUP } from "../scripts/check-lanes.mjs";
 import { BRANCH_CHECK, STARTED } from "./helpers/prCheckJobs";
-import { loadYamlFile, workflowValue } from "./helpers/releaseWorkflows";
+import { jobStarts, loadYamlFile, workflowValue } from "./helpers/releaseWorkflows";
 
 // INF-4960 kept outside pull requests off the project's runners by skipping
 // them; the captain's choice on INF-5002, "Contributors run on GitHub; you
@@ -19,7 +19,7 @@ describe("public CI admission", () => {
   ];
   type Job = {
     if?: string;
-    needs?: string;
+    needs?: string | string[];
     "runs-on"?: string;
     strategy?: { matrix?: Record<string, unknown> | string };
     uses?: string;
@@ -126,9 +126,24 @@ describe("public CI admission", () => {
       const inputs = { ...defaults, ...passed };
       for (const [jobId, job] of Object.entries(workflow.jobs)) {
         const where = `${file}:${jobId}`;
-        // A job the call skips by its own condition takes no machine; one
-        // that waits on an earlier job's outputs is counted as reached.
-        if (job.if && !job.if.includes("needs.") && !workflowValue(job.if, { github, inputs }))
+        // Assume dependencies pass, but count jobs gated by outputs we do not read here.
+        const needs = Object.fromEntries(
+          [job.needs ?? []].flat().map((id) => [id, { result: "success" }]),
+        );
+        if (
+          job.if &&
+          !job.if.includes(".outputs.") &&
+          !jobStarts(
+            job.if,
+            { github, inputs, needs },
+            {
+              success: true,
+              failure: false,
+              always: true,
+              cancelled: false,
+            },
+          )
+        )
           continue;
         if (job.uses) {
           const given = Object.fromEntries(
@@ -152,6 +167,7 @@ describe("public CI admission", () => {
     for (const id of BRANCH_CHECK) runner(`ci.yml:${id}`, ci[id], { sweep: false });
     runner("docs-site.yml:build-and-check", docs["build-and-check"], {});
     runner("contributors.yml:paths", contributors.paths, {});
+    runner("contributors.yml:android-paths", contributors["android-paths"], {});
     const calls = Object.entries(contributors).filter(([, job]) => job.uses);
     expect(calls.map(([id, job]) => `${id} ${job.uses}`)).toEqual([
       "sweep ./.github/workflows/verify.yml",
@@ -194,6 +210,9 @@ describe("public CI admission", () => {
     expect(reached.some((line) => line.includes("replace-older-request"))).toBe(false);
     expect(reached).toContain(".github/workflows/linux-startup.yml:runtime-facts ubuntu-24.04");
     expect(reached).toContain(".github/workflows/windows.yml:build windows-2025");
+    expect(
+      reached.some((line) => line.startsWith(".github/workflows/windows.yml:wait-for-batch")),
+    ).toBe(false);
     expect(reached.some((line) => line.startsWith(".github/workflows/windows.yml:check"))).toBe(
       false,
     );

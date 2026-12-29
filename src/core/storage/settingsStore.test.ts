@@ -1,6 +1,7 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DEFAULT_DICTATION, dictationKeySchema } from "@shared/dictation";
+import { DEFAULT_LIVE_VOICE_STYLE } from "@shared/liveVoiceStyle";
 import { appearanceSchema, DEFAULT_CREW_LABELS } from "@shared/preferences";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -919,4 +920,78 @@ it("keeps personal resources off until explicitly enabled and persists the choic
   } finally {
     db.close();
   }
+});
+
+/**
+ * INF-16688's plan keeps how calls sound in a row of its own, `live-voice-style`,
+ * apart from `live-voice`, whose strict schema in older builds would read an
+ * extra key as no pick (docs/saved-data/how-calls-sound.md).
+ */
+describe("how calls sound, saved", () => {
+  const write = (db: ReturnType<typeof openInMemoryDatabase>, key: string, value: unknown) =>
+    db
+      .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
+      .run(key, JSON.stringify(value));
+  const row = (db: ReturnType<typeof openInMemoryDatabase>, key: string) =>
+    JSON.parse(
+      (db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string }).value,
+    );
+
+  it("reads Standard with no speaker when nothing was saved, and when a later build's value cannot be read", () => {
+    const db = openInMemoryDatabase();
+    const settings = new SettingsStore(db);
+    expect(settings.getLiveVoiceStyle()).toEqual({
+      version: 1,
+      pace: "standard",
+      wait: "standard",
+      speakers: {},
+    });
+    write(db, "live-voice-style", { version: 2, pace: "slowest" });
+    expect(settings.getLiveVoiceStyle()).toEqual(DEFAULT_LIVE_VOICE_STYLE);
+  });
+
+  it("writes its own row and leaves the pick's row as an older build reads it", () => {
+    const db = openInMemoryDatabase();
+    const settings = new SettingsStore(db);
+    const pick = {
+      version: 1,
+      pick: { source: "xai", model: "grok-voice-latest" },
+      approvals: { xai: 1 },
+    };
+    settings.setLiveVoice(pick as Parameters<SettingsStore["setLiveVoice"]>[0]);
+    settings.setLiveVoiceStyle({
+      ...DEFAULT_LIVE_VOICE_STYLE,
+      pace: "slower",
+      speakers: { "xai/grok-voice-latest": "ara" },
+    });
+    expect(row(db, "live-voice")).toEqual(pick);
+    expect(row(db, "live-voice-style")).toEqual({
+      version: 1,
+      pace: "slower",
+      wait: "standard",
+      speakers: { "xai/grok-voice-latest": "ara" },
+    });
+  });
+
+  it("keeps a later build's own keys through this build's read and write", () => {
+    const db = openInMemoryDatabase();
+    const settings = new SettingsStore(db);
+    write(db, "live-voice-style", {
+      version: 1,
+      pace: "faster",
+      wait: "longer",
+      speakers: {},
+      refused: { "xai/grok-voice-latest": { pace: "faster", wait: "standard", loudness: "soft" } },
+      laterKey: { kept: true },
+    });
+    settings.setLiveVoiceStyle({ ...settings.getLiveVoiceStyle(), pace: "standard" });
+    expect(row(db, "live-voice-style")).toEqual({
+      version: 1,
+      pace: "standard",
+      wait: "longer",
+      speakers: {},
+      refused: { "xai/grok-voice-latest": { pace: "faster", wait: "standard", loudness: "soft" } },
+      laterKey: { kept: true },
+    });
+  });
 });

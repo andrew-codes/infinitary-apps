@@ -23,6 +23,7 @@ Before its tests start,
 each machine ends its checkout's history at the version under test,
 as the swept batch's checkout does (`endHistoryAtHead`),
 so a test that copies the project from its checkout finds every file it needs.
+Three passing rounds still fail an edited test whose slowest one came too near its time limit (`docs/testing/near-limit-tests.md`).
 A local round also runs each unedited Mac-listed file that reads a changed file, once.
 `pnpm test:repeats --base origin/main --workers <declared workers>` runs only those local rounds,
 names the files it leaves to the branch check,
@@ -38,7 +39,15 @@ runs three rounds of each test file it edits since it left `main`,
 and one of each unedited probe that reads its changes,
 with the requested run's own scripts,
 on as many machines as they fill (`node scripts/unit-repeats.ts --owed`).
+Its checkout downloads,
+with the run's token,
+the files that differ at the commit's base,
+so reading the older lockfile and listing the changed files download nothing unsigned (`docs/testing/older-files.md`).
 It marks that commit with the status `Edited tests, three rounds`: pending while it runs, then passed or failed, so every check the commit already passed stands beside it.
+It reads the Windows-only tests from the commit's own `.github/windows-tests/` beside main's,
+so a test file the commit adds there is named as left to the Windows job,
+whose cases skip on Linux,
+and the other files still run their three rounds.
 The rounds of a file hosted Linux cannot prove, and an unedited Mac-listed reader's round, are still owed on a Mac.
 A change that needs its rounds before its own branch is pushed,
 as when a careful review reads that proof first,

@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "custom-connection-unknown-tool-name",
+      "kind": "fix",
+      "title": "Custom connections recover from a wrong tool name",
+      "body": "When a model on a custom connection asks for a tool that does not exist, it is now told so and can correct itself, instead of the whole turn failing. If it keeps asking for tools that do not exist, the turn stops and says why.",
+      "area": "subscriptions",
+      "noPicture": "Nothing new on screen: a turn that used to fail now carries on.",
+      "noDocsSite": "The docs site does not describe how a custom connection handles a model's tool calls.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

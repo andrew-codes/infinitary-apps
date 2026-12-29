@@ -8,118 +8,37 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { type AppTools, checkPull, checkReport } from "../scripts/registry/check.ts";
+import { checkPull, checkReport } from "../scripts/registry/check.ts";
+import { markGone } from "../scripts/registry/gone.mjs";
 import { type Content, claudeAsk, review } from "../scripts/registry/review.mjs";
-import { reserve, settlePull, settleReport } from "../scripts/registry/settle.mjs";
-import { appeal, markGone, sweep } from "../scripts/registry/upkeep.mjs";
-import { checkListing } from "../src/core/plugins/listingCheck";
-import { type Listing, listingIndexSchema, listingSchema } from "../src/shared/listings";
-import { FakeRegistry } from "./helpers/registryGitHub";
+import { reserve, settlePull } from "../scripts/registry/settle.mjs";
+import { appeal, sweep } from "../scripts/registry/upkeep.mjs";
+import type { FakeRegistry } from "./helpers/registryGitHub";
+import {
+  answering,
+  COMMIT,
+  DAY,
+  file,
+  index,
+  LICENCE,
+  listing,
+  MATCH,
+  mona,
+  octocat,
+  panelFolder,
+  registry,
+  run,
+  SAFE,
+  tools,
+} from "./helpers/registryRun";
 import { loadYamlFile } from "./helpers/releaseWorkflows";
 import { scratchDir } from "./helpers/scratchDirs";
 
 // Each case compiles a sample panel with the app's own compiler.
 vi.setConfig({ testTimeout: 30_000 });
-
-const DAY = "2026-12-24";
-const octocat = { id: 583231, login: "octocat" };
-const mona = { id: 2, login: "mona" };
-const COMMIT = "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d";
-const LICENCE = "MIT License\n";
-const SAFE = { verdict: "safe", reason: "Draws a clock." };
-const MATCH = { verdict: "match", reason: "It is that clock." };
-
-/** The sample panel as its author would push it, with a licence and their name. */
-function panelFolder(change: Record<string, string | Buffer> = {}) {
-  const dir = join(scratchDir("registry-panel"), "tokyo-clock");
-  cpSync(join(process.cwd(), "tests/fixtures/personal-skills/tokyo-clock"), dir, {
-    recursive: true,
-  });
-  const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
-  writeFileSync(
-    join(dir, "manifest.json"),
-    JSON.stringify({ ...manifest, name: "octocat", version: "1.0.0" }),
-  );
-  writeFileSync(join(dir, "LICENSE"), LICENCE);
-  for (const [name, content] of Object.entries(change)) writeFileSync(join(dir, name), content);
-  return dir;
-}
-
-const tools = (dir: string): AppTools => ({
-  checkListing: () => checkListing({ folder: dir }, join(process.cwd(), "resources/runbooks")),
-  fetchFiles: async () =>
-    readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => join(entry.parentPath, entry.name))
-      .map((path) => ({ path: relative(dir, path), bytes: readFileSync(path) })),
-  parseListing: (value) => {
-    const read = listingSchema.safeParse(value);
-    return read.success ? { listing: read.data } : { why: read.error.message };
-  },
-});
-
-const listing = (change: Partial<Listing> = {}): Listing => ({
-  id: "tokyo-clock",
-  kind: "panel",
-  name: "Tokyo clock",
-  description: "The time in Tokyo.",
-  author: "octocat",
-  repository: "https://github.com/octocat/tokyo-clock",
-  repositoryId: 1296269,
-  license: "MIT",
-  versions: [{ version: "1.0.0", commit: COMMIT, listedOn: DAY }],
-  ...change,
-});
-const file = (value: Listing) => ({
-  [`listings/${value.id}.json`]: `${JSON.stringify(value, null, 2)}\n`,
-});
-
-function registry() {
-  const hub = new FakeRegistry();
-  hub.repositories.set("octocat/tokyo-clock", {
-    id: 1296269,
-    private: false,
-    owner: { id: octocat.id },
-  });
-  return hub;
-}
-
-const answering =
-  (harm: object, match: object = MATCH) =>
-  async (reading: string) => ({ answer: reading === "harm" ? harm : match });
-
-/** The workflow's four jobs, in its order. */
-async function run(
-  hub: FakeRegistry,
-  number: number,
-  {
-    dir = panelFolder(),
-    ask = answering(SAFE) as Parameters<typeof review>[1],
-    kind = "pull",
-  } = {},
-) {
-  const gh = hub.client();
-  const checked = await (kind === "pull" ? checkPull : checkReport)({
-    gh,
-    number,
-    tools: tools(dir),
-  });
-  if (checked.action === "done") return "done";
-  let verdict = null;
-  if (checked.action === "review") {
-    const go = await reserve({ gh, kind, number, checked, day: DAY });
-    if (go === "review") verdict = await review(checked.input, ask);
-  }
-  const listed = "input" in checked ? checked.input.listing : undefined;
-  const settle = kind === "pull" ? settlePull : settleReport;
-  return settle({ gh, number, checked: { ...checked, listing: listed }, review: verdict });
-}
-
-const index = (hub: FakeRegistry) =>
-  listingIndexSchema.parse(JSON.parse(hub.files()["index.json"] as string)).listings;
 
 const second = { version: "1.1.0", commit: "a".repeat(40), listedOn: DAY };
 
@@ -129,7 +48,12 @@ describe("a sample listing", () => {
     const pull = hub.open(1, octocat, file(listing()));
     expect(await run(hub, 1)).toBe("merged");
     expect(pull.merged).toBe(true);
-    expect(Object.keys(hub.files()).sort()).toEqual(["index.json", "listings/tokyo-clock.json"]);
+    expect(hub.message()).toBe("List tokyo-clock 1.0.0 (#1)");
+    expect(Object.keys(hub.files()).sort()).toEqual([
+      "details.json",
+      "index.json",
+      "listings/tokyo-clock.json",
+    ]);
     expect(index(hub)).toEqual([listing()]);
     expect(hub.labels(1)).toEqual(["registry listing"]);
     expect(Object.keys(hub.files("main"))).toEqual(["README.md"]);
@@ -150,6 +74,7 @@ describe("a sample listing", () => {
     expect(
       await run(hub, 2, { dir: panelFolder({ "manifest.json": JSON.stringify(manifest) }) }),
     ).toBe("merged");
+    expect(hub.message()).toBe("List tokyo-clock 1.1.0 (#2)");
     // Its files now hold what a check would refuse: taking it back asks for neither check nor review.
     hub.open(3, octocat, file({ ...next, withdrawn: { reason: "author" } }));
     const ask = async () => {
@@ -159,6 +84,7 @@ describe("a sample listing", () => {
       await run(hub, 3, { dir: panelFolder({ "server.ts": "export default {};\n" }), ask }),
     ).toBe("merged");
     expect(index(hub)[0]?.withdrawn).toEqual({ reason: "author" });
+    expect(hub.message()).toBe("Take back tokyo-clock (#3)");
   });
 
   it("waits for the agreement check, then merges with no second review", async () => {
@@ -509,7 +435,10 @@ describe("the review job's own step", () => {
       ].join("\n"),
       { mode: 0o755 },
     );
-    execFileSync("bash", ["-e", "-c", step], {
+    // GitHub runs a step as `bash --noprofile --norc -eo pipefail`. Without --norc, a bash
+    // built to read its system bashrc when stdin is a socket (Nix's does, and Node's pipes
+    // are sockets) lets that file replace PATH, and the step no longer finds node.
+    execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step], {
       env: { PATH: process.env.PATH, RUNNER_TEMP: temp, CLAUDE_CODE_OAUTH_TOKEN: "stand-in" },
     });
     expect(JSON.parse(readFileSync(join(inTemp(upload), "review.json"), "utf8"))).toEqual({
@@ -705,12 +634,12 @@ describe("upkeep", () => {
     hub.open(1, octocat, file(listing()));
     await run(hub, 1);
     const gh = hub.client();
-    expect(await markGone({ gh, served: async () => true })).toEqual([]);
-    expect(await markGone({ gh, served: async () => null })).toEqual([]);
-    expect(await markGone({ gh, served: async () => false })).toEqual(["tokyo-clock"]);
+    expect((await markGone({ gh, served: async () => true })).gone).toEqual([]);
+    expect((await markGone({ gh, served: async () => null })).gone).toEqual([]);
+    expect((await markGone({ gh, served: async () => false })).gone).toEqual(["tokyo-clock"]);
     expect(index(hub)[0]?.withdrawn).toEqual({ reason: "gone" });
     hub.repositories.clear();
-    expect(await markGone({ gh, served: async () => true })).toEqual([]);
+    expect((await markGone({ gh, served: async () => true })).gone).toEqual([]);
   });
 
   it("makes the index again from the listing files, so a maintainer's edit reaches it", async () => {
@@ -722,7 +651,7 @@ describe("upkeep", () => {
       "index.json": { content: hub.files()["index.json"] as string, mode: "100644" },
       "listings/tokyo-clock.json": { content: JSON.stringify(edited), mode: "100644" },
     });
-    expect(await markGone({ gh: hub.client(), served: async () => true })).toEqual([]);
+    expect((await markGone({ gh: hub.client(), served: async () => true })).gone).toEqual([]);
     expect(index(hub)).toEqual([edited]);
     const before = hub.refs.registry;
     await markGone({ gh: hub.client(), served: async () => true });

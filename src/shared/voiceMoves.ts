@@ -15,6 +15,7 @@ export const VOICE_MOVES = [
   "cards.previous",
   "cards.next-new",
   "cards.go-to",
+  "cards.show-section",
   "cards.view",
   "message.scroll-card-down",
   "message.scroll-card-up",
@@ -73,6 +74,10 @@ export function isVoiceCardAct(id: string): id is VoiceCardAct {
  */
 export const VOICE_MOVE_REFUSALS = {
   // i18n-exempt: served to the call's voice, a model, never shown
+  sayWhichSection: "Name the section by its handle from the card note",
+  // i18n-exempt: served to the call's voice, a model, never shown
+  noSectionsHere: "The card overlay shows no section; the card's window does",
+  // i18n-exempt: served to the call's voice, a model, never shown
   noViewSwitch: "This screen has no view switch",
   // i18n-exempt: served to the call's voice, a model, never shown
   sayWhichView: "Name the view: list, stack or conversation",
@@ -82,8 +87,9 @@ export const VOICE_MOVE_REFUSALS = {
   nothingPutAside: "No card is put aside",
   // i18n-exempt: served to the call's voice, a model, never shown
   sayWhichCard: "Say which card to show",
-  // i18n-exempt: served to the call's voice, a model, never shown
-  noTitleMatches: (words: string) => `No card's title matches "${words}"`,
+  notOnThisScreen: (title: string) =>
+    // i18n-exempt: served to the call's voice, a model, never shown
+    `"${title}" is not among the cards on this screen`,
   waitsOnItsAuthor: (title: string) =>
     // i18n-exempt: served to the call's voice, a model, never shown
     `"${title}" is off the stack, waiting on its author; it comes back once its author answers`,
@@ -96,6 +102,12 @@ export const VOICE_MOVE_REFUSALS = {
   notBroughtForward: (title: string) =>
     // i18n-exempt: served to the call's voice, a model, never shown
     `"${title}" could not be brought forward`,
+  sectionCardChanged:
+    // i18n-exempt: served to the call's voice, a model, never shown
+    "The card in front is not the version you read that section on; read its sections in the newest card note",
+  sectionNotDrawn: (name: string) =>
+    // i18n-exempt: served to the call's voice, a model, never shown
+    `The card does not show the section "${name}" now`,
 } as const;
 
 /**

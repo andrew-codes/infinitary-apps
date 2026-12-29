@@ -8,15 +8,11 @@ import type { ScheduleRecord, ScheduleSpec } from "../storage/scheduleStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { closedIn } from "../tasks/taskCloses";
 import type { TaskService } from "../tasks/taskService";
-import { leavesTaskAsItWas } from "./crewFacts";
+import { carriesWorkOn, leavesTaskAsItWas } from "./crewFacts";
 import { lookOnClose, TASK_CLOSED_EVENT, TASK_EVENTS_ID } from "./taskEvents";
 
-/** Lane rows that carry on an earlier turn or conversation rather than start new work. */
-const CARRIES_ON_KINDS: ReadonlySet<string> = new Set([
-  "conversation-restart",
-  "turn-resumed",
-  "repair-returned",
-]);
+/** Lane rows that carry on an earlier turn rather than start new work. */
+const CARRIES_ON_KINDS: ReadonlySet<string> = new Set(["turn-resumed", "repair-returned"]);
 
 /** The card a captain's choice or thread reply row answers. */
 function rowCardId(row: InboxRow): string | undefined {
@@ -152,6 +148,11 @@ export class PutOffs {
     return this.host.cardStore.putOffOf(cardId);
   }
 
+  /** Every card put off now. */
+  cards(): Card[] {
+    return this.host.cardStore.listPutOff().map(({ card }) => card);
+  }
+
   /** The cards put off on a task, as its witness and its record read them. */
   forTask(taskId: string): { card: Card; putOff: KeptPutOff }[] {
     return this.host.cardStore.listPutOff().filter((entry) => entry.putOff.task === taskId);
@@ -174,7 +175,7 @@ export class PutOffs {
    * reply that put it off. A move of its own is a check-back its crewmate
    * reported, a steer that carried no put-off card's choice or reply (the
    * first mate's, the captain's on a card not put off, a check-back's time
-   * coming, a turn that ended with its job still running), or another lane
+   * coming), a turn that ended with its job still running, or another lane
    * row that reached the task since (`moved`). The turns that hear the put-off choices themselves move
    * nothing, so a crewmate that only answers them leaves the put-offs
    * holding. A put-off that stops holding is still kept: its card comes
@@ -191,22 +192,26 @@ export class PutOffs {
 
   /**
    * Lane rows go out to the task (`CrewTurns.deliverRows`): any but a put-off
-   * card's own choice or a thread reply under one, a standing or priority
-   * notice, or a row carrying on an earlier turn or conversation - so a job's end, a
+   * card's own choice or a thread reply under one, a row that leaves the task
+   * as it was, or a row carrying an earlier turn's work on - so a job's end, a
    * batch's or a pull request's news, another's steer - is a move of the
    * task's own, kept on each of the task's put-offs made before now,
    * since a row no steer sent leaves nothing else on the record.
    */
   noteRowsOut(taskId: string, rows: readonly InboxRow[]): void {
-    const now = this.host.now();
-    const entries = this.forTask(taskId);
-    const cards = new Set(entries.map(({ card }) => card.id));
+    const cards = new Set(this.forTask(taskId).map(({ card }) => card.id));
     const moves = (row: InboxRow) =>
       !cards.has(rowCardId(row) ?? "") &&
       !leavesTaskAsItWas(row) &&
+      !carriesWorkOn(row) &&
       !CARRIES_ON_KINDS.has(row.facts?.kind ?? "");
-    if (!rows.some(moves)) return;
-    for (const { card, putOff } of entries)
+    if (rows.some(moves)) this.noteOwnMove(taskId);
+  }
+
+  /** The task moved on its own just now: no put-off made before holds it any longer. */
+  noteOwnMove(taskId: string): void {
+    const now = this.host.now();
+    for (const { card, putOff } of this.forTask(taskId))
       if (putOff.moved === undefined && now > putOff.at)
         this.host.cardStore.keepPutOff(card.id, { ...putOff, moved: now });
   }

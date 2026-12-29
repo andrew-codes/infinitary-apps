@@ -1,5 +1,6 @@
 import type { RemoteApprovals, RowsDecision } from "./approvals";
 import type { ProtectedSecrets } from "./protected";
+import { leavesComputers } from "./recipient";
 
 /** Resolve the scope from the waiting uses, never from a list of keys supplied by the signer. */
 export function checkSignedUses(
@@ -25,6 +26,8 @@ export function checkSignedUses(
     if (decision.kind === "short" && (!broker?.shortReadEligible || uses.length !== 1))
       return undefined;
     if (decision.kind === "always" && broker?.shortReadEligible) return undefined;
+    // A run at a provider asks each time, so no card of one offers a lasting yes to sign.
+    if (decision.kind === "always" && program && leavesComputers(program.facts)) return undefined;
     for (const secret of program?.secrets ?? broker?.secrets ?? [])
       if (decision.kind !== "always" || visible.has(secret.ref)) refs.add(secret.ref);
   }

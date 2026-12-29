@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import type { Card } from "@shared/cards";
 import type { FeedLine } from "@shared/feed";
 import type { StoreValue } from "@shared/personal/contracts";
-import type { PersonalStoreRequest } from "@shared/personal/manifest";
+import { PANEL_READ_NAMES, type PersonalStoreRequest } from "@shared/personal/manifest";
 import type { HostMessage } from "@shared/plugins/bridge";
 import type { QuotaSnapshotView } from "@shared/quota";
 import type { TaskBoard, TaskView } from "@shared/tasks";
@@ -324,6 +325,94 @@ describe("a panel page that shows again after updates it never heard", () => {
     } finally {
       vi.useRealTimers();
       for (const stop of stops) stop();
+    }
+  });
+});
+
+/**
+ * The iPhone app "freezes the entire UI for a split second" (INF-20378): a
+ * panel's page is handed only the pushes its declared reads hear, from the
+ * generated list both apps hold. A push left off that list would leave the
+ * panel drawing old data, and one too many is work the phone does for nothing.
+ */
+describe("the pushes both apps hand a panel's page for its reads", () => {
+  const contracts = {
+    iPhone: "ios/Infinitary/InfinitaryKit/Sources/InfinitaryKit/PhoneContract.generated.swift",
+    Android: "android/kit/src/main/kotlin/com/getinfinitary/kit/PhoneContract.generated.kt",
+  };
+  const channelsIn = (text: string) =>
+    [...text.matchAll(/"(inf:[^"]+)"/g)].flatMap((found) => found[1] ?? []).sort();
+  const lines = Object.entries(contracts).map(([phone, path]) => ({
+    phone,
+    lines: readFileSync(path, "utf8").split("\n"),
+  }));
+  const channels = channelsIn(
+    lines[0]?.lines.find((line) => line.includes("static let pagePushes")) ?? "",
+  );
+  const args: Record<string, unknown> = {
+    "tasks.detail": { id: "harbour" },
+    "tasks.search": { query: "gauge" },
+    "knowledge.entry": { id: "c-harb0r" },
+    "knowledge.graph": { scope: "personal" },
+    "knowledge.concepts": { scope: "personal" },
+    "knowledge.directions": { scope: "personal" },
+    "knowledge.findings": { scope: "personal" },
+    "knowledge.direction": { id: "d-1" },
+    "settings.current": { names: ["ambient-music"] },
+    sql: { sql: "select 1" },
+  };
+  const board = { seq: 1, at: 1, tasks: [], projects: [], links: [] };
+  const answers: Record<string, unknown> = {
+    "inf:tasks:board": board,
+    "inf:cards:list": [],
+    "inf:projects:list": [],
+    "inf:feed:recent": [],
+    "inf:tasks:detail": { task: null, children: [], events: [], cards: [{ id: "gauge-card" }] },
+    "inf:computers:resources": { computers: [] },
+  };
+
+  /** Whether a page holding the read's value does anything with a push on the channel. */
+  async function hears(name: string, channel: string): Promise<boolean> {
+    let used = 0;
+    const reads = phoneReads(async (asked) => {
+      used += 1;
+      return answers[asked] ?? {};
+    });
+    const stop = reads.executor.subscribe(name, args[name] ?? {}, {
+      onValue: () => {
+        used += 1;
+      },
+      onError: () => {},
+    });
+    await vi.advanceTimersByTimeAsync(200);
+    used = 0;
+    const payload = new Proxy<unknown[]>([], {
+      get: (target, key) => {
+        used += 1;
+        return Reflect.get(target, key);
+      },
+    });
+    // A read that looks into the payload finds no real change there and may refuse it, which is hearing it too.
+    try {
+      reads.push(channel, payload);
+    } catch {}
+    await vi.advanceTimersByTimeAsync(200);
+    stop();
+    return used > 0;
+  }
+
+  it.each([...PANEL_READ_NAMES, "sql"])("are all that %s hears, and no more", async (name) => {
+    vi.useFakeTimers();
+    try {
+      const heard: string[] = [];
+      for (const channel of channels) if (await hears(name, channel)) heard.push(channel);
+      for (const { phone, lines: contract } of lines) {
+        const from = contract.findIndex((line) => line.includes("readPushes"));
+        const row = contract.slice(from).find((line) => line.trim().startsWith(`"${name}"`));
+        expect(channelsIn(row ?? ""), phone).toEqual(heard);
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

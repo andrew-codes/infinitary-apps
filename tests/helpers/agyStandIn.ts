@@ -29,8 +29,16 @@
  */
 
 import { execFile } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, readFileSync, readlinkSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import {
+  appendFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -102,6 +110,13 @@ export type AgyScenario = {
   mcpHttp?: boolean | "unadvertised";
   /** Whether it reopens a conversation with `session/resume`. */
   resume?: boolean;
+  /**
+   * It keeps each conversation, what it told the client in it, in its own
+   * folder as the program does (`antigravity-cli/conversations/<id>.db`),
+   * and reopens only one it finds there, as the program's log says of one
+   * it does not ("not found locally", INF-17921).
+   */
+  keepsStore?: boolean;
   /** `required` answers `session/new` with the protocol's sign-in error. */
   auth?: "required";
   models?: { id: string; name: string }[];
@@ -223,7 +238,15 @@ function ask(method: string, params: unknown): Promise<unknown> {
   return new Promise((resolve) => waiting.set(id, resolve));
 }
 
+/** The file a conversation is kept in, when the scenario keeps one. */
+function storeOf(sessionId: string): string | undefined {
+  if (!scenario.keepsStore || !geminiDir) return undefined;
+  return join(geminiDir, "antigravity-cli", "conversations", `${sessionId}.db`);
+}
+
 function update(sessionId: string, body: Record<string, unknown>): void {
+  const store = storeOf(sessionId);
+  if (store) appendFileSync(store, `${JSON.stringify(body)}\n`);
   send({ method: "session/update", params: { sessionId, update: body } });
 }
 
@@ -575,6 +598,11 @@ async function handle(message: Message): Promise<void> {
         return;
       }
       const id = `standin-${Date.now().toString(36)}`;
+      const store = storeOf(id);
+      if (store) {
+        mkdirSync(dirname(store), { recursive: true });
+        appendFileSync(store, "");
+      }
       servers.set(id, params.mcpServers as Http[]);
       if (typeof params.cwd === "string") folders.set(id, params.cwd);
       await listWhenOpened(id);
@@ -604,7 +632,10 @@ async function handle(message: Message): Promise<void> {
       send({ id: message.id, result: {} });
       return;
     case "session/resume": {
-      const known = logged().some((entry) => entry.created === sessionId);
+      const store = storeOf(sessionId);
+      const known = store
+        ? existsSync(store)
+        : logged().some((entry) => entry.created === sessionId);
       if (!known) {
         if (scenario.resumeRefusalSays) {
           update(sessionId, {

@@ -1,5 +1,6 @@
 import type { IntegrationKeys } from "../integrations";
 import type { SecretBroker } from "./brokers";
+import type { KeyPlace } from "./keyPlaces";
 import type { SecretsSettings } from "./settings";
 
 /**
@@ -7,7 +8,7 @@ import type { SecretsSettings } from "./settings";
  * and the reporting connection's headers reach it through these keys. Until
  * `attach` they keep nothing, and a use answers unavailable as not ready,
  * never as locked or gone: a connection's calls wait for the attach instead
- * (`KeysReady`). A broker registered before then joins Secrets at `attach`.
+ * (`KeysReady`). A broker or a key field registered before then joins Secrets at `attach`.
  */
 export function lateSecretKeys(shown: () => boolean): {
   keys: IntegrationKeys;
@@ -15,6 +16,7 @@ export function lateSecretKeys(shown: () => boolean): {
 } {
   let attached: SecretsSettings | undefined;
   const brokers: SecretBroker[] = [];
+  const places: KeyPlace[] = [];
   return {
     keys: {
       shown,
@@ -26,6 +28,10 @@ export function lateSecretKeys(shown: () => boolean): {
         if (attached) attached.registerBroker(broker);
         else brokers.push(broker);
       },
+      registerPlace: (place) => {
+        if (attached) attached.registerPlace(place);
+        else places.push(place);
+      },
       use: async (input) =>
         (await attached?.use(input)) ?? {
           state: "unavailable" as const,
@@ -35,6 +41,7 @@ export function lateSecretKeys(shown: () => boolean): {
     attach: (secrets) => {
       attached = secrets;
       for (const broker of brokers.splice(0)) secrets.registerBroker(broker);
+      for (const place of places.splice(0)) secrets.registerPlace(place);
     },
   };
 }

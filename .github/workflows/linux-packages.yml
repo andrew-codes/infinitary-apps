@@ -49,6 +49,14 @@ on:
         required: false
         type: boolean
         default: false
+      second_try:
+        description: >-
+          Run a failed package check once more on a new machine before this
+          call fails, which only an alpha asks for (docs/alpha.md, "Failed alpha
+          checks")
+        required: false
+        type: boolean
+        default: false
     outputs:
       sums:
         description: >-
@@ -235,6 +243,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         # Scope Node headers to this install, never to Electron rebuilds.
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       # A release's build carries the same diagnostics settings as its Mac
       # build (docs/sharing.md); a package made to try carries none.
@@ -382,6 +391,10 @@ jobs:
   check:
     name: ${{ format('{0} · Install and run {1}', (inputs.trigger || 'Manual request'), matrix.label) }}
     needs: build
+    # An alpha's failed first try is read after both chips' checks
+    # (read-first-tries), so its failure is tolerated here. A request by hand
+    # leaves the input empty, which this field refuses.
+    continue-on-error: ${{ inputs.second_try == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -399,12 +412,12 @@ jobs:
     # The Ubuntu 26.04 leg runs on the PC's 26.04 job image, the
     # LINUX_RUNNER label with -2604 (shell-pc-linux-2604); inside a release
     # each leg takes the release queue when named, else its hosted machine.
-    runs-on: ${{ inputs.release_runner && (matrix.runner == 'ubuntu-26.04' && format('{0}-2604', inputs.release_runner) || inputs.release_runner) || !inputs.hosted && vars.LINUX_RUNNER && (matrix.runner == 'ubuntu-26.04' && format('{0}-2604', vars.LINUX_RUNNER) || vars.LINUX_RUNNER) || matrix.runner }}
+    runs-on: &check-runner ${{ inputs.release_runner && (matrix.runner == 'ubuntu-26.04' && format('{0}-2604', inputs.release_runner) || inputs.release_runner) || !inputs.hosted && vars.LINUX_RUNNER && (matrix.runner == 'ubuntu-26.04' && format('{0}-2604', vars.LINUX_RUNNER) || vars.LINUX_RUNNER) || matrix.runner }}
     # The cut's stop's group, as the build's, one for each system: its image,
     # or its runner when it installs on the machine itself.
     concurrency:
       group: ${{ format('batch-stop-{0}-{1}-linux-packages-check-{2}-{3}', github.run_id, github.run_attempt, matrix.system, matrix.image || matrix.runner) }}
-    steps:
+    steps: &check-steps
       - id: checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         continue-on-error: true
@@ -455,6 +468,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         # Scope Node headers to this install, never to Electron rebuilds.
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       # The packages, checked against the build's own SHA256SUMS before
       # anything installs them; a damaged copy is fetched once more
@@ -511,6 +525,11 @@ jobs:
           system: ${{ matrix.system }}
           packages: ${{ runner.temp }}/linux-packages
           tooling: .release-tooling
+          # A saved image can be what broke the first try, so a second try
+          # reads none and fills its own, which a run on main keeps for the
+          # checks after it.
+          refresh: ${{ env.TRY && format('second-try-{0}-{1}', github.run_id, github.run_attempt) || 'run' }}
+          newest-only: ${{ env.TRY != '' }}
       # Xvfb writes its display's number to -displayfd once it takes clients,
       # so the wait for it needs no X client of its own.
       - name: Install, open and run a crew turn
@@ -529,7 +548,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: linux-package-check-${{ matrix.system }}-${{ strategy.job-index }}
+          name: linux-package-check-${{ matrix.system }}-${{ strategy.job-index }}${{ env.TRY }}
           path: |
             ${{ runner.temp }}/evidence/
             test-results/
@@ -587,6 +606,7 @@ jobs:
       - uses: ./.release-tooling/.github/actions/electron-download
       - run: pnpm install --frozen-lockfile
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       - run: pnpm build
         env:
@@ -665,6 +685,10 @@ jobs:
   check-arm64:
     name: ${{ format('{0} · Install and run {1}', (inputs.trigger || 'Manual request'), matrix.label) }}
     needs: build-arm64
+    # An alpha's failed first try is read after both chips' checks
+    # (read-first-tries), so its failure is tolerated here. A request by hand
+    # leaves the input empty, which this field refuses.
+    continue-on-error: ${{ inputs.second_try == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -680,7 +704,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     concurrency:
       group: ${{ format('batch-stop-{0}-{1}-linux-packages-check-arm64-{2}-{3}', github.run_id, github.run_attempt, matrix.system, matrix.image || matrix.runner) }}
-    steps:
+    steps: &check-arm64-steps
       - id: checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         continue-on-error: true
@@ -717,6 +741,7 @@ jobs:
       - uses: ./.release-tooling/.github/actions/electron-download
       - run: pnpm install --frozen-lockfile
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       - id: packages
         name: Fetch the Linux packages
@@ -759,6 +784,11 @@ jobs:
           system: ${{ matrix.system }}
           packages: ${{ runner.temp }}/linux-packages
           tooling: .release-tooling
+          # A saved image can be what broke the first try, so a second try
+          # reads none and fills its own, which a run on main keeps for the
+          # checks after it.
+          refresh: ${{ env.TRY && format('second-try-{0}-{1}', github.run_id, github.run_attempt) || 'run' }}
+          newest-only: ${{ env.TRY != '' }}
       - name: Install, open and run a crew turn
         timeout-minutes: 30
         run: |
@@ -775,12 +805,98 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: linux-package-check-arm64-${{ matrix.system }}-${{ strategy.job-index }}
+          name: linux-package-check-arm64-${{ matrix.system }}-${{ strategy.job-index }}${{ env.TRY }}
           path: |
             ${{ runner.temp }}/evidence/
             test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+  # An alpha's first tries end with their failure tolerated, so they read as
+  # passed to every job after them. This job reads how each really ended and
+  # hands the failed ones to the second try; when it cannot tell, it fails, and
+  # the cut with it (scripts/cut-second-try.mjs). A cancelled first try fails
+  # it too, so it runs whatever result GitHub gives that try.
+  read-first-tries:
+    name: ${{ format('{0} · Read which Linux package checks failed', (inputs.trigger || 'Manual request')) }}
+    needs: [build, check, build-arm64, check-arm64]
+    if: ${{ !cancelled() && inputs.second_try == true && needs.build.result == 'success' && needs.build-arm64.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The cut's stop's group, as the build's.
+    concurrency:
+      group: ${{ format('batch-stop-{0}-{1}-linux-packages-read-first-tries', github.run_id, github.run_attempt) }}
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      linux-x64: ${{ steps.read.outputs.linux-x64 }}
+      linux-arm64: ${{ steps.read.outputs.linux-arm64 }}
+    steps:
+      # The workflow's own scripts, as the cut's watch reads its own.
+      - id: checkout
+        name: Check out the workflow's own reader
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        continue-on-error: true
+        with: &reader-checkout
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/batch-stop.mjs
+            scripts/cut-second-try.mjs
+            scripts/github-patience.mjs
+          sparse-checkout-cone-mode: false
+      - name: Wait until GitHub takes the job's token
+        if: ${{ !cancelled() && steps.checkout.outcome == 'failure' }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: *wait-for-token
+      - name: Check out the workflow's own reader again
+        if: ${{ !cancelled() && steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: *reader-checkout
+      - id: read
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        with:
+          script: |
+            const {pathToFileURL} = require('node:url');
+            const {waitOutGitHub} = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/github-patience.mjs`).href);
+            waitOutGitHub(github, {log: core.info});
+            const {readFirstTries} = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/cut-second-try.mjs`).href);
+            await readFirstTries({github, context, core, attempt: Number(process.env.GITHUB_RUN_ATTEMPT), calls: ['linux-x64', 'linux-arm64']});
+
+  # An alpha's failed checks once more, each on a new machine. A failure here
+  # fails the call.
+  check-again:
+    name: "${{ format('{0} · Second try: Install and run {1}', (inputs.trigger || 'Manual request'), matrix.label) }}"
+    needs: [build, read-first-tries]
+    if: ${{ !cancelled() && needs.read-first-tries.result == 'success' && needs.read-first-tries.outputs.linux-x64 != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.read-first-tries.outputs.linux-x64) }}
+    runs-on: *check-runner
+    concurrency:
+      group: ${{ format('batch-stop-{0}-{1}-linux-packages-check-again-{2}-{3}', github.run_id, github.run_attempt, matrix.system, matrix.image || matrix.runner) }}
+    # What the first try's steps read to tell the two apart.
+    env:
+      TRY: -second-try
+    steps: *check-steps
+
+  check-arm64-again:
+    name: "${{ format('{0} · Second try: Install and run {1}', (inputs.trigger || 'Manual request'), matrix.label) }}"
+    needs: [build-arm64, read-first-tries]
+    if: ${{ !cancelled() && needs.read-first-tries.result == 'success' && needs.read-first-tries.outputs.linux-arm64 != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.read-first-tries.outputs.linux-arm64) }}
+    runs-on: ubuntu-24.04-arm
+    concurrency:
+      group: ${{ format('batch-stop-{0}-{1}-linux-packages-check-arm64-again-{2}-{3}', github.run_id, github.run_attempt, matrix.system, matrix.image || matrix.runner) }}
+    # What the first try's steps read to tell the two apart.
+    env:
+      TRY: -second-try
+    steps: *check-arm64-steps
 
   # Once every package built and every install check passed, a request posts
   # the branch check's status "Linux packages the change requests" success on

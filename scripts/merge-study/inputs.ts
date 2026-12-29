@@ -1,14 +1,13 @@
 import { readFileSync } from "node:fs";
 import { wordsSha } from "@core/decisions/mergeReadings";
 import {
-  MERGE_QUESTION_VERSION,
   mergeQuestion,
   mergeState,
   type RadarReading,
   READING_QUESTION_VERSION,
 } from "@core/decisions/mergeQuestion";
 import { fenced } from "@shared/outsideData";
-import { fixtures, sha, type Split } from "./cases";
+import { fixtures, sha, type Split, voted } from "./cases";
 import type { MergeCase } from "./metrics";
 
 type Source = MergeCase & { commit?: string };
@@ -27,8 +26,9 @@ const invisible = new Set([
 ]);
 
 export function loadSplit(split: string, cases?: string, readingsFile?: string) {
-  if (manifest.merge !== MERGE_QUESTION_VERSION || manifest.reading !== READING_QUESTION_VERSION)
-    throw Error("The study needs the question versions its manifest names");
+  // The saved readings are served beside each case, so they must be the app's own.
+  if (manifest.merge !== voted.merge || manifest.reading !== READING_QUESTION_VERSION)
+    throw Error("The study needs the votes and the reading question its manifest names");
   const part = manifest.splits.find((p) => p.split === split);
   if (!part && split !== "diagnostic" && split !== "private") throw Error("Unknown study split");
   const file =
@@ -42,10 +42,12 @@ export function loadSplit(split: string, cases?: string, readingsFile?: string) 
   const bytes = readFileSync(file, "utf8");
   const hash = sha(bytes);
   if (part && hash !== part.hash) throw Error(`Not the manifest's ${split} split`);
+  // The published diagnostic compares models on the benchmark's cases from before the question read the account.
   const rows: Source[] = bytes
     .trim()
     .split("\n")
-    .map((line) => JSON.parse(line));
+    .map((line): Source => JSON.parse(line))
+    .filter((r) => split !== "diagnostic" || r.input.mergesWith === undefined);
   if (!rows.length || new Set(rows.map((r) => r.id)).size !== rows.length)
     throw Error("Need distinct study cases");
   if (

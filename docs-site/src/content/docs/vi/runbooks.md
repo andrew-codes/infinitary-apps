@@ -65,7 +65,8 @@ Bảy quy trình bắt đầu ở trạng thái tắt cho đến khi bạn bật
   Mỗi lần trả lời hoặc đóng đều chờ bạn nhấn, trừ khi bạn đã cho phép.
   Nó cũng quy định những gì một thủy thủ đang đọc một vấn đề có thể đề xuất và các lựa chọn mà thẻ của nó đưa ra cho bạn, chẳng hạn **Hoan nghênh pull request** cho một ý tưởng: không có gì được đưa vào kho chờ, và thủy thủ xin phép trả lời rằng một pull request sẽ được hoan nghênh, theo cách riêng của dự án.
   Xem [Một bước chờ công việc](/vi/tasks-and-crewmates/#a-step-that-waits-on-work).
-- **Nhịp kiểm tra**: khi công việc bắt đầu chờ mà không có gì đưa nó trở lại, hoặc sau một khoảng yên lặng dài, thuyền phó xem lại công việc đang chờ, đẩy nó tiếp hoặc hỏi bạn một lần.
+- **Nhịp kiểm tra**: khi công việc đã bắt đầu không thật sự tiến triển trong 2 giờ, hoặc sau một khoảng yên lặng dài, thuyền phó xem điều gì đang giữ nó lại, đẩy nó tiếp hoặc hỏi bạn một lần.
+  Thuyền phó xem lại mỗi khi thời gian chờ đó tăng gấp đôi, và không bao giờ nhắc lại công việc bạn đã gác lại, trừ khi có gì đó về nó thay đổi.
   Nó mang theo một tự động hóa mà bạn có thể tạm dừng trong Cài đặt → **Tự động hóa**, và tắt quy trình này sẽ gỡ bỏ tự động hóa đó.
 - **Tự cải thiện**: các buổi rà soát xem công việc của bạn đã diễn ra thế nào và đề xuất thay đổi cho thiết lập của bạn, mỗi buổi trên một thẻ nơi bạn chọn điều gì xảy ra với từng phát hiện.
   Nó mang theo một buổi rà soát thủy thủ đoàn hằng tuần vào sáng thứ Hai, và một thẻ lập kế hoạch nơi thuyền phó đề xuất cho từng dự án mã của bạn một buổi rà soát phát triển, một buổi rà soát kiến trúc và việc dọn danh sách việc chờ, mỗi việc vào một ngày làm việc riêng.
@@ -81,6 +82,8 @@ Bảy quy trình bắt đầu ở trạng thái tắt cho đến khi bạn bật
   Xem [Chuyển từ kunchenguid/firstmate](/vi/from-firstmate/).
 - **Phản hồi**: gõ `/feedback` và vài từ vào bất kỳ ô tin nhắn nào, và một thủy thủ sẽ soạn một vấn đề (issue) gửi người làm ra Infinitary để bạn đọc và tự đăng.
   Nó mang thông tin về ứng dụng và hệ thống của bạn, không bao giờ có tên, đường dẫn hay dự án của bạn.
+- **Chia sẻ**: nhấn **Chia sẻ** ở một bảng hoặc quy trình do bạn tạo, hoặc nhờ thuyền phó, và một thủy thủ sẽ chuẩn bị để ai cũng có thể thêm.
+  Một thẻ cho thấy mọi tệp và mục đăng đúng như khi được công khai, và không có gì được gửi trước khi bạn nhấn **Chia sẻ công khai**.
 - **Kiến trúc nâng cao**: vẽ sơ đồ các phần của một dự án và cách chúng kết nối, và cho thấy một thay đổi dịch chuyển những gì trên sơ đồ đó.
   Đây là một tính năng thử nghiệm.
 - **Kiểm chứng hình thức**: khi một thay đổi tạo ra hoặc thay đổi một quy tắc phải đúng trong mọi trường hợp, chẳng hạn ai được làm gì hay mọi việc được xảy ra theo thứ tự nào, một thủy thủ kiểm tra quy tắc đó với mã thực của dự án bạn, bằng phương pháp mạnh nhất phù hợp: một chứng minh, một lần kiểm tra mọi thứ tự sự kiện hoặc mọi trường hợp đến một giới hạn, hoặc nếu không thì nhiều trường hợp được tạo tự động, và thẻ gộp của nó nêu quy tắc, cách quy tắc được kiểm tra và những gì chưa được kiểm tra.
@@ -144,6 +147,7 @@ Hãy nhờ thuyền phó thêm một quy trình từ một địa chỉ web ho�
 
 Bạn cũng có thể nhờ tìm một quy trình trong danh sách công khai mà mọi người chia sẻ, chẳng hạn “Tìm một quy trình cho ghi chú standup.”
 Thuyền phó đề xuất những gì tìm được, rồi thẻ nêu tài khoản GitHub của tác giả và phiên bản trong danh sách.
+Cài đặt → **Cộng đồng** hiện cùng danh sách đó, với **Thêm** bên cạnh mỗi mục.
 
 Không có gì được thêm cho đến khi bạn trả lời thẻ của nó, có tiêu đề theo tên quy trình, chẳng hạn “Thêm Ghi chú phát hành?”.
 Thẻ nêu quy trình đến từ đâu, ai tạo ra nó, nó chạm tới những gì, và bất kỳ quy trình tích hợp sẵn nào nó sẽ tắt.
@@ -152,9 +156,9 @@ Thẻ nêu quy trình đến từ đâu, ai tạo ra nó, nó chạm tới nhữ
 - **Không thêm** từ chối nó và xóa những gì đã tải về.
 
 Một thẻ bạn để sang một bên vẫn giữ lời đề nghị đang chờ.
-Một bản cập nhật cho quy trình đã thêm sẽ hỏi lại bạn trên cùng loại thẻ.
+Một bản cập nhật cho quy trình đã thêm sẽ hỏi lại bạn, và [Cập nhật hoặc gỡ bỏ những gì bạn đã thêm](/vi/panels/#update-or-remove-what-you-added) cho biết bạn được báo thế nào.
 
-Để gỡ bỏ một quy trình đã thêm, hãy nhờ thuyền phó gỡ nó theo tên.
+Để gỡ bỏ một quy trình đã thêm, hãy nhấn **Gỡ bỏ** ở hàng của nó trong **Cài đặt**, **Quy trình**, hoặc nhờ thuyền phó gỡ nó theo tên.
 Một quy trình tích hợp sẵn mà nó đã tắt vẫn tắt cho đến khi bạn bật lại.
 
 Chỉ một quy trình tích hợp sẵn hoặc một quy trình của riêng bạn mới mang theo tự động hóa, nên một quy trình đã thêm hoặc quy trình từ một dự án có chứa chúng sẽ hiện lý do, không có công tắc, và không hướng dẫn ai.

@@ -30,7 +30,7 @@
  * and the same fixture (docs/android-build.md, "Words").
  *
  *   node scripts/generate-messages.ts             lays out the catalogs and glossaries, writes the compiled files
- *   node scripts/generate-messages.ts --check     exits 1 naming each catalog problem, or a phone file out of step
+ *   node scripts/generate-messages.ts --check     exits 1 naming each catalog problem
  *   node scripts/generate-messages.ts --compiled  writes only the desktop's compiled modules
  *   node scripts/generate-messages.ts --phone     writes the compiled files as the bare run does, laying out no catalog or glossary
  *
@@ -38,7 +38,8 @@
  * its own commit may hold only files the project marks generated, and the
  * catalogs and glossaries are each change's own. It writes the phone's files
  * the bare run would write, and leaves them as they are when a catalog has a
- * problem, which `--check` names next.
+ * problem, which `--check` names next. A phone build adds `--build`
+ * (scripts/phone-files.ts) to write them anyway, having no earlier files.
  */
 import {
   existsSync,
@@ -56,7 +57,10 @@ import {
   languageFormatTag,
   PSEUDO_LANGUAGES,
   SOURCE_LANGUAGE,
+  textDirection,
 } from "../src/shared/i18n/languages.ts";
+import { opensRightToLeft } from "../src/shared/i18n/direction.ts";
+import { PHONE_LAYOUT_MESSAGES } from "../src/shared/i18n/phoneLayoutMessages.ts";
 import { printErrors } from "./github-errors.ts";
 import { ANDROID_APP_FIXTURES, ANDROID_KIT, ANDROID_KIT_RESOURCES, ANDROID_RES, ktName } from "./phone-android.ts";
 
@@ -93,8 +97,9 @@ const phoneStringsDir = (tag: string) => `${PHONE_KIT}/Sources/InfinitaryKit/Res
 
 /**
  * A message named with this prefix is the phone's own: it compiles into the
- * phone's Apple string files alone, never the desktop's compiled file, and no
- * saved fact names it (docs/i18n.md, "On the phone").
+ * phone's Apple string files alone, never the desktop's compiled file, unless
+ * PHONE_LAYOUT_MESSAGES names it, and no saved fact names it (docs/i18n.md,
+ * "On the phone").
  */
 export const PHONE_PREFIX = "phone";
 const isPhoneOwn = (id: string) => new RegExp(`^${PHONE_PREFIX}[A-Z0-9]`).test(id);
@@ -365,29 +370,44 @@ function templateOf(parts: Part[], fill: (name: string) => string = (name) => na
 }
 
 /**
+ * A right-to-left language's line for a text that takes its direction from
+ * its first letter: worded through `ledRightToLeft` where a blank or a Latin
+ * word can open it. A count opens none, since its digits have no direction.
+ */
+function ledTemplateOf(parts: Part[], count: string | undefined): string {
+  const opening = parts.find((part) => "text" in part ? /\p{L}/u.test(part.text) : part.placeholder !== count);
+  const words = templateOf(parts);
+  return opening && "text" in opening && opensRightToLeft(opening.text) ? words : `ledRightToLeft(${words})`;
+}
+
+/**
  * The return statement of one language's form of a message. `reads` says how
- * the statement names a blank and the count, where they are not locals.
+ * the statement names a blank and the count, where they are not locals; `led`
+ * asks for a right-to-left line iOS draws.
  */
 function answerOf(
   message: Message,
   pluralLocale: string | undefined,
   reads?: { fill: (name: string) => string; count: string },
+  led = false,
 ): string {
-  if (message.kind === "text") return `return ${templateOf(message.parts, reads?.fill)};`;
+  const words = (parts: Part[]) =>
+    led ? ledTemplateOf(parts, message.kind === "plural" ? message.selector : undefined) : templateOf(parts, reads?.fill);
+  if (message.kind === "text") return `return ${words(message.parts)};`;
   const locale = pluralLocale ? `, ${JSON.stringify(pluralLocale)}` : "";
   const cases = [...message.forms]
     .filter(([category]) => category !== "other")
-    .map(([category, parts]) => `case ${JSON.stringify(category)}: return ${templateOf(parts, reads?.fill)};`);
+    .map(([category, parts]) => `case ${JSON.stringify(category)}: return ${words(parts)};`);
   const other = message.forms.get("other") ?? [];
   return [
     `switch (pluralCategory(${reads?.count ?? `input.${message.selector}`}${locale})) {`,
     ...cases.map((line) => `      ${line}`),
-    `      default: return ${templateOf(other, reads?.fill)};`,
+    `      default: return ${words(other)};`,
     "    }",
   ].join("\n");
 }
 
-function compiledFunction(id: string, english: Message, languages: [string, Catalog][]): string {
+function compiledFunction(id: string, english: Message, languages: [string, Catalog][], led = false): string {
   const names = placeholdersOf(english);
   const selector = english.kind === "plural" ? english.selector : undefined;
   const params = names.map((name) => `${name}: ${name === selector ? "number" : "string"}`).join("; ");
@@ -399,7 +419,8 @@ function compiledFunction(id: string, english: Message, languages: [string, Cata
     const message = catalog.get(id);
     if (!message) return [];
     const pluralLocale = isPseudoLanguage(tag) ? SOURCE_LANGUAGE : undefined;
-    return [`    case ${JSON.stringify(tag)}:`, `      ${answerOf(message, pluralLocale).replace(/\n/g, "\n  ")}`];
+    const turns = led && textDirection(tag) === "rtl" && !isPseudoLanguage(tag);
+    return [`    case ${JSON.stringify(tag)}:`, `      ${answerOf(message, pluralLocale, undefined, turns).replace(/\n/g, "\n  ")}`];
   });
   return [
     `export function ${id}(${signature}): string {`,
@@ -604,9 +625,10 @@ export function androidValuesDir(tag: string): string {
 }
 
 /**
- * Plain words as Android's resource compiler keeps them. It collapses a run of spaces and trims both ends, reads a
- * backslash, a quote or an apostrophe as an escape, and a leading `@` or `?` as a reference, so each of those is
- * escaped; and every string is formatted when read, so `%` is doubled.
+ * Plain words as Android's resource compiler keeps them. It collapses a run of spaces and trims both ends, turns any
+ * other space a line may break at, such as the em space between two facts, into a plain one, reads a backslash, a
+ * quote or an apostrophe as an escape, and a leading `@` or `?` as a reference, so each of those is escaped; and every
+ * string is formatted when read, so `%` is doubled.
  */
 function androidText(text: string, first: boolean, last: boolean): string {
   let out = "";
@@ -622,7 +644,8 @@ function androidText(text: string, first: boolean, last: boolean): string {
     else if (char === "<") out += "&lt;";
     else if (char === ">") out += "&gt;";
     else if ((char === "@" || char === "?") && first && at === 0) out += `\\${char}`;
-    else if (char.charCodeAt(0) < 0x20) out += `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
+    else if (char.charCodeAt(0) < 0x20 || /[\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]/.test(char))
+      out += `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`;
     else out += char;
   });
   return out;
@@ -723,7 +746,8 @@ function androidMessageFiles(english: Catalog, catalogs: Map<string, Catalog>): 
 /** Every catalog checked and compiled: the compiled file's text, the panels' and the phone's files by path, and each problem found. */
 export function compileCatalogs(sources: Record<string, string>, infoPlist?: string, shortcutsSwift?: string): {
   output: string;
-  inline: string;
+  /** The catalog as one module; `led`, with each right-to-left line led for iOS (`ledRightToLeft`). */
+  inlined: (led: boolean) => string;
   translations: Record<string, string>;
   problems: string[];
   panels: Record<string, string>;
@@ -735,7 +759,7 @@ export function compileCatalogs(sources: Record<string, string>, infoPlist?: str
   if (englishSource === undefined)
     return {
       output: "",
-      inline: "",
+      inlined: () => "",
       translations: {},
       problems: [`${CATALOG_DIR}/${SOURCE_LANGUAGE} is missing`],
       panels: {},
@@ -770,6 +794,10 @@ export function compileCatalogs(sources: Record<string, string>, infoPlist?: str
   ]);
   const languages = [...translations, ...pseudo];
   const shared = [...english].filter(([id]) => panelOf(id) === undefined && !isPhoneOwn(id));
+  // What the window's own functions word: the shared messages and the phone's own that its phone layout draws. The
+  // tables below keep to the shared ones, since no saved fact names a phone message.
+  const drawnOnPhone = new Set<string>(PHONE_LAYOUT_MESSAGES);
+  const windowed = [...english].filter(([id]) => panelOf(id) === undefined && (!isPhoneOwn(id) || drawnOnPhone.has(id)));
   const output = [
     "// Generated by scripts/generate-messages.ts from src/shared/i18n/messages/; never edit by hand.",
     "// Run `node scripts/generate-messages.ts` after changing a catalog (docs/i18n.md).",
@@ -790,9 +818,9 @@ export function compileCatalogs(sources: Record<string, string>, infoPlist?: str
     "",
     "const NO_FILLS: Fills = {};",
     "",
-    ...shared.map(([id, message]) => `${sharedFunction(id, message)}\n`),
-    // One message per line in both tables (INF-4334): the phone's card and panel hosts bundle them as written, so two
-    // changes adding different messages write different lines of a committed host, never the same long line.
+    ...windowed.map(([id, message]) => `${sharedFunction(id, message)}\n`),
+    // One message per line in both tables (INF-4334): the phone's card catalog file bundles them as written, so two
+    // changes adding different messages write different lines of that committed file, never the same long line.
     "/** Every message by its name, for words saved as a fact and worded when shown (docs/i18n.md, \"Saved facts\"). */",
     "export const MESSAGES = {",
     ...shared.map(([id]) => `  ${id},`),
@@ -808,25 +836,27 @@ export function compileCatalogs(sources: Record<string, string>, infoPlist?: str
     "",
   ].join("\n");
   const tables = output.slice(output.indexOf("/** Every message by its name"));
-  // The catalog as one module, every language in each message: what the frame realm's lib and the phone's hosts
-  // bundle (`inlineCatalogPlugin`), since a build of their own keeps only the messages they call.
-  const inline = [
-    "// Generated by scripts/generate-messages.ts from src/shared/i18n/messages/; never edit by hand.",
-    "// Run `node scripts/generate-messages.ts` after changing a catalog (docs/i18n.md).",
-    'import { currentLanguage } from "./current.ts";',
-    'import { formatNumber, pluralCategory } from "./format.ts";',
-    "",
-    "/** The languages the catalog has: English, each translation, then the pseudo-languages. */",
-    `export const CATALOG_LANGUAGES = ${JSON.stringify([SOURCE_LANGUAGE, ...languages.map(([tag]) => tag)])} as const;`,
-    "",
-    "/** Every language is in this module already, so none loads. */",
-    "export const TRANSLATIONS = {};",
-    "",
-    ...shared.map(([id, message]) => `${compiledFunction(id, message, languages)}\n`),
-    tables,
-  ].join("\n");
+  // The catalog as one module, every language in each message: what the frame realm's lib and the phone's card
+  // catalog file bundle (`inlineCatalogPlugin`), since a build of their own would keep only the messages it calls.
+  const inlined = (led: boolean) =>
+    [
+      "// Generated by scripts/generate-messages.ts from src/shared/i18n/messages/; never edit by hand.",
+      "// Run `node scripts/generate-messages.ts` after changing a catalog (docs/i18n.md).",
+      'import { currentLanguage } from "./current.ts";',
+      'import { formatNumber, pluralCategory } from "./format.ts";',
+      ...(led ? ['import { ledRightToLeft } from "./direction.ts";'] : []),
+      "",
+      "/** The languages the catalog has: English, each translation, then the pseudo-languages. */",
+      `export const CATALOG_LANGUAGES = ${JSON.stringify([SOURCE_LANGUAGE, ...languages.map(([tag]) => tag)])} as const;`,
+      "",
+      "/** Every language is in this module already, so none loads. */",
+      "export const TRANSLATIONS = {};",
+      "",
+      ...shared.map(([id, message]) => `${compiledFunction(id, message, languages, led)}\n`),
+      tables,
+    ].join("\n");
   const translatedModules = Object.fromEntries(
-    languages.map(([tag, catalog]) => [tag, translationModule(tag, catalog, shared)]),
+    languages.map(([tag, catalog]) => [tag, translationModule(tag, catalog, windowed)]),
   );
   const panels: Record<string, string> = {};
   for (const panel of Object.keys(APP_PANEL_PREFIXES)) {
@@ -857,7 +887,7 @@ export function compileCatalogs(sources: Record<string, string>, infoPlist?: str
   Object.assign(phone, androidMessageFiles(english, catalogs));
   return {
     output,
-    inline,
+    inlined,
     translations: translatedModules,
     problems,
     panels,
@@ -1192,11 +1222,13 @@ export function writeCompiledMessages(root = "."): void {
 /**
  * Gives a build of its own the catalog as one module, every language in
  * each message, in place of the shared module and its translations: the
- * frame realm's lib (scripts/frame-lib.ts) and the phone's hosts
- * (scripts/generate-phone-cards.ts) keep only the messages they call, and
- * word them in their document's language at once, with nothing to load.
+ * frame realm's lib (scripts/frame-lib.ts), which keeps only the messages it
+ * calls, and the phone's card catalog file (scripts/generate-phone-cards.ts),
+ * which keeps every message for the hosts that read it; both word in their
+ * document's language at once, with nothing to load.
+ * `led` is for a build whose words are drawn outside a document, by iOS.
  */
-export function inlineCatalogPlugin(root: string): { name: string; enforce: "pre"; load(id: string): string | undefined } {
+export function inlineCatalogPlugin(root: string, led = false): { name: string; enforce: "pre"; load(id: string): string | undefined } {
   const compiled = join(root, COMPILED_PATH);
   let inline: string | undefined;
   return {
@@ -1204,7 +1236,7 @@ export function inlineCatalogPlugin(root: string): { name: string; enforce: "pre
     enforce: "pre",
     load(id) {
       if (id.split("?")[0] !== compiled) return undefined;
-      inline ??= compileCatalogs(readCatalogs(root)).inline;
+      inline ??= compileCatalogs(readCatalogs(root)).inlined(led);
       return inline;
     },
   };
@@ -1231,11 +1263,12 @@ function writeCompiled(
 
 /**
  * A saved fact, as `src/shared/i18n/said.ts` shapes it, with a list fill named by its messages until `saidList`
- * shapes it, and a tally fill by its facts until `saidTally` does.
+ * shapes it, a tally fill by its facts until `saidTally` does, and one a note's line holds marked until `saidNoted` does.
  */
 type Fact = {
   m: string;
   a?: Record<string, string | number | Fact | { list: [string, ...string[]] } | { tally: Fact[] }>;
+  noted?: true;
 };
 
 /**
@@ -1243,8 +1276,9 @@ type Fact = {
  * phone"): every message with a distinct fill in each blank, each plural one
  * at counts that pick different forms and group digits, one message filling
  * a blank with another, with lists of two and three others (`saidList`) and
- * with a tally of facts with fills of their own (`saidTally`), and three
- * facts no catalog can word.
+ * with a tally of facts with fills of their own (`saidTally`), task notes
+ * whose blank holds words, a message, a list and a message no catalog has
+ * (`saidNoted`), and three facts no catalog can word.
  */
 function phoneWordsFacts(english: Catalog): Fact[] {
   const facts: Fact[] = [];
@@ -1266,6 +1300,10 @@ function phoneWordsFacts(english: Catalog): Fact[] {
       { m: lone[0], a: { [blank as string]: { list: [one, two] } } },
       { m: lone[0], a: { [blank as string]: { list: [one, two, three] } } },
       { m: lone[0] },
+      { m: lone[0], a: { [blank as string]: `‹${blank}›` }, noted: true },
+      { m: lone[0], a: { [blank as string]: { m: one } }, noted: true },
+      { m: lone[0], a: { [blank as string]: { list: [one, two] } }, noted: true },
+      { m: lone[0], a: { [blank as string]: { m: "notInTheCatalog" } }, noted: true },
     );
     const counted = [...english].find(([, message]) => message.kind === "plural" && placeholdersOf(message).length === 1);
     if (counted?.[1].kind === "plural") {
@@ -1285,15 +1323,16 @@ async function phoneWordsFixture(facts: Fact[]): Promise<string> {
   // A computed path, so the build's and the tests' configurations, which bundle this module to call
   // `writeCompiledMessages`, never bundle said.ts and the compiled module it reads before it is written.
   const said = new URL("../src/shared/i18n/said.ts", import.meta.url).href;
-  const { saidList, saidTally, wordSaid } = (await import(/* @vite-ignore */ said)) as typeof import("../src/shared/i18n/said.ts");
-  const shaped = facts.map(({ m, a }) => {
+  const { saidList, saidNoted, saidTally, wordSaid } = (await import(/* @vite-ignore */ said)) as typeof import("../src/shared/i18n/said.ts");
+  const shaped = facts.map(({ m, a, noted }) => {
     if (!a) return { m };
     const fills = Object.entries(a).map(([blank, fill]) => {
       if (typeof fill === "object" && "list" in fill) return [blank, saidList(fill.list as Parameters<typeof saidList>[0])];
       if (typeof fill === "object" && "tally" in fill) return [blank, saidTally(fill.tally as Parameters<typeof saidTally>[0])];
       return [blank, fill];
     });
-    return { m, a: Object.fromEntries(fills) };
+    const fact = { m, a: Object.fromEntries(fills) };
+    return noted ? saidNoted(fact) : fact;
   });
   const cases = shaped.map((said) => ({ said, words: wordSaid(said as Parameters<typeof wordSaid>[0]) ?? null }));
   return `[\n${cases.map((entry) => `  ${JSON.stringify(entry)}`).join(",\n")}\n]\n`;
@@ -1316,6 +1355,8 @@ async function main(): Promise<void> {
   } else {
     const checking = process.argv.includes("--check");
     const phoneOnly = process.argv.includes("--phone");
+    // A phone build has no earlier files to keep, and must not fail an install that a catalog problem never failed.
+    const building = phoneOnly && process.argv.includes("--build");
     let { files, strays } = readCatalogFiles();
     let glossaries = readGlossaries();
     if (!checking) {
@@ -1340,19 +1381,13 @@ async function main(): Promise<void> {
     const problems = [...layoutProblems(files, strays), ...glossaryProblems(glossaries), ...compiled.problems];
     // The desktop's modules are built, never committed: written in every mode, before the fixture words facts with them.
     writeCompiled(".", compiled);
+    // Git holds no phone file, so a check has none to compare; wording the fixture still proves the compiled modules.
     const phone = await phoneFiles(compiled);
-    for (const [path, text] of Object.entries(phone)) {
-      if (checking) {
-        let current = "";
-        try {
-          current = readFileSync(path, "utf8");
-        } catch {}
-        if (current !== text) problems.push(`${path} is out of step; run node scripts/generate-messages.ts`);
-      } else if (!problems.length) {
-        writeIfChanged(path, text);
-      }
-    }
-    if (problems.length && phoneOnly) {
+    if (!checking && (!problems.length || building))
+      for (const [path, text] of Object.entries(phone)) writeIfChanged(path, text);
+    if (problems.length && building) {
+      console.log("The catalogs have a problem, which --check names; the phone's files were written from them as they are.");
+    } else if (problems.length && phoneOnly) {
       // A batch's next step, scripts/languages-check.sh, names them beside every other language check's.
       console.log("The catalogs have a problem, so the phone's files stay as they are; --check names it.");
     } else if (problems.length) {

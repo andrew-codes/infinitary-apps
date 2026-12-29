@@ -61,6 +61,15 @@ on:
 permissions:
   contents: read
 
+# A git fetch that stops receiving data never fails on its own, so the
+# checkout's tries never start and the job ends at its time limit. git gives
+# up when its downloads average under 1000 bytes a second for 60 seconds; a
+# healthy fetch from GitHub starts its pack within a second and moves
+# megabytes a second.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 # A first-attempt request on a task branch replaces the branch's older request of the same selection, every input
 # the same, as phone.yml's does; main, a rerun and a call are never replaced. The run carries no concurrency group: a
 # group named for the selection grew with its parts and failed a request at creation, with no job, once the name
@@ -150,9 +159,12 @@ jobs:
       - uses: ./.github/actions/android-tailscale
         with:
           save: ${{ inputs.fill && github.ref == 'refs/heads/main' }}
+      # Gradle reads the phone's generated files, which git does not hold.
+      - uses: ./.github/actions/phone-files
       # The hosted image carries the Android SDK and its licenses; the build adds the platform it compiles against.
       # :kit:build includes :kit:releaseBuildCheck, which reads saved facts through the kit as R8 renames it for release
-      # (docs/android-build.md, "The release build check").
+      # (docs/android-build.md, "The release build check"), and :kit:animalsnifferMain, which refuses a call Android 10
+      # lacks ("The Android 10 call check").
       - id: build
         name: Build, JVM tests and pictures
         working-directory: android
@@ -161,12 +173,13 @@ jobs:
         run: |
           if [ "$RERUN_TESTS" = true ]; then set -- --rerun; fi
           ./gradlew --stacktrace :kit:build :app:assembleDebug :app:testDebugUnitTest "$@"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 24
       # Play requires 16 KB pages of an app targeting Android 15 or later; this reads every native library in the APK.
       - name: Check every native library loads on 16 KB pages
         run: node scripts/android-alignment.ts android/app/build/outputs/apk/debug/app-debug.apk
+      # The release's Play jobs commit the edit Gradle Play Publisher leaves open; this runs the plugin and the commit
+      # against a stand-in for Play on this runner, so a plugin change to that edit fails here before any upload.
+      - name: Hand the Play publisher's open edit to the release's commit, against a stand-in for Play
+        run: node scripts/android-play-handover.ts
       # The emulator jobs and the release bundle's build never write a cache and restore main's, written by this job, so
       # the fill also builds and downloads what connectedDebugAndroidTest and bundleRelease read beyond the build: the
       # instrumented test APK's libraries and AGP's test platform, and what only a release build resolves: the Compose
@@ -222,7 +235,7 @@ jobs:
     if: ${{ inputs.journeys && inputs.parts != 'play-listing' }}
     name: ${{ format('{0} · Choose the Android journeys (Linux)', inputs.trigger || 'Manual request') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     # The repeat guard reads the branch's earlier runs and their jobs.
     permissions:
       actions: read
@@ -320,6 +333,10 @@ jobs:
           SELECTION: ${{ toJSON(inputs) }}
           RUNS_TOKEN: ${{ github.token }}
         run: node scripts/phone-repeat-request.ts
+      # The choice compares the phone files this version and its base write (scripts/affected-android.ts).
+      - uses: ./.github/actions/phone-files
+        with:
+          write: "false"
       - id: choose
         env:
           BASE: ${{ inputs.base || 'origin/main' }}
@@ -424,7 +441,9 @@ jobs:
         run: |
           home="$RUNNER_TEMP/android-install-home"
           mkdir -p "$home"
-          HOME="$home" pnpm install --frozen-lockfile --store-dir "$(pnpm store path --silent)"
+          HOME="$home" INFINITARY_PHONE_FILES=skip pnpm install --frozen-lockfile --store-dir "$(pnpm store path --silent)"
+          # Run here, where a generator that fails stops the job; an install only warns.
+          HOME="$home" node scripts/phone-files.ts
       # The address part signs in to the test home's own OpenSSH server (tests/helpers/sshServer.ts).
       - name: Install the SSH server the address part signs in to
         if: ${{ contains(steps.remaining.outputs.classes, 'AddressJourney') }}

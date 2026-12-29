@@ -7,6 +7,7 @@ import {
 import type { RepoView } from "@shared/repos";
 import type { BatchesOptions } from "./batches";
 import { type StackReplay, stackRefsStand } from "./stackReplay";
+import { turnRead } from "./turns";
 
 export type StackDisposition = "carry" | "wait" | "recover" | "rebuild";
 
@@ -114,9 +115,12 @@ export async function stackReady(
   members: readonly BatchMember[],
 ) {
   const last = members.findLastIndex((c) => c.appliedParent !== undefined);
-  return (
-    last === -1 ||
-    ((await stackRefsStand(repo.path, repo.origin ?? "origin", members.slice(0, last + 1))) &&
-      stackStands(options, repo, members))
+  if (last === -1) return true;
+  const origin = repo.origin ?? "origin";
+  const stacked = members.slice(0, last + 1);
+  const stand = await turnRead(
+    () => stackRefsStand(repo.path, origin, stacked),
+    () => `stack:${JSON.stringify([origin, stacked])}`,
   );
+  return stand && stackStands(options, repo, members);
 }

@@ -28,7 +28,7 @@ import {
 } from "@shared/secrets";
 import { expect, it } from "vitest";
 import { disposableCustody } from "../../../tests/helpers/disposableCustody";
-import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { checkoutScratchDir } from "../../../tests/helpers/scratchDirs";
 import { readSecretRecoveryFiles, saveSecretRecoveryFiles } from "../host/secretRecoveryFiles";
 import { MacApprover } from "./macApprover";
 import { PairedRecovery } from "./pairedRecovery";
@@ -53,7 +53,7 @@ const entry = {
 type Raised = Omit<Card, "author" | "priority" | "status" | "createdAt">;
 async function fixture(canConfirm = true, linux = false) {
   const custody = disposableCustody();
-  const dir = scratchDir("remote-upkeep-");
+  const dir = checkoutScratchDir("remote-upkeep-");
   const cards: Raised[] = [];
   const feed: SecretChangeElsewhere[] = [];
   const state = {
@@ -147,7 +147,7 @@ async function fixture(canConfirm = true, linux = false) {
   let selected: { archive: string; key: string } | undefined;
   const pickers = {
     chooseSave: async () => {
-      const dir = scratchDir("upkeep-picker-");
+      const dir = checkoutScratchDir("upkeep-picker-");
       const paths = { archive: join(dir, "backup"), key: join(dir, "key") };
       return async (files: RecoveryFiles) => {
         const result = await saveSecretRecoveryFiles(paths, files);
@@ -327,79 +327,77 @@ it("admits only one of two concurrent first confirmations or a replay", async ()
 
 // Bounded authorization check: an active controller's current approval key
 // must sign this exact one-use enrollment at this home, even with a valid pass.
-it("rejects each altered enrollment binding and spent pass", async () => {
+it.each([
+  "missing",
+  "pair",
+  "key",
+  "generation",
+  "home",
+  "digest",
+  "nonce",
+  "request",
+  "expiry",
+  "expired",
+  "revoked",
+  "revised",
+  "matching",
+])("rejects each altered enrollment binding and spent pass: %s", async (variant) => {
   const signer = keyPair();
   const wrong = keyPair();
-  for (const variant of [
-    "missing",
-    "pair",
-    "key",
-    "generation",
-    "home",
-    "digest",
-    "nonce",
-    "request",
-    "expiry",
-    "expired",
-    "revoked",
-    "revised",
-    "matching",
-  ]) {
-    const f = await fixture();
-    const enroll = async (device: string, paired: string, key: string) => {
-      await f.fromAir(() => f.settings.action({ kind: "ask-phone", paired }));
-      await from(paired, () => f.settings.enroll({ device, label: device, key }));
-      const offer = (await f.fromAir(() => f.settings.approvals("office"))).confirmHere?.[0];
-      if (!offer) throw new Error("No confirmation");
-      return offer;
-    };
-    const first = await enroll("office", air, publicKey(signer));
-    await f.fromAir(() => f.settings.confirmEnrollment({ pass: first.pass }));
-    const { pass, challenge } = await enroll("travel", pc, publicKey(wrong));
-    if (!challenge) throw new Error("No signature requested");
-    if (variant === "revised") {
-      const owner = (await f.settings.ready())?.protected;
-      const authority = owner?.authority();
-      if (!owner || !authority) throw new Error("No authority");
-      const next = owner.proposeAuthority(authority);
-      if (!next) throw new Error("No next revision");
-      const allowed = await owner.confirmAuthority(
-        next.digest,
-        f.state.now + 60_000,
-        "Save approvals",
-      );
-      expect(await owner.saveAuthority(next.authority, allowed)).toBe("stored");
-    }
-    const fields = { ...challenge, device: "office", generation: 1 };
-    if (variant === "generation") fields.generation++;
-    if (variant === "expiry") fields.expires++;
-    if (variant === "expired") f.state.now = fields.expires;
-    if (variant === "revoked") f.state.active = false;
-    if (variant === "home" || variant === "digest" || variant === "nonce" || variant === "request")
-      fields[variant] += "x";
-    const signature = sign(
-      "sha256",
-      Buffer.from(decisionMessage(fields)),
-      (variant === "key" ? wrong : signer).privateKey,
-    ).toString("base64");
-    const proof: RemoteDecision = {
-      kind: "remote",
-      device: fields.device,
-      generation: fields.generation,
-      nonce: fields.nonce,
-      signature,
-    };
-    const submit = () =>
-      from(variant === "pair" ? pc : air, () =>
-        f.settings.confirmEnrollment({ pass, ...(variant === "missing" ? {} : { proof }) }),
-      );
-    expect((await submit()).saved, variant).toBe(variant === "matching");
-    expect((await submit()).saved, variant).toBe(false);
-    expect(
-      (await f.settings.view()).devices.map((d) => d.paired),
-      variant,
-    ).toEqual(variant === "matching" ? [air, pc] : [air]);
+  const f = await fixture();
+  const enroll = async (device: string, paired: string, key: string) => {
+    await f.fromAir(() => f.settings.action({ kind: "ask-phone", paired }));
+    await from(paired, () => f.settings.enroll({ device, label: device, key }));
+    const offer = (await f.fromAir(() => f.settings.approvals("office"))).confirmHere?.[0];
+    if (!offer) throw new Error("No confirmation");
+    return offer;
+  };
+  const first = await enroll("office", air, publicKey(signer));
+  await f.fromAir(() => f.settings.confirmEnrollment({ pass: first.pass }));
+  const { pass, challenge } = await enroll("travel", pc, publicKey(wrong));
+  if (!challenge) throw new Error("No signature requested");
+  if (variant === "revised") {
+    const owner = (await f.settings.ready())?.protected;
+    const authority = owner?.authority();
+    if (!owner || !authority) throw new Error("No authority");
+    const next = owner.proposeAuthority(authority);
+    if (!next) throw new Error("No next revision");
+    const allowed = await owner.confirmAuthority(
+      next.digest,
+      f.state.now + 60_000,
+      "Save approvals",
+    );
+    expect(await owner.saveAuthority(next.authority, allowed)).toBe("stored");
   }
+  const fields = { ...challenge, device: "office", generation: 1 };
+  if (variant === "generation") fields.generation++;
+  if (variant === "expiry") fields.expires++;
+  if (variant === "expired") f.state.now = fields.expires;
+  if (variant === "revoked") f.state.active = false;
+  if (variant === "home" || variant === "digest" || variant === "nonce" || variant === "request")
+    fields[variant] += "x";
+  const signature = sign(
+    "sha256",
+    Buffer.from(decisionMessage(fields)),
+    (variant === "key" ? wrong : signer).privateKey,
+  ).toString("base64");
+  const proof: RemoteDecision = {
+    kind: "remote",
+    device: fields.device,
+    generation: fields.generation,
+    nonce: fields.nonce,
+    signature,
+  };
+  const submit = () =>
+    from(variant === "pair" ? pc : air, () =>
+      f.settings.confirmEnrollment({ pass, ...(variant === "missing" ? {} : { proof }) }),
+    );
+  expect((await submit()).saved, variant).toBe(variant === "matching");
+  expect((await submit()).saved, variant).toBe(false);
+  expect(
+    (await f.settings.view()).devices.map((d) => d.paired),
+    variant,
+  ).toEqual(variant === "matching" ? [air, pc] : [air]);
 });
 
 // The approved recovery boundary: which computer signs, which files travel,

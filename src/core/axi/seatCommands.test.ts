@@ -16,19 +16,20 @@ import { createProjectReadTools } from "../pi/projectReadTools";
 import { createFirstmateSqlTool } from "../pi/sqlTool";
 import { CARD_PARAMS } from "../prompts/cardContract";
 import { COMMAND_WAIT_MS, STILL_RUNNING_DETAILS } from "../session/stillRunning";
-import { validateToolArgs } from "../session/toolArgs";
+import { toolValidationSchema, validateToolArgs } from "../session/toolArgs";
 import type { BoundTool } from "../session/tools";
 import { fieldToFlag, fieldToKebab, type JsonSchema } from "./appToolCommands";
 import type { AppToolVerbDef } from "./appToolRegistry";
-import { APP_COMMANDS_HELP_LINE } from "./appToolSwitch";
 import {
   SeatCommandRefusal,
   type SeatCommandStep,
   seatCommandsNote,
   seatCommandTool,
+  seatServing,
   seatToolSpec,
 } from "./seatCommands";
 import { SEAT_COMMANDS } from "./seatRegistry";
+import { APP_COMMANDS_HELP_LINE } from "./servedAppCommands";
 
 // Intent: INF-10069's approved plan, part `firstmate-commands`: the first mate's tools become a few
 // commands behind one tool, "nobody should notice", and "every call still runs the tool's own code,
@@ -76,10 +77,27 @@ const VERBS = SEAT_COMMANDS.flatMap((def) =>
 );
 
 describe("the first mate's commands", () => {
+  // Intent: the prompt trim must not take away attribution on a catalog change.
+  it("keeps the named source of a catalog direction revision", async () => {
+    const { ran, run } = await recording();
+    for (const source of [{ ask_id: "da576ac8" }, { origin: "card-fm-2-d1f4d7" }]) {
+      const params = {
+        action: "direction",
+        value: { op: "revise", id: "d:harbor-review", text: "Check Harbor's changes." },
+        evidence: "Update Harbor's direction.",
+        ...source,
+      };
+      await run(`infinitary-app-axi change --input ${bashQuote(JSON.stringify(params))}`);
+      expect(ran.pop()).toEqual({ tool: "app_change", params });
+    }
+  });
+
   it("give each tool it holds one verb, and leave only read_more a tool", async () => {
     const held = (await firstmateTools()).map((tool) => tool.name);
     const verbsOf = (name: string) => VERBS.filter(({ tool }) => tool === name).length;
-    expect(held.filter((name) => verbsOf(name) !== 1)).toEqual(["read_more"]);
+    expect(held.filter((name) => verbsOf(name) !== 1)).toEqual([]);
+    const served = seatServing(await firstmateTools(), 10_000).tools;
+    expect(served.map((tool) => tool.name)).toEqual(["app_command", "read_more"]);
     expect(VERBS.filter(({ tool }) => !held.includes(tool))).toEqual([]);
     expect(new Set(VERBS.map(({ words }) => words)).size).toBe(VERBS.length);
   });
@@ -232,7 +250,8 @@ describe("the first mate's commands", () => {
           template,
         ).toContain(field);
       for (let i = 0; i < 6; i++) {
-        const call = filledCall(tool, schema, named, rng);
+        const input = toolValidationSchema(tool);
+        const call = filledCall(tool, input, named, rng);
         ran.length = 0;
         const written = writeFromTemplate(words, named, call);
         await run(written);
@@ -411,10 +430,11 @@ describe("the first mate's commands", () => {
     for (const { words, tool: name } of VERBS) {
       const tool = held.find((candidate) => candidate.name === name) as BoundTool;
       const spec = { ...tool, parameters: tool.parameters as unknown as JsonSchema };
+      const input = toolValidationSchema(tool);
       for (let i = 0; i < CASES_PER_TOOL; i++) {
         let call: Record<string, unknown>;
         // A call the tool's own schema refuses is refused either way.
-        do call = generateForSchema(spec.parameters, rng) as Record<string, unknown>;
+        do call = generateForSchema(input, rng) as Record<string, unknown>;
         while (!validateToolArgs(tool, structuredClone(call)).ok);
         const keys = Object.keys(call);
         const split = Math.floor(rng() * (keys.length + 1));

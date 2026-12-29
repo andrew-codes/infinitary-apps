@@ -110,7 +110,7 @@ describe("the moves a wake names on standing work are ones the tools take", () =
     await f.stand();
     const [wake] = f.told("review");
     expect(wake).toContain("Its stop said the captain ends the wait.");
-    expect(wake).toContain("record which with update_task captain_part");
+    expect(wake).toContain("record which with infinitary-task-axi update captain_part");
     f.supervisor.cards.addFirstmateCard({
       taskId: "review",
       title: "Add the accepted label to pull request #519?",
@@ -127,7 +127,7 @@ describe("the moves a wake names on standing work are ones the tools take", () =
   it("names a blocks link on a crew stop, which link_tasks records", async () => {
     const { f, wake } = await stopWake();
     expect(wake).toContain(
-      `link it with link_tasks blocks from that task to ${f.key("review")}: nothing asks about it while that task is open.`,
+      `link it with infinitary-task-axi link blocks from that task to ${f.key("review")}: nothing asks about it while that task is open.`,
     );
     await f.run("link_tasks", { from: "send", to: "review", type: "blocks" });
     expect(f.tasks.graph.waitingOn("review").map((task) => task.id)).toEqual(["send"]);
@@ -135,7 +135,7 @@ describe("the moves a wake names on standing work are ones the tools take", () =
 
   it("names captain_stop on a crew stop, which update_task records", async () => {
     const { f, wake } = await stopWake();
-    expect(wake).toContain("record that with update_task captain_stop true");
+    expect(wake).toContain("record that with infinitary-task-axi update captain_stop true");
     await f.run("update_task", { task: "review", captain_stop: true });
     const record = f.tasks.get("review");
     expect(record && f.tasks.starts.stoppedByCaptain(record)).toBe(true);
@@ -144,7 +144,7 @@ describe("the moves a wake names on standing work are ones the tools take", () =
   it("names a carried-on close on a crew stop, which settle_task makes", async () => {
     const { f, wake } = await stopWake();
     expect(wake).toContain(
-      "close it with settle_task done why carried_on and carried_by naming the task that carries its work",
+      "close it with infinitary-task-axi settle done why carried_on and carried_by naming the task that carries its work",
     );
     await f.run("settle_task", {
       task_id: "review",
@@ -174,7 +174,7 @@ describe("the moves a wake names on standing work are ones the tools take", () =
     await f.stand();
     const [wake] = f.told("review");
     expect(wake).toContain(
-      `move the wait onto it with link_tasks replaced-by from the closed task to that task; otherwise remove the dead edge (blocks ${f.key("send")} -> ${f.key("review")}) with link_tasks remove`,
+      `move the wait onto it with infinitary-task-axi link replaced-by from the closed task to that task; otherwise remove the dead edge (blocks ${f.key("send")} -> ${f.key("review")}) with infinitary-task-axi link remove`,
     );
     // A blocks link from the carrier, the move the wake named before, leaves the dead edge.
     await f.run("link_tasks", { from: "carry", to: "review", type: "blocks" });
@@ -199,7 +199,7 @@ describe("the moves a wake names on standing work are ones the tools take", () =
     await f.stand();
     const [wake] = f.told("draft");
     expect(wake).toContain(
-      "queue it behind that task with update_task start_policy when-ready and blocked_by naming that task",
+      "queue it behind that task with infinitary-task-axi update start_policy when-ready and blocked_by naming that task",
     );
     // The link-then-policy pair the wake named before is refused at its second call.
     expect(await f.run("update_task", { task: "draft", start_policy: "when-ready" })).toContain(
@@ -229,7 +229,7 @@ describe("the moves a wake names on standing work are ones the tools take", () =
     await f.stand();
     const [wake] = f.told("draft");
     expect(wake).toContain(
-      "put that question to them on your own card naming it in task_id, or on its crewmate's card when one about it is up (revise that card with emit_card and its id, or steer the crewmate to ask it there), and record which with update_task captain_part",
+      "put that question to them on your own card naming it in task_id, or on its crewmate's card when one about it is up (revise that card with infinitary-card-axi emit and its id, or steer the crewmate to ask it there), and record which with infinitary-task-axi update captain_part",
     );
     expect(await f.run("update_task", { task: "draft", captain_part: "consent" })).toContain(
       `Cannot record captain_part on ${f.key("draft")}: no decision card asks the captain about it.`,
@@ -285,7 +285,7 @@ describe("the moves a wake names on standing work are ones the tools take", () =
       ],
     };
     await expect(f.run("emit_card", { ...question, task_id: "draft" })).rejects.toThrow(
-      `emit_card with id ${crew}`,
+      `infinitary-card-axi emit with id ${crew}`,
     );
     await f.run("emit_card", {
       ...question,
@@ -323,7 +323,7 @@ describe("the moves a wake names on standing work are ones the tools take", () =
     });
     const wake = wakes.find((text) => text.includes(`${f.key("tell")} "`));
     expect(wake).toContain(
-      "Its moment is a tag, which work with nothing merged never reaches, so update_task start_now is refused.",
+      "Its moment is a tag, which work with nothing merged never reaches, so infinitary-task-axi update start_now is refused.",
     );
     expect(wake).not.toContain("start it with update_task start_now");
     expect(

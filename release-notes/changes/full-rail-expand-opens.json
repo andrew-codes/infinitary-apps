@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "full-rail-expand-opens",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Expanding a panel on a full side rail opens it",
+      "body": "When a side rail is too short for all its open panels, expanding a folded panel now opens it, and another panel folds to make room. Before, nothing happened if you had expanded all of them yourself.",
+      "noPicture": "No view looks different: only which panel stays open on a full rail changes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

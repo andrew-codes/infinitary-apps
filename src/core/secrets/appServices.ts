@@ -4,6 +4,7 @@ import { type BrokeredUse, type SecretBroker, validBrokeredUse } from "./brokers
 import type { ProtectedSecrets } from "./protected";
 import { newReference } from "./references";
 import type { KeyUnavailable, SecretRequests, UseReceipt, UseState } from "./requests";
+import type { SecretSource } from "./vault";
 
 /** What an app service's use reads of Secrets' protected owner (`SecretsSettings`' own). */
 type Owner = { protected: ProtectedSecrets; requests: SecretRequests };
@@ -34,6 +35,8 @@ export type HiddenEntryInput = {
   forProgram?: true;
   /** The app service it belongs to, when not an Integrations sign-in. */
   consumer?: SecretConsumer;
+  /** The kept secret it is a copy of (`SecretGives`). */
+  source?: SecretSource;
 };
 
 /**
@@ -183,6 +186,7 @@ export class SecretAppServices {
         discoverable: false,
         ...(input.forProgram ? { forProgram: true as const } : {}),
         ...(input.consumer ? { consumer: input.consumer } : {}),
+        ...(input.source ? { source: input.source } : {}),
       };
       if (input.ref) {
         const current = (await owner.protected.metadata()).find((entry) => entry.ref === input.ref);

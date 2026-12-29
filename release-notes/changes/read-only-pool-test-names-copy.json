@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "read-only-pool-test-names-copy",
+      "reason": "Changes only the project's own tests: the pool test checks that git no longer lists the returned copy by its path, instead of counting git's list, which on a Mac also holds the seed checkout; nothing in the app changes."
+    }
+  ]
+}

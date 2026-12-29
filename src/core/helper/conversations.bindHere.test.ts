@@ -1,6 +1,6 @@
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { UseOnLeftOut } from "@shared/accountUseOn";
 import { ANTIGRAVITY_PROVIDER_ID } from "@shared/antigravity";
 import { CLAUDE_PROVIDER_ID } from "@shared/providers";
@@ -187,6 +187,44 @@ describe("the shell groups of a computer's own run", () => {
       await run.close();
     }
   });
+});
+
+// INF-17920: Google or X content "no longer stays in the Antigravity program's own
+// conversation store: in a task's folder, open, closed or set aside, on every computer
+// that runs work". A home's order at a close is answered once, so what earlier versions
+// left goes as the work starts.
+it("removes the Antigravity program's folder of each closed task as its work starts and at a close, never an open one's", async () => {
+  const dataDir = scratchDir("program-store-run-");
+  const tasks = new PlacedTasks(dataDir);
+  const task = (id: string, closed: boolean) => {
+    tasks.saveState(id, { turn: 1, seq: 1, kept: 1, closed });
+    const { sessions } = tasks.folders(id);
+    const store = join(sessions, "antigravity/antigravity-cli/conversations/c1.db");
+    mkdirSync(dirname(store), { recursive: true });
+    writeFileSync(store, "conversation");
+    writeFileSync(join(sessions, "c1.jsonl"), '{"type":"message"}\n');
+    return () => ({ store: existsSync(store), names: readdirSync(sessions) });
+  };
+  const [closed, open] = [task("task-hull", true), task("task-keel", false)];
+  const KEPT = { store: true, names: ["antigravity", "c1.jsonl"] };
+  const GONE = { store: false, names: ["c1.jsonl"] };
+  const run = await startConversations({
+    dataDir,
+    tasks,
+    watchFactories: () => ({ claude: fakeSessionFactory("claude") }),
+    ask: async () => ({}),
+    belowUi: false,
+    log: () => {},
+  });
+  try {
+    await expect.poll(closed).toEqual(GONE);
+    expect(open()).toEqual(KEPT);
+    await run.host.answer("inf:session:close", [{ orderId: "close-1", task: "task-keel" }]);
+    await run.host.answer("inf:session:clean-temp", [{ orderId: "clean-1", task: "task-keel" }]);
+    expect(open()).toEqual(GONE);
+  } finally {
+    await run.close();
+  }
 });
 
 // INF-17742: earlier versions wrote every task's long command output to one

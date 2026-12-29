@@ -68,7 +68,7 @@ async function judge(
   const kind = files.some((file) => file.path === "runbook.json") ? "runbook" : "panel";
   refusals.push(...scanForListing(files, kind).map((found) => said(found, fetched.dir)));
   if (refusals.length > 0 || "refusal" in verdict) return { pass: false, refusals };
-  const { version } = verdict.kind === "panel" ? verdict.checked.manifest : verdict.manifest;
+  const { version } = verdict.kind === "panel" ? verdict.checked : verdict.manifest;
   return { pass: true, kind: verdict.kind, id: verdict.id, version };
 }
 

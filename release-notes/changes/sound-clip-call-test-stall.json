@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "sound-clip-call-test-stall",
+      "reason": "Test fix only: the iPhone and iPad check of a card's sound clip during a call now plays a clip longer than any of its waits and seeks to its end, so a stalled simulator no longer ends the clip before the test sees it playing. The apps are unchanged."
+    }
+  ]
+}

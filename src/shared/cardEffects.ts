@@ -105,7 +105,10 @@ export const signInOnSchema = z.object({
 export const forgeSignInOnSchema = z.object({
   deviceId: z.string().min(1).max(64),
   host: z.string().min(1).max(253),
+  /** The host's number for the one account the waiting work uses, which signs in beside any other there. */
+  account: z.string().min(1).max(100).optional(),
 });
+export type ForgeSignInOn = z.infer<typeof forgeSignInOnSchema>;
 
 /**
  * The exact place in Settings a host card's button opens, beside what the

@@ -404,6 +404,8 @@ export function FirstRunGate() {
                 <br />
                 {gateStaysOn()}
               </>
+            ) : choice === "here" ? (
+              GATE_TITLE()
             ) : (
               gateIntro()
             )}

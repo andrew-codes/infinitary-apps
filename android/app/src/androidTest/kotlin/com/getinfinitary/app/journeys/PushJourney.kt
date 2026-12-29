@@ -83,6 +83,9 @@ class PushJourney : AlertJourney() {
         assertTrue(state.text, state.text.startsWith("On."))
         picture("push-settings-on")
         tap(By.res("settings-back"))
+        // While a page is open the system Back returns to the list, so a press before the list shows is spent there and
+        // Settings stays open.
+        settingsReveal(By.res("settings-notifications"), "Back from Notifications shows the This phone side")
         back()
 
         // In front with this computer in reach, Home shows a new card itself, and its push posts no alert.

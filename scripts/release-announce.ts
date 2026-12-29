@@ -342,12 +342,14 @@ async function refExists(github: GitHub, ref: string): Promise<boolean> {
   throw new GitHubError(`GET ${ref} answered ${status}.`);
 }
 
-/** The commit a stable's tag names. */
-async function tagCommit(github: GitHub, version: string): Promise<string> {
-  const ref = await github.read<{ object: { sha: string; type: string } }>(`/git/ref/tags/v${version}`);
-  if (ref.object.type === "commit") return ref.object.sha;
-  const tag = await github.read<{ object: { sha: string } }>(`/git/tags/${ref.object.sha}`);
-  return tag.object.sha;
+/**
+ * Where a claim and its posted marker are made: main's newest commit, read
+ * just before the claim. GitHub refuses a run's token a ref on a commit whose
+ * workflow files differ from main's, as a stable's own commit often does; the
+ * ref's name holds the version, so nothing reads its commit.
+ */
+async function markCommit(github: GitHub): Promise<string> {
+  return (await github.read<{ object: { sha: string } }>("/git/ref/heads/main")).object.sha;
 }
 
 type Posted = { kind: "posted"; id: string } | { kind: "refused"; status: number } | { kind: "unclear"; why: string };
@@ -482,7 +484,7 @@ async function run(options: Options, deps: Deps, github: GitHub): Promise<Outcom
     return announceOnX(mode, version, options.x(version, picked.entries, drawCard), deps, {
       call: (method, path, body) => github.call(method, path, body),
       exists: (ref) => refExists(github, ref),
-      commit: () => tagCommit(github, version),
+      commit: () => markCommit(github),
     }, () => whatsNewLists(version, deps), () => waitForWhatsNew(version, deps));
   }
   let card: CardPicture | undefined;
@@ -521,7 +523,14 @@ async function run(options: Options, deps: Deps, github: GitHub): Promise<Outcom
 
   const claim = `${CLAIM_PREFIX}v${version}`;
   const posted = `${POSTED_PREFIX}v${version}`;
-  const commit = await tagCommit(github, version);
+  if (mode !== "replay" && !(await waitForWhatsNew(version, deps)))
+    return {
+      exit: 1,
+      result: "whats_new_not_listed",
+      version,
+      message: `What's new did not list ${version} within 30 minutes. Nothing claimed or posted.`,
+    };
+  const commit = await markCommit(github);
 
   if (mode === "replay") {
     if (await refExists(github, posted))
@@ -534,13 +543,6 @@ async function run(options: Options, deps: Deps, github: GitHub): Promise<Outcom
         message: `${version} has no claim, so nothing is waiting for a replay; run mode normal. Nothing posted.`,
       };
   } else {
-    if (!(await waitForWhatsNew(version, deps)))
-      return {
-        exit: 1,
-        result: "whats_new_not_listed",
-        version,
-        message: `What's new did not list ${version} within 30 minutes. Nothing claimed or posted.`,
-      };
     const created = await github.call("POST", "/git/refs", { ref: claim, sha: commit });
     // GitHub answers 422 for an invalid name or a rule too, so only a claim that reads back means "already claimed".
     if (created.status === 422 && (await refExists(github, claim))) {

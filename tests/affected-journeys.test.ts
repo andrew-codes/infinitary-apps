@@ -1277,9 +1277,9 @@ describe("complete journey selection", () => {
       select({ changed: [page], sourceDiff: "", specs: actualSpecs, read: readRepository }).get(
         "tests/e2e/remove-project.spec.ts",
       ),
-    ).toEqual([`reads data-project, which ${page} draws`]);
+    ).toEqual([`reads data-repository-notice, which ${page} draws`]);
     expect(pick([page]).get("tests/e2e/remove-project.spec.ts")).toEqual([
-      `reads data-project, which ${page} draws`,
+      `reads data-repository-notice, which ${page} draws`,
     ]);
     expect(pick(["src/core/devices/hostKey.ts"]).get("tests/e2e/view.spec.ts")).toEqual([
       "imports stand-in tests/e2e/deviceFixtures.ts for src/core/devices/, which the change edits (src/core/devices/hostKey.ts)",
@@ -1314,6 +1314,8 @@ describe("complete journey selection", () => {
     for (const file of [
       "src/core/orchestrator/changePresentations.ts",
       "src/core/orchestrator/changePublication.ts",
+      "src/core/orchestrator/storyCard.ts",
+      "src/core/orchestrator/storyReconcile.ts",
     ])
       expect(pick([file]).get("tests/e2e/continued-merge.spec.ts")).toEqual([
         `targeted fallback a request runs for ${file}`,
@@ -1425,6 +1427,84 @@ describe("complete journey selection", () => {
     );
   });
 
+  // INF-19647's review of one day's late faults, the captain's pick "Start now" for the links
+  // that choose the tests four changes broke.
+  it.each([
+    ["INF-17767", "src/renderer/src/app/FirstRunGate.tsx", "source-start.spec.ts"],
+    ["INF-17245", "src/core/connection/heldAnswers.ts", "crash-file.spec.ts"],
+  ])("requests the Dec 26 review's late journey for %s when %s changes", (_fault, file, spec) => {
+    const chosen = requested(
+      select({ changed: [file], sourceDiff: "", specs: actualSpecs, read: readRepository }),
+    );
+    expect(chosen.get(`tests/e2e/${spec}`)).toContain(
+      `targeted fallback a request runs for ${file}`,
+    );
+  });
+
+  // INF-20292 split these owners out of connection.ts with no test lost: each journey that
+  // starts the home's connection through tests/e2e/runWork.ts stays requested for them.
+  it.each(["src/core/connection/connectionContacts.ts", "src/core/connection/connectionCuts.ts"])(
+    "requests the journeys that start the home's connection when %s changes",
+    (file) => {
+      const chosen = requested(
+        select({ changed: [file], sourceDiff: "", specs: actualSpecs, read: readRepository }),
+      );
+      expect([...chosen.keys()]).toEqual(
+        expect.arrayContaining([
+          "tests/e2e/antigravity-on-computers.spec.ts",
+          "tests/e2e/run-work-command.spec.ts",
+          "tests/e2e/run-work-folder.spec.ts",
+          "tests/e2e/run-work-ssh.spec.ts",
+          "tests/e2e/run-work-tasks.spec.ts",
+          "tests/e2e/run-work-update.spec.ts",
+          "tests/e2e/run-work.spec.ts",
+          "tests/e2e/silence-guard.spec.ts",
+        ]),
+      );
+    },
+  );
+
+  // INF-21008 split these owners out of cardService.ts with no test lost: each journey an edit
+  // to the card stack requests stays requested for them.
+  it.each(["cardBroadcast.ts", "cardStageView.ts", "cardThreadLines.ts"])(
+    "requests every journey the card stack requests when its owner %s changes",
+    (owner) => {
+      const pick = (file: string) => [
+        ...requested(
+          select({
+            changed: [`src/core/orchestrator/${file}`],
+            sourceDiff: "",
+            specs: actualSpecs,
+            read: readRepository,
+          }),
+        ).keys(),
+      ];
+      const stack = pick("cardService.ts");
+      expect(stack).toContain("tests/e2e/card-threads.spec.ts");
+      expect(pick(owner)).toEqual(expect.arrayContaining(stack));
+    },
+  );
+
+  // The stage view took these imports out of cardService.ts (INF-21008), which these journeys
+  // import to seed their record.
+  it.each([
+    "src/core/orchestrator/cardProjects.ts",
+    "src/core/orchestrator/sinceSeen.ts",
+    "src/core/tasks/taskOrigin.ts",
+  ])("requests the journeys that seed through the card stack when %s changes", (file) => {
+    const chosen = requested(
+      select({ changed: [file], sourceDiff: "", specs: actualSpecs, read: readRepository }),
+    );
+    expect([...chosen.keys()]).toEqual(
+      expect.arrayContaining([
+        "tests/e2e/plain-history.spec.ts",
+        "tests/e2e/task-time-totals.spec.ts",
+        "tests/e2e/task-timeline-tab.spec.ts",
+        "tests/e2e/timeline-migration.spec.ts",
+      ]),
+    );
+  });
+
   // The Batches panel's journeys were one file, which an edit to the batch record requested
   // whole; its split into three keeps every one of them requested.
   it("requests every Batches panel journey file when the batch record's shape changes", () => {
@@ -1441,6 +1521,25 @@ describe("complete journey selection", () => {
         "tests/e2e/batch-panel.spec.ts",
         "tests/e2e/batch-panel-left-out.spec.ts",
         "tests/e2e/batch-panel-controls.spec.ts",
+      ]),
+    );
+  });
+
+  // The computer sign-in journeys were one file that imported the helper's owners itself; their
+  // split put those imports in a shared fixture and keeps both files requested, one import further.
+  it.each([
+    "src/core/helper/forges.ts",
+    "src/core/pi/accountVault.ts",
+    "src/core/quota/quotaService.ts",
+    "src/core/devices/joinedHome.ts",
+  ])("requests both computer sign-in journey files when %s changes", (changed) => {
+    const chosen = requested(
+      select({ changed: [changed], sourceDiff: "", specs: actualSpecs, read: readRepository }),
+    );
+    expect([...chosen.keys()]).toEqual(
+      expect.arrayContaining([
+        "tests/e2e/device-sign-ins.spec.ts",
+        "tests/e2e/device-custom-api.spec.ts",
       ]),
     );
   });
@@ -1466,14 +1565,17 @@ describe("complete journey selection", () => {
     });
     expect([...all.values()].flat().filter(further)).toEqual([]);
     // The catalog keeps every journey a fallback row names, or the chooser
-    // refuses the row as stale; those that read the module count toward the cap.
+    // refuses the row as stale. One past the cap reads as empty, since it could
+    // still reach the module through a helper and count toward the cap.
     const rowJourneys = FALLBACKS.flatMap((row) => row.specs.map((spec) => `tests/e2e/${spec}`));
     const readers = [...new Set([...rowJourneys.filter((spec) => reach.includes(spec)), ...reach])];
+    const counted = readers.slice(0, JOURNEY_SELECTION_CAP);
     const some = select({
       changed: [module],
       sourceDiff: "",
-      specs: [...new Set([...readers.slice(0, JOURNEY_SELECTION_CAP), ...rowJourneys])],
-      read: readRepository,
+      specs: [...new Set([...counted, ...rowJourneys])],
+      read: (file) =>
+        rowJourneys.includes(file) && !counted.includes(file) ? "" : readRepository(file),
     });
     expect([...some.values()].flat().filter(further).length).toBeGreaterThan(0);
   });

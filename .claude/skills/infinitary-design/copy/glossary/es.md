@@ -21,6 +21,7 @@ A count in a message without a plural form sits after a colon ("nuevos: 3", "eli
 | add | agregar | Chosen over "añadir" for consistency with "computadora". |
 | administrative template (Windows) | plantilla administrativa | Windows' own Spanish word; the Group Policy editor's folder is «Plantillas administrativas». |
 | administrator password | Contraseña de administrador | The account password for sudo, not a password to sign in over SSH. |
+| advice (on a review's findings) | consejo | The Advise button: "Aconsejar". |
 | agent plugins | plugins de agente | Only the plugins turned on in the person's coding agent; a panel stays "panel". |
 | AI-powered agent (what Google's Gmail and Calendar servers serve) | agente con IA | "agentes de IA" for AI agents in general. |
 | Allow for this task (secrets approval button) | Permitir para esta tarea | Lets any program in one task use the secret until the task closes. |
@@ -46,15 +47,20 @@ A count in a message without a plural form sits after a colon ("nuevos: 3", "eli
 | bot (a Discord bot) | bot | Masculine, «el bot»; Discord's own word. |
 | branch | rama | GitHub's Spanish docs say "rama"; "la rama principal". |
 | bring up to date | poner al día | "lo haya puesto al día"; used where English says rebase or resolve a conflict. |
+| browser (a web browser paired with the first mate) | navegador | The button that pairs one is «Controlar desde un navegador web», the feature's one name. |
 | builder (the crewmate whose change a review reads) | quien construyó el cambio | The crewmate whose change a review reads; "el proveedor de quien construyó el cambio". |
 | built in place, builds in place | construido en el lugar, construye en el lugar | Delivery with no working copy and no pull request. |
+| cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | marca de caché | |
 | Calendar, Drive, Docs, Sheets (Google's products) | Calendar, Drive, Documentos, Hojas de cálculo | Google's own Spanish names; Gmail stays Gmail. |
 | call (a voice call with the first mate) | llamada | Feminine; the same word as an integration's call, told apart by context ("llamada de prueba", "colgar"). |
 | call (one request an integration action sends) | llamada | "{place} detuvo la llamada". |
+| camera (a computer's own, which a card may ask for) | cámara | Feminine. |
 | Can run your first mate, Runs your first mate (a computer's switches) | Puede ejecutar a tu primer oficial; Ejecuta a tu primer oficial | Same verb as the runner's fixed reason. |
 | Cancel move (a task's move that waits) | Cancelar la mudanza | The record's button while the move waits. |
 | captain | capitán | The usual word a crew uses for a ship's captain; masculine default form, see the register lines above; lowercase in the middle of a sentence, also as a form of address. |
 | card | tarjeta | Feminine: "Revisada", "Escrita". |
+| certificate (the HTTPS certificate Tailscale gives a computer's name) | certificado | "certificado HTTPS", as the Tailscale rows already say. |
+| certificate log (public, where certificates are recorded) | registro de certificados | "registros públicos de certificados". |
 | Chat (card button) | Conversar | A verb, as buttons are; pages name it as the button shows, never "Chat". |
 | CI's queue (where a check run waits) | cola de su CI | As the app says it: «esperando en la cola de su CI». |
 | claim (a recorded relationship) | afirmación | "Afirmación registrada". |
@@ -119,6 +125,7 @@ A count in a message without a plural form sits after a colon ("nuevos: 3", "eli
 | frame (a frame inside a web page) | marco | In the administrator guide's section on the crew's browser. |
 | Full access | Acceso total | a Crew actions mode |
 | gate | control | The checks work passes before it merges: "Aquí nada pasa por un control." |
+| Graphics chip | chip gráfico | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | directiva de grupo | Windows' own Spanish word. |
 | guest (an anonymous viewer of a shared card) | invitado | "Invitado 3"; masculine default. |
 | guidance (words held for a crewmate) | orientación |  |
@@ -153,6 +160,7 @@ A count in a message without a plural form sits after a colon ("nuevos: 3", "eli
 | land, ship (never said) | fusionar | |
 | Leave (a device) | Salir | "{name} salió." |
 | level (a model's slot) | nivel | "slot" is never said: "Niveles de modelos", "tu modelo más barato con nivel asignado". |
+| license (a shared runbook's or panel's) | Licencia | |
 | link (a shared card's web link) | enlace | |
 | live validation | validación en vivo | Trying the change for real; kept apart from the checks. |
 | live voice / live voice model | voz en vivo / modelo de voz en vivo | Settings → Intelligence's section for speech-to-speech models such as Grok Voice and Gemini Live. |
@@ -174,7 +182,9 @@ A count in a message without a plural form sits after a colon ("nuevos: 3", "eli
 | merge queue (the host's own) | cola de fusión | |
 | Merges on its own / Asks first | Fusiona por su cuenta / Pregunta antes | |
 | message box | cuadro de mensaje | |
+| microphone | micrófono | Masculine. |
 | middle half (Usage, Cost per task) | mitad central | The band between the quarter and three-quarter marks of a week's tasks. |
+| Mine (Community's tab, and the mark on the person's own item) | Míos | What the person made, whether or not it is shared; the mark on one item in Find is "Mío". |
 | model | modelo | |
 | mount (a FUSE file system's, on Linux) | montaje | "límite de montajes" for FUSE's limit. |
 | Move to a computer (the button on a task's record) | Mover a una computadora | Opens the picker beside Mover a; its confirm button is Mover. |
@@ -189,6 +199,7 @@ A count in a message without a plural form sits after a colon ("nuevos: 3", "eli
 | out of reach | fuera de alcance | Never "desconectado" or "sin conexión". |
 | Override (a merge card's state where your words pass a hold) | Excepción | An exception your words make to a hold. |
 | Overruled (the Wrapped number) | Corregidas | |
+| pair / paired (a browser with the first mate) | vincular / vinculado | As paired devices are "dispositivos vinculados". |
 | panel | panel | |
 | part (of a task) | parte | Feminine: "todas las partes". |
 | passcode (iOS) | código | As in Apple's "Face ID y código". |
@@ -206,6 +217,7 @@ A count in a message without a plural form sits after a colon ("nuevos: 3", "eli
 | preset (keyboard) | preajuste | |
 | press (a button or key) | presionar | Chosen over "pulsar" as the more widely shared word; "pulsa Z" kept in one tight hint. |
 | priority: urgent / high / normal / low (a task's) | Urgente / Alta / Normal / Baja | The record's Priority cell, the priority mark's label and Tasks' By priority headers; normal shows only as a header. |
+| private window (a browser's) | ventana privada | "fuera de una ventana privada". |
 | project | proyecto | |
 | project files (a repository's `.infinitary` folder) | archivos del proyecto | The docs page and glossary entry for the folder. |
 | prompt (an automation's) | indicación | What the first mate is told on a schedule, as in "Indicación de la tarea"; never "prompt". |
@@ -245,20 +257,24 @@ A count in a message without a plural form sits after a colon ("nuevos: 3", "eli
 | Run over SSH | Ejecutar por SSH | Names the connection in the button that opens the review, unlike Run in Terminal. |
 | Runbooks | Manuales | A Settings tab and the folder of guidance it opens. |
 | runner (a CI's machine that runs checks) | ejecutor | GitHub's Spanish docs say "ejecutor". |
+| sample (a voice's, under Hear it) | muestra | "Escuchar" is Hear it. |
 | Save secret / Don't save (an ask for a secret) | Guardar secreto / No guardar | The ask card's buttons; never the word for keep. |
 | saved reset (a provider's, refills the allowance) | restablecimiento guardado | ChatGPT's saved resets for Codex; Infinitary uses one only when the person chooses Use a saved reset, through Codex. |
 | Secrets | Secretos | |
 | Secrets approvals (the phone's Settings row) | Aprobaciones de Secretos | Under This phone. |
+| section (of a card) | sección | A heading, folded section, question or figure of a card, as Go to a section lists them. Feminine. |
 | send back (a change out of a batch) | devolver | "Devolver con un motivo". |
 | server (a Discord server) | servidor | Discord's own Spanish word. |
 | server, address (a custom API's) | servidor, dirección | Said only where English names the person's own server and its address. |
 | session, transcript (never said) | conversación, notas | |
 | Set by your organization (Settings → General) | Establecido por tu organización |  |
 | Settings | Configuración | The app's settings window and menu item; a project's own settings are "los ajustes de este proyecto". |
+| sign (a commit), signing key | firmar, clave de firma | "confirmaciones firmadas". |
 | sign-in / sign in | inicio de sesión / iniciar sesión | "tu inicio de sesión", "vuelve a iniciar sesión". |
 | skill (a runbook's, for crewmates) | habilidad | Feminine, as the Runbooks examples already say. |
 | spending budget (a pay-per-use account's own amount per day, week or month) | presupuesto de gasto | "Presupuesto" alone on the button, the row and the task's facts; the crew "reparte su trabajo" (paces) according to it. |
 | squash (the host's merge method) | squash | Kept as GitHub's method name, as its Spanish docs say "fusión con squash". |
+| Stable, Alpha (the update channels) | Estable, Alfa | Quoted in a sentence, as in: en el canal «Estable». |
 | standing reply (your words kept on a task, which pass its holds) | respuesta vigente | Feminine. |
 | start | iniciar, empezar | "Iniciada" for a task; "empezar" for the person beginning something. |
 | Start now (a task's or a card's button) | Empezar ahora | As the card and the batches panel say it; the Now panel's board says "Iniciar ahora". |
@@ -273,14 +289,18 @@ A count in a message without a plural form sits after a colon ("nuevos: 3", "eli
 | tablet | tableta | An iPad or an Android tablet. |
 | tag (a name a project gives one commit, such as v1.2.0) | tag | Kept as Git says it, masculine ("un tag"), so it never reads as a task's "etiqueta". |
 | tag (a project's name for a kind of task) | etiqueta | The app's own word ("Etiquetas", "Por etiqueta"), the usual Spanish for a label that sorts things; feminine, plural "etiquetas"; the verb is "etiquetar" and a task "lleva" a tag ("las tareas que la llevan"). |
+| tailnet (a person's Tailscale network) | tu red de Tailscale | Never "tailnet", as the Tailscale rows already say. |
+| Take back (a listing the person shared) | Retirar | Ends the listing only; copies people added stay, so it never reads as deleting. |
 | task | tarea | Feminine, so feed lines agree: "Iniciada", "Terminada", "Fusionada". |
 | task board / its lanes | tablero de tareas / Esperándote, Pendientes, En cola, Trabajando, Terminadas · 7 d | |
+| task status (Backlog / Queued / Starting / Working / Idle / Interrupted / Waiting on you / Done / Dropped) | Pendientes / En cola / Iniciándose / Trabajando / En reposo / Interrumpida / Esperándote / Hecha / Abandonada | The word beside a task's status mark, on the desktop and the phone alike. |
 | tenant (a Microsoft Entra tenant) | inquilino | Microsoft's own Spanish word ("restricciones de inquilino"); in the administrator guide's section on the crew's browser. |
 | test call (a live voice model's check) | llamada de prueba | "una breve llamada de prueba". |
 | Text size; Text Size, Control Center (iOS's own names) | Tamaño del texto; Tamaño del texto, Centro de control | iOS's own Spanish names for the control. |
 | the checks | las comprobaciones | GitHub's Spanish docs say "comprobaciones"; "Las comprobaciones se superaron", "Las comprobaciones fallaron", "Comprobaciones: en curso". |
 | the project's host | el sitio que aloja el proyecto | Never "servidor" or "host". |
 | the record (a task's record) | el registro, registro de la tarea | |
+| Theme look: corners, lines, glow, quiet text, scroll bar | esquinas, líneas, resplandor, texto secundario, barra de desplazamiento | What a person's own theme sets beside its colors. |
 | Theme: Device / Dark / Light | Dispositivo / Oscuro / Claro |  |
 | this computer | esta computadora | Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). |
 | This phone, This iPad (the phone's Settings side) | Este teléfono; Este iPad | The side of the phone's Settings for the device's own settings; the other side is First mate. |
@@ -298,6 +318,7 @@ A count in a message without a plural form sits after a colon ("nuevos: 3", "eli
 | Use this client for an AI-powered agent (Google Cloud's checkbox) | «Use this client for an AI-powered agent» | Google's console shows its own translation, which the app cannot check, so the label stays English in quotes. |
 | user (another user account on this computer) | usuario | "as {user}" is "como {user}"; "Se ejecuta como {user}" for running as that user. |
 | version (replaces SHA, hash) | versión | Feminine: "la versión {version}", "una versión más nueva". |
+| video generation, video (Settings > Intelligence list) | generación de vídeos, vídeo | A video a crewmate makes as part of its work; a card's own recording keeps the demo words. |
 | vote (on a shared card's options) | voto, votar | Voting is "la votación". |
 | waiting on others (sub-line under Working) | esperando a otros | |
 | warm working copy | copia de trabajo ya preparada |  |

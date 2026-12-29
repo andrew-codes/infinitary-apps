@@ -1,0 +1,3 @@
+A sampled computer reading may carry `graphics.busyFraction`, the share of its graphics chip in use, and a process share may carry `graphicsFraction`, the share of that chip its programs used; only a Mac with an Apple chip reads either.
+A running heavy run may carry `fillsGraphics`: that for a whole minute the chip was at least 90% busy, someone used the computer, and the run's programs made up at least half of that use, measured by the computer that owns the line.
+An older reader ignores all three, so it shows no graphics figure and its home sends no such wake for that computer's runs; an older sender leaves them absent, which means unknown and never 0.

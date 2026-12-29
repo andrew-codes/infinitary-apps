@@ -4,7 +4,7 @@ import script from "../../src/renderer/src/plugins/builtin/record/record.frame.j
 import { frameStylesheet } from "../../src/renderer/src/plugins/frames/frameStylesheet";
 import { inLanguage } from "../../src/shared/i18n/current";
 import { textDirection } from "../../src/shared/i18n/languages";
-import { wordedActivity } from "../../src/shared/i18n/wordedActivity";
+import { wordedActivity, wordedRunsOn } from "../../src/shared/i18n/wordedActivity";
 import type { TaskDetail } from "../../src/shared/tasks";
 import { presentTask } from "../../src/shared/taskWaiting";
 
@@ -20,13 +20,15 @@ function painted(view: Window): Promise<void> {
 /**
  * The record drawn as the window draws it in `tag`, on the requested tab; the
  * frame's own bridge is played as the host, which words and presents the
- * record as the window's `tasks.detail` read does.
+ * record as the window's `tasks.detail` read does. `secrets` is what a host
+ * that draws hidden secrets as bars says of them (`RecordCard`).
  */
 export async function drawRecord(
   tag: string,
   detail: TaskDetail,
   tab: "cards" | "info" | "activity",
   host: HTMLElement = document.body,
+  secrets?: object,
 ): Promise<Document> {
   const template = inLanguage(tag, () => recordTemplate(detail.id));
   const frame = document.createElement("iframe");
@@ -39,7 +41,7 @@ export async function drawRecord(
   const doc = frame.contentDocument as Document;
   let publish: (value: TaskDetail) => void = () => {};
   view.inf = {
-    state: { view: tab },
+    state: { view: tab, ...(secrets ? { secrets } : {}) },
     onState: () => () => {},
     action: () => Promise.resolve(),
     subscribe(read: string, _args: unknown, onNext: (value: TaskDetail) => void) {
@@ -50,7 +52,7 @@ export async function drawRecord(
   const program = doc.createElement("script");
   program.textContent = script;
   doc.body.append(program);
-  publish(inLanguage(tag, () => presentTask(wordedActivity(detail), [])));
+  publish(inLanguage(tag, () => presentTask(wordedRunsOn(wordedActivity(detail)), [])));
   await painted(view);
   await doc.fonts.ready;
   await painted(view);

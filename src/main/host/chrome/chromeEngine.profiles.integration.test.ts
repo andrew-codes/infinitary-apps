@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -7,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { chromiumTempEnv } from "../../../../tests/helpers/browserChromiumTemp";
 import {
   chrome,
@@ -279,6 +280,43 @@ describe.skipIf(!chrome)("one browser's own Chrome under the managed key", () =>
  * XDG_CACHE_HOME on Linux.
  */
 describe.skipIf(!chrome)("the disk cache of a profile under the app data folder", () => {
+  /** How long the clean-ups have to end: each takes under a second where a processor is free. */
+  const CLEANUPS_END_MS = 15_000;
+  const homes: string[] = [];
+
+  /** The clean-ups that Chromes given one of the homes started and that still run, by number. */
+  function cleanupsInHomes(): number[] {
+    const { status, stdout } = spawnSync("/bin/ps", ["-axwwE", "-o", "pid=,command="], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    // The listing holds every program's environment, so no message carries any of it.
+    if (status !== 0) throw new Error("ps could not list the programs running");
+    return stdout
+      .split("\n")
+      .filter(
+        (line) =>
+          line.includes(" --type=code-sign-clone-cleanup ") &&
+          homes.some((home) => line.includes(`CFFIXED_USER_HOME=${home}`)),
+      )
+      .map((line) => Number.parseInt(line, 10));
+  }
+
+  // INF-18895: a Mac's Chrome starts a clean-up as it exits, to delete the copy
+  // of its app it ran beside. It outlives Chrome and is told no profile folder,
+  // so it makes Chrome's default one in its home, which brought back a scratch
+  // home already removed. Chrome starts it before its own exit, so it is listed
+  // by the time every engine stopped. Nothing else of Chrome's is waited for:
+  // what a killed Chrome leaves on a busy Mac can run for minutes, and makes
+  // nothing in the home.
+  afterAll(async () => {
+    if (process.platform !== "darwin") return;
+    await vi.waitFor(() => expect(cleanupsInHomes()).toEqual([]), {
+      timeout: CLEANUPS_END_MS - 1_000,
+      interval: 100,
+    });
+  }, CLEANUPS_END_MS);
+
   function underAppData(): { env: () => NodeJS.ProcessEnv; data: string; caches: string } {
     const mac = process.platform === "darwin";
     // Chrome reads a Mac profile by its real path, `/private/var/...` under the
@@ -288,6 +326,7 @@ describe.skipIf(!chrome)("the disk cache of a profile under the app data folder"
     const home = mac
       ? join("/System/Volumes/Data", realpathSync(scratchDir("chrome-home-")))
       : scratchDir("chrome-home-");
+    homes.push(home);
     return {
       env: () => ({
         ...chromiumTempEnv(),

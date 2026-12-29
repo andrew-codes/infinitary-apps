@@ -7,9 +7,11 @@ export const VOICE_SAMPLE_RATE = WHISPER_SAMPLE_RATE;
  * Whether this device can run local voice input: the microphone-capture
  * APIs, plus a graphics card wherever the model runs. The voice helper brings
  * its own, and a computer with none for speech has no place at all; the
- * in-window recognizer needs the window's adapter (the Whisper model is far
- * too slow without one, so a missing card or adapter means "hide the feature
- * entirely" - decision in section 8). Pure capability check
+ * in-window recognizer needs the window's adapter, with the 16-bit shader
+ * work the fp16 encoder is made of (the Whisper model is far too slow without
+ * a card, so a missing or unable one means "hide the feature entirely" -
+ * decision in section 8). It asks for the adapter as transformers.js does
+ * before it loads an fp16 model, so both read the same one. Pure capability check
  * - never throws.
  */
 export async function detectVoiceSupport(place: RecognizerPlace): Promise<boolean> {
@@ -19,11 +21,13 @@ export async function detectVoiceSupport(place: RecognizerPlace): Promise<boolea
     if (typeof AudioContext === "undefined") return false;
     if (!("audioWorklet" in AudioContext.prototype)) return false;
     if (place === "helper") return true;
-    const gpu = (navigator as Navigator & { gpu?: { requestAdapter?: () => Promise<unknown> } })
-      .gpu;
+    type Adapter = { features: { has: (feature: string) => boolean } };
+    const gpu = (
+      navigator as Navigator & { gpu?: { requestAdapter?: () => Promise<Adapter | null> } }
+    ).gpu;
     if (!gpu?.requestAdapter) return false;
     const adapter = await gpu.requestAdapter();
-    return adapter != null;
+    return adapter?.features.has("shader-f16") ?? false;
   } catch {
     return false;
   }

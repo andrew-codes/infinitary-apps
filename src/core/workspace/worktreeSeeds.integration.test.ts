@@ -13,6 +13,7 @@ import {
 import { join } from "node:path";
 import koffi from "koffi";
 import { describe, expect, it, vi } from "vitest";
+import { gitStops } from "../../../tests/helpers/gitStops";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { appPathsFor } from "../paths";
 import { git } from "./git";
@@ -288,5 +289,27 @@ describe.runIf(process.platform === "darwin")("cloned working copies", () => {
 
     expect(existsSync(keptSeed)).toBe(true);
     expect(await git(kept, ["worktree", "list", "--porcelain"])).toContain(keptSeed);
+  });
+
+  // INF-19668: an app restart here left a copy whose every file read untracked, and each later start refused it.
+  const [beforeIndex] = gitStops({
+    "write the clone's index": ([op, flag]) => op === "reset" && flag === "--quiet",
+  }) as [ReturnType<typeof gitStops>[number]];
+  it("takes back a copy whose start stopped after its clone, before its index was written", async () => {
+    const { root, paths, workspace } = setup();
+    const repo = await project(root);
+    const start = (owner: WorkspaceService) =>
+      owner.createTaskWorktree("seedcut1", repo, undefined, undefined, "inf/cut");
+    await beforeIndex.stop(() => start(workspace));
+    const copy = join(paths.worktreesDir, "seedcut1");
+    expect(await git(copy, ["status", "--porcelain"])).toContain("?? README.md");
+
+    const next = await start(new WorkspaceService(paths, { pool: false }));
+    expect(next.cwd).toBe(copy);
+    expect(next.acquired?.source).toBe("new");
+    expect(await git(copy, ["branch", "--show-current"])).toBe("inf/cut");
+    expect(await git(copy, ["rev-parse", "HEAD"])).toBe(await git(repo, ["rev-parse", "main"]));
+    expect(await status(copy)).toBe("");
+    expectCloned(copy, paths.worktreeSeedsDir);
   });
 });

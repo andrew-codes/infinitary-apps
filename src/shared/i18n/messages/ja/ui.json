@@ -30,10 +30,10 @@
     "plural": "count",
     "other": "{count}枚のカード"
   },
-  "uiCardListLabel": "対応を待つカード",
+  "uiCardListLabel": "開いているカード",
   "uiCardListShow": "リスト",
   "uiCardListStack": "スタック",
-  "uiCardListTitle": "あなた待ち",
+  "uiCardListTitle": "開いているカード",
   "uiCardListWorking": "乗組員が作業中",
   "uiCardMaximize": "カードを最大化",
   "uiCardNextQuestion": "次の質問",
@@ -51,6 +51,35 @@
   "uiCardStackShowNew": "次の新着カードを表示",
   "uiCardTaskRecord": "タスクの記録",
   "uiCardViews": "表示",
+  "uiChecksCancelledHeading": "完了前にキャンセルされたチェック",
+  "uiChecksCountCancelled": "{count} 件キャンセル",
+  "uiChecksCountFailed": "失敗 {count}",
+  "uiChecksCountNotPassed": "{count} 件不合格",
+  "uiChecksCountPassed": "合格 {count}",
+  "uiChecksCountRunning": "実行中 {count}",
+  "uiChecksFailed": "{check} が失敗しました",
+  "uiChecksFailedCount": {
+    "plural": "count",
+    "other": "{count}件のチェックが失敗しました"
+  },
+  "uiChecksFailedFirst": "最初に {check} が失敗しました",
+  "uiChecksFailedFirstMore": {
+    "plural": "count",
+    "other": "最初に {check} が失敗し、その後さらに{count}件が失敗しました"
+  },
+  "uiChecksFailedList": "失敗したチェック",
+  "uiChecksFailedRunning": "{check} が失敗しました。ほかのチェックはまだ実行中です。",
+  "uiChecksFold": "チェック",
+  "uiChecksNoneFailed": {
+    "plural": "count",
+    "other": "失敗したチェックはありません。{count}件は完了前にキャンセルされました。"
+  },
+  "uiChecksNotPassed": {
+    "plural": "count",
+    "other": "{count}件のチェックが合格しませんでした"
+  },
+  "uiChecksNotPassedList": "合格しなかったチェック",
+  "uiChecksPassedOnRerun": "再実行で合格",
   "uiConsentNotNow": "今はしない",
   "uiFileViewerNextPage": "次のページ",
   "uiFileViewerNotViewable": "このファイルは、ビューアで表示できる PDF、録画、画像、サウンドではありません。保存して開いてください。",
@@ -60,6 +89,11 @@
   "uiFileViewerUnreadable": "このファイルを表示できませんでした。保存して開いてください。",
   "uiFileViewerZoomIn": "拡大",
   "uiFileViewerZoomOut": "縮小",
+  "uiListShowFewer": "表示を減らす",
+  "uiListShowMore": {
+    "plural": "count",
+    "other": "さらに{count}件表示"
+  },
   "uiLogReaderClose": "ログを閉じる",
   "uiLogReaderDone": "完了",
   "uiLogReaderFrom": "{title} のログ",
@@ -115,6 +149,10 @@
   "uiTaskFactsBrowser": "ブラウザ",
   "uiTaskFactsBudget": "予算：{spent}",
   "uiTaskFactsChecks": "チェック",
+  "uiTaskFactsChecksAfter": "{checks}（{duration}後）",
+  "uiTaskFactsChecksFor": "{checks}（{duration}経過）",
+  "uiTaskFactsChecksIn": "{checks}（{duration}）",
+  "uiTaskFactsChecksStarted": "開始 {started}",
   "uiTaskFactsDifficulty": "難易度",
   "uiTaskFactsFoldedDone": {
     "plural": "count",
@@ -158,6 +196,7 @@
   "uiTaskPriorityLow": "低",
   "uiTaskPriorityNormal": "通常",
   "uiTaskPriorityUrgent": "緊急",
+  "uiTaskResourceGraphics": "グラフィックチップ {percent}%",
   "uiTaskResourceMemoryGb": "メモリ {size} GB",
   "uiTaskResourceMemoryMb": "メモリ {size} MB",
   "uiTaskResourceRun": "実行",
@@ -183,6 +222,7 @@
     "other": "このコンピューターでプログラム終了 · 残りのプロセス {processes} 個"
   },
   "uiTaskResourceRunReadingsUnavailable": "読み取りなし",
+  "uiTaskResourceRunRebuild": "優先実行: 承認済みの変更の作り直し",
   "uiTaskResourceRunRunning": "{computer} で実行中",
   "uiTaskResourceRunRunningHere": "このコンピューターで実行中",
   "uiTaskResourceRunUnavailable": "{computer} の実行状況を取得できません",

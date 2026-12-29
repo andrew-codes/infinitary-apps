@@ -56,7 +56,7 @@ The project filter at the top of the window focuses it on one project.
 You can choose the projects each panel belongs to, so the filter keeps the other panels out of the way.
 
 1. Open **Settings**, then **Panels**.
-2. Click **Projects** on a panel's row, or press P on the row.
+2. Open the **⋯** menu at the end of a panel's row and pick **Projects**, or press P on the row.
 3. Choose **Selected projects** and tick the panel's projects.
    Search by a project's name or key, or use **Select all shown**.
 4. Click **Save**.
@@ -75,7 +75,7 @@ You can remove a panel you asked for, or one you added.
 - **On the rails.**
   Drag the panel's header onto the **Drop here to remove** box that appears above the message box, and let go.
 - **In Settings.**
-  Open **Settings**, then **Panels**, and click the trash button at the end of the panel's row.
+  Open **Settings**, then **Panels**, and pick **Remove** in the **⋯** menu at the end of the panel's row.
 - **With the keyboard.**
   Press ⌫ on the arrow in the panel's header, or on its row in **Settings**, **Panels**.
 
@@ -99,7 +99,7 @@ You can ask for a panel of your own.
 Tell your first mate what it should show, such as "Make me a panel that shows the weather in Tokyo".
 A crewmate builds it from the app's own parts, so it looks like the rest of Infinitary.
 
-Someone may have made it already: ask your first mate to look through the panels people share.
+Someone may have made it already: look through the panels people share in Settings → **Community**, or ask your first mate to look for you.
 The card for one of those names its author's GitHub account and what the panel reads, and nothing is added until you press **Add it**.
 
 After your crew has finished three tasks, an empty **Create your own panel** box appears at the top of the left rail.
@@ -116,6 +116,53 @@ In a one-line field, press Enter.
 In a box of several lines, Enter adds a line, and ⌘Enter (Ctrl+Enter on Linux and Windows) sends.
 If a panel built earlier does not send this way, ask your first mate to update it.
 
+## Let your crew use a panel
+
+A panel you asked for can offer some of its actions to your first mate, your crew and your automations, such as adding a meal to a week's plan.
+Ask in your own words, such as "Let the crew add meals to my Meals panel".
+They can use only the actions the panel offers.
+The panel makes each change itself, so it shows the new state at once.
+
+Each action asks you on a card before it runs, until you choose **Always allow** for it.
+To see or change what each one may do, open **Settings**, then **Integrations**, and open the panel's row.
+
+While the panel is turned off, paused, stopped or being changed, nothing runs, and your first mate hears why.
+A panel you added from somewhere else cannot offer actions.
+
+## Add a panel from your own folder
+
+You can add a panel whose files are in a folder on the computer where your first mate works, such as one you wrote yourself.
+The folder holds the panel's `manifest.json` and `panel.tsx`.
+
+1. Ask your first mate to add the panel from that folder, and give the folder's full path, such as `D:\panels\my-clock`.
+2. Read the card.
+   It names the whole folder and what the panel can read.
+3. Click **Add it**.
+
+If the `manifest.json` has no `name`, the panel looks like the ones you asked for: nothing follows its title.
+If it names its maker, the maker's name follows the title.
+To make a panel you added this way look like your own, delete the `name` line, add the folder again and say yes on the card that asks.
+
+Infinitary keeps its own copy, so add the folder again after you change its files.
+The new version goes in without a card, unless what it asks to read or do changed or it no longer names its maker.
+
+## Update or remove what you added
+
+A panel you added shows under **Added** in **Settings**, **Panels**, and a runbook you added has its own row in **Settings**, **Runbooks**.
+Each row names the author, where it came from and its version, with **Remove**.
+A row leaves out an author or version that a panel from your own folder does not name.
+
+Infinitary checks once a day for newer versions of what you added from the public list.
+When there is one, Activity says so once, and the row shows **Update**.
+Nothing updates until you press it or ask your first mate.
+
+- A runbook's update shows a card with each changed file before and after, and **Update it** takes the new version.
+- A panel's update goes in at once when what it can read and do stays the same, and otherwise asks on a card first.
+
+If something you added is withdrawn as harmful, your copy stops, and a card says why.
+It does nothing until you choose: **Remove** deletes it with its saved data, and **Turn back on** uses your copy again, unchanged.
+If its author withdraws it, or it is gone from its author's repository, the row says so and your copy keeps working.
+
 ## Files a panel shows
 
 A panel you asked for can show you a PDF, a video, a picture or a sound, such as a report it fetched for you.
@@ -124,6 +171,7 @@ Page and zoom a PDF with the arrow keys and + or -, play a video with Space, and
 **Save** copies the file into your Downloads folder.
 The panel keeps its own copy of each file, up to 2 GB, and lets the oldest go first.
 Its copies go when you remove the panel.
+If the panel has read your Google or X content, each copy also goes 30 days after the panel last kept it, or as soon as you delete that content in Settings → **Integrations**.
 On your iPhone or iPad, the file opens in your phone's own viewer instead, as [a card's files](/iphone-and-ipad/#open-a-cards-files) do.
 
 ## What a panel can read

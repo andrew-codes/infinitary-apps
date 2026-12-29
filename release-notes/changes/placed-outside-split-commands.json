@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "placed-outside-split-commands",
+      "reason": "Test-only: three cases that read a message and then save its attachment run the two commands as separate shell calls, so a slow first answer no longer costs the save its run; nothing a person sees changes."
+    }
+  ]
+}

@@ -1,13 +1,23 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { compileGitLauncher } from "../../../scripts/build-git-launcher";
+import { heldProgram } from "../../../tests/helpers/heldProgram";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { configureBundledGit, hostEnv } from "../hostEnv";
+import { readOnlyShown } from "../privacy/questionWatch";
 import { type BundledGitApp, bundledGitLocation, resolveBundledGit } from "./bundledGit";
-import { git } from "./git";
+import { git, writeGitBlob } from "./git";
 
 /**
  * The app's own git (git integration phase 2, `docs/forge.md` "The app's
@@ -105,6 +115,26 @@ describe("the host's git calls", () => {
     const [ran, parts] = out.split("\n");
     expect(ran).toMatch(/^app-git -C .* status --short$/);
     expect(parts).toBe(`parts ${PARTS.map((key) => resolved?.env[key]).join("|")}`);
+  });
+
+  // INF-18541's approved plan never ends a program the app runs for itself.
+  it("are known as the app's own work, which no held command's end reaches, while they run", async () => {
+    const app = standInApp();
+    configureBundledGit(resolveBundledGit(app, {}));
+    const held = heldProgram(join(app.dir, "bin", "git"));
+    const dir = scratchDir("infinitary-own-git-");
+    for (const run of [
+      () => git(dir, ["status"]),
+      () => git(dir, ["status"], { onStart: () => {} }),
+      () => writeGitBlob(dir, "HEAD:notes.md", join(dir, "notes.md")),
+    ]) {
+      const running = run();
+      const pid = await held.started();
+      expect(await readOnlyShown(pid)).toBe(true);
+      await held.release();
+      await running;
+      expect(await readOnlyShown(pid)).toBe(false);
+    }
   });
 
   it("run the git on the search path when the build carries none", async () => {
@@ -249,6 +279,23 @@ describe("a crewmate's shell", () => {
       encoding: "utf8",
     });
     expect(run.stdout.trim()).toBe("other-git status");
+  });
+
+  // Outside report #1865: a secrets scanner started git with a cleared
+  // environment, was told git was not found, and passed having read nothing.
+  it("runs the app's git beside the launcher when it is started with an empty environment", () => {
+    const app = standInApp();
+    const { shimDir } = bundledGitLocation(app);
+    const run = spawnSync(join(shimDir, "git"), ["log", "--oneline"], {
+      env: {},
+      encoding: "utf8",
+    });
+    const tree = realpathSync(app.dir);
+    expect(run.stderr).toBe("");
+    expect(run.stdout.split("\n").slice(0, 2)).toEqual([
+      "app-git log --oneline",
+      `parts ${tree}/libexec/git-core|${tree}/share/git-core/templates|${tree}/etc/gitconfig`,
+    ]);
   });
 
   it("says git is missing, once, when nothing else on the search path is git", () => {

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { englishOf } from "@shared/i18n/said";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { commit } from "../../../tests/helpers/placedWorld";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -169,6 +170,9 @@ describe("a move's rehearsal on the computer it moves to", () => {
       const got = answer.outcome === "refused" ? `refused:${answer.kind}` : answer.outcome;
       seen.push(`${JSON.stringify(each)} ${got}`);
       expect(got, JSON.stringify(each)).toBe(expected(each));
+      // INF-17558: the home's window words each refusal from the fact its English was worded from.
+      if (answer.outcome === "refused")
+        expect(answer.said && englishOf(answer.said), JSON.stringify(each)).toBe(answer.text);
       if (answer.outcome === "unread")
         expect(answer.tip).toBe(each.branch.endsWith("extra") ? extra : base);
       expect(snapshot(dir), JSON.stringify(each)).toEqual(before);

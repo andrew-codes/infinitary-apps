@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "replayed-report-keeps-its-verdict",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "A reviewer no longer gets an old report back after the app restarts",
+      "body": "When a crewmate on another computer reported its work, its reviewer then sent findings, and the app restarted before the crewmate's turn ended, the reviewer could get that earlier report back as the answer to its findings. It then spent a turn on it and could ask you about fixes the crewmate was still making. A report now keeps what its crewmate knew when it wrote it through a restart, so the reviewer waits for the real answer.",
+      "noPicture": "Nothing on screen looks different: a review turn and question that should not have happened no longer do.",
+      "noDocsSite": "The docs site does not describe how a reviewer and a builder hand reports to each other; no page needs to change.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

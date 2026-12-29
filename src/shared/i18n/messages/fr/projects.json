@@ -7,8 +7,17 @@
     "many": "{count} tâches de {project} se font désormais en local, sans demande de tirage.",
     "other": "{count} tâches de {project} se font désormais en local, sans demande de tirage."
   },
+  "projectsFolderCopyStranded": "La copie de travail dans {copy} appartient à un dossier de projet qui n’est plus dans {folder}, elle a donc été laissée telle quelle. Si le dossier a été déplacé, saisissez son nouvel emplacement dans Réglages → Projets.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "one": "{project} utilise désormais son dossier déplacé. {count} tâche ouverte l’a suivi.",
+    "many": "{project} utilise désormais son dossier déplacé. {count} de tâches ouvertes l’ont suivi.",
+    "other": "{project} utilise désormais son dossier déplacé. {count} tâches ouvertes l’ont suivi."
+  },
   "projectsFolderHoldsSignIns": "{path} contient les connexions ou les clés propres à l’app, qui ne sont jamais copiées : indique un dossier qui n’en contient pas.",
   "projectsFolderIsFile": "{path} est un fichier, pas un dossier : indique le dossier du projet.",
+  "projectsFolderLacksWork": "Ce dossier ne contient pas le travail de {tasks}, donc rien n’a changé. Choisissez le dossier qui a été déplacé, pas une autre copie du projet.",
+  "projectsFolderMoveFirst": "Déplacez d’abord le dossier du projet ; changer son dossier ici ne déplace jamais de fichiers.",
   "projectsFolderNotBundled": "{path} n’a pas pu être empaqueté : {reason}.",
   "projectsForgeAccountUpdate": "{name} doit être mis à jour avant de pouvoir travailler sur un projet qui utilise l’un de plusieurs comptes sur son hébergeur de code.",
   "projectsHost": "l’hébergeur du projet",

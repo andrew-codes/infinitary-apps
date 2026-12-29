@@ -92,17 +92,27 @@ export function runChecksSpanOf(run: RunChecks): ChecksSpan | null {
   return { startedAt, finishedAt, joint: run.state === "passed" ? "in" : "after" };
 }
 
+/** How long checks ran, in whole minutes: hours only once there is one, null under a minute. */
+export function checksLength(ms: number): { hours?: number; minutes: number } | null {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  if (minutes < 1) return null;
+  if (minutes < 60) return { minutes };
+  return { hours: Math.floor(minutes / 60), minutes: minutes % 60 };
+}
+
 /**
  * How long checks ran, in whole minutes, as a fact each reader words in its
- * own language: `under 1m`, `15m`, `1h 05m`.
+ * own language: `under 1m`, `15m`, `1h 05m`. The window's own checks line
+ * words its length itself (`checksTimed`, design/core/checksWords.ts).
  */
 export function checksDurationSaid(ms: number): SaidPart {
-  const minutes = Math.floor(Math.max(0, ms) / 60_000);
-  if (minutes < 1) return saidPart("settleDurationUnderMinute");
-  if (minutes < 60) return saidPart("settleDurationMinutes", { count: minutes });
+  const length = checksLength(ms);
+  if (!length) return saidPart("settleDurationUnderMinute");
+  if (length.hours === undefined)
+    return saidPart("settleDurationMinutes", { count: length.minutes });
   return saidPart("settleDurationHours", {
-    count: Math.floor(minutes / 60),
-    minutes: String(minutes % 60).padStart(2, "0"),
+    count: length.hours,
+    minutes: String(length.minutes).padStart(2, "0"),
   });
 }
 
@@ -110,13 +120,8 @@ export function checksDuration(ms: number): string {
   return englishOf(checksDurationSaid(ms));
 }
 
-/** The span alone, `after 9m`: a narrow row cuts the state's words and keeps this whole. */
-export function checksSpanTime(span: ChecksSpan, now: number): string {
-  return `${span.joint} ${checksDuration((span.finishedAt ?? now) - span.startedAt)}`;
-}
-
 export function checksSpanWords(words: string, span: ChecksSpan, now: number): string {
-  return `${words} ${checksSpanTime(span, now)}`;
+  return `${words} ${span.joint} ${checksDuration((span.finishedAt ?? now) - span.startedAt)}`;
 }
 
 /**

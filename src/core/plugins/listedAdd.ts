@@ -1,5 +1,5 @@
+import type { AddedListing } from "@shared/addedItems";
 import { type Said, said } from "@shared/i18n/said";
-import type { AddedListing } from "@shared/listings";
 import type { ListedVersion, NotListed } from "./listingIndex";
 
 /**
@@ -39,7 +39,7 @@ export function listedAdd({ listing, version }: ListedVersion) {
 /** What the fetched files are, against what their listing says: undefined when they agree, else why not. */
 export function notAsListed(
   { added, kind }: ListedAdd,
-  item: { id: string; kind: "panel" | "runbook"; version: string },
+  item: { id: string; kind: "panel" | "runbook"; version: string | null },
 ): string | undefined {
   if (item.id === added.id && item.kind === kind && item.version === added.version)
     return undefined;

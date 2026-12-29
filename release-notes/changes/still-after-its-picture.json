@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "still-after-its-picture",
+      "reason": "Internal: a small view of a task's browser no longer gets the same sharp still twice, as it could when a page loaded slowly or when the page's own pictures caught the still being drawn; no phone app asks for these pictures yet, and desktop windows get the same pictures as before."
+    }
+  ]
+}

@@ -223,7 +223,8 @@
   max-width: 75%;
   height: 22px;
   padding: 2px 10px;
-  border-radius: 11px 11px 4px 11px;
+  border-radius: calc(11px * var(--corners, 1)) calc(11px * var(--corners, 1))
+    calc(4px * var(--corners, 1)) calc(11px * var(--corners, 1));
   background: color-mix(in srgb, var(--fg-1) 8%, transparent);
 }
 /* Said on a call: the voice mark stands in the bubble before the words. */
@@ -237,7 +238,8 @@
   max-width: 75%;
   height: 22px;
   padding: 2px 10px;
-  border-radius: 11px 11px 4px 11px;
+  border-radius: calc(11px * var(--corners, 1)) calc(11px * var(--corners, 1))
+    calc(4px * var(--corners, 1)) calc(11px * var(--corners, 1));
   background: color-mix(in srgb, var(--fg-1) 8%, transparent);
 }
 /* INF-1968's C: newest ordinary words stay quiet until that round is read.

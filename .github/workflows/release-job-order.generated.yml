@@ -432,6 +432,7 @@ jobs:
     outputs:
       files: ${{ steps.files.outputs.files }}
       attempt: ${{ steps.handoff-check.outputs.attempt }}
+      second_looks: ${{ steps.second-looks.outputs.record }}
     steps:
       - id: files
         env:
@@ -446,6 +447,13 @@ jobs:
         run: |-
           {
             echo "attempt=$VALUE_0"
+          } >> "$GITHUB_OUTPUT"
+      - id: second-looks
+        env:
+          VALUE_0: ${{ fromJSON(inputs.stand_in_outputs)['upload']['second_looks'] }}
+        run: |-
+          {
+            echo "record=$VALUE_0"
           } >> "$GITHUB_OUTPUT"
   publish:
     name: ${{ format('{0} · Stand-in publish', inputs.trigger) }}
@@ -494,6 +502,17 @@ jobs:
     permissions: {}
     steps:
       - run: 'true'
+  second-look:
+    name: ${{ format('{0} · Stand-in second-look', inputs.trigger) }}
+    needs:
+      - resolve
+      - published
+    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'second-look') && (!cancelled() && (contains(fromJSON(inputs.stand_in_fail), 'resolve') && 'failure' || needs.resolve.result) == 'success' && needs.resolve.outputs.skip != 'true' && needs.resolve.outputs.channel == 'alpha') }}
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON(vars.LINUX_QUEUES || '{}').typecheck || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: 'true'
   job-order-results:
     name: ${{ format('{0} · Stand-in results', inputs.trigger) }}
     needs:
@@ -516,6 +535,7 @@ jobs:
       - upload
       - publish
       - published
+      - second-look
     if: ${{ always() }}
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON(vars.LINUX_QUEUES || '{}').typecheck || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5

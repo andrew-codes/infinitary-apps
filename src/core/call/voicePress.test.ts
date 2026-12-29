@@ -87,7 +87,13 @@ describe.each([
 
     const press = standIn.press("cards.go-to", "release note");
     await vi.waitFor(() => expect(pressed).toHaveLength(1), { timeout: 4_000 });
-    expect(pressed[0]).toEqual({ id: press, move: "cards.go-to", card: "release note" });
+    expect(pressed[0]).toEqual({
+      id: press,
+      move: "cards.go-to",
+      card: "release note",
+      fits: "release note",
+      asked: "release note",
+    });
 
     standIn.askForWork("Merge it.");
     await vi.waitFor(() => expect(work).toHaveLength(1), { timeout: 4_000 });
@@ -353,7 +359,7 @@ describe("a call whose event names no tool", () => {
 
 /**
  * INF-15545, part voice-picks-buttons: the voice answers the card in front
- * with the same press tool, says the button as it presses, asks when unsure
+ * with the same press tool, says the button once its press ran, asks when unsure
  * which one, and leaves a button held for the captain's click to them.
  */
 describe("answering the card in front", () => {
@@ -374,14 +380,16 @@ describe("answering the card in front", () => {
     ]);
   });
 
-  it("tells the voice to answer by press, say the button of a press that runs, ask when unsure and leave click-only buttons to the click", () => {
+  it("tells the voice to answer by press, say a button only once its press ran, ask when unsure and leave click-only buttons to the click", () => {
     const instructions = MOVING_CALL_SETUP.instructions;
     expect(instructions).toContain(
       "to answer the card in front of the captain, call press, never work",
     );
+    // The captain's ask that Gemini 4 claims a press only when it calls one.
     expect(instructions).toContain(
-      'Say the button\'s words as a press runs, such as "Pressing Ship it.", for a button pressed at once or confirmed.',
+      "until its result comes, say nothing about pressing, picking or typing",
     );
+    expect(instructions).not.toContain("as a press runs");
     expect(instructions).toContain(
       "When you are unsure which button, option or question the captain means, ask before you press or pick.",
     );

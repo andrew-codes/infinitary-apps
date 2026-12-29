@@ -34,10 +34,10 @@
     "many": "{count} cartes",
     "other": "{count} cartes"
   },
-  "uiCardListLabel": "Cartes qui vous attendent",
+  "uiCardListLabel": "Cartes ouvertes",
   "uiCardListShow": "Liste",
   "uiCardListStack": "Pile",
-  "uiCardListTitle": "En attente de vous",
+  "uiCardListTitle": "Cartes ouvertes",
   "uiCardListWorking": "Équipier au travail",
   "uiCardMaximize": "Agrandir la carte",
   "uiCardNextQuestion": "Question suivante",
@@ -57,6 +57,43 @@
   "uiCardStackShowNew": "Afficher la carte nouvelle suivante",
   "uiCardTaskRecord": "Fiche de la tâche",
   "uiCardViews": "Vues",
+  "uiChecksCancelledHeading": "Annulées avant la fin",
+  "uiChecksCountCancelled": "{count} annulées",
+  "uiChecksCountFailed": "{count} échouées",
+  "uiChecksCountNotPassed": "{count} non réussies",
+  "uiChecksCountPassed": "{count} réussies",
+  "uiChecksCountRunning": "{count} en cours",
+  "uiChecksFailed": "{check} a échoué",
+  "uiChecksFailedCount": {
+    "plural": "count",
+    "one": "{count} vérification a échoué",
+    "many": "{count} vérifications ont échoué",
+    "other": "{count} vérifications ont échoué"
+  },
+  "uiChecksFailedFirst": "{check} a échoué en premier",
+  "uiChecksFailedFirstMore": {
+    "plural": "count",
+    "one": "{check} a échoué en premier, puis {count} autre",
+    "many": "{check} a échoué en premier, puis {count} autres",
+    "other": "{check} a échoué en premier, puis {count} autres"
+  },
+  "uiChecksFailedList": "Vérifications échouées",
+  "uiChecksFailedRunning": "{check} a échoué. Les autres vérifications sont encore en cours.",
+  "uiChecksFold": "Vérifications",
+  "uiChecksNoneFailed": {
+    "plural": "count",
+    "one": "Aucune vérification n’a échoué. {count} a été annulée avant la fin.",
+    "many": "Aucune vérification n’a échoué. {count} ont été annulées avant la fin.",
+    "other": "Aucune vérification n’a échoué. {count} ont été annulées avant la fin."
+  },
+  "uiChecksNotPassed": {
+    "plural": "count",
+    "one": "{count} vérification n’a pas réussi",
+    "many": "{count} vérifications n’ont pas réussi",
+    "other": "{count} vérifications n’ont pas réussi"
+  },
+  "uiChecksNotPassedList": "Vérifications non réussies",
+  "uiChecksPassedOnRerun": "Réussies à la relance",
   "uiConsentNotNow": "Pas maintenant",
   "uiFileViewerNextPage": "Page suivante",
   "uiFileViewerNotViewable": "Ce fichier n’est ni un PDF, ni un enregistrement, ni une image, ni un son que la visionneuse peut montrer. Enregistre-le pour l’ouvrir.",
@@ -66,6 +103,13 @@
   "uiFileViewerUnreadable": "Ce fichier n’a pas pu être affiché. Enregistre-le pour l’ouvrir.",
   "uiFileViewerZoomIn": "Agrandir",
   "uiFileViewerZoomOut": "Réduire",
+  "uiListShowFewer": "Afficher moins",
+  "uiListShowMore": {
+    "plural": "count",
+    "one": "Afficher {count} de plus",
+    "many": "Afficher {count} de plus",
+    "other": "Afficher {count} de plus"
+  },
   "uiLogReaderClose": "Fermer le journal",
   "uiLogReaderDone": "Terminé",
   "uiLogReaderFrom": "Journal de {title}",
@@ -121,6 +165,10 @@
   "uiTaskFactsBrowser": "Navigateur",
   "uiTaskFactsBudget": "Budget : {spent}",
   "uiTaskFactsChecks": "Vérifications",
+  "uiTaskFactsChecksAfter": "{checks} après {duration}",
+  "uiTaskFactsChecksFor": "{checks} depuis {duration}",
+  "uiTaskFactsChecksIn": "{checks} en {duration}",
+  "uiTaskFactsChecksStarted": "Début {started}",
   "uiTaskFactsDifficulty": "Difficulté",
   "uiTaskFactsFoldedDone": {
     "plural": "count",
@@ -170,6 +218,7 @@
   "uiTaskPriorityLow": "Basse",
   "uiTaskPriorityNormal": "Normale",
   "uiTaskPriorityUrgent": "Urgente",
+  "uiTaskResourceGraphics": "{percent} % de la puce graphique",
   "uiTaskResourceMemoryGb": "{size} Go de mémoire",
   "uiTaskResourceMemoryMb": "{size} Mo de mémoire",
   "uiTaskResourceRun": "Exécution",
@@ -203,6 +252,7 @@
     "other": "Programme terminé sur cet ordinateur · {processes} processus restants"
   },
   "uiTaskResourceRunReadingsUnavailable": "aucune mesure",
+  "uiTaskResourceRunRebuild": "passe devant : reconstruit une modification approuvée",
   "uiTaskResourceRunRunning": "En cours sur {computer}",
   "uiTaskResourceRunRunningHere": "En cours sur cet ordinateur",
   "uiTaskResourceRunUnavailable": "État d’exécution indisponible sur {computer}",

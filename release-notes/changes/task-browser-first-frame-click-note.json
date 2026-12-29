@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "task-browser-first-frame-click-note",
+      "reason": "Turns the first-click fix's exclusion into a note: the stable release 0.8.22 already carries the faster-drags change that lost the first click but not its fix, so stable users do meet the loss and are told it is fixed. Only release-note data changes."
+    }
+  ]
+}

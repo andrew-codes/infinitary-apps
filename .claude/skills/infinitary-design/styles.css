@@ -3,11 +3,11 @@
 @import "./tokens/typography.css";
 @import "./tokens/spacing.css";
 @import "./tokens/effects.css";
+@import "./tokens/scrollbars.css";
 
-/* Activity feed: thin left-edge thumb on the rail + top dissolve. */
+/* Activity feed: top dissolve. Its bar is the shared one (tokens/scrollbars.css). */
 [data-activity-feed] {
   --feed-fade: 40px;
-  --feed-thumb: 3px;
 }
 [data-activity-feed]::after {
   content: "";
@@ -17,30 +17,6 @@
   background: linear-gradient(to bottom, var(--bg-0), transparent);
   pointer-events: none;
   z-index: 1;
-}
-[data-activity-feed-scroller]::-webkit-scrollbar {
-  width: var(--feed-thumb);
-  height: var(--feed-thumb);
-}
-[data-activity-feed-scroller]::-webkit-scrollbar-track {
-  background: transparent;
-}
-[data-activity-feed-scroller]::-webkit-scrollbar-thumb {
-  background: var(--fg-3);
-}
-[data-activity-feed-scroller]::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-[data-activity-feed-scroller]::-webkit-scrollbar-corner {
-  background: transparent;
-}
-@supports not selector(::-webkit-scrollbar) {
-  [data-activity-feed-scroller] {
-    scrollbar-width: thin;
-    scrollbar-color: var(--fg-3) transparent;
-  }
 }
 
 /* Semantic HTML card-body specimen styles on design tokens. */

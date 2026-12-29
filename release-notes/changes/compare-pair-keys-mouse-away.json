@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "compare-pair-keys-mouse-away",
+      "reason": "Test only: the Before and After pair's tests now draw each card with the mouse off the page, so a mouse the test before left on the pair no longer moves the line after a key. Nothing in the app changes."
+    }
+  ]
+}

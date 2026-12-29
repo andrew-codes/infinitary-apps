@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { dirname, join, relative, sep } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { SKIPPED_IN_TASK } from "../homeMove/record";
 import { type WatchHeard, type WatchPlace, WatchThread, watchHere } from "./watchThread";
@@ -56,22 +56,14 @@ function heardInto(opened: Opened): WatchHeard {
   };
 }
 
-async function until(check: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + 8_000;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-}
-
 /** Writes a file until the watch names it: a watch on a Mac may name nothing for its first moments. */
-async function heardWrite(opened: Opened, abs: string): Promise<void> {
-  const deadline = Date.now() + 8_000;
-  while (!opened.heard.has(abs)) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${abs}`);
+function heardWrite(opened: Opened, abs: string): Promise<void> {
+  const write = () => {
+    if (opened.heard.has(abs)) return;
     writeFileSync(abs, `${Date.now()}\n`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+    throw new Error(`timed out waiting for ${abs}`);
+  };
+  return vi.waitFor(write, { interval: 50 });
 }
 
 describe.each(ways)("the watch on tasks' folders %s", (_way, open) => {
@@ -102,31 +94,37 @@ describe.each(ways)("the watch on tasks' folders %s", (_way, open) => {
   it("names every file of a large kept folder removed at once, itself or by a folder that held it", async () => {
     const crewmates = tasksFolder();
     const packages = join(crewmates, "t1", "evidence", "packages");
+    const scopes: string[] = [];
     const files: string[] = [];
-    for (let pkg = 0; pkg < 30; pkg++) {
-      mkdirSync(join(packages, `pkg-${pkg}`, "lib"), { recursive: true });
-      for (let file = 0; file < 100; file++) {
-        const abs = join(packages, `pkg-${pkg}`, "lib", `module-${file}.js`);
-        writeFileSync(abs, "module.exports = {};\n");
-        files.push(abs);
+    for (let scope = 0; scope < 10; scope++) {
+      scopes.push(join(packages, `@scope-${scope}`));
+      for (let file = 0; file < 300; file++) {
+        const lib = join(packages, `@scope-${scope}`, `pkg-${file % 3}`, "lib");
+        if (file < 3) mkdirSync(lib, { recursive: true });
+        files.push(join(lib, `module-${file}.js`));
+        writeFileSync(join(lib, `module-${file}.js`), "module.exports = {};\n");
       }
     }
     const opened: Opened = { heard: new Set(), lost: 0, failed: [] };
     closing.push(open([{ dir: crewmates, recursive: true, inTasks: true }], opened));
     await heardWrite(opened, join(crewmates, "t1", "evidence", "first.log"));
+    // A Mac may name the last files made as the watch opens; only what is named from here on is the removal's.
+    opened.heard.clear();
 
-    rmSync(packages, { recursive: true });
-    // A file is named by itself or by a removed folder that held it: the stream follows a folder through what it held.
-    const unnamed = () => {
-      const named = [...opened.heard].filter(
-        (path) => path === packages || path.startsWith(`${packages}${sep}`),
-      );
-      return files.filter(
-        (abs) => !named.some((path) => abs === path || abs.startsWith(`${path}${sep}`)),
-      );
-    };
-    await until(() => opened.lost > 0 || unnamed().length === 0, "every removed file named");
-    expect(unnamed()).toEqual([]);
+    // macOS keeps about 620 changes for a watch whose process waits for a processor and drops the
+    // rest, and Node says nothing of it, so there 300 files go at once, the next once those are
+    // named. Linux keeps 16,384, so there the whole folder goes at once.
+    for (const removed of process.platform === "darwin" ? scopes : [packages]) {
+      rmSync(removed, { recursive: true });
+      // A file is named by itself or by a removed folder that held it: the stream follows a folder through what it held.
+      const named = (abs: string) => {
+        for (let at = abs; at.startsWith(removed); at = dirname(at))
+          if (opened.heard.has(at)) return true;
+        return false;
+      };
+      const unnamed = () => files.filter((abs) => abs.startsWith(removed) && !named(abs));
+      await vi.waitFor(() => expect(unnamed()).toHaveLength(0), { interval: 10 });
+    }
     expect(opened.failed).toEqual([]);
   });
 });

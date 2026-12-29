@@ -14,6 +14,7 @@ import { privateCopy } from "../storage/privateCopy";
 import { unsharedBytes } from "../workspace/macFiles";
 import { CopySender } from "./copyPacks";
 import { STANDBY_COPY, STANDBY_DIR, StandbyKeeper } from "./keeper";
+import { layCopy } from "./takeOver";
 
 // Outside issue #1061 (INF-12550): on a Mac each file of a full copy was
 // written twice, since Node's clone flag makes a full copy there. APFS itself
@@ -81,5 +82,25 @@ describe.runIf(process.platform === "darwin")("a full copy on a Mac's own disk",
     await sender.finish();
     expect(unshared.length).toBeGreaterThan(0);
     expect(new Set(unshared)).toEqual(new Set([0]));
+  });
+
+  // INF-18299: a takeover laid the copy out with Node's clone flag, so on a Mac it
+  // needed the record's size again in free space.
+  it("lays the copy out for a takeover as clones of the copy's own files", async () => {
+    const dir = scratchDir("infinitary-standby-lay-");
+    const copy = join(dir, "copy");
+    mkdirSync(join(copy, "tasks"), { recursive: true });
+    writeFileSync(join(copy, "firstmate.db"), bytes);
+    writeFileSync(join(copy, "tasks", "a"), bytes);
+    const files = join(dir, "files");
+
+    const paths = await layCopy(copy, files);
+
+    expect(paths.sort()).toEqual(["firstmate.db", "tasks/a"]);
+    for (const path of paths) {
+      const laid = join(files, ...path.split("/"));
+      expect(await unsharedBytes(laid)).toBe(0);
+      expect(readFileSync(laid).equals(bytes)).toBe(true);
+    }
   });
 });

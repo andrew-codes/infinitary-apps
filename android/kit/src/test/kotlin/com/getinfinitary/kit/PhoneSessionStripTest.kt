@@ -62,11 +62,12 @@ class PhoneSessionStripTest {
     @Test fun aCardTheCaptainAnsweredStandsAsARoundBesideTheMessage() = runTest {
         val (session, computer) = joined()
         val read = computer.conversationReads().single()
-        // As many rounds as the strip shows, for every project while no focus is held.
-        assertEquals(2, read["args"].list[0]["limit"].whole)
+        // As many rounds as a call's turns may need to be drawn whole (INF-15922's plan, rule 8), for every project while no
+        // focus is held.
+        assertEquals(12, read["args"].list[0]["limit"].whole)
         assertNull(read["args"].list[0]["projectId"])
         reply(computer, read, conversation["pages"].list[0])
-        val strip = session.stripRounds.value
+        val strip = PhoneConversation.strip(session.stripRounds.value, turns = emptyList()).mapNotNull { it.round }
         assertEquals(listOf("also remind me to check usage on friday", "Got it"), strip.map { it.you })
         assertEquals("Usage this week", strip[1].card?.title)
         assertEquals("All set. I'll remind you Friday at 9:00 AM.", strip[0].reply?.text)

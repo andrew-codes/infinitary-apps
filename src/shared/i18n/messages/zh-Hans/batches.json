@@ -13,10 +13,12 @@
   "batchesControlStopUnconfirmed": "{label} 的合并已经发出，所以不能再停止。",
   "batchesControlStopUnread": "应用已请求关闭 {label}，但在项目所在之处读不回来，所以不能确定它是否已关闭。新的一批已暂停，应用会在下一轮再读一次。",
   "batchesPanelAfter": "排在 #{number} 之后",
+  "batchesPanelBatchName": "第 #{number} 批",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "other": "第 #{number} 批 · {count} 个改动"
   },
+  "batchesPanelChangeClashesKey": "与 {key} 冲突",
   "batchesPanelChangeClashesTrial": "在 #{number} 的提前运行上冲突",
   "batchesPanelChangeClashesWith": "与 {branch} 冲突",
   "batchesPanelChangeFits": "可加入",
@@ -24,39 +26,38 @@
   "batchesPanelChangeMoved": "批准后有改动",
   "batchesPanelChangeRebuilding": "正在重建",
   "batchesPanelChangeRebuildingAhead": "正在重建（与 {key} 冲突）",
+  "batchesPanelChangeRefused": "无法加入：{reason}",
+  "batchesPanelChangeTrying": "正在尝试",
   "batchesPanelChangeUnchecked": "尚未检查",
   "batchesPanelChangeWaitsBatchCombine": "等待 #{number} 重新合并",
   "batchesPanelChangeWaitsBatchRepair": "等待 #{number} 修复",
   "batchesPanelChangeWaitsFor": "等待 {key}",
   "batchesPanelChangeWaitsRepair": "等待前序修复",
   "batchesPanelChangeWaitsRepairAhead": "等待 {key} 修复",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "other": "{count} 个改动"
+  },
   "batchesPanelChecking": "检查中 {duration}",
   "batchesPanelCheckingFix": "正在带上修正 {key} 运行检查，尚未批准",
   "batchesPanelCheckingFixFor": "检查修复中 {duration}",
-  "batchesPanelChecksFull": "检查：{passed} 项已通过，{failed} 项未通过，{running} 项正在运行，读取于 {time}",
+  "batchesPanelChecks": "检查",
   "batchesPanelChecksUnread": "尚未读取检查",
   "batchesPanelClosed": "已关闭",
   "batchesPanelClosedNumber": "#{number} 已关闭",
-  "batchesPanelColumnBatch": "批次",
   "batchesPanelColumnChange": "改动",
   "batchesPanelColumnChanges": "改动",
   "batchesPanelColumnEnded": "结束",
   "batchesPanelColumnFormed": "组成",
   "batchesPanelColumnHeld": "暂缓次数",
   "batchesPanelColumnJoins": "加入时间",
-  "batchesPanelColumnNext": "下一步",
   "batchesPanelColumnState": "状态",
   "batchesPanelColumnTook": "用时",
-  "batchesPanelColumnWhy": "原因",
   "batchesPanelCombining": "合成中",
-  "batchesPanelCountFailed": "失败 {count}",
-  "batchesPanelCountPassed": "通过 {count}",
   "batchesPanelCountQueued": "在 CI 队列中等待 {count}",
   "batchesPanelCountQueuedFor": "已在 CI 队列中等待 {duration}",
-  "batchesPanelCountRunning": "运行中 {count}",
   "batchesPanelEmpty": "这个项目没有批量拉取请求",
   "batchesPanelEndedTook": "{time} · 用时 {took}",
-  "batchesPanelFailedNames": "未通过的检查：{names}",
   "batchesPanelFix": "修复：{keys}",
   "batchesPanelFixRunFailed": "批准前带着修复 {key} 的检查失败",
   "batchesPanelFixRunPassed": "批准前带着修复 {key} 的检查已通过",
@@ -95,6 +96,7 @@
     "other": "{count} 分钟"
   },
   "batchesPanelNeedsYou": "需要你 {duration}",
+  "batchesPanelNewBatch": "新一批",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "other": "新一批 · {count} 个改动"
@@ -126,7 +128,6 @@
   "batchesPanelOpenSettings": "在设置中打开",
   "batchesPanelOpenTask": "打开 {key}",
   "batchesPanelOpening": "创建中",
-  "batchesPanelPassedOnRerun": "重新运行已通过：{names}",
   "batchesPanelPause": "暂停",
   "batchesPanelPausedFor": "已暂停 {duration}",
   "batchesPanelPausedHeading": "新的一批已暂停",
@@ -135,6 +136,10 @@
   "batchesPanelPracticeClashes": {
     "plural": "count",
     "other": "{count} 项冲突"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "other": "{count} 项与 {key} 冲突"
   },
   "batchesPanelPracticeClashesWith": {
     "plural": "count",
@@ -155,7 +160,15 @@
     "plural": "count",
     "other": "{count} 项重建中"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "other": "{count} 项无法加入"
+  },
   "batchesPanelPracticeTrialNote": "已基于暂缓批次 #{number} 的提前运行预检。在那里冲突的变更，要等该运行成为批次的版本后才会被要求重建。",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "other": "{count} 项正在尝试"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "other": "{count} 项尚未检查"
@@ -239,6 +252,8 @@
   "batchesPanelWhoSentBack": "{key} 移除了未通过的改动，正在修正其余部分。",
   "batchesPanelWhoStalled": "没有任何进展在推动这批改动：{key} 已停下，也没有检查在运行。",
   "batchesPanelWhoUnconfirmed": "项目托管处没有确认合并。没有再次发送任何内容：重试会发送一次新的合并。",
+  "batchesPanelWhyShort": "收起",
+  "batchesPanelWhyWhole": "显示完整原因",
   "batchesReadWords": "你已批准改动的批量拉取请求",
   "batchesRetryApprovalEnded": "{label} 没有重新合成，所以未推送任何内容：这批改动暂缓在 {head} 时，{keys} 的批准已结束。请在该版本上重新批准 {keys}，或把批准已结束的改动退回；之后批准的版本会排队等待下一批。"
 }

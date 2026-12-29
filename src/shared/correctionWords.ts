@@ -44,11 +44,58 @@ export const CORRECTION_OFFER_WORDS = {
   get fromConversation() {
     return m.correctionOfferFromConversation();
   },
+  /**
+   * Where the app keeps the rule and who follows it (INF-19236's plan, part 1):
+   * one line for a lone Keep. With a second Keep, `lines` says who follows each
+   * button's rule, unless a project's Keep stands beside Keep everywhere, whose
+   * one sentence covers both.
+   */
+  place: (reach: KeepReach, second?: KeepReach): { lead: string; lines: string[] } => {
+    if (!second)
+      return {
+        lead:
+          reach.kind === "project"
+            ? m.correctionOfferPlace()
+            : reach.kind === "everywhere"
+              ? m.correctionOfferPlaceEverywhere()
+              : m.correctionOfferPlaceFirstMate(),
+        lines: [],
+      };
+    const both = [reach, second];
+    const project = both.find((one) => one.kind === "project");
+    const everywhere = both.find((one) => one.kind === "everywhere");
+    if (project && everywhere)
+      return {
+        lead: m.correctionOfferPlaceBoth({
+          keep: CORRECTION_OFFER_WORDS.keep(project),
+          everywhere: CORRECTION_OFFER_WORDS.keep(everywhere),
+        }),
+        lines: [],
+      };
+    return {
+      lead: m.correctionOfferPlaceEach(),
+      lines: both.map((one) => {
+        const keep = CORRECTION_OFFER_WORDS.keep(one);
+        return one.kind === "project"
+          ? m.correctionOfferFollowProject({ keep })
+          : one.kind === "everywhere"
+            ? m.correctionOfferFollowEverywhere({ keep })
+            : m.correctionOfferFollowFirstMate({ keep });
+      }),
+    };
+  },
+  /** The open task writing the same rule into the project's documents, and what its merge does. */
+  fileStays: (task: string) => m.correctionOfferFileStays({ task }),
+  fileRetires: (task: string) => m.correctionOfferFileRetires({ task }),
   untilMerges: (task: string) => m.correctionOfferUntilMerges({ task }),
   untilDone: (task: string, title: string) => m.correctionOfferUntilDone({ task, title }),
   get reword() {
     return m.correctionOfferReword();
   },
+  get rewordOrFile() {
+    return m.correctionOfferRewordOrFile();
+  },
+  alreadyHas: (task: string) => m.correctionOfferAlreadyHas({ task }),
   get yourCorrection() {
     return m.correctionOfferYourCorrection();
   },

@@ -1,5 +1,6 @@
+import { formatNumber } from "@shared/i18n/format";
 import { isPseudoLanguage } from "@shared/i18n/languages";
-import { CATALOG_LANGUAGES } from "@shared/i18n/messages.generated";
+import * as m from "@shared/i18n/messages.generated";
 import { modelNames } from "@shared/modelDisplayName";
 import { SLOTS, type Slot } from "@shared/modelSlots";
 import { taskFactsOf } from "@shared/taskFacts";
@@ -191,19 +192,25 @@ test("in every language, at every level, #612 and its checks' time read whole in
   };
   const running = { ...PULL, ciStartedAt: now - (3 * 60 + 2) * 60_000 };
   const faults: string[] = [];
-  for (const language of CATALOG_LANGUAGES.filter((tag) => !isPseudoLanguage(tag))) {
+  for (const language of m.CATALOG_LANGUAGES.filter((tag) => !isPseudoLanguage(tag))) {
     speak(language);
+    const forty = m.recordAgeShortMinutes({ minutes: formatNumber(40) });
+    const threeHours = m.recordLengthHoursMinutes({
+      hours: formatNumber(3),
+      minutes: formatNumber(2, { minimumIntegerDigits: 2 }),
+    });
     for (const level of SLOTS)
       for (const [delivery, time] of [
-        [queued, "for 40m"],
-        [running, "for 3h 02m"],
+        [queued, forty],
+        [running, threeHours],
       ] as const) {
         const row = await footerOf(taskWith(LONG, delivery, level));
         const fault = (words: string) => faults.push(`${language}, ${level}, ${time}: ${words}`);
         const number = factIn(row, "change");
         if (number.textContent !== "#612" || !readsWhole(number)) fault("#612 is cut");
-        const span = row.querySelector("[data-task-fact-checks] > .time");
-        if (span?.textContent?.trim() !== time || !readsWhole(span)) fault("the time is cut");
+        const spans = [...row.querySelectorAll("[data-task-fact-checks] > .time")];
+        const said = spans.map((span) => span.textContent).join("");
+        if (!said.includes(time) || !spans.every(readsWhole)) fault("the time is cut");
         const badge = row.querySelector(".fm-slot-word")?.getBoundingClientRect().width;
         if (stateIsCut(row) && badge !== 0) fault("the state is cut before Difficulty's word");
         for (const part of row.querySelectorAll("*")) {

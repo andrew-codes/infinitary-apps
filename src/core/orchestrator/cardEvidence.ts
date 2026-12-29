@@ -21,6 +21,7 @@ import {
   cardQuestionsBytes,
   cardQuestionsSchema,
   cardSubmissionSchema,
+  discardsAsk,
 } from "@shared/cards";
 import { cutText } from "@shared/textCut";
 import { z } from "zod";
@@ -90,9 +91,11 @@ export class CardEvidence {
    * The lifecycle and offer a card write carries (docs/card-evidence.md). An
    * open card keeps its lifecycle, and its offer while nothing it shows has
    * changed; a card not on the stack starts a lifecycle - a reopen when its
-   * row already exists, linked to the one before.
+   * row already exists, linked to the one before. Every card write passes
+   * here, so it is where each discard is marked to ask first (`discardsAsk`).
    */
-  stamp(next: Card): Stamped {
+  stamp(written: Card): Stamped {
+    const next = { ...written, actions: discardsAsk(written.actions) };
     const previous = this.cards.get(next.id);
     if (previous?.lifecycleId && previous.offerId) {
       const same = offerFingerprint(previous) === offerFingerprint(next);

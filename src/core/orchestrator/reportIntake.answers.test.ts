@@ -5,7 +5,6 @@
  * Each case drives a real CrewSupervisor through the crew harness
  * (tests/helpers/crewHarness.ts) and reads what it answers, the cards and the record.
  */
-import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   endTurn,
@@ -13,6 +12,7 @@ import {
   fakeCrewmate,
   fakeCrewTimersEachTest,
   intentOf,
+  readPrompt,
   served,
   setup,
   syncCardId,
@@ -405,13 +405,7 @@ describe("INF-2214 reliable requested answers", () => {
     expect(crewmate.promptCalls[1]).toContain(PENDING_RESPONSES_OPENING);
     expect(crewmate.promptCalls[1]).toContain(asked.id);
     const readAndFail = async (calls: number) => {
-      const text = crewmate.promptCalls.at(-1) ?? "";
-      const order = crewmate.promptOrders.at(-1);
-      crewmate.emit({
-        type: "input_read",
-        textSha256: createHash("sha256").update(text).digest("hex"),
-        ...(order ? { order } : {}),
-      });
+      readPrompt(crewmate);
       crewmate.emit({
         type: "turn_failed",
         taskId,

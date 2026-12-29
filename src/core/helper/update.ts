@@ -20,6 +20,7 @@ import {
   MAC_DOWNLOAD,
   readDownloadCount,
 } from "../devices/remoteDownload";
+import { shellWord } from "../devices/shellWord";
 import type { MoveDeps } from "../folderMove/move";
 import { hostEnv } from "../hostEnv";
 import { hostPlatform, thisDeviceSystem } from "../platform";
@@ -480,7 +481,8 @@ function runDownload(
   onCount: (count: DownloadCount) => void,
 ): Promise<number | null> {
   const verifier = options.verifier ?? CODESIGN;
-  const script = verifier === CODESIGN ? MAC_DOWNLOAD : MAC_DOWNLOAD.split(CODESIGN).join(verifier);
+  const script =
+    verifier === CODESIGN ? MAC_DOWNLOAD : MAC_DOWNLOAD.split(CODESIGN).join(shellWord(verifier));
   const { url, sha256 } = options.download;
   const idle = String(options.idleSeconds ?? DOWNLOAD_IDLE_SECONDS);
   return new Promise((resolve) => {

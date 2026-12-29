@@ -71,6 +71,8 @@ export type SettleWorld = SettleOwners & {
     work: { dirty: boolean; unlandedCommits: number } | null;
     /** Whether a commit the close names is on the main branch; null when it cannot be found. */
     onMain: boolean | null;
+    /** Git's full id for a commit the close names; null when it cannot be found. */
+    fullCommit: string | null;
   };
   /** What the merge request answers; a test replaces it. */
   merge: (
@@ -156,6 +158,7 @@ export function settleWorld(
       pulls: [],
       work: { dirty: false, unlandedCommits: 0 },
       onMain: null,
+      fullCommit: null,
     },
     merge: async () => ({ ok: true, text: `Merged #${PR} on GitHub.`, receipt: { head: HEAD } }),
     readWork: async () => world.live.work,
@@ -169,6 +172,7 @@ export function settleWorld(
       return work;
     },
     commitOnMain: async () => world.live.onMain,
+    fullCommit: async () => world.live.fullCommit,
     retireTaskWorktree: async () => {
       log.push(`retire worktree: ${state()}`);
       return { outcome: "removed" as const, kept: null };

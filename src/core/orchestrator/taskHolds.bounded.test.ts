@@ -12,7 +12,8 @@ import { graphFor, viewOf } from "../tasks/taskView";
 import { seedProject } from "../workspace/seedProject";
 import { gateOwnerWords } from "./gateOwner";
 import { gateHoldWords } from "./settleService";
-import { IDLE_ROW_MS, standingWork } from "./standingWork";
+import { fixture } from "./standingWork.fixture";
+import { FIRST_LOOK_MS } from "./standstill";
 
 /**
  * The rule (INF-15889's plan, part refusal-ways, and INF-16161): for every
@@ -227,24 +228,20 @@ describe("the task hold owner across readers", () => {
     }
   });
 
-  // The standing list must still find idle work after the start sweep stopped watching its allowance.
-  it("lists idle work behind an old allowance gate but not a live timer", () => {
-    const { tasks, supervisor, inbox } = setup(fakeCrewmate());
-    const host = { tasks, inbox, waits: supervisor.waits, repos: { list: () => [] } };
+  // Heartbeat's clock reads no hold: neither an old allowance gate nor a live timer keeps idle work off.
+  it("lists idle work behind an old allowance gate and a live timer alike", () => {
+    const f = fixture();
     for (const kind of ["quota-reset", "at-time"] as const) {
-      seedTask(tasks, { id: kind, title: "Review the meter readings", status: "idle" });
-      tasks.turns.markIdle(kind);
-      tasks.placement.setGate(
+      seedTask(f.tasks, { id: kind, title: "Review the meter readings", status: "idle" });
+      f.tasks.placement.setGate(
         kind,
         kind === "quota-reset"
           ? { kind, ref: "bucket:premium" }
-          : { kind, until: Date.now() + 2 * IDLE_ROW_MS },
+          : { kind, until: f.now() + 2 * FIRST_LOOK_MS },
       );
     }
-    const idle = standingWork(host, Date.now() + IDLE_ROW_MS + 1).rows.filter(
-      (row) => row.kind === "idle",
-    );
-    expect(idle.map((row) => row.taskId)).toEqual(["quota-reset"]);
+    f.at(FIRST_LOOK_MS);
+    expect(f.read().rows.map((row) => row.id)).toEqual(["quota-reset", "at-time"]);
   });
 
   // A start waits for unfinished and dropped work except for an approved base on open

@@ -31,8 +31,21 @@ const api = createApi(
     on: (channel, handler) => ipcRenderer.on(channel, handler),
     off: (channel, handler) => ipcRenderer.off(channel, handler),
   },
-  { pathForFile: (file) => webUtils.getPathForFile(file) },
+  { pathForFile: (file) => webUtils.getPathForFile(file), pressForSound },
 );
+
+/**
+ * Gives the window's page a press and spends it at once, the way the shell
+ * spends the captain's own (frameActivation.ts), so `windowGesture` never
+ * takes it for the captain's. The page may start sound from then on, for its
+ * life, and so may each frame on FRAME_ALLOW_WITH_SOUND whose process is
+ * running now: Chromium tells a process that starts later only of a press
+ * still unspent, so the window asks for one more as each such frame's
+ * document is born (`plugins.pressForSound`).
+ */
+function pressForSound(): void {
+  void webFrame.executeJavaScript("navigator.share({}).catch(() => {})", true).catch(() => {});
+}
 
 function deepFreeze<T extends object>(value: T): T {
   for (const key of Object.getOwnPropertyNames(value)) {
@@ -49,13 +62,9 @@ function deepFreeze<T extends object>(value: T): T {
 // with no press in this window (docs/live-prototype-security.md, "Sound").
 // The window holds `document-user-activation-required`
 // (REQUIRED_WEB_PREFERENCES), so the page is given a press here, before its
-// first script runs; Chromium keeps it for the page's life and a reload
-// gives it again. The press is spent at once, the way the shell spends the
-// captain's own (frameActivation.ts), so `windowGesture` never takes it for
-// the captain's. Only a frame on FRAME_ALLOW_WITH_SOUND counts it, the file
-// viewer's and a panel's the captain has pressed in; FRAME_ALLOW refuses
-// every other frame its ancestors' presses.
-void webFrame.executeJavaScript("navigator.share({}).catch(() => {})", true).catch(() => {});
+// first script runs; a reload gives it again. FRAME_ALLOW refuses every
+// frame but the file viewer's and a panel's the captain has pressed in.
+pressForSound();
 
 // The one API under Infinitary's name, and under Firstmate 3000's beside it
 // (the Infinitary rename keeps the old names readable): the same frozen

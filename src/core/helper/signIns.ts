@@ -343,6 +343,14 @@ export class SignInHost {
         if (!run) throw new Error("This computer reads no allowance with a reader.");
         return run(check.command);
       }
+      case "inf:sign-ins:model-check": {
+        const [check] = request as SignInOrderRequest<"inf:sign-ins:model-check">;
+        this.ownAccount(check.accountId);
+        const run = this.options.accounts.checkModels;
+        if (!run) throw new Error("This computer checks no account for new models.");
+        // The home asks for this computer's rows once a read landed, so its lists reach its board.
+        return run(check.accountId);
+      }
       case "inf:sign-ins:use-on": {
         const [use] = request as SignInOrderRequest<"inf:sign-ins:use-on">;
         this.ownAccount(use.accountId);
@@ -457,10 +465,13 @@ export class SignInHost {
         );
         return { ok: true };
       }
-      case "inf:sign-ins:read-allowance":
+      case "inf:sign-ins:read-allowance": {
+        const [asked] = request as SignInOrderRequest<"inf:sign-ins:read-allowance">;
+        if (asked?.recheck) this.options.accounts.recheckCredits?.();
         // The reading reaches the home as this computer's sign-ins, whole.
         await this.options.accounts.readAllowance("demand");
         return { ok: true };
+      }
       default:
         throw new Error(`${channel} is not a request this computer answers.`);
     }

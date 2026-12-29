@@ -7,7 +7,7 @@ import { trustedSystemProgram } from "./linuxFreshAuthentication";
 
 const CREDS = "systemd-creds";
 const SOCKET = "/run/systemd/io.systemd.Credentials";
-const DEVICE = "/dev/tpmrm0";
+export const TPM_DEVICE = "/dev/tpmrm0";
 const MAX_REPLY_BYTES = 1024 * 1024;
 const TIMEOUT = 30_000;
 
@@ -213,7 +213,7 @@ export async function probeCredentials(host: CredentialsHost = system): Promise<
       }
     }
     if (major < 256) {
-      if (!(await host.reachable(DEVICE, constants.R_OK | constants.W_OK))) return "access";
+      if (!(await host.reachable(TPM_DEVICE, constants.R_OK | constants.W_OK))) return "access";
       const credentials = device(host);
       return (await roundTrip(credentials)) ? credentials : "unsupported";
     }

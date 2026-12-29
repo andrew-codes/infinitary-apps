@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "runs-sweep-one-folder",
+      "reason": "Internal: runs of the project's own tests that start close together no longer stop each other while clearing an ended run's temporary folder. The app is unchanged."
+    }
+  ]
+}

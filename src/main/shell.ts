@@ -7,6 +7,7 @@ import {
   dispatchDictation,
   isDictationChannel,
 } from "@core/dispatcher/dictationHandlers";
+import { asMade } from "@core/dispatcher/onceOnDisk";
 import { homeDialOptions } from "@core/helper/route";
 import { setUpWork } from "@core/helper/workSetup";
 import type { HostNotifications } from "@core/host";
@@ -26,6 +27,7 @@ import type { JoinAtAnswer, JoinAtOptions } from "@shared/joinByAddress";
 import { REMOTE_ACCESS_DISABLED, remoteRefusal } from "@shared/managedPolicy";
 import type { PanelFiles, PanelFilesRequest, PanelLibrary } from "@shared/personal/panelFiles";
 import { remoteAllowed } from "@shared/remoteAccess";
+import { VIEW_PUSHES } from "@shared/viewPushes";
 import type { WorkSetupReport } from "@shared/workSetup";
 import { Attendance } from "./attendance";
 import { type BesideOptions, BesideWindow } from "./besideWindow";
@@ -40,7 +42,7 @@ import { SwitchablePreferences } from "./shellLooks";
 import type { BesideMode, HomeMode, ShellOptions, ViewMode } from "./shellOptions";
 import { ShellTailscale } from "./shellTailscale";
 import type { AdminConnection } from "./view/adminSteps";
-import { VIEW_PUSHES, ViewBackend } from "./view/viewBackend";
+import { ViewBackend } from "./view/viewBackend";
 import { settingsNowWithLook, WINDOW_LOOK } from "./view/windowLook";
 import { sizeCommands } from "./windowSize";
 import { WorkGrant } from "./workGrant";
@@ -105,13 +107,15 @@ export class Shell {
   /** The times the window's link to its first mate came back after a drop, which the window follows. */
   private homeLinkBack = 0;
   private switching: Promise<void> | null = null;
+  /** This Mac's own update stopped its work and has not failed: nothing starts it meanwhile. */
+  private replacing = false;
   /** This Mac's checks of its work half, for the window open now (`checkWork`). */
   private workChecks: {
+    /** The view of the first mate this Mac works for, or null while the window shows another. */
     view: ViewBackend | null;
-    connected: boolean;
     running: Promise<void> | null;
     again: boolean;
-  } = { view: null, connected: false, running: null, again: false };
+  } = { view: null, running: null, again: false };
   private readonly now: () => number;
   /** The first mates this computer keeps (docs/view.md, "Several first mates"). */
   readonly firstMates: FirstMates;
@@ -464,11 +468,61 @@ export class Shell {
 
   /**
    * This program's own update is about to replace the copy and restart
-   * it: the first mate a command started ends with its crew's work saved
-   * (docs/alpha.md, "Saving work before an update").
+   * it. What else runs from this copy ends first, since macOS replaces no
+   * app still running: the first mate a command started, with its crew's
+   * work saved (docs/alpha.md, "Saving work before an update"), and the work
+   * a Mac runs for its home (docs/view.md, "Its work while its app updates"),
+   * for which it answers true. Throws, with that work running, when it does
+   * not end.
    */
-  async updateReplacing(): Promise<void> {
-    if (this.mode?.kind === "beside") await this.mode.beside.replacing();
+  async updateReplacing(): Promise<boolean> {
+    const mode = this.mode;
+    if (mode?.kind === "beside") await mode.beside.replacing();
+    const forUpdate = this.options.work?.forUpdate;
+    // No mode is a window an earlier try at the update already closed down.
+    if (!forUpdate || (mode && mode.kind !== "view")) return false;
+    this.replacing = true;
+    try {
+      // A check under way may be about to start the work.
+      await this.workChecks.running;
+      const stopped = await forUpdate.stop();
+      if (!stopped) this.replacing = false;
+      return stopped;
+    } catch (error) {
+      this.replacing = false;
+      throw error;
+    }
+  }
+
+  /** The update did not replace this copy: the work it stopped starts again. */
+  async updateNotReplaced(): Promise<void> {
+    if (!this.replacing) return;
+    this.replacing = false;
+    await this.options.work?.forUpdate?.startAgain().catch((error: unknown) => {
+      // i18n-exempt: a line of the app's own log, never shown
+      console.warn(`[shell] could not start the work again: ${(error as Error).message}`);
+    });
+  }
+
+  /**
+   * Everything this app runs ends, for the quit its update installs at:
+   * false when it keeps running instead, since stopping the work took a
+   * moment and the update is no longer wanted now, as when someone came
+   * back to this Mac.
+   */
+  async quitForUpdate(stillWanted?: () => boolean): Promise<boolean> {
+    const stopped = await this.updateReplacing();
+    if (stopped && stillWanted && !stillWanted()) {
+      await this.updateNotReplaced();
+      return false;
+    }
+    try {
+      await this.dispose();
+    } catch (error) {
+      await this.updateNotReplaced();
+      throw error;
+    }
+    return true;
   }
 
   async dispatch<C extends CoreInvokeChannel>(
@@ -509,7 +563,9 @@ export class Shell {
     if (mode.kind === "home")
       return mode.window
         ? mode.window.dispatch(channel, rawArgs, viewer)
-        : mode.core.dispatch(channel, rawArgs, { kind: "captain" }, viewer);
+        : asMade(mode.core.dispatch(channel, rawArgs, { kind: "captain" }, viewer), () =>
+            this.ownPush("inf:save:unconfirmed", {}),
+          );
     if (mode.kind === "beside") return mode.beside.dispatch(channel, rawArgs, viewer);
     return mode.view.dispatch(channel, rawArgs, viewer);
   }
@@ -948,7 +1004,7 @@ export class Shell {
     void this.core()?.services.workDevices.tellGoodbye();
   }
 
-  /** Where a card picture's, recording's or project font's bytes come from now. */
+  /** Where a card picture's, recording's, project font's or code library's bytes come from now. */
   pictures(): PictureSource {
     const mode = this.mode;
     const shown = this.shownView();
@@ -959,6 +1015,8 @@ export class Shell {
         fetchMedia: (fileName: string, offset: number, length: number) =>
           view.pictures.recordingPiece(fileName, offset, length),
         fetchTypeface: (fileName: string) => view.pictures.typeface(fileName),
+        fetchLibrary: (fileName: string, offset: number, length: number) =>
+          view.pictures.libraryPiece(fileName, offset, length),
       };
     }
     if (mode?.kind === "beside") return { root: mode.beside.crewmatesDir() };
@@ -1160,12 +1218,8 @@ export class Shell {
       ...(this.options.privateNetwork ? { privateNetwork: this.options.privateNetwork } : {}),
       ...(carriedOn ? { carriedOn: carriedOn.at, from: carriedOn.from } : {}),
       ...(primary ? this.workGrant.foldFor(record) : {}),
-      onConnected: () => {
-        // A welcome proves this Mac is still on its home's list, so each
-        // connection, the first of a launch included, checks its work.
-        if (this.workChecks.view !== view) return;
-        this.workChecks.connected = true;
-        void this.checkWork();
+      onListed: () => {
+        if (this.workChecks.view === view) void this.checkWork();
       },
       onSetUpWork: () => {
         if (primary) void this.checkWork();
@@ -1226,10 +1280,11 @@ export class Shell {
     this.tailscale.startView(this.options.broadcast);
     this.workChecks = {
       view: id === PRIMARY ? view : null,
-      connected: false,
       running: null,
       again: false,
     };
+    // A link kept in the background may have had its home's answer already.
+    void this.checkWork();
     this.preferences.use(view.look);
   }
 
@@ -1238,18 +1293,25 @@ export class Shell {
    * "A Mac that runs work"; `setUpWork`): at every connection to its home,
    * the first of each launch included, on the window's Try again, on its
    * home's Fix it, and as its window comes back to the front while its work
-   * could not start. Never before this launch's first welcome, which proves the
-   * Mac is still on its home's list: a Mac removed while its app was closed
-   * sets nothing up again. One check at a time; one asked meanwhile runs once
-   * more after it. Nothing for a window that only controls, or on a computer
-   * that runs no work.
+   * could not start. Never before its home answered it this launch as a Mac
+   * on its list, with a welcome or by refusing its window for Can control
+   * alone (`ViewBackend.listed`): a Mac removed while its app was closed sets
+   * nothing up again. Work this Mac's own update stopped was running when it
+   * stopped, so it is set up again without waiting for that answer, as a
+   * login would start it, whichever first mate the window shows, and never
+   * while the update is under way. One check at a time; one asked meanwhile
+   * runs once more after it. Nothing for a window that only controls, or on
+   * a computer that runs no work.
    */
   async checkWork(): Promise<void> {
     const checks = this.workChecks;
     const work = this.options.work;
     if (this.remoteOff() || this.workOff()) return;
-    if (!checks.view || this.mode?.kind !== "view" || this.mode.view !== checks.view) return;
-    if (!checks.connected) return;
+    // Read before the checks below, which then hold until the check starts.
+    const listed = checks.view?.listed() || (await work?.forUpdate?.stopped());
+    if (!listed || this.replacing) return;
+    // The window may show another first mate by now, whose own check follows its switch.
+    if (this.workChecks !== checks || this.mode?.kind !== "view") return;
     if (!work || !runsWorkHere() || this.options.joined.read()?.grant.kind !== "mac") return;
     if (checks.running) {
       checks.again = true;
@@ -1273,8 +1335,9 @@ export class Shell {
           console.warn(`[shell] could not check ${HERE.this}'s work: ${(error as Error).message}`);
           return null;
         });
-        this.tellWork(view, await found);
-      } while (checks.again && this.mode?.kind === "view" && this.mode.view === view);
+        const report = await found;
+        if (view) this.tellWork(view, report);
+      } while (checks.again && this.workChecks === checks && this.mode?.kind === "view");
     })();
     try {
       await checks.running;

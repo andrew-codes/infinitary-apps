@@ -16,7 +16,7 @@ import {
   siteOf,
 } from "./browserRecord";
 import { originKey, type PageRequest, reachPair } from "./destinations";
-import { answerTarget, probeLoopback } from "./pageAnswers";
+import { answerProbeOf, answerTarget } from "./pageAnswers";
 import { refusalWords } from "./pageNotices";
 
 /** How many of a browser's refused calls to its own computer wait to have their port tried. */
@@ -168,7 +168,7 @@ export class SiteAsks {
     browser: Browser,
     queue: NonNullable<Browser["reachQueue"]>,
   ): Promise<void> {
-    const probe = this.core.options.probe ?? probeLoopback;
+    const probe = answerProbeOf(this.core.options, taskId);
     for (let call = queue[0]; call; call = queue[0]) {
       const reading = await probe(call.host, call.port).catch(() => "unknown" as const);
       if (browser.reachQueue !== queue || this.core.browsers.get(taskId) !== browser) return;
@@ -201,7 +201,7 @@ export class SiteAsks {
     ask: HostBrowserAsk,
   ): Promise<boolean> {
     if (this.core.browsers.get(taskId) !== browser) return false;
-    const holds = browser.control === "captain";
+    const holds = browser.control === "captain" && !browser.returning;
     const chrome = entry.page.showWindow !== undefined;
     if (ask.kind === "platform") return holds && chrome && browser.here === true;
     if (!holds) {
@@ -261,6 +261,8 @@ export class SiteAsks {
    * every port Allow once let a page reach included, is taken back.
    */
   async endAsks(browser: Browser): Promise<void> {
+    // A page that hears its camera end may ask again before control moves.
+    browser.returning = true;
     const asking = browser.asking;
     browser.asking = undefined;
     browser.told = undefined;
@@ -277,5 +279,6 @@ export class SiteAsks {
         ]),
       ),
     );
+    browser.returning = undefined;
   }
 }

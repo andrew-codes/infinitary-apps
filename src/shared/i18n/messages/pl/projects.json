@@ -8,8 +8,18 @@
     "many": "{count} zadań w projekcie {project} jest teraz budowanych lokalnie, bez pull requesta.",
     "other": "{count} zadania w projekcie {project} jest teraz budowane lokalnie, bez pull requesta."
   },
+  "projectsFolderCopyStranded": "Kopia robocza {copy} należy do folderu projektu, którego nie ma już pod ścieżką {folder}, więc pozostała bez zmian. Jeśli folder został przeniesiony, podaj jego nowe położenie w Ustawienia → Projekty.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "one": "Projekt {project} korzysta teraz z przeniesionego folderu. Razem z nim przeszło {count} otwarte zadanie.",
+    "few": "Projekt {project} korzysta teraz z przeniesionego folderu. Razem z nim przeszły {count} otwarte zadania.",
+    "many": "Projekt {project} korzysta teraz z przeniesionego folderu. Razem z nim przeszło {count} otwartych zadań.",
+    "other": "Projekt {project} korzysta teraz z przeniesionego folderu. Razem z nim przeszło {count} otwartego zadania."
+  },
   "projectsFolderHoldsSignIns": "{path} zawiera własne logowania lub klucze aplikacji, których nigdy się nie kopiuje: podaj folder, który ich nie zawiera.",
   "projectsFolderIsFile": "{path} to plik, nie folder: podaj folder projektu.",
+  "projectsFolderLacksWork": "Ten folder nie zawiera pracy z zadań: {tasks}, więc nic się nie zmieniło. Wybierz folder, który został przeniesiony, a nie inną kopię projektu.",
+  "projectsFolderMoveFirst": "Najpierw przenieś folder projektu; zmiana folderu tutaj nigdy nie przenosi plików.",
   "projectsFolderNotBundled": "Nie udało się spakować {path}: {reason}.",
   "projectsForgeAccountUpdate": "Komputer {name} wymaga aktualizacji, zanim będzie mógł pracować nad projektem, który używa jednego z kilku kont na swoim hostingu kodu.",
   "projectsHost": "hosting projektu",

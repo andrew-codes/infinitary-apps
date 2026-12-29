@@ -6,6 +6,8 @@ import {
   wordedDeviceLabel,
 } from "./devices";
 import * as m from "./i18n/messages.generated";
+import { englishOf, type SaidPart, saidPart } from "./i18n/said";
+import { SaidError } from "./i18n/saidError";
 import { AUTOMATIC_COMPUTER } from "./placement";
 import { RUNS_ON_THIS_MAC } from "./repos";
 
@@ -30,7 +32,7 @@ export function resolveWorkComputer(
     throw new Error(
       `More than one computer that runs work is named "${selector}". Use its deviceId: ${matches.map((computer) => `${computer.name} (${computer.id})`).join(", ")}.`,
     );
-  throw new Error(`No computer that runs work has that deviceId. Look with ${stateTool}.`);
+  throw new SaidError(saidPart("crewmateMoveNoSuchComputer"), noSuchComputerWords(stateTool));
 }
 
 /**
@@ -50,12 +52,21 @@ export function resolveTakingWork(asked: string, computers: readonly DeviceView[
   return resolved;
 }
 
-/**
- * What the first mate hears when it names a computer whose Can take work
- * is off for a new task or a move (docs/devices.md, "What a computer can
- * do"). Served to the model, so it stays English.
- */
-export function takesNoNewWorkWords(name: string): string {
+/** What the first mate hears when it names a computer that no longer runs work. */
+export function noSuchComputerWords(stateTool: string): string {
   // i18n-exempt: served to the first mate, whose text stays English
-  return `${name} takes no new work: its Can take work is off in Settings → Devices. Only the captain turns it on there.`;
+  return `No computer that runs work has that deviceId. Look with ${stateTool}.`;
+}
+
+/**
+ * Why a computer whose Can take work is off takes no new task and no move
+ * (docs/devices.md, "What a computer can do").
+ */
+export function takesNoNewWorkSaid(name: string): SaidPart {
+  return saidPart("crewmateMoveTakesNoNewWork", { computer: name });
+}
+
+/** `takesNoNewWorkSaid` in English, for the words the first mate reads. */
+export function takesNoNewWorkWords(name: string): string {
+  return englishOf(takesNoNewWorkSaid(name));
 }

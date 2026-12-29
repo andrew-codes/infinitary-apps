@@ -1,5 +1,5 @@
 /**
- * The line a minute's check readings take (INF-17159: answers that landed
+ * The line a look's check readings take (INF-17159: answers that landed
  * together had 48 readings record in one stretch of about a second, and
  * spread over turns with nothing held they set off a board push every few
  * readings). The real `ReadingTurns`, with the test playing the event loop.

@@ -8,6 +8,7 @@
  */
 
 import type { CutOffClass } from "@shared/authFailure";
+import type { ReplyRefused } from "@shared/customReplyRules";
 import type { Slot } from "@shared/modelSlots";
 import { formatDurationShort } from "@shared/quotaSignals";
 import { seatTool } from "../axi/appToolWords";
@@ -82,6 +83,8 @@ export type OutageFacts =
       error: string;
       /** The server's own reason beside `error` (`serverReasonWords`). */
       serverReason?: string;
+      /** The app itself refused what the model sent, by this rule; absent when the provider refused the request. */
+      replyRefused?: ReplyRefused;
       /** When its outage began. */
       since: number;
       refusals: number;
@@ -325,6 +328,7 @@ export function stuckWake(
   stuck: {
     error: string;
     serverReason?: string;
+    replyRefused?: ReplyRefused;
     since: number;
     refusals: number;
     moveTo?: string;
@@ -339,6 +343,7 @@ export function stuckWake(
       key: task.key,
       error: stuck.error,
       ...(stuck.serverReason ? { serverReason: stuck.serverReason } : {}),
+      ...(stuck.replyRefused ? { replyRefused: stuck.replyRefused } : {}),
       since: stuck.since,
       refusals: stuck.refusals,
       ...(stuck.moveTo ? { moveTo: stuck.moveTo } : {}),
@@ -596,6 +601,23 @@ function cutOffWayBack(facts: CutOffFacts, timeZone?: string): string {
   }
 }
 
+/** Who refused a stuck lane's turn, how often and in which words. A custom reply's words name the app's own rule, so they never blame the provider. */
+function stuckCause(facts: Extract<OutageFacts, { kind: "provider-stuck" }>): string {
+  const since = new Date(facts.since).toISOString();
+  if (facts.replyRefused?.conversation)
+    // i18n-exempt: served to the first mate, never shown to a person
+    return `on its custom connection: the app itself refuses to send its conversation, since ${since}: ${facts.error} No later try in that conversation can pass, so new words would meet it too.`;
+  if (facts.replyRefused) {
+    // i18n-exempt: served to the first mate, never shown to a person
+    const often =
+      facts.refusals > 1 ? `${facts.refusals} times in a row since ${since}` : `at ${since}`;
+    // i18n-exempt: served to the first mate, never shown to a person
+    return `on its custom connection: the app itself refused its model's reply by one rule, ${often}: ${facts.error}`;
+  }
+  // i18n-exempt: served to the first mate, never shown to a person
+  return `at its provider: the provider refused its request the same way ${facts.refusals} times in a row since ${since}: ${facts.error}.${serverReasonWords(facts.serverReason)}`;
+}
+
 export const OUTAGE_WORDS: KindWords<OutageFacts> = {
   // i18n-exempt: served to the first mate, never shown to a person
   "claude-disconnected": ({ label, moving, remaining }) =>
@@ -611,8 +633,9 @@ export const OUTAGE_WORDS: KindWords<OutageFacts> = {
     `[fm-op] ${facts.crewmate}'s turn on task ${facts.task.id} "${facts.task.title}" failed at the provider: ${facts.error}.${serverReasonWords(facts.serverReason)}${keptReportWords(facts.keptReport)}${sameAccountWords(facts.sameAccount)}${sameComputerWords(facts.sameComputer)} Nothing was set aside: the host keeps its guidance and retries it on its own, backing off to every 15 minutes, so do not resend it. ${facts.spentAllowance ? "Its plan's allowance ran out and comes back when it resets, so you will hear when it answers again, not while it waits." : "You will hear when it answers again, and if it is still failing in 15 minutes."} You can still steer or interrupt it.`,
   "outage-still-down": (facts) =>
     `[fm-op] ${facts.crewmate ?? `the crewmate on ${facts.key}`} on task ${facts.task.id} "${facts.task.title}" is still failing at the provider after ${Math.round(facts.downMs / 60_000)} minutes and ${facts.failures} tries. Its guidance is kept and retried every 15 minutes until the provider answers; nothing is lost. You can steer or interrupt it, or wait.`,
+  // i18n-exempt: served to the first mate, never shown to a person
   "provider-stuck": (facts) =>
-    `[fm-op] ${facts.crewmate} on task ${facts.task.id} "${facts.task.title}" is stuck at its provider: the provider refused its request the same way ${facts.refusals} times in a row since ${new Date(facts.since).toISOString()}: ${facts.error}.${serverReasonWords(facts.serverReason)} The host stopped retrying and keeps its guidance; nothing is lost. Answer it one way: ${seatTool("steer_crewmate")} with new words; ${seatTool("update_task")} task ${facts.key} unstick restart, to continue in a fresh conversation from its brief and record${facts.moveTo ? `; or ${seatTool("update_task")} task ${facts.key} unstick move, to move it to ${facts.moveTo}${facts.provider ? ` off ${facts.provider}` : ""}` : ""}. If the answer meets the same refusal, you hear at once. Until you answer it counts as idle.`,
+    `[fm-op] ${facts.crewmate} on task ${facts.task.id} "${facts.task.title}" is stuck ${stuckCause(facts)} The host stopped retrying and keeps its guidance; nothing is lost. Answer it one way: ${facts.replyRefused?.conversation ? "" : `${seatTool("steer_crewmate")} with new words; `}${seatTool("update_task")} task ${facts.key} unstick restart, to continue in a fresh conversation from its brief and record${facts.moveTo ? `; or ${seatTool("update_task")} task ${facts.key} unstick move, to move it to ${facts.moveTo}${facts.provider ? ` off ${facts.provider}` : ""}` : ""}. If the answer meets the same refusal, you hear at once. Until you answer it counts as idle.`,
   // i18n-exempt: served to the first mate, never shown to a person
   "crash-held": (facts) =>
     `[fm-op] ${facts.crewmate ?? `The crewmate on ${facts.key}`} on task ${facts.task.id} "${facts.task.title}" is held: ${facts.computer ?? "the app"} ${CRASH_HELD_WORDS}, so its turn may be what takes it down, such as a build or test that uses up the computer's memory. The host stopped running that turn and keeps its guidance; nothing is lost, and the other crewmates carry on. Answer it one way: ${seatTool("steer_crewmate")} with new words that avoid what brought it down; ${seatTool("update_task")} task ${facts.key} unstick restart, to continue in a fresh conversation from its brief and record${facts.moveTo ? `; or ${seatTool("update_task")} task ${facts.key} unstick move, to move it to ${facts.moveTo}${facts.provider ? ` off ${facts.provider}` : ""}` : ""}. If ${facts.computer ?? "the app"} stops under its turn again before a turn ends, you hear again. Until you answer it counts as idle.`,

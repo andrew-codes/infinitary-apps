@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "standby-take-over-clones",
+      "kind": "improvement",
+      "area": "devices",
+      "title": "Taking over on a Mac no longer needs room for your first mate's record twice",
+      "body": "When a Mac that keeps a copy of your first mate takes over, it now clones the copy's files instead of writing each one again, and keeps answering while it lays them out. A large record no longer needs its whole size again in free space there.",
+      "noPicture": "Nothing on screen changes; only the disk space and time a takeover on a Mac uses change.",
+      "noDocsSite": "The docs site does not say how a takeover lays out its files; this changes only the space and time it takes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

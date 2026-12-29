@@ -92,7 +92,11 @@ Alguns botões continuam sendo o seu próprio clique mesmo assim: permitir sempr
 Com os modelos ao vivo do Gemini e o Nova Sonic, que não marcam onde começam as suas falas, um botão que espera o seu clique continua sendo o seu clique.
 Numa chamada de um telefone, os botões que abrem os Ajustes, entregam a você o navegador de uma tarefa ou decidem um pedido de segredos esperam o seu clique no computador.
 Um cartão que você pede pelo título vem para a frente onde quer que esteja, mesmo que você o tenha deixado de lado ou que ele apareça dentro do cartão de uma automação.
+Você não precisa dizer o título exato: diga o cartão com suas próprias palavras, pela tarefa, pela chave da tarefa ou por onde ele está.
+Se as suas palavras servirem para mais de um cartão, ele pergunta qual você quer, e se nenhum servir, ele avisa e diz o mais próximo.
 Em uma chamada pelo computador, peça para ver os cartões em lista ou em pilha, ou para ver a conversa. Se as visualizações estiverem lado a lado, o foco do teclado vai para a coluna que você pedir.
+Em uma chamada pelo computador, peça também para ver uma parte do cartão à sua frente, como um título, uma seção recolhida, uma pergunta ou uma figura: essa parte vai para o topo do cartão e se abre se estava recolhida.
+Diga também palavras dessa parte, e seu imediato as destaca. Ele só move o cartão quando você pede para ver algo, e pergunta qual parte você quer quando duas servem.
 Isso funciona com todo modelo de voz ao vivo, menos o GPT-Live, que só conversa.
 
 Primeiro escolha um modelo de voz ao vivo em Ajustes → **Inteligência** → **Voz ao vivo**.
@@ -110,6 +114,21 @@ As vozes dele aparecem assim que esse passo é concluído.
 A sua primeira escolha de cada provedor mostra o que vai para ele e quem cobra a ligação.
 Cada escolha faz então uma breve ligação de teste, e o modelo só fica se essa ligação funcionar; se ele não ficar, a linha abaixo dele diz por quê.
 **Ligações desativadas**, no topo da lista, esquece a escolha.
+
+Abaixo da voz que você escolheu, **Como soa** define como as ligações soam:
+
+- **Voz**: uma das vozes próprias desse modelo. A primeira é a que as ligações usavam antes.
+- **Ritmo**: Mais lento, Padrão ou Mais rápido.
+- **Espera antes de responder**: Padrão, ou Mais longa se você faz pausas no meio de um pensamento.
+
+**Ouvir**, ao lado de **Voz**, toca alguns segundos dessa voz no ritmo que você escolheu.
+A primeira vez de cada voz e ritmo usa alguns segundos de uma ligação; a amostra fica guardada no computador onde o seu imediato vive, então ouvir de novo não custa nada.
+
+No Padrão, as ligações soam como sempre soaram.
+Uma voz que não tem um ajuste para a sua velocidade recebe nas instruções o pedido de manter o ritmo, e uma voz sem ajuste para quanto tempo espera avisa isso abaixo da sua linha.
+Uma mudança chega a uma ligação já em andamento na próxima pausa, e você também pode pedir ao seu imediato, por exemplo “fale um pouco mais devagar nas ligações daqui para a frente”.
+Quando você pede isso em uma ligação, o Gemini 4 Live às vezes diz que vai fazer e não muda nada; com essa voz, ajuste **Ritmo** nos Ajustes ou escreva o pedido ao seu imediato.
+Se um provedor recusar um ajuste, a ligação continua no Padrão e a linha abaixo da voz diz qual ajuste ele recusou.
 
 Para ligar, pressione o ícone de telefone no fim da caixa de mensagem vazia, ou pressione ⌥⌘C (Ctrl+Alt+C no Linux e no Windows).
 Durante a ligação:

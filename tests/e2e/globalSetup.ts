@@ -1,6 +1,7 @@
 import { dirname, join, relative } from "node:path";
 import type { FullConfig } from "@playwright/test";
 import { takeHeavyRunPlace } from "../../scripts/heavy-run-place";
+import { closeChromiumTemp, openChromiumTemp } from "../helpers/browserChromiumTemp";
 import { closeRun } from "../helpers/closedRun";
 import { holdRunnerGitSettings } from "../helpers/runnerGitSettings";
 import { leaveRunnerSession } from "../helpers/runnerSession";
@@ -34,6 +35,7 @@ export default async function globalSetup(config: FullConfig): Promise<() => Pro
   console.log(`This run's evidence: ${relative(process.cwd(), join(workingCopy, evidence))}/`);
   const run = await openRunTempRoot("e2e");
   process.env[E2E_RUN_ROOT] = run.root;
+  openChromiumTemp(run.root);
   // A work computer's helper runs in a worker's own process, and the commands a spec starts
   // inherit that process: neither takes `hermeticEnv`, so the one owner closes this one too.
   const reopen = closeRun({ dir: run.root });
@@ -41,6 +43,7 @@ export default async function globalSetup(config: FullConfig): Promise<() => Pro
     try {
       reopen();
       delete process.env[E2E_RUN_ROOT];
+      closeChromiumTemp(run.root);
       const leaked = await closeRunTempRoot(run, 15_000);
       const report = leakReport("e2e", leaked);
       if (report) throw new Error(report);

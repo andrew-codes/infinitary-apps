@@ -43,6 +43,25 @@ const SUDO_ASKS_PASSWORD = [
 /** `SUDO_ASKS_PASSWORD` as one shell `case` pattern. */
 export const SUDO_ASKS_PASSWORD_CASE = SUDO_ASKS_PASSWORD.map((words) => `*"${words}"*`).join("|");
 
+/** Whether `sudo -n` said, in the C locale, that it would run the command once given a password. */
+export function sudoAsksPassword(said: string): boolean {
+  const text = said.toLowerCase();
+  return SUDO_ASKS_PASSWORD.some((words) => text.includes(words));
+}
+
+/**
+ * What sudo says, in the C locale, of an account it lets run nothing as
+ * root: classic sudo's refusals, said after the password, then sudo-rs's,
+ * said before any prompt.
+ */
+const SUDO_REFUSES_ACCOUNT =
+  /is not in the sudoers file|is not allowed to (run sudo|execute)|may not run sudo|I'm afraid I can't do that/i;
+
+/** Whether sudo said it lets this account run nothing as root. */
+export function sudoRefusesAccount(said: string): boolean {
+  return SUDO_REFUSES_ACCOUNT.test(said);
+}
+
 /**
  * Whether the package there is this computer's version. A deb writes a
  * prerelease hyphen as `~`, and may add a numeric revision.

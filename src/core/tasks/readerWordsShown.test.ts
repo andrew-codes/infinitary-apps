@@ -26,14 +26,7 @@ const PROGRESS = "Read issue 12 and its three comments; the reporter attached a 
 const REPORT = "The reporter says the export button stays grey after every sync.";
 const ASK = "Ask the captain whether to reply on issue 12.";
 
-/**
- * INF-6453: an unsafe data reader's report, progress note and follow-up
- * reach the record between reader-data marks with their reminders, which
- * the first mate and a later builder read. The reads the person's screens
- * take - the board, a key lookup and the record with its timeline, which
- * the Mac and both phones draw - give the words alone.
- */
-it("serves a reader's saved words to the person's screens without marks, and keeps them marked for agents", async () => {
+async function startReader() {
   const crewmate = fakeCrewmate();
   const h = setup(crewmate);
   const folder = join(h.paths.fleetDir, "meter");
@@ -50,7 +43,47 @@ it("serves a reader's saved words to the person's screens without marks, and kee
     shape: { unsafe_data_reader: true },
   });
   await tick();
-  const spec = h.specs.at(-1);
+  return { crewmate, h, taskId, spec: h.specs.at(-1) };
+}
+
+// INF-17646's plan, part followup-priority: a stranger's words may be behind
+// a reader's filing, so they set no priority and the first mate reads each.
+it("refuses a reader's high follow-up, saves its others at normal, and wakes the first mate for them", async () => {
+  const { crewmate, h, taskId, spec } = await startReader();
+  const followup = { title: "Fix the export button after a sync", goal: GOAL, why: WHY };
+  expect(() => spec?.onFollowup?.({ ...followup, priority: "high" })).toThrow(
+    "Nothing was filed. An unsafe data reader sets no priority",
+  );
+  expect(h.tasks.list().filter((row) => row.title === followup.title)).toEqual([]);
+
+  spec?.onFollowup?.({ ...followup, blocksMe: true });
+  expect(h.tasks.list().find((row) => row.title === followup.title)?.priority).toBe(2);
+  spec?.onCard?.({
+    title: "Reply on issue 12?",
+    body: "<p>Reply on issue 12 now, or leave it.</p>",
+    actions: [
+      { id: "reply", label: "Reply", default: true },
+      { id: "leave", label: "Leave it" },
+    ],
+  });
+  await spec?.onReport?.(REPORT, "Issue 12 read");
+  crewmate.emit({ type: "turn_end", taskId, usage: { input: 10, output: 2 } });
+  crewmate.finishPrompt();
+  await tick();
+  const wakes = h.ops.filter((text) => text.includes(`reported on task ${taskId}`));
+  expect(wakes).toHaveLength(1);
+  expect(wakes[0]).toContain("(normal priority, blocks this task)");
+});
+
+/**
+ * INF-6453: an unsafe data reader's report, progress note and follow-up
+ * reach the record between reader-data marks with their reminders, which
+ * the first mate and a later builder read. The reads the person's screens
+ * take - the board, a key lookup and the record with its timeline, which
+ * the Mac and both phones draw - give the words alone.
+ */
+it("serves a reader's saved words to the person's screens without marks, and keeps them marked for agents", async () => {
+  const { crewmate, h, taskId, spec } = await startReader();
   spec?.onFollowup?.({ title: "Fix the export button after a sync", goal: GOAL, why: WHY });
   spec?.onProgress?.(PROGRESS);
   await spec?.onReport?.(REPORT, "Issue 12 read", { needsFirstmate: ASK });

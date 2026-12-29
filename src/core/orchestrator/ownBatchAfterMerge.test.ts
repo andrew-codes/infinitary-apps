@@ -332,7 +332,7 @@ describe("the required actions a change raises when it merges with its batch", (
     expect(wake?.afterMerge).toBeUndefined();
     expect(wake?.raisedActions).toEqual([{ key: step?.key, title: SETUP.title }]);
     expect(renderWake({ facts: wake })).toContain(
-      `Its merge raised these required actions, each asking the captain on the app's own card: ${step?.key} "Turn on external testing for the iPhone app". If another task already does one, drop it with update_task drop and replaced_by naming that task.`,
+      `Its merge raised these required actions, each asking the captain on the app's own card: ${step?.key} "Turn on external testing for the iPhone app". If another task already does one, drop it with infinitary-task-axi update drop and replaced_by naming that task.`,
     );
   });
 

@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "batch-fit-before-checks",
+      "kind": "improvement",
+      "title": "A clash is found while a change's own checks still run",
+      "body": "When a project merges in batches, a change you approved is now tried against the waiting changes while its own checks still run, and so is a version its crewmate just rebuilt. If it clashes, its crewmate starts the repair right away instead of after the checks. The change still joins a batch only once its checks pass.",
+      "area": "projects",
+      "noPicture": "What changes is how soon a clash is repaired; the panel looks the same.",
+      "noDocsSite": "The docs site does not describe how a batch is put together.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

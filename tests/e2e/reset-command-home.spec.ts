@@ -12,6 +12,7 @@ import { endCommands, run, runEnv } from "./commandRun";
 import { builtAppDir, type LaunchedApp, launchApp } from "./launch";
 import { mockModelsJson } from "./mockModels";
 import { type MockProviderServer, startMockProvider } from "./mockProvider";
+import { joinByLink } from "./replacedPage";
 import { launchSecrets, type SecretsJourneyGlobal } from "./secretsHarness";
 import { settingRow } from "./settings";
 
@@ -77,10 +78,7 @@ test("a computer that controls a first mate started by a command resets it, and 
     const studio = await launchSecrets({ env: { INFINITARY_DEVICE_NAME: "Studio" } });
     opened.push(studio);
     const link = linkOf(env);
-    // Joining starts the window over, so its answer may never return to this page.
-    await studio.page.evaluate((joined) => {
-      void window.infinitary.devices.join(joined);
-    }, link);
+    await joinByLink(studio.page, link);
     await expect(studio.page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

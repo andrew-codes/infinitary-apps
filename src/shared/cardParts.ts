@@ -1,5 +1,6 @@
 import { ElementType, parseDocument } from "htmlparser2";
 import { type DomNode, ELEMENT_TYPES, NON_COPY } from "./cardHeadings";
+import { BODY_PART_START, NOTE_KEY_MAX } from "./cardNotes";
 import {
   CARD_MEDIA_HOST,
   CARD_PICTURE_HOST,
@@ -37,9 +38,23 @@ const QUESTION_ROLES = new Set(["group", "radiogroup"]);
 
 /**
  * The host's own fragments: a settle card's (`SettleFacts.strip`,
- * `SettleFacts.followupNotice`) and a plan card's Critique line (`critiqueLine`).
+ * `SettleFacts.followupNotice`), a plan card's Critique line (`critiqueLine`)
+ * and a Review finding card's Advice line and block (`reviewAdviceDraw.ts`).
  */
-const HOST_FRAGMENTS = ["data-facts", "data-followups", "data-inf-plan-critique"];
+const HOST_FRAGMENTS = [
+  "data-facts",
+  "data-followups",
+  "data-inf-plan-critique",
+  "data-inf-review-advice",
+  "data-inf-review-advice-block",
+];
+
+/**
+ * On the element a place's own question stands in (`src/core/orchestrator/placeQuestion.ts`). It is
+ * one part whatever it says, and its key names only its ask: a note is kept with its part's key, and
+ * the place's words are kept once, in the ask (docs/task-retention.md, "Words from outside").
+ */
+export const PLACE_QUESTION = "data-inf-place-question";
 
 const PICTURE_PREFIX = `${APP_FRAME_SCHEME}://${CARD_PICTURE_HOST}/`;
 const MEDIA_PREFIX = `${APP_FRAME_SCHEME}://${CARD_MEDIA_HOST}/`;
@@ -50,7 +65,7 @@ type Element = DomNode & { attribs?: Record<string, string>; startIndex?: number
 export type CardPart = { start: number; key: string };
 
 function isPart(node: Element, name: string): boolean {
-  if (PART_TAGS.has(name)) return true;
+  if (PART_TAGS.has(name) || node.attribs?.[PLACE_QUESTION] !== undefined) return true;
   const role = node.attribs?.role?.trim().toLowerCase();
   return role !== undefined && QUESTION_ROLES.has(role);
 }
@@ -73,6 +88,8 @@ function keyOf(node: Element, media?: ReadonlyMap<string, string>, includeScript
   const name = node.name?.toLowerCase() ?? "";
   if (HOST_FRAGMENTS.some((attribute) => node.attribs?.[attribute] !== undefined)) return "";
   if (!includeScripts && NON_COPY.has(name)) return "";
+  const question = node.attribs?.[PLACE_QUESTION];
+  if (question !== undefined) return `${PLACE_QUESTION}="${question}"`;
   const attributes = Object.entries(node.attribs ?? {})
     .map(
       ([key, value]) =>
@@ -116,6 +133,59 @@ export function cardParts(body: string, media?: ReadonlyMap<string, string>): Ca
   return parts;
 }
 
+/** Elements that sit in a line of words, so words in one belong to the block around it. */
+const INLINE_TAGS = new Set([
+  "a",
+  "abbr",
+  "b",
+  "bdi",
+  "bdo",
+  "br",
+  "cite",
+  "code",
+  "data",
+  "del",
+  "dfn",
+  "em",
+  "font",
+  "i",
+  "ins",
+  "kbd",
+  "mark",
+  "q",
+  "s",
+  "samp",
+  "small",
+  "span",
+  "strike",
+  "strong",
+  "sub",
+  "sup",
+  "time",
+  "tt",
+  "u",
+  "var",
+  "wbr",
+]);
+
+/** Fields a person picks or types in: their words are never a note's (`frameAnnotationScript.ts`). */
+const FIELD_TAGS = new Set(["select", "textarea", "datalist"]);
+
+/** Whether an element's own lines hold words, in it or in the inline elements of those lines. */
+function holdsWords(node: Element): boolean {
+  return ((node.children ?? []) as Element[]).some((child) => {
+    if (child.type === ElementType.Text) return !!child.data?.trim();
+    const name = child.name?.toLowerCase() ?? "";
+    return INLINE_TAGS.has(name) && !isPart(child, name) && !isHostFragment(child)
+      ? holdsWords(child)
+      : false;
+  });
+}
+
+function isHostFragment(node: Element): boolean {
+  return HOST_FRAGMENTS.some((attribute) => node.attribs?.[attribute] !== undefined);
+}
+
 export type CardArea = { start: number; label: string; path: string; stableId?: string };
 export type NavigationPart = CardPart & { heading: boolean; area?: CardArea };
 
@@ -124,13 +194,41 @@ export function cardNavigationParts(
   body: string,
   media?: ReadonlyMap<string, string>,
 ): NavigationPart[] {
+  return readParts(body, media).parts;
+}
+
+/**
+ * The blocks outside every part that hold words of their own, such as a boxed row or a fold's title:
+ * a note on selected words may sit in one, while Point at and revision navigation know only the parts.
+ */
+export function cardWordParts(body: string): NavigationPart[] {
+  return readParts(body).blocks;
+}
+
+/**
+ * Every part a note may name: the parts, the blocks of words outside them, and last the body itself,
+ * so words selected anywhere in a card have one (docs/card-threads.md, "Pointing at a card").
+ */
+export function cardNoteParts(body: string): NavigationPart[] {
+  const { parts, blocks, words } = readParts(body);
+  const key = `body:${words.replace(/\s+/g, " ").trim()}`.slice(0, NOTE_KEY_MAX);
+  return [...parts, ...blocks, { start: BODY_PART_START, key, heading: false }];
+}
+
+function readParts(
+  body: string,
+  media?: ReadonlyMap<string, string>,
+): { parts: NavigationPart[]; blocks: NavigationPart[]; words: string } {
   const document = parseDocument(body, { decodeEntities: true, withStartIndices: true });
   const result: NavigationPart[] = [];
+  const blocks: NavigationPart[] = [];
   const headings: Array<{ level: number; area: CardArea }> = [];
   const words = (node: Element): string =>
     node.type === ElementType.Text
       ? (node.data ?? "")
-      : NON_COPY.has(node.name ?? "")
+      : NON_COPY.has(node.name ?? "") ||
+          isHostFragment(node) ||
+          node.attribs?.[PLACE_QUESTION] !== undefined
         ? ""
         : (node.children ?? []).map((child) => words(child as Element)).join(" ");
   const walk = (nodes: Element[], ownerId?: string): void => {
@@ -162,11 +260,29 @@ export function cardNavigationParts(
           heading: false,
           ...(headings.at(-1) ? { area: headings.at(-1)!.area } : {}),
         });
-      } else walk((node.children ?? []) as Element[], node.attribs?.id || ownerId);
+      } else {
+        if (
+          typeof start === "number" &&
+          !INLINE_TAGS.has(name) &&
+          !FIELD_TAGS.has(name) &&
+          holdsWords(node)
+        ) {
+          const key = keyOf(node, media);
+          if (key.length <= NOTE_KEY_MAX)
+            blocks.push({
+              start,
+              key,
+              heading: false,
+              ...(headings.at(-1) ? { area: headings.at(-1)!.area } : {}),
+            });
+        }
+        walk((node.children ?? []) as Element[], node.attribs?.id || ownerId);
+      }
     }
   };
-  walk(document.children as unknown as Element[]);
-  return result;
+  const top = document.children as unknown as Element[];
+  walk(top);
+  return { parts: result, blocks, words: top.map(words).join(" ") };
 }
 
 /** Multiset matching is shared with the visual bars: moves are not changes. */

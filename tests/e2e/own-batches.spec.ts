@@ -1,6 +1,13 @@
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import batchesManifest from "../../resources/runbooks/batches/panel/manifest.json" with {
+  type: "json",
+};
+import * as panelWords from "../../resources/runbooks/batches/panel/messages.generated";
 import { batchTitle } from "../../src/core/batches/batches";
 import { BATCH_DESCRIPTION_WORDS } from "../../src/core/batches/description";
+import { BATCH_WORDS } from "../../src/core/batches/words";
 import {
   BATCH_STORIES_MARKER,
   presentationBodyLimit,
@@ -14,20 +21,25 @@ import { TaskStore } from "../../src/core/storage/taskRecords";
 import { BATCH_HOLD_WORDS, BATCH_OWN_WORDS } from "../../src/renderer/src/settings/projectsWords";
 import { BATCH_BRANCH_PREFIX } from "../../src/shared/batches";
 import { branchComparePage, changeNumberLabel } from "../../src/shared/forge";
+import * as m from "../../src/shared/i18n/messages.generated";
+import { saidLine } from "../../src/shared/i18n/said";
 import { BATCH_CHECK_WORDS, MERGE_WORDS } from "../../src/shared/vocabulary";
 import { scratchDir } from "../helpers/scratchDirs";
-import { cardBody } from "./frames";
+import { batchesPanel, PANEL, REAL_CANCELLED, REAL_FAILED, REAL_RED } from "./batchPanelFixtures";
+import { cardBody, panelBody } from "./frames";
 import { hostRepo, seedGitHubSignIn, seedRepo, startGitHubStub } from "./githubStub";
 import { launchApp, SHORT_TICK } from "./launch";
-import { heroShot } from "./pictures";
+import { heroShot, regionShot } from "./pictures";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
 import { projectLine, projectSettings } from "./projects";
 import { promptInput } from "./prompt";
 import { providerMessages } from "./providerRequest";
+import { feedLineOf } from "./rails";
 import { readSavedData } from "./savedData";
 import {
   ownBatch,
   ownBatchChanged,
+  ownBatchFitted,
   ownBatchPrompt,
   ownBatchRepaired,
   ownBatchTask,
@@ -38,11 +50,11 @@ import { focusOn, pressKey, typeInto } from "./windowKeys";
 
 const PASSED = [{ name: "unit-tests", status: "completed", conclusion: "success" }];
 const RUNNING = [{ name: "unit-tests", status: "in_progress", conclusion: null }];
-// INF-5097: the journeys never ran on the held batch, so its send-back names them.
-const FAILED = [
-  { name: "unit-tests", status: "completed", conclusion: "failure" },
-  { name: "journeys", status: "completed", conclusion: "skipped" },
-];
+// INF-5097: the checks that never ran on the held batch, so its send-back names them: batch
+// #3211's real 61 cancelled ones, and one the project skipped.
+const SKIPPED = "Release notes";
+const NEVER_RAN = [...REAL_CANCELLED, SKIPPED];
+const FAILED = [...REAL_RED, { name: SKIPPED, status: "completed", conclusion: "skipped" }];
 
 const ORIGIN = "https://github.com/o/meterlab.git";
 
@@ -81,6 +93,8 @@ const ORIGIN = "https://github.com/o/meterlab.git";
  */
 test("approved changes of a batched project merge in batches of the captain's own, and a failed batch holds until Settings sends one change back by keys", async () => {
   test.setTimeout(6 * 60_000);
+  const evidence =
+    test.info().repeatEachIndex === 0 ? process.env.INFINITARY_TASK_EVIDENCE_DIR : undefined;
   const userDataDir = scratchDir("infinitary-own-batches-");
   const { repoDir } = seedRepo(userDataDir);
   const github = await startGitHubStub();
@@ -194,7 +208,33 @@ test("approved changes of a batched project merge in batches of the captain's ow
 
     // Changes approved while that batch's checks run wait in line, in approval order.
     await approve("export");
+    // The approved plan "Fit on approval": each approval fits that one change into the waiting
+    // batch. The panel counts it, and the commit that already stood there is kept beneath it.
+    const batches = batchesPanel(page);
+    await expect(batches).toBeAttached({ timeout: 30_000 });
+    if ((await batches.getAttribute("data-side-panel-collapsed")) !== null)
+      await pressKey(
+        batches.getByRole("button", { name: `Expand ${batchesManifest.title}` }),
+        "Enter",
+      );
+    const fitting = panelBody(page, PANEL).locator("[data-batches-line-practice]");
+    const waitingBatch = (commit = "") =>
+      execFileSync("git", ["-C", repoDir, "rev-parse", `refs/infinitary/practice/head${commit}`], {
+        encoding: "utf8",
+      }).trim();
+    await expect(fitting).toContainText(panelWords.batchesPanelPracticeFits({ count: 1 }), {
+      timeout: 30_000,
+    });
+    const exportFitted = waitingBatch();
     await approve("legend");
+    await expect(fitting).toContainText(panelWords.batchesPanelPracticeFits({ count: 2 }), {
+      timeout: 30_000,
+    });
+    expect(waitingBatch("^")).toBe(exportFitted);
+    await pressKey(
+      batches.getByRole("button", { name: `Collapse ${batchesManifest.title}` }),
+      "Enter",
+    );
     await expect
       .poll(async () => (await meterlab())?.batch?.line.map((change) => change.title), {
         timeout: 20_000,
@@ -233,6 +273,9 @@ test("approved changes of a batched project merge in batches of the captain's ow
       .poll(async () => (await meterlab())?.batch?.line.map((change) => change.title), {
         timeout: 20_000,
       })
+      .toEqual([ownBatchTitle("axis"), ownBatchTitle("grid")]);
+    await expect
+      .poll(async () => ownBatchFitted((await meterlab())?.batch), { timeout: 30_000 })
       .toEqual([ownBatchTitle("axis"), ownBatchTitle("grid")]);
     github.setPullChecks(101, PASSED);
     await expect
@@ -290,7 +333,26 @@ test("approved changes of a batched project merge in batches of the captain's ow
     github.setPullChecks(102, FAILED);
     await expect
       .poll(async () => (await meterlab())?.batch?.open?.hold, { timeout: 30_000 })
-      .toMatchObject({ reason: "checks", checks: ["unit-tests"], notRun: ["journeys"] });
+      .toMatchObject({
+        reason: "checks",
+        checks: [...REAL_FAILED, ...REAL_CANCELLED],
+        notRun: NEVER_RAN,
+        skipped: [SKIPPED],
+        firstFailed: REAL_FAILED[0],
+      });
+    // Activity names the check that failed first, never the 63 that did not pass.
+    await expect(
+      feedLineOf(page, {
+        type: "firstmate_note",
+        ...saidLine(
+          BATCH_WORDS.held("meterlab", changeNumberLabel("github", 102), {
+            checks: [...REAL_FAILED, ...REAL_CANCELLED],
+            notRun: NEVER_RAN,
+            firstFailed: REAL_FAILED[0] as string,
+          }),
+        ),
+      }),
+    ).toHaveCount(1, { timeout: 30_000 });
     await expect
       .poll(
         () =>
@@ -308,8 +370,8 @@ test("approved changes of a batched project merge in batches of the captain's ow
     await expect(row.getByText(BATCH_OWN_WORDS.note)).toBeVisible();
     const panel = row.locator('[data-batch-hold="repo-meterlab"]');
     await expect(panel.getByText(BATCH_HOLD_WORDS.title)).toBeVisible();
-    // The summary names the failed check and how many changes wait; its clock time is the hold's own.
-    const [, afterTime = ""] = BATCH_HOLD_WORDS.checks("\u0000", ["unit-tests"], 2).split("\u0000");
+    // The summary says how many changes wait; its clock time is the hold's own.
+    const [, afterTime = ""] = BATCH_HOLD_WORDS.waits("\u0000", 2).split("\u0000");
     await expect(panel.locator("[data-batch-hold-summary]")).toContainText(afterTime);
     await expect(panel.getByRole("button", { name: BATCH_HOLD_WORDS.tryAgain })).toBeVisible();
     await expect(
@@ -345,7 +407,7 @@ test("approved changes of a batched project merge in batches of the captain's ow
           (await meterlab())?.batch?.sentBack?.filter((entry) => entry.taskId === idOf("axis")),
         { timeout: 30_000 },
       )
-      .toMatchObject([{ reason, failed: ["unit-tests"], notRun: ["journeys"] }]);
+      .toMatchObject([{ reason, failed: [...REAL_FAILED], notRun: NEVER_RAN }]);
     // Its crewmate reads the reason, that this is its first send-back, the check that never ran,
     // the checks to run before showing it again and how to declare the repair under the kept
     // approval. The scripted repair waits here, so the approval is read before it moves.
@@ -367,7 +429,7 @@ test("approved changes of a batched project merge in batches of the captain's ow
     for (const words of [
       reason,
       BATCH_SENT_BACK_WORDS.once,
-      BATCH_SENT_BACK_WORDS.neverRan(["journeys"]),
+      BATCH_SENT_BACK_WORDS.neverRan(NEVER_RAN),
       BATCH_SENT_BACK_WORDS.reproof,
       COVERED_BATCH_STEP,
     ]) {
@@ -428,11 +490,22 @@ test("approved changes of a batched project merge in batches of the captain's ow
     const axisStrip = factsStrip(cardBody(page, ownBatchTitle("axis")));
     await expect(axisStrip.batch).toHaveText(BATCH_CHECK_WORDS.sentBack(1), { timeout: 30_000 });
     const history = axisStrip.strip.locator('[data-history="batch"]');
-    await expect(history.locator("summary")).toHaveText(BATCH_CHECK_WORDS.sentBackSummary(1));
+    await expect(history.locator(":scope > summary")).toHaveText(
+      BATCH_CHECK_WORDS.sentBackSummary(1),
+    );
     await expect(history.getByText(reason)).toBeHidden();
-    await pressKey(history.locator("summary"), "Enter");
+    await pressKey(history.locator(":scope > summary"), "Enter");
     await expect(history).toHaveAttribute("open", "");
     await expect(history.getByText(reason)).toBeVisible();
+    // The 61 cut short are a count that keys open to their kinds, without the one the project skipped.
+    const never = history.locator("[data-never-ran]");
+    await expect(never.locator(":scope > summary")).toHaveText(
+      m.settleBatchNeverRanCount({ count: REAL_CANCELLED.length }),
+    );
+    await pressKey(never.locator(":scope > summary"), "Enter");
+    await expect(never.locator(":scope > ul > li")).toHaveCount(15);
+    await expect(never).not.toContainText(SKIPPED);
+    if (evidence) await regionShot(axisStrip.strip, join(evidence, "merge-card-63-checks.png"));
     await expect(
       history.getByRole("link", { name: changeNumberLabel("github", 102) }),
     ).toBeVisible();

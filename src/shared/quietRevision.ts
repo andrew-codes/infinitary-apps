@@ -1,14 +1,15 @@
 import { cardFormKey } from "./cardQuestions";
 import { type CardAction, isPlayableBody } from "./cards";
+import { asksSecondRead } from "./reviewAdvice";
 
 /**
  * A card's buttons as one string to compare two versions by: each one's id, words, default and effect. The
- * host's own Critique comes and goes with its line, never the author's change, so it is left out.
+ * host's own Critique and Advise come and go with their lines, never the author's change, so they are left out.
  */
 export function actionsKey(actions: readonly CardAction[]): string {
   return JSON.stringify(
     actions
-      .filter((action) => !action.critique)
+      .filter((action) => !asksSecondRead(action))
       .map((action) => [action.id, action.label, action.default ?? false, action.effect]),
   );
 }
@@ -21,9 +22,20 @@ export function actionsKey(actions: readonly CardAction[]): string {
 export const CRITIQUE_LINE =
   /<p class="inf-plan-critique" data-inf-plan-critique[^>]*>(?:<svg class="inf-fact-dot"[^>]*>(?:(?!<\/svg>)[\s\S])*<\/svg><span [^>]*>[^<]*<\/span>|[^<]*)<\/p>/;
 
-/** A body without the host's Critique line, which the app redraws as a critique runs and the author never writes. */
+/**
+ * A Review finding card's Advice line and the advice shown unchanged above
+ * it, as the host draws them (`adviceLine` and `adviceBlock` in
+ * `src/core/orchestrator/reviewAdviceDraw.ts`). The block holds no section
+ * of its own, so its first close tag ends it.
+ */
+export const ADVICE_LINE =
+  /<p class="inf-review-advice" data-inf-review-advice[^>]*>(?:(?!<\/p>)[\s\S])*<\/p>/;
+export const ADVICE_BLOCK =
+  /<section class="inf-review-advice-block" data-inf-review-advice-block[^>]*>(?:(?!<\/section>)[\s\S])*<\/section>/;
+
+/** A body without the host's Critique or Advice, which the app redraws as they run and the author never writes. */
 function authoredBody(body: string): string {
-  return body.replace(CRITIQUE_LINE, "");
+  return body.replace(CRITIQUE_LINE, "").replace(ADVICE_BLOCK, "").replace(ADVICE_LINE, "");
 }
 
 /** The parts of a version what it asks is read from. */

@@ -12,7 +12,7 @@ import { landingBranch } from "../workspace/localLand";
 import type { PlacedCopiesOptions, PlacedCopy } from "./placedCopies";
 import { type MoveCheckInput, rehearseMoveIn } from "./placedRehearsal";
 import { sendSourceFile } from "./sourceFiles";
-import { workingCopyAccount } from "./workingCopyAccount";
+import { workingCopyAccount, workingCopyRunsIn } from "./workingCopyAccount";
 
 /** What `PlacedCopies` lends the moves it hands to `PlacedMoves`: its queue, its asks and its bundles. */
 export type PlacedMovesHost = {
@@ -165,6 +165,7 @@ export class PlacedMoves {
         ...(seed ? { seed } : {}),
         head: input.head,
         branch: input.branch,
+        ...workingCopyRunsIn(this.options, deviceId, taskId),
       };
       const asked = await this.host.ask(deviceId, "inf:working-copy:move-in", [
         { orderId: `move-in:${taskId}:${attempt}:ask`, ...base },

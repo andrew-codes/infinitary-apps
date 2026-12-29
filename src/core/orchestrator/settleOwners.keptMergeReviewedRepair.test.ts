@@ -147,6 +147,30 @@ describe("a Careful repair declared unknown, settled by its review (INF-8988 par
     await h.supervisor.disposeAll();
   });
 
+  // Issue #2004's accepted fix: "receipt and sort must agree in every case". The
+  // approval reads an assessment's or a review's report, and the first mate's sort never does.
+  it("tells a reviewer and an assessor that wait on the captain their report goes to the work they check", async () => {
+    const h = await undecided();
+    const reviewId = await reviewed(h);
+    const wait = { reason: "read the review" };
+    const told = await h.specs[1]?.onReport?.("The code reads well; no findings.", undefined, {
+      wait,
+    });
+    expect(told).toContain("your report goes to the work it checks");
+    await reviewTurn(h, h.reviewer, 1, reviewId, "The code reads well; no findings.", {
+      code: "clear",
+    });
+    await vi.waitFor(() => expect(assessments(h)).toHaveLength(1));
+    const assessor = assessments(h)[0]!.id;
+    const spec = () => h.specs.find((entry) => entry.taskId === assessor);
+    await vi.waitFor(() => expect(spec()).toBeDefined());
+    expect(await spec()?.onReport?.("impact: none", undefined, { wait })).toContain(
+      "your report goes to the work it checks",
+    );
+    expect(h.sorts.filter((sort) => [reviewId, assessor].includes(sort.taskId))).toEqual([]);
+    await h.supervisor.disposeAll();
+  });
+
   // The ordering rule's ends (repairSettling.bounded.test.ts) through the real
   // supervisor: a claimed review that stops answering hands the repair on.
   it("starts the separate assessment once the claimed review closes without reporting", async () => {

@@ -827,6 +827,18 @@ describe("a failing phone check", () => {
     expect(workflowString(gate.env!.INFINITARY_PHONE_STOP_EARLY!, { needs: {} })).toBe("0");
     expect(workflowValue(String(native.strategy["fail-fast"]), { needs: {} })).toBe(false);
   });
+  // INF-19681: a part near its time limit fails the change that ran it, never a release or main's run, which hold others'.
+  it("fails a part near its time limit on a branch's own request alone, and not on a starved one", () => {
+    const gate = stepsThatRun(OFF).find(isGate) as Step;
+    const fails = (github: Plain, inputs: Plain = {}) =>
+      workflowString(gate.env!.INFINITARY_PHONE_NEAR_LIMIT!, { github, inputs });
+    const branch = { ...BRANCH_REQUEST, workflow: "phone" };
+    expect(fails(branch)).toBe("1");
+    expect(fails(branch, { starve: true })).toBe("0");
+    expect(fails({ ...branch, ref: "refs/heads/main" })).toBe("0");
+    // A call's github.workflow is its caller's name.
+    expect(fails({ ...branch, workflow: "Infinitary to TestFlight" })).toBe("0");
+  });
   it("keeps the whole results only when the job failed or recorded, and its logs and pictures always", () => {
     for (const virtualMac of [OFF, TOGETHER]) {
       const kept = (failed: boolean, recording = "") =>
@@ -1012,10 +1024,11 @@ describe("the phone check on request", () => {
 describe("a request that names one device", () => {
   const PLACEMENT = "Keep the chosen and left parts";
   const native = workflow.jobs[NATIVE_JOB];
-  // A change whose test code edits talk-tasks and only reaches join-read and rest, with the phone app's screens edited.
+  // A change whose test code edits talk-tasks and only reaches join-read, fold and rest, with the phone app's screens edited.
   const reach = [
     { part: "join-read", distance: 1, why: "reached" },
     { part: "talk-tasks", distance: 0, why: "edited", repeat: true },
+    { part: "fold", distance: 1, why: "reached" },
     { part: "rest", distance: 1, why: "reached" },
   ] as const;
   const kept = reach.map((each) => each.part);
@@ -1048,8 +1061,8 @@ describe("a request that names one device", () => {
         ]);
     },
   );
-  // INF-4241 piece 9: the iPad's and the Duo's passes are the parts the chooser named for them, which hold a short pass
-  // the iPhone does not run when the change edits the phone app's screens; the iPhone runs the reached parts.
+  // DOP-535: when the change edits the phone app's screens, the iPad's and the Duo's passes are the nearby parts whose
+  // rows name each; the iPhone runs every reached part.
   it("hands each other device its own parts and the iPhone the reached parts", () => {
     const passes = requestPasses(chosen());
     const parts = (device: string) =>
@@ -1057,7 +1070,7 @@ describe("a request that names one device", () => {
     expect(parts("iphone")).toEqual([...kept].sort());
     expect(parts("ipad")).toEqual([...chosen().ipadParts].sort());
     expect(parts("duo")).toEqual([...chosen().duoParts].sort());
-    expect(chosen().iphoneOnly).toEqual(["join-read", "rest"]);
+    expect(chosen().iphoneOnly).toEqual(["join-read", "fold", "rest"]);
     // With no screen edited, the iPad runs only the edited part, and the Duo, which has no row for it, nothing.
     const plain = requestPasses(chooseRequest(kept, reach));
     expect(plain.filter((pass) => pass.device === "ipad").map((pass) => pass.part)).toEqual([
@@ -1229,6 +1242,9 @@ describe("a phone request's last pass", () => {
     expect(steps.indexOf(find)).toBeLessThan(steps.indexOf(chooser));
     expect(chooser.env?.LAST_PASS).toBe("${{ steps.last-pass.outputs.commit }}");
     expect(find.env?.LAST_PASS).toBe("${{ inputs.last_pass }}");
+    // The captain's approved "a carried pass names the run it came from": without its run the chooser carries nothing.
+    expect(chooser.env?.LAST_PASS_RUN).toBe("${{ steps.last-pass.outputs.run }}");
+    expect(chooser.env?.FAILED_RUN).toBe("${{ steps.last-pass.outputs.failed_run }}");
   });
 });
 
@@ -1416,7 +1432,15 @@ describe("the phone release's call", () => {
         .slice(1)
         .filter((step) => holds(condition(step), release))
         .map(label),
-    ).toEqual(["actions/checkout", "actions/setup-node", RELEASE_SELECT]);
+    ).toEqual([
+      "actions/checkout",
+      "actions/setup-node",
+      // INF-16797: phone files leave git, so a release call writes them here and hands them to its Macs.
+      "./.github/actions/phone-files",
+      RELEASE_SELECT,
+      "Pack the phone's generated files for the phone Macs",
+      "actions/upload-artifact",
+    ]);
     const deal = steps.find((step) => step.id === RELEASE_SELECT)!;
     // A manual request, and a call naming one device, deal nothing here.
     expect(holds(condition(deal), { github: BRANCH_REQUEST, inputs: { evidence_run: "" } })).toBe(

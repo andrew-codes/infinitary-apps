@@ -13,10 +13,12 @@
   "batchesControlStopUnconfirmed": "{label} のマージはすでに送信済みのため、もう停止できません。",
   "batchesControlStopUnread": "{label} を閉じるよう依頼しましたが、プロジェクトの置き場所で読み返せなかったため、閉じたかどうかわかりません。新しい一括プルリクエストは一時停止中で、次の確認時にもう一度読み取ります。",
   "batchesPanelAfter": "#{number} の後",
+  "batchesPanelBatchName": "一括プルリクエスト #{number}",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "other": "一括プルリクエスト #{number} · 変更{count}件"
   },
+  "batchesPanelChangeClashesKey": "{key} と競合",
   "batchesPanelChangeClashesTrial": "#{number} の先行実行で競合",
   "batchesPanelChangeClashesWith": "{branch} と競合",
   "batchesPanelChangeFits": "適合",
@@ -24,39 +26,38 @@
   "batchesPanelChangeMoved": "承認後に変更あり",
   "batchesPanelChangeRebuilding": "再構築中",
   "batchesPanelChangeRebuildingAhead": "再構築中（{key} と競合）",
+  "batchesPanelChangeRefused": "入れません: {reason}",
+  "batchesPanelChangeTrying": "試行中",
   "batchesPanelChangeUnchecked": "未確認",
   "batchesPanelChangeWaitsBatchCombine": "#{number} の再結合を待機中",
   "batchesPanelChangeWaitsBatchRepair": "#{number} の修復を待機中",
   "batchesPanelChangeWaitsFor": "{key} を待機中",
   "batchesPanelChangeWaitsRepair": "先行の修復を待機中",
   "batchesPanelChangeWaitsRepairAhead": "{key} の修復を待機中",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "other": "変更{count}件"
+  },
   "batchesPanelChecking": "チェック中 {duration}",
   "batchesPanelCheckingFix": "承認前の修正 {key} を含めてチェック中",
   "batchesPanelCheckingFixFor": "修正をチェック中 {duration}",
-  "batchesPanelChecksFull": "チェック：合格 {passed}、失敗 {failed}、実行中 {running}（{time} 時点）",
+  "batchesPanelChecks": "チェック",
   "batchesPanelChecksUnread": "チェックをまだ読み取っていません",
   "batchesPanelClosed": "クローズ",
   "batchesPanelClosedNumber": "#{number} クローズ",
-  "batchesPanelColumnBatch": "一括プルリクエスト",
   "batchesPanelColumnChange": "変更",
   "batchesPanelColumnChanges": "変更",
   "batchesPanelColumnEnded": "終了",
   "batchesPanelColumnFormed": "作成",
   "batchesPanelColumnHeld": "保留回数",
   "batchesPanelColumnJoins": "入るタイミング",
-  "batchesPanelColumnNext": "次のステップ",
   "batchesPanelColumnState": "状態",
   "batchesPanelColumnTook": "所要時間",
-  "batchesPanelColumnWhy": "理由",
   "batchesPanelCombining": "まとめ中",
-  "batchesPanelCountFailed": "失敗 {count}",
-  "batchesPanelCountPassed": "合格 {count}",
   "batchesPanelCountQueued": "CI のキューで待機中 {count}",
   "batchesPanelCountQueuedFor": "CI のキューで {duration} 待機中",
-  "batchesPanelCountRunning": "実行中 {count}",
   "batchesPanelEmpty": "このプロジェクトに一括プルリクエストはありません",
   "batchesPanelEndedTook": "{time} · 所要時間 {took}",
-  "batchesPanelFailedNames": "失敗したチェック：{names}",
   "batchesPanelFix": "修正：{keys}",
   "batchesPanelFixRunFailed": "承認前の修正 {key} を含めたチェックが失敗",
   "batchesPanelFixRunPassed": "承認前の修正 {key} を含めたチェックに合格",
@@ -95,6 +96,7 @@
     "other": "{count}分"
   },
   "batchesPanelNeedsYou": "あなたの対応待ち {duration}",
+  "batchesPanelNewBatch": "新しい一括プルリクエスト",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "other": "新しい一括プルリクエスト · 変更{count}件"
@@ -126,7 +128,6 @@
   "batchesPanelOpenSettings": "設定で開く",
   "batchesPanelOpenTask": "{key} を開く",
   "batchesPanelOpening": "作成中",
-  "batchesPanelPassedOnRerun": "再実行で合格: {names}",
   "batchesPanelPause": "一時停止",
   "batchesPanelPausedFor": "一時停止中 {duration}",
   "batchesPanelPausedHeading": "新しい一括プルリクエストは一時停止中",
@@ -135,6 +136,10 @@
   "batchesPanelPracticeClashes": {
     "plural": "count",
     "other": "{count} 件が競合"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "other": "{count} 件が {key} と競合"
   },
   "batchesPanelPracticeClashesWith": {
     "plural": "count",
@@ -155,7 +160,15 @@
     "plural": "count",
     "other": "{count} 件再構築中"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "other": "{count} 件は入れません"
+  },
   "batchesPanelPracticeTrialNote": "保留中の #{number} の先行実行で確認済みです。そこで競合する変更は、その実行が一括のバージョンになってから再構築を依頼されます。",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "other": "{count} 件を試行中"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "other": "{count} 件未確認"
@@ -239,6 +252,8 @@
   "batchesPanelWhoSentBack": "{key} が失敗した変更を外し、残りを修正しています。",
   "batchesPanelWhoStalled": "このバッチを進めているものはありません。{key} は止まっていて、実行中のチェックもありません。",
   "batchesPanelWhoUnconfirmed": "プロジェクトの保管先でマージが確認されていません。何も再送信していません。再試行すると新しいマージを送ります。",
+  "batchesPanelWhyShort": "表示を減らす",
+  "batchesPanelWhyWhole": "理由をすべて表示",
   "batchesReadWords": "承認済みの変更をまとめた一括プルリクエスト",
   "batchesRetryApprovalEnded": "{label} はまとめ直されず、何も送信されていません：一括プルリクエストが {head} で保留中に {keys} の承認が終了しました。そのバージョンで {keys} を再承認するか、承認が終了した変更を差し戻してください。あとで承認されたバージョンは次の一括プルリクエストを列で待ちます。"
 }

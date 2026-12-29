@@ -30,10 +30,10 @@
     "plural": "count",
     "other": "{count} thẻ"
   },
-  "uiCardListLabel": "Các thẻ đang chờ bạn",
+  "uiCardListLabel": "Các thẻ đang mở",
   "uiCardListShow": "Danh sách",
   "uiCardListStack": "Xếp chồng",
-  "uiCardListTitle": "Đang chờ bạn",
+  "uiCardListTitle": "Các thẻ đang mở",
   "uiCardListWorking": "Thủy thủ đang làm việc",
   "uiCardMaximize": "Phóng to thẻ",
   "uiCardNextQuestion": "Câu hỏi tiếp theo",
@@ -51,6 +51,35 @@
   "uiCardStackShowNew": "Hiện thẻ mới tiếp theo",
   "uiCardTaskRecord": "Hồ sơ tác vụ",
   "uiCardViews": "Chế độ xem",
+  "uiChecksCancelledHeading": "Bị hủy trước khi xong",
+  "uiChecksCountCancelled": "{count} bị hủy",
+  "uiChecksCountFailed": "{count} thất bại",
+  "uiChecksCountNotPassed": "{count} không đạt",
+  "uiChecksCountPassed": "{count} đạt",
+  "uiChecksCountRunning": "{count} đang chạy",
+  "uiChecksFailed": "{check} thất bại",
+  "uiChecksFailedCount": {
+    "plural": "count",
+    "other": "{count} kiểm tra thất bại"
+  },
+  "uiChecksFailedFirst": "{check} thất bại đầu tiên",
+  "uiChecksFailedFirstMore": {
+    "plural": "count",
+    "other": "{check} thất bại đầu tiên, sau đó thêm {count} kiểm tra nữa"
+  },
+  "uiChecksFailedList": "Các kiểm tra thất bại",
+  "uiChecksFailedRunning": "{check} thất bại. Các kiểm tra khác vẫn đang chạy.",
+  "uiChecksFold": "Các kiểm tra",
+  "uiChecksNoneFailed": {
+    "plural": "count",
+    "other": "Không có kiểm tra nào thất bại. {count} kiểm tra bị hủy trước khi xong."
+  },
+  "uiChecksNotPassed": {
+    "plural": "count",
+    "other": "{count} kiểm tra không đạt"
+  },
+  "uiChecksNotPassedList": "Các kiểm tra không đạt",
+  "uiChecksPassedOnRerun": "Đạt khi chạy lại",
   "uiConsentNotNow": "Để sau",
   "uiFileViewerNextPage": "Trang tiếp theo",
   "uiFileViewerNotViewable": "Tệp này không phải PDF, bản ghi, ảnh hay âm thanh mà trình xem hiển thị được. Hãy lưu để mở nó.",
@@ -60,6 +89,11 @@
   "uiFileViewerUnreadable": "Không thể hiển thị tệp này. Hãy lưu để mở nó.",
   "uiFileViewerZoomIn": "Phóng to",
   "uiFileViewerZoomOut": "Thu nhỏ",
+  "uiListShowFewer": "Thu gọn",
+  "uiListShowMore": {
+    "plural": "count",
+    "other": "Xem thêm {count}"
+  },
   "uiLogReaderClose": "Đóng nhật ký",
   "uiLogReaderDone": "Xong",
   "uiLogReaderFrom": "Nhật ký từ {title}",
@@ -115,6 +149,10 @@
   "uiTaskFactsBrowser": "Trình duyệt",
   "uiTaskFactsBudget": "Ngân sách: {spent}",
   "uiTaskFactsChecks": "Các kiểm tra",
+  "uiTaskFactsChecksAfter": "{checks} sau {duration}",
+  "uiTaskFactsChecksFor": "{checks} trong {duration}",
+  "uiTaskFactsChecksIn": "{checks} trong {duration}",
+  "uiTaskFactsChecksStarted": "Bắt đầu {started}",
   "uiTaskFactsDifficulty": "Độ khó",
   "uiTaskFactsFoldedDone": {
     "plural": "count",
@@ -158,6 +196,7 @@
   "uiTaskPriorityLow": "Thấp",
   "uiTaskPriorityNormal": "Bình thường",
   "uiTaskPriorityUrgent": "Khẩn cấp",
+  "uiTaskResourceGraphics": "{percent}% chip đồ họa",
   "uiTaskResourceMemoryGb": "{size} GB bộ nhớ",
   "uiTaskResourceMemoryMb": "{size} MB bộ nhớ",
   "uiTaskResourceRun": "Lượt chạy",
@@ -183,6 +222,7 @@
     "other": "Chương trình đã kết thúc trên máy tính này · còn {processes} tiến trình"
   },
   "uiTaskResourceRunReadingsUnavailable": "không có số đo",
+  "uiTaskResourceRunRebuild": "được ưu tiên: xây dựng lại một thay đổi đã duyệt",
   "uiTaskResourceRunRunning": "Đang chạy trên {computer}",
   "uiTaskResourceRunRunningHere": "Đang chạy trên máy tính này",
   "uiTaskResourceRunUnavailable": "Không có trạng thái lượt chạy trên {computer}",

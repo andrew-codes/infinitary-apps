@@ -115,7 +115,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        "New check observations for PR #1061 https://github.com/infinitary-labs/infinitary/pull/1061 at 4be7c1d: typecheck-lint-build (success). Read current facts with check_change and follow your delivery guidance before offering a merge. This notice is not a merge offer.",
+        "New check observations for PR #1061 https://github.com/infinitary-labs/infinitary/pull/1061 at 4be7c1d: typecheck-lint-build (success). Read current facts with infinitary-change-axi check and follow your delivery guidance before offering a merge. This notice is not a merge offer.",
     },
     {
       name: "finished",
@@ -151,13 +151,13 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        "The first failed check on PR #1061 was seen while others are still running: critical-path (failure). Read its log and diagnose it. The app wakes you again when the checks finish; end your turn instead of calling check_change again.",
+        "The first failed check on PR #1061 was seen while others are still running: critical-path (failure). Read its log and diagnose it. The app wakes you again when the checks finish; end your turn instead of calling infinitary-change-axi check again.",
     },
     {
       name: "the first failure, unnamed",
       wake: { facts: { kind: "checks-settled", outcome: "first-failure", head: "4be7c1d90a2f" } },
       words:
-        "The first failed check on your pull request was seen while others are still running at 4be7c1d: a check failed. Read its log and diagnose it. The app wakes you again when the checks finish; end your turn instead of calling check_change again.",
+        "The first failed check on your pull request was seen while others are still running at 4be7c1d: a check failed. Read its log and diagnose it. The app wakes you again when the checks finish; end your turn instead of calling infinitary-change-axi check again.",
     },
     {
       name: "an earlier passed record",
@@ -198,10 +198,10 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        "The checks on PR #1061 at 4be7c1d are still running after 3h: critical-path (in_progress). The app stopped watching them: read them with check_change, and report a blocker if they never finish.",
+        "The checks on PR #1061 at 4be7c1d are still running after 3h: critical-path (in_progress). The app stopped watching them: read them with infinitary-change-axi check, and report a blocker if they never finish.",
     },
     {
-      // Outside request #1748's plan: the two-hour wake and check_change say the same of what the app still does.
+      // Outside request #1748's plan: the two-hour wake and infinitary-change-axi check say the same of what the app still does.
       name: "timed out on a pull request whose checks the app still reads",
       wake: {
         facts: {
@@ -215,10 +215,10 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        "The checks on PR #1061 at 4be7c1d are still running after 2h: critical-path (pending). The app still reads them every few minutes and wakes you when a check is new, a result changes or they finish. While they only run on it sends nothing. If they will never finish, say so with report needs_firstmate: a plain report wakes nobody while they run.",
+        "The checks on PR #1061 at 4be7c1d are still running after 2h: critical-path (pending). The app still reads them every few minutes and wakes you when a check is new, a result changes or they finish. While they only run on it sends nothing. If they will never finish, say so with infinitary-task-axi report needs_firstmate: a plain report wakes nobody while they run.",
     },
     {
-      // Outside request #1748's plan: the two-hour wake and check_change say the same of what the app still does.
+      // Outside request #1748's plan: the two-hour wake and infinitary-change-axi check say the same of what the app still does.
       name: "timed out on a pushed branch whose checks the app still reads",
       wake: {
         facts: {
@@ -233,7 +233,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        "The checks on the pushed branch inf/meter at 4be7c1d are still running after 2h: critical-path (pending). The app still reads them every few minutes and wakes you when they finish. While they only run on it sends nothing. A new check or a changed result starts its two-hour watch again, which wakes you when a check fails, when they finish or when it ends. If they will never finish, say so with report needs_firstmate: a plain report wakes nobody while they run.",
+        "The checks on the pushed branch inf/meter at 4be7c1d are still running after 2h: critical-path (pending). The app still reads them every few minutes and wakes you when they finish. While they only run on it sends nothing. A new check or a changed result starts its two-hour watch again, which wakes you when a check fails, when they finish or when it ends. If they will never finish, say so with infinitary-task-axi report needs_firstmate: a plain report wakes nobody while they run.",
     },
     {
       // The two-hour wake on a change waiting in this person's batch says
@@ -252,7 +252,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        "The checks on PR #1061 at 4be7c1d are still running after 2h: infinitary/queue (pending). The change waits in this project's batch of approved changes (In a batch; its checks are running). The app merges the batch once its checks pass, so nothing is needed from you. The app stopped watching them: read them with check_change, and report a blocker if they never finish.",
+        "The checks on PR #1061 at 4be7c1d are still running after 2h: infinitary/queue (pending). The change waits in this project's batch of approved changes (In a batch; its checks are running). The app merges the batch once its checks pass, so nothing is needed from you. The app stopped watching them: read them with infinitary-change-axi check, and report a blocker if they never finish.",
     },
     {
       // Outside issue #355, INF-10303's plan spec 2: a pushed branch that joins a batch, where
@@ -271,7 +271,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        "No check started on the pushed branch fm/task-ab12cd34 at 4be7c1d in 2h, and nothing declares that it has none. The app stopped watching it. If the project runs no checks on a pushed branch, declare that with check_change absentChecks (its version, the evidence and the local gate run at it). That declaration covers this branch only: its batch pull request runs the project's pull request checks. Add project true only when the evidence shows the project's pull requests run none either. If you have no such evidence, report that it has no checks and nothing to declare.",
+        "No check started on the pushed branch fm/task-ab12cd34 at 4be7c1d in 2h, and nothing declares that it has none. The app stopped watching it. If the project runs no checks on a pushed branch, declare that with infinitary-change-axi check absentChecks (its version, the evidence and the local gate run at it). That declaration covers this branch only: its batch pull request runs the project's pull request checks. Add project true only when the evidence shows the project's pull requests run none either. If you have no such evidence, report that it has no checks and nothing to declare.",
     },
     {
       // Outside issues #544 and #1757: a conflict ends the watch at once,
@@ -307,7 +307,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
       name: "timed out bare",
       wake: { facts: { kind: "checks-settled", outcome: "timed-out" } },
       words:
-        "The checks on your pull request are still running after 0m. The app stopped watching them: read them with check_change, and report a blocker if they never finish.",
+        "The checks on your pull request are still running after 0m. The app stopped watching them: read them with infinitary-change-axi check, and report a blocker if they never finish.",
     },
     {
       name: "gone",
@@ -315,7 +315,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         facts: { kind: "checks-settled", outcome: "gone", change: "the pushed branch fm/task" },
       },
       words:
-        "The pushed branch fm/task is no longer open where the project lives, so the app stopped watching its checks. Read it with check_change and carry on.",
+        "The pushed branch fm/task is no longer open where the project lives, so the app stopped watching its checks. Read it with infinitary-change-axi check and carry on.",
     },
     {
       name: "unreadable for a sign-in",
@@ -335,7 +335,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
       name: "unreadable with no problem named",
       wake: { facts: { kind: "checks-settled", outcome: "unreadable" } },
       words:
-        "The app could not read the checks on your pull request, so it stopped watching them: the host did not answer. Read them with check_change; if that fails too, report it as a blocker.",
+        "The app could not read the checks on your pull request, so it stopped watching them: the host did not answer. Read them with infinitary-change-axi check; if that fails too, report it as a blocker.",
     },
   ],
   "run-watch": [
@@ -356,7 +356,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        'The first failed job in journeys (run 19022431877, attempt 2) was seen while the run is still going: 54100201 linux-e2e (3) — failed at "Run journeys"; 54100202 linux-e2e (4). The job list is incomplete; read the run for the remaining jobs. Read its log with read_workflow and diagnose it. The app wakes you again when the run ends; end your turn instead of sleeping or looping on reads.',
+        'The first failed job in journeys (run 19022431877, attempt 2) was seen while the run is still going: 54100201 linux-e2e (3) — failed at "Run journeys"; 54100202 linux-e2e (4). The job list is incomplete; read the run for the remaining jobs. Read its log with infinitary-forge-axi workflow and diagnose it. The app wakes you again when the run ends; end your turn instead of sleeping or looping on reads.',
     },
     {
       name: "passed",
@@ -379,7 +379,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        "journeys (run 19022431877) ended (failure): 54100201 linux-e2e (3) — failed at \"Run journeys\". Read failed logs with read_workflow before diagnosing with check_change at the run's version and the failed job's name.",
+        "journeys (run 19022431877) ended (failure): 54100201 linux-e2e (3) — failed at \"Run journeys\". Read failed logs with infinitary-forge-axi workflow before diagnosing with infinitary-change-axi check at the run's version and the failed job's name.",
     },
     {
       name: "failed with no job named",
@@ -387,7 +387,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         facts: { kind: "run-watch", outcome: "failed", runId: 19_022_431_877, name: "journeys" },
       },
       words:
-        "journeys (run 19022431877) ended (failed). No failed job was named. Read failed logs with read_workflow before diagnosing with check_change at the run's version and the failed job's name.",
+        "journeys (run 19022431877) ended (failed). No failed job was named. Read failed logs with infinitary-forge-axi workflow before diagnosing with infinitary-change-axi check at the run's version and the failed job's name.",
     },
     {
       name: "cancelled",
@@ -438,7 +438,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        'The first failed job in Batch pull request (run 19461022517) was seen while the run is still going: 55301744 integration (2) — failed at "Run integration tests". This run checks PR #1766 (https://github.com/example/app/pull/1766), a batch of the captain\'s approved changes: INF-4491 "Run the batch check\'s test groups on the Windows PC", INF-4518 "Keep the feed\'s last line when a task closes". When its checks fail, the app holds the batch and the first mate starts one task to repair it, which owns this failure. Unless your own task is that repair, do not diagnose it yourself and put up no card about it: find the repair in the task record by the batch\'s pull request, then name its key and state in your report, or wait on it with report\'s waits_on if your work needs it, and carry on with your own work. The app wakes you again when the run ends; end your turn instead of sleeping or looping on reads.',
+        'The first failed job in Batch pull request (run 19461022517) was seen while the run is still going: 55301744 integration (2) — failed at "Run integration tests". This run checks PR #1766 (https://github.com/example/app/pull/1766), a batch of the captain\'s approved changes: INF-4491 "Run the batch check\'s test groups on the Windows PC", INF-4518 "Keep the feed\'s last line when a task closes". When its checks fail, the app holds the batch and the first mate starts one task to repair it, which owns this failure. Unless your own task is that repair, do not diagnose it yourself and put up no card about it: find the repair in the task record by the batch\'s pull request, then name its key and state in your report, or wait on it with infinitary-task-axi report\'s waits_on if your work needs it, and carry on with your own work. The app wakes you again when the run ends; end your turn instead of sleeping or looping on reads.',
     },
     {
       name: "failed in a batch of one",
@@ -459,7 +459,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        'Batch pull request (run 19461022517) ended (failure): 55301744 integration (2) — failed at "Run integration tests". This run checks PR #1766, a batch of one approved change, INF-4518 "Keep the feed\'s last line when a task closes", whose own task owns a failure of its checks. Do not diagnose it yourself and put up no card about it: name its key and state in your report, or wait on it with report\'s waits_on if your work needs it, and carry on with your own work.',
+        'Batch pull request (run 19461022517) ended (failure): 55301744 integration (2) — failed at "Run integration tests". This run checks PR #1766, a batch of one approved change, INF-4518 "Keep the feed\'s last line when a task closes", whose own task owns a failure of its checks. Do not diagnose it yourself and put up no card about it: name its key and state in your report, or wait on it with infinitary-task-axi report\'s waits_on if your work needs it, and carry on with your own work.',
     },
     {
       name: "cancelled because the app combined the batch again",
@@ -490,7 +490,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         facts: { kind: "run-watch", outcome: "timed-out", runId: 19_022_431_877, name: "journeys" },
       },
       words:
-        "journeys (run 19022431877) is still going after 3h. The app stopped watching it; take a short read with read_workflow and report a blocker if it never ends.",
+        "journeys (run 19022431877) is still going after 3h. The app stopped watching it; take a short read with infinitary-forge-axi workflow and report a blocker if it never ends.",
     },
     // The approved plan for reading a run waiting in its CI's queue: the timed-out wake names the
     // wait apart from the run.
@@ -507,7 +507,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        "journeys (run 19022431877) is still going after 3h 40m (waited 1h 40m in its CI's queue, ran 2h). The app stopped watching it; take a short read with read_workflow and report a blocker if it never ends.",
+        "journeys (run 19022431877) is still going after 3h 40m (waited 1h 40m in its CI's queue, ran 2h). The app stopped watching it; take a short read with infinitary-forge-axi workflow and report a blocker if it never ends.",
     },
     {
       name: "timed out before it started",
@@ -523,7 +523,7 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         },
       },
       words:
-        "journeys (run 19022431877) has not started after 2h: waited 2h in its CI's queue. The app stopped watching it; read the project's other runs and its runners with read_workflow, and report a blocker if no machine takes it.",
+        "journeys (run 19022431877) has not started after 2h: waited 2h in its CI's queue. The app stopped watching it; read the project's other runs and its runners with infinitary-forge-axi workflow, and report a blocker if no machine takes it.",
     },
     {
       name: "gone",
@@ -624,6 +624,62 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
       },
       words:
         '[job] background job j-12 did not finish: "pnpm vitest run" was stopped after 1m 1s, when Infinitary stopped on the computer running it. No exit will come; run it again if you still need its result.',
+    },
+    {
+      // The spec of a stop signal nobody asked for: "A crewmate whose job it cut is told to check
+      // that command before running it again."
+      name: "stopped by a stop signal nobody asked for",
+      wake: {
+        facts: {
+          kind: "job-exit",
+          to: "crewmate",
+          jobId: "j-14",
+          command: "lsof -ti:3000 | xargs kill",
+          exitCode: null,
+          durationMs: 61_000,
+          interrupted: "quit",
+          unasked: true,
+        },
+      },
+      words:
+        '[job] background job j-14 did not finish: "lsof -ti:3000 | xargs kill" was stopped after 1m 1s, when a stop signal nobody asked for ended Infinitary on this computer. No exit will come. This command may have sent that signal, as one that stops every process on a port does: check that it stops only its own processes before you run it again.',
+    },
+    {
+      // The same spec, for a job whose output is known: the check comes before its work is done again.
+      name: "stopped by a stop signal nobody asked for, with its output kept",
+      wake: {
+        facts: {
+          kind: "job-exit",
+          to: "crewmate",
+          jobId: "j-15",
+          command: "lsof -ti:3000 | xargs kill",
+          exitCode: null,
+          durationMs: 61_000,
+          interrupted: "quit",
+          unasked: true,
+          output: { path: "/tmp/tasks/j-15.output" },
+        },
+      },
+      words:
+        '[job] background job j-15 did not finish: "lsof -ti:3000 | xargs kill" was stopped after 1m 1s, when a stop signal nobody asked for ended Infinitary on this computer. No exit will come. This command may have sent that signal, as one that stops every process on a port does: check that it stops only its own processes before you run it again; use what it had already done, and run again only what is still missing. Its output is in /tmp/tasks/j-15.output, on the computer that ran it.',
+    },
+    {
+      name: "stopped by a stop signal nobody asked for, its end unseen",
+      wake: {
+        facts: {
+          kind: "job-exit",
+          to: "crewmate",
+          jobId: "j-16",
+          command: "lsof -ti:3000 | xargs kill",
+          exitCode: null,
+          durationMs: 61_000,
+          interrupted: "quit",
+          unasked: true,
+          unseen: true,
+        },
+      },
+      words:
+        '[job] background job j-16 did not report an end: "lsof -ti:3000 | xargs kill" had run for 1m 1s when a stop signal nobody asked for ended Infinitary on this computer, and nobody saw how it ended. It may have finished. No exit will come. This command may have sent that signal, as one that stops every process on a port does: check that it stops only its own processes before you run it again.',
     },
     {
       name: "cut by a crash",

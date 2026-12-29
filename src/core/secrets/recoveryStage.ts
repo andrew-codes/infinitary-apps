@@ -85,6 +85,7 @@ export async function stageRecovery(
           environment: entry.environment,
           ...(entry.forProgram ? { forProgram: true as const } : {}),
           ...(entry.consumer ? { consumer: entry.consumer } : {}),
+          ...(entry.source ? { source: entry.source } : {}),
         });
         const read = await vault.open(entry.ref);
         try {

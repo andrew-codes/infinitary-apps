@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "ci-fetch-low-speed-limit",
+      "reason": "CI only: a checkout's git fetch that stops receiving data now gives up after 60 seconds so its next try starts, instead of holding the job until its time limit; nothing in the app changes."
+    }
+  ]
+}

@@ -1016,12 +1016,14 @@ export type {
   DeviceAddresses,
   DeviceAddressNetwork,
   DeviceFirewall,
+  FirewallWords,
   HomeFirewall,
   ReachAtAnswer,
   WindowsFirewall,
 } from "./homeAddresses";
 export {
   ADDED_ADDRESSES_MAX,
+  browserFirewallWords,
   deviceAddressesSchema,
   deviceAddressNetworkSchema,
   deviceFirewallSchema,

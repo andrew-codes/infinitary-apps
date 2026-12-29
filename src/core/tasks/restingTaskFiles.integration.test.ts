@@ -176,7 +176,10 @@ describe("when a task's files may be freed", () => {
       "has a program in its folders",
       { holders: async () => ({ status: "checked", holders: [holder] }) },
     ],
-    ["cannot be checked for programs", { holders: async () => ({ status: "unreadable" }) }],
+    [
+      "cannot be checked for programs",
+      { holders: async () => ({ status: "unreadable", why: "lsof exited 1" }) },
+    ],
   ])("leaves a task that %s", async (_, options) => {
     const { temp, files } = await setup(options);
     const built = cache(join(temp, "swift-build"));

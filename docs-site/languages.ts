@@ -81,15 +81,25 @@ export const SCOPE_WORD_KEYS = {
 
 export const SHARE_IMAGE_ALT = "share.imageAlt";
 
-export type SiteWord = (typeof SIDEBAR_WORDS)[number] | (typeof KEYBOARD_WORDS)[number] | (typeof SCOPE_WORD_KEYS)[keyof typeof SCOPE_WORD_KEYS] | typeof SHARE_IMAGE_ALT;
+/** The words of the line on a change no stable holds, which each shipped language's words file has (not-in-stable.ts). */
+export const NOT_IN_STABLE_WORDS = [
+  "notInStable.line",
+  "notInStable.several",
+  "notInStable.alpha",
+  "notInStable.unreleased",
+  "notInStable.link",
+] as const;
 
-/** The sidebar's words always, and once a language ships, its share image and Keyboard words. */
+export type SiteWord = (typeof SIDEBAR_WORDS)[number] | (typeof KEYBOARD_WORDS)[number] | (typeof NOT_IN_STABLE_WORDS)[number] | (typeof SCOPE_WORD_KEYS)[keyof typeof SCOPE_WORD_KEYS] | typeof SHARE_IMAGE_ALT;
+
+/** The sidebar's words always, and once a language ships, its share image, Keyboard and not-in-stable words. */
 export function siteWords(tag: string, shipped: boolean): SiteWord[] {
   if (!shipped) return [...SIDEBAR_WORDS];
   return [
     ...SIDEBAR_WORDS,
     SHARE_IMAGE_ALT,
     ...KEYBOARD_WORDS,
+    ...NOT_IN_STABLE_WORDS,
     ...(tag === SOURCE_LANGUAGE ? [] : Object.values(SCOPE_WORD_KEYS)),
   ];
 }

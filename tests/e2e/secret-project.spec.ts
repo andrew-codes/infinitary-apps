@@ -67,10 +67,10 @@ test("Always allow in one task sets the key to Always allowed, so any later run 
   const { app, page, close } = await launchSecrets({ userDataDir });
   const run = (task: string, id: string, args: string[]) =>
     app.evaluate(
-      async (_electron, use) =>
-        (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets
-          .commandFor({ task: use.task })
-          .inject(use.input),
+      (_electron, use) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) =>
+          core.services.secrets.commandFor({ task: use.task }).inject(use.input),
+        ),
       {
         task,
         input: {
@@ -83,19 +83,25 @@ test("Always allow in one task sets the key to Always allowed, so any later run 
       },
     );
   const state = (request: string) =>
-    app.evaluate(async (_electron, request) => {
-      const f = (globalThis as SecretsJourneyGlobal).secretsJourney;
-      const view = await f.core.services.secrets.view();
-      return {
-        state:
-          view.uses.find((use) => use.request === request)?.state ??
-          view.history.find((item) => item.request === request)?.state,
-        confirmations: f.confirmations,
-      };
-    }, request);
+    app.evaluate(
+      (_electron, request) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          const f = (globalThis as SecretsJourneyGlobal).secretsJourney;
+          const view = await core.services.secrets.view();
+          return {
+            state:
+              view.uses.find((use) => use.request === request)?.state ??
+              view.history.find((item) => item.request === request)?.state,
+            confirmations: f.confirmations,
+          };
+        }),
+      request,
+    );
   const view = () =>
-    app.evaluate(async () =>
-      (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets.view(),
+    app.evaluate(() =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) =>
+        core.services.secrets.view(),
+      ),
     );
   const ran = (task: string) => {
     try {
@@ -105,14 +111,18 @@ test("Always allow in one task sets the key to Always allowed, so any later run 
     }
   };
   try {
-    await app.evaluate(async (_electron, entry) => {
-      await (globalThis as SecretsJourneyGlobal).secretsJourney.core.services.secrets.put({
-        ...entry,
-        value: "invented-website-deploy-token",
-        expectedVersion: 0,
-        expectedRevision: null,
-      });
-    }, ENTRY);
+    await app.evaluate(
+      (_electron, entry) =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          await core.services.secrets.put({
+            ...entry,
+            value: "invented-website-deploy-token",
+            expectedVersion: 0,
+            expectedRevision: null,
+          });
+        }),
+      ENTRY,
+    );
 
     const first = await run("deploy-monday", "deploy-1", ["--staging"]);
     expect(first.state).toBe("waiting");

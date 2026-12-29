@@ -34,6 +34,15 @@ export function readPendingMove(stagingDir: string): PendingMove | null {
   return pendingMoveSchema.parse(JSON.parse(readFileSync(file, "utf8")));
 }
 
+/** Whether the move this home stopped for, which its destination has not answered, is `move`; a mark that cannot be read may be any. */
+export function pendingNeeds(stagingDir: string, move: string): boolean {
+  try {
+    return readPendingMove(stagingDir)?.move === move;
+  } catch {
+    return true;
+  }
+}
+
 export function movePending(stagingDir: string): boolean {
   return existsSync(join(stagingDir, PENDING_FILE));
 }

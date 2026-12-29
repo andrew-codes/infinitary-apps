@@ -24,6 +24,10 @@
  * (`docs/axi-commands.md`, "A shell's limit"). Each counts on the call that
  * made it.
  *
+ * The Claude client also records its own requests in a session, on lines whose `type` names
+ * them (`api-request-blob` and its kin). They repeat calls and answers the conversation's own
+ * lines already hold, so they are skipped and each call counts once.
+ *
  * Read-only: writes nothing to user data. Plain Node 24 type stripping.
  *
  *   node scripts/refusal-counts.ts --since 2026-12-01
@@ -41,6 +45,17 @@ const APP_TOOL_PREFIX = "mcp__infinitary__";
 /** Tools whose input is a line that may run the app's commands: a shell, and the app's command tool. */
 const COMMAND_CARRIERS = new Set(["Bash", "bash", "app_command"]);
 const RETRY_LOOKAHEAD = 40;
+/**
+ * What the Claude client records of its own requests and queue, as `claudeCutCopy.ts` leaves out
+ * of a cut copy: never the conversation, though they repeat its calls and answers.
+ */
+const CLIENT_OWN_RECORDS = new Set([
+  "api-request",
+  "api-request-blob",
+  "api-request-shape",
+  "queue-operation",
+  "last-prompt",
+]);
 const DEFAULT_DAYS = 7;
 const DEFAULT_TOP = 10;
 
@@ -857,7 +872,8 @@ export function scanSessionText(
       continue;
     }
     if (!parsed || typeof parsed !== "object") continue;
-    const entry = parsed as { timestamp?: unknown; message?: unknown };
+    const entry = parsed as { type?: unknown; timestamp?: unknown; message?: unknown };
+    if (typeof entry.type === "string" && CLIENT_OWN_RECORDS.has(entry.type)) continue;
     const message = entry.message;
     if (!message || typeof message !== "object") continue;
     const msg = message as {
@@ -1008,8 +1024,17 @@ export function scanSessionText(
 }
 
 /**
+ * A field path a refusal names, such as `story.risk.evidence.why` or `parts[0].short_title`, up to
+ * its last name: one limit holds for each field ending in that name, such as a risk reason's 100
+ * characters for every risk dimension.
+ */
+const FIELD_PATH = /(?<![\w./-])(?:[A-Za-z_]\w*(?:\[[^\]\s]*\])*\.)+(?=[A-Za-z_])/g;
+
+/**
  * Normalizes a refusal's text into a grouping key so calls that hit the same
- * refusal with different ids, numbers or quoted values count together.
+ * refusal with different ids, numbers, quoted values or fields count together.
+ * A refusal naming several fields over one limit repeats a sentence once the
+ * fields are gone, so a sentence an earlier one ends with is dropped.
  */
 export function normalizeRefusal(text: string): string {
   const trimmed = text.trim();
@@ -1037,15 +1062,20 @@ export function normalizeRefusal(text: string): string {
   }
 
   const firstLine = trimmed.split(/\r?\n/).find((line) => line.trim()) ?? trimmed;
-  return firstLine
+  const sentences = firstLine
     .replace(/"[^"]{0,200}"/g, '"<val>"')
     .replace(/\bINF-\d+\b/g, "<task>")
     .replace(/\bcard-[a-z0-9-]+\b/gi, "<card>")
     .replace(/\b[0-9a-f]{7,64}\b/g, "<sha>")
+    .replace(FIELD_PATH, "<field>.")
     .replace(/\b\d+\b/g, "<n>")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 140);
+    .split(/(?<=\.) /);
+  const kept = sentences.filter(
+    (sentence, index) => !sentences.slice(0, index).some((earlier) => earlier.endsWith(sentence)),
+  );
+  return kept.join(" ").slice(0, 140);
 }
 
 /**

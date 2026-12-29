@@ -19,7 +19,7 @@ A copy needs no click: each one adds one line to its task's record.
 - `get <computer>:<path>` copies one file into the task's hand-over folder, checks it by its sha256, and prints its path there, where it came from, its size and its sha256.
 
 A computer is named as the crewmate's computers paragraph names it, or, when the person chose another name for it, by its own name, or its user for another user on this Mac (`docs/devices.md`, "A name the person chooses"), compared without case, spaces or punctuation, or as `home` for the computer where the first mate lives.
-A path is absolute, or starts with `~` for that computer's home folder.
+A path is absolute, on Windows too (`docs/files/windows-paths.md`), or starts with `~` for that computer's home folder.
 A file on the computer the task runs on is refused with words that say to read it there with the crewmate's own tools.
 
 A crewmate whose shell has the command reads one sentence about it in its computers paragraph (`crewmateComputersNote`, `src/core/pi/piResources.ts`), which also says that a file the command refuses, and a program or action on another computer, stays out of its reach; on the first mate's computer, a step its brief names on a computer that computer reaches over SSH is the one exception (`docs/devices.md`, "What the first mate knows of SSH").
@@ -79,7 +79,7 @@ The home's side is `deviceFolders` over the work link and `homeFolders` on the h
 A crewmate's file for the captain is kept with its task's card copies on the computer it runs on, and the card carries only its reference (`docs/card-authoring.md`, "Files for the captain").
 The captain's Save on a computer, or Open on the iPhone or iPad (`docs/ios.md`, "Files on a card"), reads it then, and only then: the home reads its own copy in pieces, and a copy on a computer that runs work is set aside there with `inf:files:snapshot`, checked against the card's size and sha256, read with `inf:files:read` and let go with `inf:files:release` once the last piece is served or after two minutes with no piece asked (`CardFileReads`, `src/core/files/cardFileReads.ts`).
 The home keeps nothing of it: each piece goes on to the window that asked, which saves it into Downloads on its own computer, or to the phone that asked, which shows it while its viewer is open.
-The home asks only for a copy whose name is that file's kept name.
+The home asks only for a copy whose name is that file's kept name, by the path rules of the computer that keeps it.
 The copy there goes with that task's folder (`docs/task-retention.md`), so a Save or Open after that answers that the app no longer keeps the file.
 
 ## What is refused

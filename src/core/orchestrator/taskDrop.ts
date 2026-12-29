@@ -12,6 +12,7 @@ import { DeviceOutOfReachError } from "../connection/connection";
 import { ComputerBehindError } from "../connection/contractChanges";
 import type { TaskRecord } from "../storage/taskRecords";
 import { holdsUnmergedWork } from "../workspace/unmergedWork";
+import { dropHeldByCard } from "./keepsOpen";
 import { ownWork } from "./reviewCopy";
 import type { SettleOutcome, SettleServiceHost } from "./settleHost";
 import type { SettleLocks } from "./settleLocks";
@@ -28,7 +29,7 @@ export type DropInput = {
   actor: "captain" | "firstmate";
   /** The surface's word, which the record reads: Discard as discarded, Drop task as cancelled. */
   reason: "discarded" | "cancelled";
-  /** The first mate's drop after the captain chose it: passes the work holds. */
+  /** The first mate's drop after the captain chose it: passes the open question and the work holds. */
   confirm?: boolean;
   /** The first mate's drop keeping its open parts planned, after the captain chose. */
   proceedWithOpen?: boolean;
@@ -71,7 +72,8 @@ function neverStarted(record: TaskRecord): boolean {
  * working.
  *
  * The captain's own drop passes every hold. The first mate dropping on its
- * own meets the open parts (`proceed_with_open` or the captain's recorded override
+ * own meets a card that still asks the captain (`confirm` or the captain's
+ * recorded override passes it, `dropHeldByCard`), the open parts (`proceed_with_open` or the captain's recorded override
  * passes them), a crewmate still working, and work that is not merged or
  * cannot be read (`confirm`, after the captain chose, passes those).
  */
@@ -110,6 +112,8 @@ export class TaskDrop {
     )
       return { ok: false, text: DROP_WORDS.stale };
     if (closed || input.actor === "captain") return undefined;
+    const asking = dropHeldByCard(this.host.cards.snapshot(), record, input.confirm);
+    if (asking) return { ok: false, text: asking };
     // The first mate alone meets the open parts, which the captain's own drop keeps planned.
     const parts = closeGateRefusal(this.host, taskId, "discard", input.proceedWithOpen ?? false);
     if (parts) return { ok: false, text: parts.text, refusal: parts };

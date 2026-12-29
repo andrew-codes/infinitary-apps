@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "crew-watch-local-merge-test-cleanup",
+      "reason": "Test-only: the test of a local branch merged by hand removes its scratch project only after the closed task's working copy is back in the warm pool and every git process the app started has ended, so its clean-up no longer fails with ENOTEMPTY; no app behavior changes."
+    }
+  ]
+}

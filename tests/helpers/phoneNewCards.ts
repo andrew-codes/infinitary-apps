@@ -1,4 +1,5 @@
 import type { Core } from "@core/index";
+import { keepLateFont } from "./phoneLateFontCards";
 
 /** Puts up new first mate cards with these titles on an emptied stack, as the first mate's turn ends. */
 async function putUp(
@@ -62,10 +63,9 @@ export function phoneNewCards(core: Core) {
             "Charlie fees note",
             "Delta pilot note",
           ].map((title) => `${title} ${round}`);
-          // A slow first card holds its body's drawing for three seconds, so a press can leave it before it is read.
-          const slow = asked.slowFirst
-            ? "<script>const drawsAt = Date.now() + 3000; while (Date.now() < drawsAt) {}</script>"
-            : "";
+          // A phone draws a body only once the typeface its words use has loaded, so a walk that holds
+          // `inf:cards:typeface` decides when the slow first card draws, however slow the machine is.
+          const slow = asked.slowFirst ? keepLateFont(core, "new-cards") : "";
           await putUp(core, titles, (index) => `new-cards-${round}-${index + 1}`, slow);
           return { titles };
         }

@@ -3,7 +3,7 @@ import { canReplaceSeal } from "@shared/secretSeal";
 import { SECRETS_KEYRING_WORDS, SECRETS_RECOVERY_WORDS } from "@shared/secrets";
 import { askingViewLists } from "../askedFromAView";
 import type { HostSecretsRecovery, RecoveryNoPicker } from "../host";
-import type { SealRecovery, SealState } from "./custody";
+import type { LinuxSeal, SealRecovery } from "./custody";
 import { SIGNED_SECRET_UPKEEP } from "./fromAWindow";
 import type { ProtectedSecrets, RecoveryRestore } from "./protected";
 import type { RecoveryFiles } from "./recoveryArchive";
@@ -13,9 +13,7 @@ import type { SecretRequests } from "./requests";
 /** What recovery reads of Secrets' protected owner (`SecretsSettings`' own). */
 type Owner = { protected: ProtectedSecrets; requests: SecretRequests };
 
-export type SealHost = {
-  copyLocked?: () => Promise<boolean>;
-  state: () => SealState | undefined;
+export type SealHost = Pick<LinuxSeal, "setup" | "copyLocked" | "state"> & {
   recover: (password: Buffer) => Promise<SealRecovery>;
 };
 

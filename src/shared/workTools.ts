@@ -95,6 +95,8 @@ export const WORK_TOOL_REQUESTS = {
         goal: z.string(),
         why: z.string(),
         blocksMe: z.boolean().optional(),
+        // `followup-priority.md`
+        priority: z.enum(["high", "normal"]).optional(),
         testFailure: z.boolean().optional(),
         testPath: z.string().optional(),
         // An unsafe data reader's offer row (`followup-build-rows.md`, `followup-offer.md`).
@@ -490,6 +492,8 @@ export const WORK_TOOL_REQUESTS = {
         action: z.string().min(1),
         input: z.record(z.string(), z.unknown()).optional(),
         reason: z.string().optional(),
+        /** `integration-call-replaces.md`. */
+        replaces: z.string().optional(),
       }),
     }),
     response: toolTextSchema,

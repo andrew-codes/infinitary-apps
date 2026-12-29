@@ -14,7 +14,6 @@ export function usageReport(usages: Json[]): {
   ranBeforeLimit: number;
 };
 export type HeldItem = { number: number; at?: string };
-export const COMPARED_BEFORE_SENDING: number;
 export function heldButPosted(decisions: Json[], held: HeldItem[]): number[];
 export function heldUndecided(decisions: Json[], held: HeldItem[]): number[];
 export function compareShadow(input: { gates: Json[]; usages: Json[]; replies: LocalReply[]; held?: HeldItem[] | null }): {

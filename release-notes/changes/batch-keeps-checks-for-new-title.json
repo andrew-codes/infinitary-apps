@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "batch-keeps-checks-for-new-title",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A new title no longer restarts a batch's checks",
+      "body": "When a batch of your approved changes was being checked and only the title of one change was edited, the batch started every check again for all of its changes. Now it keeps going and its pull request shows the new title. The checks start again only when a commit message in the batch changes, and the crewmate is told so before it makes that change.",
+      "noPicture": "Nothing new is drawn; a batch only keeps its place where it used to start over.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

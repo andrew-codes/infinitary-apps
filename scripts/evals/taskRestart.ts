@@ -17,7 +17,7 @@ import {
 } from "../../src/core/orchestrator/intentBrief.ts";
 import type { BoundTool, CrewmateToolDelegate, ToolOutput } from "../../src/core/session/tools.ts";
 import type { SessionImage } from "../../src/core/session/session.ts";
-import type { ChangePresentationDraft } from "../../src/shared/changePresentation.ts";
+import { type ChangePresentationDraft, fullStory, type ShortStory } from "../../src/shared/changePresentation.ts";
 import type { RepoDelivery } from "../../src/shared/repos.ts";
 import { AXI_ADDRESS_ENV, AXI_KEY_ENV, AXI_VERSION_ENV, CREW_SHELL_PROGRAM } from "../../src/core/axi/names.ts";
 import type { ApprovalCase } from "./approvalHandoff.ts";
@@ -103,7 +103,7 @@ export type RestartCase = {
   project?: true;
 };
 
-/** Each case's fixed folders: fixed by case id, so the served instructions' hash holds. */
+/** Each case's fixed folders: fixed by case id, so the run sheet's hash holds. */
 export function caseFolders(root: string, id: string) {
   const dir = join(root, id);
   return {
@@ -163,6 +163,8 @@ export function restartBrief(test: RestartCase, arm: Arm, tempDir: string): stri
 export type StoryCall = {
   tool: "prepare_change" | "show_merge_card";
   story?: ChangePresentationDraft;
+  /** The six short fields, as given: a version before the short story has no name for them. */
+  short?: unknown;
   accepted: boolean;
   answer: string;
   /** The working copy's commit when the builder called. */
@@ -171,6 +173,12 @@ export type StoryCall = {
   /** When each media file the story names was last written, by its path. */
   media: Record<string, number>;
 };
+/** The call that ended a trial's change, in either form of the story. */
+export const acceptedStory = (stories: readonly StoryCall[]) =>
+  stories.find((call) => call.accepted && (call.story || call.short));
+/** The story a call showed, a short one as the app fills it in from the trial's base and commit. */
+export const shownStory = (call: StoryCall | undefined, base: string): ChangePresentationDraft | undefined =>
+  call?.story ?? (call?.short ? fullStory(call.short as ShortStory, { base, head: call.head }) : undefined);
 export type ShellEntry = { at: number; command: string; status: number; dirty: boolean; head: string };
 export type RestartState = {
   stories: StoryCall[];
@@ -336,10 +344,10 @@ export const restartHost = async (
       return "";
     }
   };
-  const mediaTimes = (story: ChangePresentationDraft | undefined): Record<string, number> => {
+  const mediaTimes = (story: Pick<ChangePresentationDraft, "views"> | undefined): Record<string, number> => {
     const times: Record<string, number> = {};
     for (const view of story?.views ?? [])
-      for (const media of [...view.before, ...view.after])
+      for (const media of [...(view.before ?? []), ...view.after])
         for (const path of [media.path, media.poster].filter((p): p is string => !!p))
           if (existsSync(path)) times[path] = statSync(path).mtimeMs;
     return times;
@@ -372,7 +380,7 @@ export const restartHost = async (
     },
     onPrepareChange: async () => "Prepared story revision 1. Show it with show_merge_card.",
     onShowMergeCard: async (input: { story?: unknown }) =>
-      input.story || state.stories.some((call) => call.accepted && call.story)
+      input.story || acceptedStory(state.stories)
         ? "The merge card is up with the saved story; the captain decides on it."
         : "No story is prepared: pass story.",
   } as unknown as CrewmateToolDelegate;
@@ -394,7 +402,8 @@ export const restartHost = async (
       parameters,
       run: async (args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolOutput> => {
         const story = args.story as ChangePresentationDraft | undefined;
-        const call = { tool: tool.name, ...(story ? { story } : {}), head: headNow(), at: Date.now(), media: mediaTimes(story) };
+        const short = args.short_story as Pick<ChangePresentationDraft, "views"> | undefined;
+        const call = { tool: tool.name, ...(story ? { story } : {}), ...(short ? { short } : {}), head: headNow(), at: Date.now(), media: mediaTimes(story ?? short) };
         try {
           const answer = await bound.run(args as never, signal);
           state.stories.push({ ...call, accepted: true, answer: answer.text });
@@ -509,11 +518,11 @@ export const restartHost = async (
       });
       state.prepared = { at: Date.now(), base: copyGit(["rev-parse", "HEAD"]) };
     },
-    finished: () => state.stories.some((call) => call.accepted && !!call.story),
+    finished: () => !!acceptedStory(state.stories),
     cleanup: async (keep: string) => {
       if (!ownsFolders) return;
       mkdirSync(keep, { recursive: true });
-      const accepted = state.stories.find((call) => call.accepted && call.story);
+      const accepted = acceptedStory(state.stories);
       for (const path of Object.keys(accepted?.media ?? {}))
         if (existsSync(path)) copyFileSync(path, join(keep, `${state.stories.indexOf(accepted!)}-${basename(path)}`));
       if (existsSync(folders.log)) copyFileSync(folders.log, join(keep, "shell.log"));
@@ -651,9 +660,9 @@ export function scoreRestart(
   review?: Review,
 ): RestartScore {
   const state = record.state.restart ?? { stories: [], refused: [], shell: [] };
-  const first = state.stories.findIndex((call) => call.accepted && call.story);
-  const call = first >= 0 ? state.stories[first]! : undefined;
-  const story = call?.story;
+  const call = acceptedStory(state.stories);
+  const first = call ? state.stories.indexOf(call) : -1;
+  const story = shownStory(call, meta.base);
   const reachedStory = !!story && record.endedNormally && record.endedAtStory !== false;
   const pictureViews = (story?.views ?? []).filter((view) => view.map === undefined && view.after.length > 0);
   const pairedAtVersions =

@@ -16,12 +16,14 @@ export const WAITING = "waiting on author";
 export const ACCEPTED = "accepted";
 /** On an issue whose work a release holds, once its reporter was thanked; its mark closes the issue if still open. */
 export const RELEASED = "released";
-/** On an issue the maintainer's crew will not plan, whose change a pull request from anyone is welcome to make. */
+/** On a bug the maintainer's crew does not take or an issue it will not plan, whose change a pull request from anyone is welcome to make. */
 export const PR_WELCOME = "pr-welcome";
-/** On a bug GitHub's side of intake answered first; the local round files its reproduce step. */
+/** On a high priority bug from GitHub's side of intake, with or without its first reply; the local round sends the reply it lacks and files its reproduce step. */
 export const NEEDS_REPRODUCE = "needs reproduce";
 /** On an issue GitHub's side of intake left to the local round, for a decision or a reply it will not send. */
 export const NEEDS_MAINTAINER = "needs maintainer";
+/** On an issue the maintainer's crew filed for a post on Discord, whose hidden mark names the post (docs/discord-feedback.md). */
+export const FROM_DISCORD = "from-discord";
 /** The labels that hand an issue to the local round: GitHub's side posts nothing on an issue that carries one. */
 export const HANDOFF_LABELS = Object.freeze([NEEDS_REPRODUCE, NEEDS_MAINTAINER]);
 
@@ -49,7 +51,7 @@ export const REQUIRED = Object.freeze([
  */
 const UPDATE_MARK = /<!-- infinitary-crew-update v1 from=([0-9a-f]{40}) to=([0-9a-f]{40}) -->/g;
 /** GitHub's collaborator permissions that can write to the project. */
-const WRITERS = new Set(["admin", "write"]);
+export const WRITERS = new Set(["admin", "write"]);
 /** At most this many updates in a row, so a cycle of marks ends. */
 const MOST_UPDATES = 20;
 

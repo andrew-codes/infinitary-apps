@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "phone-collapsed-panel-summaries",
+      "kind": "fix",
+      "area": "devices",
+      "title": "A collapsed panel on the phones says what it holds",
+      "body": "In the iPhone, iPad and Android apps, a collapsed panel now shows its short text in its header, such as a count or a state, as it does on your computer. Before, the header showed the title alone. What does not fit beside the title moves to a line of its own or is left out whole, and VoiceOver and TalkBack read all of it. When the phone cannot reach your computer, the text goes within a minute rather than show an old state.",
+      "picture": {
+        "dark": "phone-collapsed-panel-summaries-dark.webp",
+        "light": "phone-collapsed-panel-summaries-light.webp",
+        "alt": "The Panels tab on an iPhone with two collapsed panels: beside its title, Survey says 2 to review, 14 answers and NPS 61, and Runners says CPU 5/12, RAM 40/64 and 3 queued."
+      },
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

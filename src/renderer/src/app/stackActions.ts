@@ -562,7 +562,8 @@ export function stackSlice(set: ShellSet, get: ShellGet): StackSlice {
           !current ||
           (current.computer === lock.computer &&
             current.takesPassword === lock.takesPassword &&
-            current.seal === lock.seal)
+            current.seal === lock.seal &&
+            JSON.stringify(current.setup) === JSON.stringify(lock.setup))
         )
           return s;
         return {

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 
 /// INF-3830 piece 2: the captain's panels on the phone (docs/ios.md, "Panels"). The computer answers its panels
 /// (`inf:plugins:personal:list`) and its layout (`inf:shell:preferences`); the phone draws the ones a rail on the
@@ -79,6 +80,13 @@ public struct PhonePanel: Decodable, Sendable, Equatable, Identifiable {
 
     /// Its page can change what the phone shows while nobody sees it: it says whether it shows, or puts a card on Home.
     public var actsOutOfSight: Bool { ownPresence || !(cardViews ?? []).isEmpty }
+
+    /// Whether its page has a use for this push: one of the reads it declares hears it (`PhonePanelRequest.readPushes`),
+    /// or it is a change to the panel's own store. A page is handed no other.
+    public func hears(_ push: PhonePanelPush) -> Bool {
+        if push.channel == PhonePanelPush.store { return push.payload["extensionId"].text == id }
+        return (sql.isEmpty ? reads : reads + ["sql"]).contains { PhonePanelRequest.readPushes[$0]?.contains(push.channel) == true }
+    }
 
     /// One of the app's own panels, whose files come from `inf:plugins:app-panel-files`.
     public var isApp: Bool { source == PhoneAppPanelList.source }
@@ -338,9 +346,30 @@ public enum PhoneAppPanelList {
 
 /// One of the computer's pushes a panel's page hears (`PhonePanelRequest.pushes`).
 public struct PhonePanelPush: Sendable, Equatable {
+    /// The channel of a change to a panel's store, which names its panel (`extensionId`).
+    static let store = "inf:plugins:db"
+
     public let channel: String
     public let payload: PhoneJSON
+    private let text = Text()
     public init(channel: String, payload: PhoneJSON) { self.channel = channel; self.payload = payload }
+
+    public static func == (one: Self, other: Self) -> Bool { one.channel == other.channel && one.payload == other.payload }
+
+    /// The push as JSON, written once however many pages are handed it. A card list takes tens of milliseconds, so never
+    /// on the main thread (`PhonePanelHandover`).
+    var written: String {
+        text.made.withLock { made in
+            if let made { return made }
+            let fields = PhoneJSON.object(["channel": .string(channel), "payload": payload])
+            // Every value came from JSON, so none fails to be written.
+            let written = String(decoding: (try? JSONEncoder().encode(fields)) ?? Data("null".utf8), as: UTF8.self)
+            made = written
+            return written
+        }
+    }
+
+    private final class Text: Sendable { let made = Mutex<String?>(nil) }
 }
 
 /// One file the phone serves a panel's frame: its bytes and the `sha256-<base64>` pin its import map carries.

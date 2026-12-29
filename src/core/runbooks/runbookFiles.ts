@@ -1,5 +1,5 @@
 import { type Dirent, lstatSync, readdirSync, readFileSync } from "node:fs";
-import { extname, join, relative, resolve, sep } from "node:path";
+import { basename, extname, join, relative, resolve, sep } from "node:path";
 import {
   RUNBOOK_RULES_FOLDER,
   type RunbookRule,
@@ -47,6 +47,17 @@ export function runbookPath(root: string, file: string): string {
       `Name a path inside the folder instead of "${file}".`,
     );
   return path;
+}
+
+/** A runbook panel's title as its folder's manifest names it, or the folder's name. */
+export function panelTitle(folder: string): string {
+  try {
+    const { title } = JSON.parse(readText(join(folder, "manifest.json"))) as { title?: unknown };
+    if (typeof title === "string" && title) return title;
+  } catch {
+    // An unreadable manifest is named by its folder; the panel says why it does not show.
+  }
+  return basename(folder);
 }
 
 export const GUIDANCE_FILES = new Set([

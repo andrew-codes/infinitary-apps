@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "paused-server-test-on-any-mac",
+      "reason": "Test-only repair: the paused server integration test holds its server in a way it can always let go, so it passes on a Mac whose Node build lacks the get-task-allow entitlement; no app behavior changes."
+    }
+  ]
+}

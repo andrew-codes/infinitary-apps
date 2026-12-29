@@ -1,5 +1,5 @@
 import type { TagCheckReach } from "@shared/tagCheck";
-import { seatWords } from "../axi/appToolWords";
+import { inSeatCommands } from "../axi/appToolWords";
 
 /**
  * The facts a Suggest tags press carries into the first mate's turn
@@ -38,7 +38,7 @@ export function tagSuggestionNote(facts: TagSuggestionFacts): string {
   // i18n-exempt: served only to the first mate, which reads English
   return [
     `${TAG_SUGGESTION_MARKER} The captain pressed Suggest tags for project ${facts.name} (key ${facts.key}, id ${facts.projectId}), which has no tags. ${check}`,
-    `1. List the project's open tasks with ${seatWords("the tasks tool")}, and its done tasks too when fewer than 20 are open. A list row gives a task's title, not its goal or dates, so propose from the titles and read a sample of tasks by key for their goals, keeping done tasks a key read shows closed in the last 30 days.`,
+    `1. List the project's open tasks with ${inSeatCommands("the tasks tool")}, and its done tasks too when fewer than 20 are open. A list row gives a task's title, not its goal or dates, so propose from the titles and read a sample of tasks by key for their goals, keeping done tasks a key read shows closed in the last 30 days.`,
     "2. Propose 8 to 14 tags. Kind tags (such as bug and feature, and others the tasks show, such as idea or cleanup), worded so a task fits at most one kind. Part tags for the areas the tasks keep naming, under the names the project itself uses; when one part has siblings the project ships, such as one platform among several, propose the siblings too.",
     "3. Each description is one to three sentences: which tasks qualify, judged from a task's title, goal and the person's words alone, then the nearest work that does not qualify.",
     "4. Give each tag two or three example task keys and how many open tasks it would fit.",

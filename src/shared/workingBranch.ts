@@ -61,6 +61,19 @@ export function taskWorkBranch(
 }
 
 /**
+ * The branch a change merges into: the one its request names, else, for a
+ * pushed branch with no request of its own, the one its task's work goes
+ * into. Undefined when no record says where its request goes.
+ */
+export async function changeGoesInto(
+  change: { base: string | null; handle: object | null },
+  workBranch: () => Promise<string>,
+): Promise<string | undefined> {
+  if (change.base || change.handle) return change.base ?? undefined;
+  return workBranch();
+}
+
+/**
  * Whether a task's change goes into a branch other than its project's
  * working branch: it then opens its own pull request and merges alone at
  * the captain's click, on a batched project too. The tool call keeps no

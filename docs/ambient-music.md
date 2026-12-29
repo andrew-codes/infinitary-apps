@@ -127,7 +127,16 @@ The Your own music row below it has Describe your own, which goes home and start
 
 ## When it goes quiet
 
-It fades to silence over 20 ms, so it is silent within 150 ms even with the audio's own delay through the window, while voice input listens, since the microphone would hear it, while a card's sound clip or a demo recording with sound plays (`useCardSound`'s `playing` and `demo`), and while a call with the first mate is on (`useCallStore`, `docs/live-voice.md`), and comes back over about a second after.
+It fades to silence over 20 ms,
+so it is silent within 150 ms even with the audio's own delay through the window,
+while voice input listens,
+since the microphone would hear it,
+while a card's sound clip or a demo recording with sound plays (`useCardSound`'s `playing` and `demo`),
+while a call with the first mate is on (`useCallStore`,
+`docs/live-voice.md`),
+and while a card has the microphone (`useCapture`,
+`docs/live-prototype-security.md`),
+and comes back over about a second after.
 It keeps playing while the window is hidden, and stops when the window closes or the app quits.
 It does not take the keyboard's media keys or show in the system's Now Playing.
 

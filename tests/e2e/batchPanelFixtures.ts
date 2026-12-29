@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import real from "../fixtures/batches/batch-checks-3211.json" with { type: "json" };
+import type { StubCheckRun } from "./githubStubTypes";
 
 /**
  * Shared by the Batches panel's journey files. Each spec keeps the launch its
@@ -18,6 +20,20 @@ export const CHANGES = {
 } as const;
 
 export const RUNNING = [{ name: "unit-tests", status: "in_progress", conclusion: null }];
+
+/** Batch #3211's real red checks: 2 failed, the first two minutes before the other, and 61 cancelled. */
+export const REAL_FAILED: readonly string[] = real.failed;
+export const REAL_CANCELLED: readonly string[] = real.cancelled;
+export const REAL_RED: StubCheckRun[] = [
+  ...REAL_FAILED.map((name, at) => ({
+    name,
+    status: "completed",
+    conclusion: "failure",
+    started_at: "2026-12-27T20:00:00Z",
+    completed_at: `2026-12-27T20:1${at * 2}:00Z`,
+  })),
+  ...REAL_CANCELLED.map((name) => ({ name, status: "completed", conclusion: "cancelled" })),
+];
 
 /** The panel on its rail. */
 export function batchesPanel(page: Page) {

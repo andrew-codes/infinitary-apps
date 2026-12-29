@@ -1,6 +1,8 @@
 {
   "activityMadeAPicture": "A créé une image",
+  "activityMadeAVideo": "A créé une vidéo",
   "activityMadePicture": "A créé une image : {path}",
+  "activityMadeVideo": "A créé une vidéo : {path}",
   "activityPanelLinesLabel": "Lignes d’activité",
   "activitySearchedWebWith": "A cherché sur le web avec {source} : « {query} »"
 }

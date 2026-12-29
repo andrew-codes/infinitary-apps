@@ -167,6 +167,14 @@ class PhoneSceneFactsTest {
             }
     }
 
+    /** The approved plan's "cards and panels wear the look" on the phone: a computer sends looks only to a phone that lists them. */
+    @Test fun theHelloSaysThePhoneReadsAnOwnThemesLook() = runTest {
+        val computer = StandInComputer()
+        session(computer).start(); runCurrent()
+        val hello = computer.sent.first { it["t"].text == "hello" }
+        assertTrue("The hello lists looks, or the computer sends the theme's colors alone", hello["changes"].list.any { it.text == "theme-looks" })
+    }
+
     /**
      * INF-14053's plan: the phone hears the computer's own crew grouping, No grouping included, only so a phone that has
      * not chosen its own starts from it; the phone's own choice is never sent to the computer.

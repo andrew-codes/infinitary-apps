@@ -24,6 +24,7 @@ import {
   claudeSeatBox,
   clientRecords,
   enqueued,
+  seatAsCommands,
   seatBoxesFlushed,
 } from "../../../tests/helpers/claudeSeatHarness";
 import { firstmateTools } from "../../../tests/helpers/firstmateTools";
@@ -31,11 +32,12 @@ import {
   type SeatTestSpec,
   seatSpec as seatSessionSpecOf,
 } from "../../../tests/helpers/seatSession";
+import { seatCommandsNote } from "../axi/seatCommands";
 import { FIRSTMATE_MAX_OUTPUT_TOKENS } from "../orchestrator/seat";
 import { buildFirstmateSystemPrompt } from "../pi/piResources";
 import { outputCapErrorMessage } from "../session/bounds";
 import type { ModelSession, SessionEvent } from "../session/session";
-import { type BoundTool, FIRSTMATE_TOOLS } from "../session/tools";
+import type { BoundTool } from "../session/tools";
 import { resolveClaudeExecutable } from "./claudeCli";
 import type { ClaudeRateLimit } from "./claudeEvents";
 import { MessageQueue, userMessage } from "./claudeQueryCore";
@@ -48,7 +50,8 @@ import { hasActiveSession, resetStoreLeasesForTest } from "./claudeStoreLease";
  * co-released client, boxed by the e2e stub and pointed at a local stub of
  * the Anthropic API that speaks the mock provider's dialect. No credential is read, no sign-in starts, nothing is
  * billed, and nothing reaches the network. The seat runs with the real
- * Firstmate prompt and the Firstmate's 27 real tools, read off a live agent.
+ * Firstmate prompt and the Firstmate's real tools, read off a live agent and
+ * served as its commands.
  *
  * What it settles that no scripted test can: the steer priority (measured
  * here, then pinned), that the seat settles once per prompt on the client's
@@ -115,7 +118,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   // A seat turn is identified by its prompt even when it needs no tools;
   // the client's own housekeeping does not carry the app's prompt.
-  const prompt = buildFirstmateSystemPrompt("claude");
+  const prompt = buildFirstmateSystemPrompt();
   api = await startStubApi((body) =>
     (body.system ?? []).some((block) => block.text?.includes(prompt)),
   );
@@ -156,7 +159,7 @@ const crewStatus = (): BoundTool => {
 };
 
 describe("the Claude seat on the real client", () => {
-  it("answers a captain turn through a typed tool, on the real prompt and the complete tool set", async () => {
+  it("answers a captain turn through a command, on the real prompt with the complete command list", async () => {
     const b = claudeSeatBox(api);
     api.answer((request, res) =>
       answersTool(request)
@@ -169,12 +172,12 @@ describe("the Claude seat on the real client", () => {
     await session.prompt("how is the crew?");
 
     const served = api.requests[first];
-    expect(served?.body.tools?.map((tool) => tool.name).sort()).toEqual(
-      tools.map((tool) => `mcp__infinitary__${tool.name}`).sort(),
-    );
-    expect(tools).toHaveLength(FIRSTMATE_TOOLS.length);
+    expect(served?.body.tools?.map((tool) => tool.name)).toEqual([
+      "mcp__infinitary__app_command",
+      "mcp__infinitary__read_more",
+    ]);
     const system = (served?.body.system ?? []).map((block) => block.text ?? "").join("\n");
-    expect(system).toContain(buildFirstmateSystemPrompt("claude"));
+    expect(system).toContain(buildFirstmateSystemPrompt("claude", seatCommandsNote(tools)));
     expect(system).toContain("Answer in one line.");
     // The seat's operational effort, until a captain turn raises it.
     expect(served?.body.output_config?.effort).toBe("low");
@@ -194,12 +197,12 @@ describe("the Claude seat on the real client", () => {
       { type: "request_started" },
       // The tool call's input streaming in, without its words (`claudeEvents.ts`).
       { type: "thinking_delta", taskId: "firstmate", text: "" },
-      { type: "tool_start", taskId: "firstmate", callId: "toolu_1", toolName: "crew_status" },
+      { type: "tool_start", taskId: "firstmate", callId: "toolu_1", toolName: "app_command" },
       {
         type: "tool_end",
         taskId: "firstmate",
         callId: "toolu_1",
-        toolName: "crew_status",
+        toolName: "app_command",
         isError: false,
       },
       { type: "request_started" },
@@ -350,7 +353,12 @@ describe("the Claude seat on the real client", () => {
       history: JSON.stringify(request?.body.messages ?? []).includes("cobalt"),
     });
     expect(second.sessionId).not.toBe(stale);
-    expect(renewal).toEqual({ from: stale, changed: ["prompt"], parts: { tools: true } });
+    // The prompt lists each command with its tool's own description.
+    expect(renewal).toEqual({
+      from: stale,
+      changed: ["prompt"],
+      parts: { tools: true, words: true },
+    });
     expect(request?.raw).toContain(reworded);
     expect(JSON.stringify(request?.body.messages ?? [])).not.toContain("cobalt");
     second.dispose();
@@ -455,13 +463,15 @@ describe("the steer priority, measured on the real client", () => {
       prompt: input,
       options: claudeSessionOptions({
         spec: seatSessionSpecOf({
-          ...seatSpec(b, {
-            tools: tools.map((tool) =>
-              tool.name === "crew_status"
-                ? { ...tool, run: (params) => gate.tool.run(params) }
-                : tool,
-            ),
-          }),
+          ...seatAsCommands(
+            seatSpec(b, {
+              tools: tools.map((tool) =>
+                tool.name === "crew_status"
+                  ? { ...tool, run: (params) => gate.tool.run(params) }
+                  : tool,
+              ),
+            }),
+          ),
           instructions: undefined,
         }),
         env: b.env,

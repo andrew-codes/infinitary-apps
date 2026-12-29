@@ -95,7 +95,6 @@ export const WAKES = {
     task: { ...BUILDER, key: "FI3-8" },
     move: "start",
     at: 0,
-    automaticReadsHours: true,
   },
   "captain queue": {
     kind: "captain-start",
@@ -108,7 +107,6 @@ export const WAKES = {
     kind: "ready-start",
     task: { ...BUILDER, key: "FI3-8" },
     at: 0,
-    automaticReadsHours: true,
   },
   "ci cap": { kind: "ci-cap", task: BUILDER, rounds: 3, cap: 3, head: "0123456789ab" },
   // INF-6987's approved plan, piece P: the one ask to confirm the directions

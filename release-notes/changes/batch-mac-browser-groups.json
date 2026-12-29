@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "batch-mac-browser-groups",
+      "reason": "CI only: split Mac desktop journeys and browser tests into more groups so batches spend less time waiting on their last jobs."
+    }
+  ]
+}

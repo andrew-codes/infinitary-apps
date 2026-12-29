@@ -1,4 +1,5 @@
 import { mkdir } from "node:fs/promises";
+import type { DecisionModelCatalogRow } from "@shared/decisions";
 import { OPENCODE_GO_PROVIDER_ID } from "@shared/providers";
 import type { AppPaths } from "../paths";
 import type { AccountVault } from "../pi/accountVault";
@@ -71,6 +72,7 @@ export function startHomeDecisions(options: {
     homeDir: paths.firstmateHomeDir,
     ...options.adapted,
     selectAccount,
+    managed: (provider) => vault.list(provider).length > 0,
     flagshipAccountId: () => settings.getFirstmateAccount(),
     runtimeFor: (accountId) => vault.runtimeFor(accountId),
     baseRuntime,
@@ -96,11 +98,22 @@ export function startHomeDecisions(options: {
     jev: standIns.jevUrl,
     gemini: standIns.geminiUrl,
   };
+  const createNative = (row: DecisionModelCatalogRow, key: string) => {
+    const endpoint = nativeEndpoints[row.id];
+    const options = { row, key: () => key, ...(endpoint ? { endpoint } : {}) };
+    return row.id === "gemini" ? new GeminiDecisionModel(options) : new JevDecisionModel(options);
+  };
   const keys = decisionKeys({
     secrets: options.secrets,
     files: new DecisionKeyStore(paths.userData),
     settings,
     endpoint: (row) => nativeEndpoints[row.id] ?? row.endpoint,
+    gives: {
+      create: createNative,
+      on: (id) => decisions.approved(id),
+      turnedOn: (id) => decisions.turnedOn(id),
+      replaced: (id) => decisions.keyReplaced(id),
+    },
   });
   // Dev/e2e stand-ins for each provider's decision address; a packaged app sets none.
   const decisionsBaseUrls: Record<string, string | undefined> = {
@@ -152,11 +165,7 @@ export function startHomeDecisions(options: {
         });
       },
     },
-    createNative: (row, key) => {
-      const endpoint = nativeEndpoints[row.id];
-      const options = { row, key: () => key, ...(endpoint ? { endpoint } : {}) };
-      return row.id === "gemini" ? new GeminiDecisionModel(options) : new JevDecisionModel(options);
-    },
+    createNative,
     recordUsage: options.recordUsage,
     onNote: options.onNote,
   });

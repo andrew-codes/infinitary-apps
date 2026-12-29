@@ -19,6 +19,7 @@ import { hostEnv } from "../hostEnv";
 import type { BackgroundContext, Service } from "./background";
 import { reloadAgentCommand } from "./serviceLifecycle";
 import { startOutsideTask } from "./windowsCopy";
+import { heldTaskFile, heldTaskScript } from "./windowsHeldTask";
 
 /**
  * A copy that does not start (docs/helper.md, "A copy that does not start").
@@ -280,6 +281,13 @@ export const WATCHER_CLAIMED = "# claimed";
 export type WatcherStart = { pid: number; command: readonly string[] };
 
 /**
+ * A start Windows holds back (./windowsHeldTask.ts), for a Windows PC's
+ * watcher alone: the keeper's `note`, and the keeper itself (`keep`), which
+ * the watcher goes on as once it put the earlier copy back.
+ */
+type HeldStart = { note: string; keep: string };
+
+/**
  * The watcher, in the system's own shell so it needs nothing of the copy it
  * watches: it waits while the trial is open, up to its seconds; a trial
  * still open then is taken (one rename), each thing set aside is put back at
@@ -297,6 +305,7 @@ export function watcherScript(
     packageInstaller?: number;
     lostWatcher?: true;
     startAfter?: WatcherStart;
+    heldStart?: HeldStart;
   },
   restore: TrialRestore,
 ): string {
@@ -390,7 +399,10 @@ export function watcherScript(
  * one rename, asks the copy's run to stop and ends a program still running
  * from the copy's folder, puts each thing set aside back, takes away what
  * the new copy set up, keeps the trial as what went back and runs Task
- * Scheduler's commands last. A failure part way leaves the trial ended with
+ * Scheduler's commands last. A copy Windows never started, by the keeper's
+ * note, goes back and is not kept as gone back, so the home may send it
+ * again; the note is read before the pause, which ends the keeper and takes
+ * it away. A failure part way leaves the trial ended with
  * nothing kept as gone back, as the shell's watcher does.
  */
 export function windowsWatcherScript(
@@ -414,6 +426,11 @@ export function windowsWatcherScript(
     `while ((Test-Path -LiteralPath ${q(at.claim)}) -and $i -lt ${Math.max(0, Math.floor(at.seconds))}) { Start-Sleep -Seconds 1; $i++ }`,
     `try { [System.IO.File]::Move(${q(at.claim)}, ${q(going)}) } catch { exit 0 }`,
     WATCHER_CLAIMED,
+    ...(at.heldStart
+      ? [
+          `$held = $false; try { $held = [System.IO.File]::ReadAllText(${q(at.heldStart.note)}).Contains('"held"') } catch {}`,
+        ]
+      : ["$held = $false"]),
     "$done = $false",
     "$paused = $false",
     "try {",
@@ -464,17 +481,17 @@ export function windowsWatcherScript(
   lines.push(
     `  Remove-Item -LiteralPath ${q(at.previous)} -Recurse -Force -ErrorAction SilentlyContinue`,
     `  Remove-Item -LiteralPath ${q(at.trial)} -Force -ErrorAction SilentlyContinue`,
-    `  [System.IO.File]::Move(${q(going)}, ${q(at.back)})`,
+    `  if ($held) { Remove-Item -LiteralPath ${q(going)} -Force } else { [System.IO.File]::Move(${q(going)}, ${q(at.back)}) }`,
     "  $done = $true",
     // A throw under 'Stop' ends the script once this block ran, so the task is turned back on here.
     "} finally {",
     `  if (-not $done) { Remove-Item -LiteralPath ${q(at.trial)}, ${q(going)} -Force -ErrorAction SilentlyContinue }`,
     `  if (-not $done -and $paused) { ${restore.commands.map((command) => `try { ${run(command)} } catch {}`).join("; ")} }`,
     "}",
+    `if ($done) { ${restore.commands.map((command) => `try { ${run(command)} } catch {}`).join("; ")} }`,
+    ...(at.heldStart ? [at.heldStart.keep] : []),
     "if (-not $done) { exit 1 }",
   );
-  // i18n-exempt: a PowerShell script Windows runs, never shown to a person
-  for (const command of restore.commands) lines.push(`try { ${run(command)} } catch {}`);
   return lines.join("\n");
 }
 
@@ -508,6 +525,7 @@ export type TrialWatch = {
   windows?: {
     powerShell: string | null;
     pause: (label: string) => string[];
+    heldStart: HeldStart;
   };
 };
 
@@ -539,6 +557,10 @@ export function trialWatchOf(context: BackgroundContext, service: Service): Tria
       windows: {
         powerShell: context.copies.powerShell,
         pause: (label) => [program, "/Change", "/TN", label, "/DISABLE"],
+        heldStart: {
+          note: heldTaskFile(context.dataDir),
+          keep: heldTaskScript({ label: service.label, dataDir: context.dataDir }),
+        },
       },
     };
   }
@@ -629,6 +651,7 @@ export async function watchTrial(
     seconds,
     ...(trial.packageInstaller ? { packageInstaller: trial.packageInstaller } : {}),
     ...(options.startAfter ? { startAfter: options.startAfter } : {}),
+    ...(watch.windows ? { heldStart: watch.windows.heldStart } : {}),
   };
   const powerShell = watch.windows?.powerShell;
   if (powerShell) {

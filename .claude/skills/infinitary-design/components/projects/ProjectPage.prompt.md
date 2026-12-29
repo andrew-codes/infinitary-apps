@@ -43,8 +43,8 @@ The strip of tabs is one Tab stop, the chosen tab: ← and → move between tabs
 Find a setting lists each project of several as “{project}, whole project”, found by the project's name, its name row or its tags, and opens that tab with focus on it.
 
 Under a repository's tab, and on the page of a project of one, sit the repository's settings, each group under its uppercase micro label:
-- **Changes**: Where changes go with its notes, Target project, the held batch panel (it says who has the hold, tinted only while the next step is not the crew's, with Try again and Send back folded under Answer it yourself while a repair or a rule has it), When a batch starts on a batched project, Require pull request checks, Ask before merging, Decision cards (Ask me, Recommend defaults or Decide automatically; not on a personal workspace), and Rigor.
-- **Tasks**: Runs on (`components/devices/RunsOn.prompt.md`) and Cost limit (`CostLimit.prompt.md`); the label shows only when one of them does.
+- **Changes**: Where changes go with its notes, Target project, the held batch panel (it says who has the hold, tinted only while the next step is not the crew's, with Try again and Send back folded under Answer it yourself while a repair or a rule has it), When a batch starts on a batched project, Require pull request checks, Ask before merging, Show a note when work merges on its own (its info mark says what on and off each do; not on a personal workspace), Decision cards (Ask me, Recommend defaults or Decide automatically; not on a personal workspace), and Rigor.
+- **Tasks**: Runs on (`components/devices/RunsOn.prompt.md`), Runs in (`components/devices/RunsIn.prompt.md`; not on a personal workspace) and Cost limit (`CostLimit.prompt.md`); the label shows only when one of them does.
 - **Details**: Scope, Folder, Where it lives and Save details, plus the repository's own Name in a project of several.
   Then the Move row (`MoveRepository.prompt.md`) and the Remove row, whose titles name their repository (`RemoveProject.prompt.md`).
   Every setting shows under the same conditions, with the same words and the same saving, as it did in the open row.

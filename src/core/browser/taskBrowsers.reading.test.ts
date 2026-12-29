@@ -338,7 +338,7 @@ describe("a task's own browser", () => {
       }),
     ).toBe(false);
     expect((await browser.inspect({})).text).toContain(
-      "- skyfare.example: it asked for a passkey, which this browser does not have, so it told the site at once that none is available. Look on the page for another way, such as a password or a code; a sign-in is still the captain's to make (emit_card browser_handoff).",
+      "- skyfare.example: it asked for a passkey, which this browser does not have, so it told the site at once that none is available. Look on the page for another way, such as a password or a code; a sign-in is still the captain's to make (infinitary-card-axi emit browser_handoff).",
     );
   });
 

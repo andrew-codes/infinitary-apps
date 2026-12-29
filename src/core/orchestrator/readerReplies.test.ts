@@ -306,13 +306,17 @@ async function everyReadMarked({ rule, kinds, own }: Home & { rule: string }) {
         else expectMarked(text, unmarked, each, said(each));
         checked("open-work card read");
       }
-      if (typeof openCard.unanswered === "string") {
+      const all = await openWork(f, {});
+      const unanswered = (all.cards as { card_id: string; unanswered?: string }[]).find(
+        (row) => row.card_id === card.id,
+      )?.unanswered;
+      if (typeof unanswered === "string") {
         const unmarked = unmarkedReply(savedLine(newest));
-        if (ordinary) expect(openCard.unanswered).toBe(unmarked);
-        else expectMarked(openCard.unanswered, unmarked, newest, said(newest));
+        if (ordinary) expect(unanswered).toBe(unmarked);
+        else expectMarked(unanswered, unmarked, newest, said(newest));
         checked(`open-work unanswered line: ${kind}`);
       }
-      const overview = (await openWork(f, {})).asks as { ask_id: string; words?: string }[];
+      const overview = all.asks as { ask_id: string; words?: string }[];
       // The context after a fold says each open message as a line (INF-16820).
       const host = openWorkHost(f.tasks, f.supervisor);
       for (const each of sent) {

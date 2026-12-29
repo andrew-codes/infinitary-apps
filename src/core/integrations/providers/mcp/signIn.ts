@@ -20,6 +20,7 @@ import {
   checkSignInAddress,
   guardedSignInFetch,
   McpAddressError,
+  type McpFetch,
   type McpResolver,
 } from "./guardedFetch";
 import { tokenHostToName } from "./ownApp";
@@ -134,23 +135,7 @@ export async function signInToServer(options: {
         ...(init.signal ? [init.signal] : []),
       ]),
     });
-  let info: Awaited<ReturnType<typeof discoverOAuthServerInfo>>;
-  try {
-    info = await discoverOAuthServerInfo(server, {
-      fetchFn,
-      ...(options.challenge.resourceMetadataUrl
-        ? { resourceMetadataUrl: options.challenge.resourceMetadataUrl }
-        : {}),
-    });
-  } catch (error) {
-    if (signal.aborted) throw new McpSignInError("The sign-in was cancelled.");
-    throw signInError(error, name);
-  }
-  const metadata = info.authorizationServerMetadata;
-  if (!metadata)
-    throw new McpSignInError(
-      `${name} asks for a sign-in, but its documents do not say where to sign in.`,
-    );
+  const { info, metadata } = await documentsOf(options, fetchFn);
   if (!app && !metadata.registration_endpoint)
     throw new McpSignInError(m.integrationsMcpNoRegistration({ name }));
   const resource = resourceOf(server, info.resourceMetadata?.resource, name);
@@ -278,6 +263,64 @@ export async function signInToServer(options: {
     ended.abort();
     loopback.close();
   }
+}
+
+type DocumentsOf = Pick<
+  Parameters<typeof signInToServer>[0],
+  "name" | "server" | "network" | "challenge" | "signal" | "resolve" | "restrictLoopback"
+>;
+
+/** The server's own documents, which say where its sign-in lives; throws words when they do not. */
+async function documentsOf(
+  { name, server, challenge, signal }: DocumentsOf,
+  fetchFn: McpFetch,
+): Promise<{
+  info: Awaited<ReturnType<typeof discoverOAuthServerInfo>>;
+  metadata: AuthorizationServerMetadata;
+}> {
+  let info: Awaited<ReturnType<typeof discoverOAuthServerInfo>>;
+  try {
+    info = await discoverOAuthServerInfo(server, {
+      fetchFn,
+      ...(challenge.resourceMetadataUrl
+        ? { resourceMetadataUrl: challenge.resourceMetadataUrl }
+        : {}),
+    });
+  } catch (error) {
+    if (signal.aborted) throw new McpSignInError("The sign-in was cancelled.");
+    throw signInError(error, name);
+  }
+  const metadata = info.authorizationServerMetadata;
+  if (!metadata)
+    throw new McpSignInError(
+      `${name} asks for a sign-in, but its documents do not say where to sign in.`,
+    );
+  return { info, metadata };
+}
+
+/** Where a sign-in with the person's own app sends its secret, and how. */
+export type McpAppDestination = {
+  issuer: string;
+  token: string;
+  resource?: string;
+  clientAuth: Exclude<McpSavedSignIn["clientAuth"], "none">;
+};
+
+/** Read that from the server's documents, checked as a sign-in checks them, with nothing opened. */
+export async function appDestinationOf(options: DocumentsOf): Promise<McpAppDestination> {
+  const restrict = options.restrictLoopback === true;
+  const guarded = guardedSignInFetch(options.network, options.resolve, restrict);
+  const { info, metadata } = await documentsOf(options, (url, init = {}) =>
+    guarded(url, { ...init, signal: options.signal }),
+  );
+  const resource = resourceOf(options.server, info.resourceMetadata?.resource, options.name);
+  await checkEndpoints(metadata, options.network, options.resolve, restrict);
+  return {
+    issuer: metadata.issuer,
+    token: metadata.token_endpoint,
+    ...(resource ? { resource: resource.href } : {}),
+    clientAuth: offeredAuth(metadata),
+  };
 }
 
 /**

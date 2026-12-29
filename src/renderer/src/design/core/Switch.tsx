@@ -70,7 +70,7 @@ export function Switch({
           height: 20,
           borderRadius: "var(--radius-pill)",
           background: checked ? "var(--accent)" : "var(--bg-3)",
-          border: `1px solid ${checked ? "transparent" : "var(--line-1)"}`,
+          border: `1px solid ${checked ? "transparent" : "var(--field-line, var(--line-1))"}`,
           position: "relative",
           transition: "background var(--dur-med) var(--ease-out)",
           flexShrink: 0,

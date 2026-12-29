@@ -129,6 +129,7 @@ describe("why a window command cannot run now", () => {
       "cards.find-next",
       "cards.find-previous",
       "cards.find-or-task",
+      "cards.show-section",
       "cards.cursor",
       "cards.select-words",
       "focus.card-reply",
@@ -715,6 +716,24 @@ describe("why a window command cannot run now", () => {
     expect(commandRefusal("cards.thread-new", { ...threaded, cards: [] }, CLEAR)).toBe(
       "No card is shown",
     );
+  });
+
+  // INF-17658's plan: Allow, Not now and Stop work from the keyboard, and Stop wherever the window is.
+  it("allows and refuses a camera or microphone only while the shown card asks, and stops one from Settings too", () => {
+    const asks = { ...CLEAR, captureAllow: true, captureNotNow: true };
+    for (const id of ["cards.capture-allow", "cards.capture-not-now"] as const) {
+      expect(commandRefusal(id, HOME, asks), id).toBeNull();
+      expect(commandRefusal(id, HOME, CLEAR), id).toBe("No card asks for the camera or microphone");
+      expect(commandRefusal(id, { ...HOME, view: "settings" }, asks), id).not.toBeNull();
+    }
+    expect(commandRefusal("cards.capture-stop", HOME, CLEAR)).toBe(
+      "No card has the camera or microphone on",
+    );
+    for (const view of ["home", "settings"] as const)
+      expect(
+        commandRefusal("cards.capture-stop", { ...HOME, view }, { ...CLEAR, captureOn: true }),
+        view,
+      ).toBeNull();
   });
 
   it("keeps the cards' commands to the home screen, where the cards are", () => {

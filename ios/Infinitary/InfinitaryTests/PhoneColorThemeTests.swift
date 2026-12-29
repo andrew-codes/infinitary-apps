@@ -95,6 +95,25 @@ import XCTest
         assertClose(rgb(UIColor(PhoneTheme.accent), redrawn), (127, 214, 255), "The new accent")
     }
 
+    /// The approved plan's look on the phone: a card's page takes the look over the colors, the app's own colors do not,
+    /// and a theme saved again with only another look is a new trait value, so open cards draw again.
+    func testAnOwnThemesLookReachesCardsAndNotTheAppsOwnColors() {
+        let plain = Self.oldTerminal
+        PhoneOwnPalettes.keep([plain])
+        defer { PhoneOwnPalettes.keep([]) }
+        let look = PhoneLook.own("own-old-terminal"), first = look.traitValue
+        PhoneOwnPalettes.keep([PhoneOwnTheme(id: plain.id, name: plain.name, base: plain.base, tokens: plain.tokens,
+                                             look: ["--corners": "0", "--fg-2": "#3ddc5a"])])
+        let again = look.traitValue
+        XCTAssertNotEqual(again, first, "Another look is a new trait value")
+        let page = PhoneDrawnTheme.shown(again, dark: true)?.frameValue
+        XCTAssertEqual(page?["--corners"].text, "0", "Square corners reach a card's page")
+        XCTAssertEqual(page?["--fg-2"].text, "#3ddc5a", "The look's quiet text is drawn over the theme's own")
+        XCTAssertEqual(page?["--accent"].text, "#8dff9c", "The theme's colors still reach the page")
+        let shown = UITraitCollection { $0.userInterfaceStyle = .dark; $0[PhoneColorThemeTrait.self] = again }
+        assertClose(rgb(UIColor(PhoneTheme.secondary), shown), (32, 154, 57), "The app's own quiet text")
+    }
+
     /// The review of the own themes on the phone: a token the computer did not send, as an older computer leaves out
     /// one a later phone reads, takes the base's color, and the theme still draws its own colors everywhere else.
     func testAnOwnThemeMissingATokenStillDrawsOnItsBase() {

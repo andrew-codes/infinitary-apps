@@ -91,3 +91,28 @@ export function firstAccountOn(host: string, held: readonly HeldAccount[]): stri
 export function accountWaitTarget(host: string, user?: string | null): string {
   return user ? `${host}#${user}` : host;
 }
+
+/**
+ * Whether someone else opened a pull request (docs/delivery-rigor.md, "Someone else's
+ * pull request"): its author's permanent id is none of the app's sign-ins on
+ * its host. It is decided by the host's number for each account, never by
+ * comparing handles, which can be renamed and reused. A sign-in that names
+ * no number could be the author's, so while one does, or while the host
+ * holds no sign-in or the author is unknown, it is not someone else's.
+ * Numbers match in any case: Bitbucket Data Center's are user names, which
+ * it matches in any case too.
+ */
+export function pullIsTheirs(
+  author: { id: string } | undefined,
+  host: string,
+  held: readonly HeldAccount[],
+): boolean {
+  const onHost = held.filter((account) => account.host === host);
+  const id = author?.id.toLowerCase();
+  return (
+    id !== undefined &&
+    id !== "" &&
+    onHost.length > 0 &&
+    onHost.every((account) => Boolean(account.user) && account.user?.toLowerCase() !== id)
+  );
+}

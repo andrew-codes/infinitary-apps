@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "joined-mac-update-installs",
+      "kind": "fix",
+      "area": "updates",
+      "title": "A Mac that runs your first mate's work now updates to the new version",
+      "body": "On a Mac you added to run work for your first mate on another computer, an update could close Infinitary and bring the old version back, because the work running there kept macOS from replacing the app. Infinitary now saves that work and stops it before it closes, and starts it again when the new version opens, even while your first mate's computer is out of reach. If the update does not go through, the work starts again by itself.",
+      "noPicture": "Nothing on screen changes: the same update now finishes and opens the new version.",
+      "noDocsSite": "The pages already say that an update saves running work and opens the new version, which is now true on these Macs too.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

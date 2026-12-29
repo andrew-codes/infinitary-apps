@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HERE } from "@shared/deviceNames";
+import { HERE, PLACE_SAID } from "@shared/deviceNames";
 import { RUNS_ON_THIS_MAC } from "@shared/repos";
 import { describe, expect, it, vi } from "vitest";
 import { computerMoveHome, MINI, REAL_GIT_WAIT } from "../../../tests/helpers/computerMoveHome";
@@ -46,7 +46,8 @@ describe("a move whose rehearsal refuses at the safe pause (real git)", { timeou
     ).toBe(true);
     const words =
       "The computer it moves to has 0.2 GB free where the task's working copy goes, and the task's work needs about 1.0 GB. The task moves there once that much is free.";
-    rehearsal.current = { refused: { kind: "space", text: words } };
+    const said = { m: "crewmateMoveRefusedSpace", a: { free: "0.2 GB", need: "1.0 GB" } };
+    rehearsal.current = { refused: { kind: "space", text: words, said } };
     // A heavy run that waited in this Mac's line left it for the move, as the line reports it.
     const left = randomUUID();
     h.tasks.keepLoadRuns([
@@ -88,6 +89,15 @@ describe("a move whose rehearsal refuses at the safe pause (real git)", { timeou
     expect(h.tasks.timeline(h.taskId).map((event) => event.text)).toContain(
       `Its move to Kun's Mac mini did not start: ${words} It stays on ${HERE.this}.`,
     );
+    // INF-17558: Activity words the reason in the window's language, inside the line.
+    expect(h.tasks.timeline(h.taskId).map((event) => event.data?.said)).toContainEqual({
+      m: "crewmateMoveNotStarted",
+      a: {
+        to: { m: "recordMoveNamedComputer", a: { computer: "Kun's Mac mini" } },
+        reason: said,
+        from: PLACE_SAID.this,
+      },
+    });
     const told = h.opWakes.filter(({ wake }) => wake.facts.kind === "computer-move-unfinished");
     expect(told).toEqual([
       expect.objectContaining({
@@ -150,6 +160,13 @@ describe("a move whose rehearsal refuses at the safe pause (real git)", { timeou
           phase: "waiting",
           problem:
             "Kun's Mac mini did not answer whether it can take the task (Kun's Mac mini did not answer within 30 seconds). The move waits and asks again.",
+          problemSaid: {
+            m: "crewmateMoveNoAnswerWaiting",
+            a: {
+              computer: "Kun's Mac mini",
+              error: "Kun's Mac mini did not answer within 30 seconds",
+            },
+          },
         }),
       REAL_GIT_WAIT,
     );
@@ -183,6 +200,13 @@ describe("a move whose rehearsal refuses at the safe pause (real git)", { timeou
           phase: "waiting",
           problem:
             "Kun's Mac mini did not answer whether it can take the task (Kun's Mac mini did not answer within 30 seconds). The move waits and asks again.",
+          problemSaid: {
+            m: "crewmateMoveNoAnswerWaiting",
+            a: {
+              computer: "Kun's Mac mini",
+              error: "Kun's Mac mini did not answer within 30 seconds",
+            },
+          },
         }),
       REAL_GIT_WAIT,
     );

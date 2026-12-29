@@ -254,6 +254,7 @@ describe("trying a visit again", () => {
         expect(first, `read ${failures} failed`).toEqual({
           due: [],
           unread: ["EIO: i/o error, read"],
+          named: [],
         });
 
         reads.mockClear();

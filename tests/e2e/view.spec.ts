@@ -55,6 +55,7 @@ import { SPAWN_PROMPT_MARKER, startMockProvider } from "./mockProvider";
 import { encodePng } from "./pictureFixtures";
 import { dropFiles, promptInput } from "./prompt";
 import { providerMessages } from "./providerRequest";
+import { joinByLink } from "./replacedPage";
 import {
   MOCK_BROWSER_BUTTON,
   MOCK_BROWSER_CARD_REPORT,
@@ -576,10 +577,7 @@ test("a file given on the Mac that controls goes with the message up to 25 MB, a
     const invite = await pro.page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
     air = await launchApp({ env: { INFINITARY_DEVICE_NAME: "MacBook Air" } });
     const { page, app } = air;
-    // Joining starts the window over as the other Mac's, so the call is not awaited in it.
-    await page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(page, invite.link);
     await expect(topLine(page)).toHaveAttribute("data-remote-control", "in-reach");
     const input = promptInput(page);
     const shell = page.locator("[data-voice-input-shell]");
@@ -810,10 +808,7 @@ test("a Mac that controls another takes over a task's browser there and types in
     const invite = await pro.page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
     air = await launchApp({ env: { INFINITARY_DEVICE_NAME: "MacBook Air" } });
     const { page } = air;
-    // Joining starts the window over as the other Mac's, so the call is not awaited in it.
-    await page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(page, invite.link);
     await expect(topLine(page)).toHaveAttribute("data-remote-control", "in-reach");
     const view = browserView(page, task.id);
 

@@ -152,7 +152,7 @@ Trước khi bạn gộp một thay đổi đối với thư mục, thẻ gộp 
 ## Những gì vẫn ở trong Cài đặt {#what-stays-in-settings}
 
 Một tệp không bao giờ có thể bật một tự động hóa, duyệt công việc, hay mở rộng những gì bất kỳ ai được phép làm.
-Nhãn, **Nơi chuyển các thay đổi**, **Hỏi trước khi gộp**, **Thẻ quyết định**, giới hạn chi phí, các bí mật, và máy tính mà một dự án chạy trên đó vẫn nằm trong Cài đặt.
+Nhãn, **Nơi chuyển các thay đổi**, **Hỏi trước khi gộp**, **Hiện ghi chú khi công việc tự động gộp**, **Thẻ quyết định**, giới hạn chi phí, các bí mật, máy tính mà một dự án chạy trên đó, và **Chạy trong** vẫn nằm trong Cài đặt.
 Một tệp nêu một trong những thứ này sẽ không được dùng, và trang của dự án nêu tên cài đặt mà nó đã cố đặt.
 
 ## Khi một tệp có vấn đề {#when-a-file-has-a-problem}

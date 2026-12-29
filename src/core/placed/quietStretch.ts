@@ -29,19 +29,25 @@ export type QuietStretch = {
   worked: boolean;
 };
 
-/** Each process's processor time in one table of a group, by process number and birth; undefined when one's could not be read. */
-export function groupCpu(rows: readonly ProcessReading[]): Map<string, number> | undefined {
-  if (!rows.length || rows.some((row) => row.cpuMs === undefined)) return undefined;
-  return new Map(rows.map((row) => [`${row.pid}:${row.started}`, row.cpuMs ?? 0]));
+/**
+ * Each process's processor or graphics time in one table of a group, by process
+ * number and birth; undefined when one's could not be read.
+ */
+export function groupTimes(
+  rows: readonly ProcessReading[],
+  key: "cpuMs" | "graphicsMs",
+): Map<string, number> | undefined {
+  if (!rows.length || rows.some((row) => row[key] === undefined)) return undefined;
+  return new Map(rows.map((row) => [`${row.pid}:${row.started}`, row[key] ?? 0]));
 }
 
-/** The processor time a group spent between two tables; a process new since the last counts all it ever spent. */
+/** The time a group spent between two tables; a process new since the last counts all it ever spent. */
 export function spentSince(
-  cpu: ReadonlyMap<string, number>,
+  times: ReadonlyMap<string, number>,
   last: ReadonlyMap<string, number>,
 ): number {
   let spent = 0;
-  for (const [key, ms] of cpu) spent += Math.max(0, ms - (last.get(key) ?? 0));
+  for (const [key, ms] of times) spent += Math.max(0, ms - (last.get(key) ?? 0));
   return spent;
 }
 
@@ -64,7 +70,7 @@ export function nextQuietStretch(
   rows: readonly ProcessReading[],
   at: number,
 ): QuietStretch | undefined {
-  const cpu = groupCpu(rows);
+  const cpu = groupTimes(rows, "cpuMs");
   if (!cpu) return undefined;
   if (!last) {
     let total = 0;

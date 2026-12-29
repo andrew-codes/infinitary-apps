@@ -123,7 +123,7 @@ export function wakeRef(payload: string): string {
   if (payload.startsWith("[fm-op] {")) {
     try {
       const receipt = JSON.parse(payload.slice("[fm-op] ".length));
-      if (receipt.event === "answer_task_closed" && typeof receipt.task?.id === "string" && typeof receipt.choice?.id === "string")
+      if ((receipt.event === "answer_task_closed" || receipt.event === "answer_task_chosen") && typeof receipt.task?.id === "string" && typeof receipt.choice?.id === "string")
         return `answer-closed:${receipt.task.id}:${receipt.choice.id}`;
     } catch {}
   }
@@ -187,6 +187,7 @@ export function factsWakeRef(
 ): string | null {
   switch (facts.kind) {
     case "answer-closed":
+    case "answer-chosen":
       return `answer-closed:${name(facts.handoff.task.id)}:${facts.handoff.choice.id}`;
     case "report":
       return `reported:${name(facts.task.id)}`;

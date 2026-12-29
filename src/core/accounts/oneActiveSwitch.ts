@@ -15,6 +15,7 @@ export type ActivateOneActiveDeps = {
   port: Pick<ComputerPort, "at">;
   settings: {
     getFirstmateModel(): { provider: string; id: string } | null;
+    getFirstmateAccount(): string | null;
     setFirstmateAccount(accountId: string | null): void;
   };
   firstmate: Pick<FirstmateAgent, "applyAccountSetting">;
@@ -69,8 +70,9 @@ export async function activateOneActiveAndMoveTasks(deps: ActivateOneActiveDeps)
   await computer.signIns.set({ kind: "pin", providerId, accountId });
 
   if (computer.place === undefined && deps.settings.getFirstmateModel()?.provider === providerId) {
+    const from = deps.settings.getFirstmateAccount();
     deps.settings.setFirstmateAccount(accountId);
-    void deps.firstmate.applyAccountSetting();
+    void deps.firstmate.applyAccountSetting(from);
   }
 
   for (const record of deps.tasks.listActive()) {

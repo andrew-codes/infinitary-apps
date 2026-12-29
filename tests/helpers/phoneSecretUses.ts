@@ -2,6 +2,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Core } from "@core/index";
 import { seedTask } from "@core/tasks/seedTask";
+import { SECRET_GIVE_WORDS } from "@shared/secretGive";
+import { NOTES_KEY_VARIABLE, publishNotes, SAMPLE_NOTES } from "./mcpStandIn";
+
+/** The connection the phone's give hands the token to. */
+const GIVEN = "Notes";
 
 /**
  * The home's side of the phone check's secret uses (ios/Infinitary/InfinitaryUITests/PhoneJourney.swift,
@@ -10,11 +15,14 @@ import { seedTask } from "@core/tasks/seedTask";
  * so their uses share one Secrets card. Each run notes its row once it has the key; `rows` lists the rows that ran.
  * For INF-10968's plan, part 3 (docs/secrets.md, "Allow for this task"), one task runs one script seven times: the
  * first run's card is answered on the phone, and `series` lists the runs that had the key.
+ * For INF-17632 (docs/secrets.md, "Handing a kept secret to a connection"), the task asks to give the calendar token to
+ * the notes stand-in's connection, a program that starts only with it, so a connection in good health had the key.
  */
 export function phoneSecretUses(
   core: Core,
   task: string,
   root: string,
+  token: string,
   within: (promise: Promise<void>, failure: string) => Promise<void>,
 ) {
   const ran = join(root, "secret-rows-ran");
@@ -106,6 +114,36 @@ export function phoneSecretUses(
       rows = requests;
       return { requests, title: await cardTitle(requests[0] ?? "") };
     },
+    // A give of the kept token to a connection whose service has begun to need it; `pass` names the card's one Allow.
+    "POST secrets-give": async () => {
+      const book = join(root, "notes.json");
+      const standIn = join(process.cwd(), "tests/helpers/mcpStandIn.ts");
+      publishNotes(book, { notes: SAMPLE_NOTES });
+      await core.services.integrations.add("mcp", {
+        name: GIVEN,
+        runs: `'${process.execPath}' '${standIn}' stdio modern '${book}'`,
+      });
+      publishNotes(book, { notes: SAMPLE_NOTES, key: token });
+      const answer = await core.services.secrets.commandFor({ task }).give?.({
+        id: "phone-give",
+        reason: "The notes service needs its key",
+        secret: "calendar",
+        to: { connection: GIVEN, variable: NOTES_KEY_VARIABLE },
+      });
+      const title = SECRET_GIVE_WORDS.title("Planning calendar", GIVEN);
+      const card = (await core.dispatch("inf:cards:list", [])).find((one) => one.title === title);
+      if (!card) throw new Error(`The give raised no card: ${JSON.stringify(answer)}`);
+      asked = card.id.slice("card-secrets-use-".length);
+      const pass = card.actions.find((one) => String(one.id).startsWith("allow-give:"))?.id;
+      return { request: asked, state: answer?.state, title, pass };
+    },
+    // How the give stands for its asker, and whether the program started with the key.
+    "GET secrets-give-state": async () => ({
+      state: (await core.services.secrets.commandFor({ task }).giveStatus?.("phone-give"))?.state,
+      health:
+        core.services.integrations.view().integrations.find((one) => one.name === GIVEN)?.health ??
+        null,
+    }),
     // The series' first run, whose card the phone answers with Allow for this task; `pass` names that choice.
     "POST secrets-request-series": async () => {
       mkdirSync(seriesFolder, { recursive: true });

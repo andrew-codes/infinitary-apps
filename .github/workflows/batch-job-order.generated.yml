@@ -72,8 +72,8 @@ jobs:
   sweep:
     name: ${{ format('{0} · Stand-in sweep', inputs.trigger) }}
     needs:
-      - android-paths
-    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'sweep') && (needs.android-paths.outputs.desktop-skip != 'true') }}
+      - desktop-paths
+    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'sweep') && (needs.desktop-paths.outputs.desktop-skip != 'true') }}
     uses: ./.github/workflows/job-order-called.generated.yml
     permissions:
       contents: read
@@ -113,8 +113,8 @@ jobs:
   critical-path:
     name: ${{ format('{0} · Stand-in critical-path', inputs.trigger) }}
     needs:
-      - android-paths
-    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'critical-path') && (needs.android-paths.outputs.desktop-skip != 'true') }}
+      - desktop-paths
+    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'critical-path') && (needs.desktop-paths.outputs.desktop-skip != 'true') }}
     uses: ./.github/workflows/job-order-called.generated.yml
     permissions:
       contents: read
@@ -123,8 +123,8 @@ jobs:
   startup:
     name: ${{ format('{0} · Stand-in startup', inputs.trigger) }}
     needs:
-      - android-paths
-    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'startup') && (needs.android-paths.outputs.desktop-skip != 'true') }}
+      - desktop-paths
+    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'startup') && (needs.desktop-paths.outputs.desktop-skip != 'true') }}
     uses: ./.github/workflows/job-order-called.generated.yml
     permissions:
       contents: read
@@ -168,6 +168,24 @@ jobs:
       contents: read
     with:
       trigger: ${{ inputs.trigger }}
+  desktop-paths:
+    name: ${{ format('{0} · Stand-in desktop-paths', inputs.trigger) }}
+    needs:
+      - batch
+    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'desktop-paths') }}
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON(vars.LINUX_QUEUES || '{}').typecheck || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      desktop-skip: ${{ steps.desktop.outputs.desktop-skip }}
+    steps:
+      - id: desktop
+        env:
+          VALUE_0: ${{ fromJSON(inputs.stand_in_outputs)['desktop-paths']['desktop-skip'] }}
+        run: |-
+          {
+            echo "desktop-skip=$VALUE_0"
+          } >> "$GITHUB_OUTPUT"
   android-paths:
     name: ${{ format('{0} · Stand-in android-paths', inputs.trigger) }}
     needs:
@@ -178,7 +196,6 @@ jobs:
     permissions: {}
     outputs:
       android: ${{ steps.read.outputs.android }}
-      desktop-skip: ${{ steps.desktop.outputs.desktop-skip }}
     steps:
       - id: read
         env:
@@ -186,13 +203,6 @@ jobs:
         run: |-
           {
             echo "android=$VALUE_0"
-          } >> "$GITHUB_OUTPUT"
-      - id: desktop
-        env:
-          VALUE_0: ${{ fromJSON(inputs.stand_in_outputs)['android-paths']['desktop-skip'] }}
-        run: |-
-          {
-            echo "desktop-skip=$VALUE_0"
           } >> "$GITHUB_OUTPUT"
   android:
     name: ${{ format('{0} · Stand-in android', inputs.trigger) }}
@@ -207,8 +217,8 @@ jobs:
   watch:
     name: ${{ format('{0} · Stand-in watch', inputs.trigger) }}
     needs:
-      - android-paths
-    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'watch') && (needs.android-paths.outputs.desktop-skip != 'true') }}
+      - desktop-paths
+    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'watch') && (needs.desktop-paths.outputs.desktop-skip != 'true') }}
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON(vars.LINUX_QUEUES || '{}').typecheck || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions: {}
@@ -276,7 +286,7 @@ jobs:
     name: ${{ format('{0} · Stand-in confirm-later', inputs.trigger) }}
     needs:
       - failures
-    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'confirm-later') && (!cancelled() && needs.failures.outputs.left == 'confirm') }}
+    if: ${{ !contains(fromJSON(inputs.stand_in_fail), 'confirm-later') && (!cancelled() && (needs.failures.outputs.left == 'confirm' || needs.failures.outputs.left == 'partial')) }}
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON(vars.LINUX_QUEUES || '{}').typecheck || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions: {}
@@ -294,6 +304,7 @@ jobs:
       - confirm-later
       - windows-paths
       - windows
+      - desktop-paths
       - android-paths
       - android
       - mac-retry
@@ -303,13 +314,15 @@ jobs:
           && (contains(fromJSON(inputs.stand_in_fail), 'notes') && 'failure' || needs.notes.result) == 'success'
           && (contains(fromJSON(inputs.stand_in_fail), 'windows-paths') && 'failure' || needs.windows-paths.result) == 'success'
           && ((contains(fromJSON(inputs.stand_in_fail), 'windows') && 'failure' || needs.windows.result) == 'success' || (contains(fromJSON(inputs.stand_in_fail), 'windows') && 'failure' || needs.windows.result) == 'skipped')
+          && (contains(fromJSON(inputs.stand_in_fail), 'desktop-paths') && 'failure' || needs.desktop-paths.result) == 'success'
           && (contains(fromJSON(inputs.stand_in_fail), 'android-paths') && 'failure' || needs.android-paths.result) == 'success'
           && ((contains(fromJSON(inputs.stand_in_fail), 'android') && 'failure' || needs.android.result) == 'success' || (contains(fromJSON(inputs.stand_in_fail), 'android') && 'failure' || needs.android.result) == 'skipped')
-          && ((needs.android-paths.outputs.desktop-skip == 'true'
+          && ((needs.desktop-paths.outputs.desktop-skip == 'true'
                && (contains(fromJSON(inputs.stand_in_fail), 'sweep') && 'failure' || needs.sweep.result) == 'skipped' && (contains(fromJSON(inputs.stand_in_fail), 'critical-path') && 'failure' || needs.critical-path.result) == 'skipped' && (contains(fromJSON(inputs.stand_in_fail), 'startup') && 'failure' || needs.startup.result) == 'skipped')
               || ((contains(fromJSON(inputs.stand_in_fail), 'sweep') && 'failure' || needs.sweep.result) == 'success' && (contains(fromJSON(inputs.stand_in_fail), 'critical-path') && 'failure' || needs.critical-path.result) == 'success' && (contains(fromJSON(inputs.stand_in_fail), 'startup') && 'failure' || needs.startup.result) == 'success')
               || (needs.failures.outputs.grouped == 'passed'
-                  && (needs.failures.outputs.left == 'nothing' || (contains(fromJSON(inputs.stand_in_fail), 'confirm-later') && 'failure' || needs.confirm-later.result) == 'success')))) }}
+                  && (needs.failures.outputs.left == 'nothing'
+                      || (needs.failures.outputs.left == 'confirm' && (contains(fromJSON(inputs.stand_in_fail), 'confirm-later') && 'failure' || needs.confirm-later.result) == 'success'))))) }}
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || fromJSON(vars.LINUX_QUEUES || '{}').typecheck || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions: {}
@@ -341,6 +354,7 @@ jobs:
       - notes
       - windows-paths
       - windows
+      - desktop-paths
       - android-paths
       - android
       - watch

@@ -392,17 +392,18 @@ describe("the merge card's closes line", () => {
     expect(splitMergeClosesLine(withMergeClosesLine(strip, card.actions) ?? "")).toEqual({
       strip,
       words: MERGE_CLOSES_WORDS.closes,
+      closes: true,
     });
   });
 
   it("leaves no strip to draw when the line was all a merge card's strip held (INF-2744)", () => {
     expect(
       splitMergeClosesLine(withMergeClosesLine(undefined, requestMerge.actions) ?? ""),
-    ).toEqual({ strip: undefined, words: MERGE_CLOSES_WORDS.continues });
+    ).toEqual({ strip: undefined, words: MERGE_CLOSES_WORDS.continues, closes: false });
   });
 
   it("leaves a strip that carries no line as it is", () => {
-    expect(splitMergeClosesLine(strip)).toEqual({ strip, words: undefined });
+    expect(splitMergeClosesLine(strip)).toEqual({ strip, words: undefined, closes: false });
   });
 
   // INF-16965: the line shows in the reader's language, on the stage beside
@@ -430,6 +431,7 @@ describe("the merge card's closes line", () => {
     expect(inLanguage("de", () => splitMergeClosesLine(saved))).toEqual({
       strip,
       words: "Die Aufgabe geht nach diesem Zusammenführen weiter",
+      closes: false,
     });
     expect(withoutMergeClosesLine(`<p>Merge it.</p>${saved}`)).toBe(`<p>Merge it.</p>${strip}`);
   });

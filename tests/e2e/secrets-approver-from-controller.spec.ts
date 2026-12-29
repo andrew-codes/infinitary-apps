@@ -8,6 +8,7 @@ import { connectClient } from "../helpers/connectionClient";
 import { selectDevice } from "./deviceFixtures";
 import type { LaunchedApp } from "./launch";
 import { feedLine } from "./rails";
+import { joinByLink } from "./replacedPage";
 import { launchSecrets, type SecretsJourneyGlobal } from "./secretsHarness";
 import { shownCard, shownCardFrame } from "./stack";
 import { focusOn, pressKey } from "./windowKeys";
@@ -51,25 +52,24 @@ test("a window on a computer that controls a first mate that cannot confirm sets
   const pro = await launchSecrets({ env: { INFINITARY_DEVICE_NAME: HOME } });
   let air: LaunchedApp | undefined;
   try {
-    await pro.app.evaluate(async () => {
-      const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
-      await fixture.core.services.secrets.put({
-        ref: "planning-calendar",
-        label: "Planning calendar",
-        value: "invented-planning-token",
-        expectedVersion: 0,
-        expectedRevision: null,
-        environment: "",
-      });
-      fixture.canConfirm = false;
-    });
+    await pro.app.evaluate(() =>
+      (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+        const fixture = (globalThis as SecretsJourneyGlobal).secretsJourney;
+        await core.services.secrets.put({
+          ref: "planning-calendar",
+          label: "Planning calendar",
+          value: "invented-planning-token",
+          expectedVersion: 0,
+          expectedRevision: null,
+          environment: "",
+        });
+        fixture.canConfirm = false;
+      }),
+    );
     const invite = await pro.page.evaluate(() => window.infinitary.devices.invite({ kind: "mac" }));
     air = await launchSecrets({ env: { INFINITARY_DEVICE_NAME: AIR } });
     const page = air.page;
-    // Joining starts the window over as the other computer's, so the call is not awaited in it.
-    await page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(page, invite.link);
     await expect(page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",
@@ -88,12 +88,12 @@ test("a window on a computer that controls a first mate that cannot confirm sets
     const confirmations = (app: LaunchedApp) =>
       app.app.evaluate(() => (globalThis as SecretsJourneyGlobal).secretsJourney.confirmations);
     const saved = () =>
-      pro.app.evaluate(async () => {
-        const owner = await (
-          globalThis as SecretsJourneyGlobal
-        ).secretsJourney.core.services.secrets.ready();
-        return owner?.protected.authority()?.devices ?? [];
-      });
+      pro.app.evaluate(() =>
+        (globalThis as SecretsJourneyGlobal).secretsJourney.onTurn(async (core) => {
+          const owner = await core.services.secrets.ready();
+          return owner?.protected.authority()?.devices ?? [];
+        }),
+      );
     const switchOn = (target: Page) =>
       target.locator(`[data-device-row="${grant.deviceId}"]`).getByRole("switch", {
         name: `${PHONE.label} ${SECRET_DEVICE_WORDS.approves.toLowerCase()}`,

@@ -197,4 +197,25 @@ describe("remoteProjectsText", () => {
     });
     expect(down).toBe("Could not list the projects on GitHub: could not reach GitHub: ECONNRESET");
   });
+
+  // Outside issue #679: about 13 projects of an organization that had not approved the app were
+  // unreachable, and the first mate could not say why.
+  it("names the organization that stops the sign-in from the project asked for, with the way on", async () => {
+    const page = "https://github.com/settings/connections/applications/Ov23li7sdJT3pjNDf3E7";
+    const asked: string[] = [];
+    const text = await remoteProjectsText({
+      name: "acme/ledger",
+      foundLocally: false,
+      hosts: [github({ key: "github.com" })],
+      blockOn: async (host, signIn, fullName) => {
+        asked.push(`${host} ${signIn} ${fullName}`);
+        return { kind: "not-approved", host: "github.com", organization: "acme", page };
+      },
+    });
+    expect(asked).toEqual(["github.com github.com acme/ledger"]);
+    expect(text).toContain("GitHub says the acme organization limits which apps");
+    expect(text).toContain(page);
+    expect(text).toContain("only if the captain chooses it");
+    expect(text).toContain('"signIn": "github.com"');
+  });
 });

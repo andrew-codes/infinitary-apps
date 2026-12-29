@@ -42,7 +42,8 @@ export function linuxGraphicsCard(sysfs = "/sys"): boolean {
 /**
  * The Vulkan driver manifests to hide so the speech library opens another
  * card than the discrete one it prefers (docs/architecture.md section 8, "A
- * graphics card too small for the model"), as `VK_LOADER_DRIVERS_DISABLE`
+ * graphics card too small for the model" and "A graphics card without 16-bit
+ * shaders"), as `VK_LOADER_DRIVERS_DISABLE`
  * patterns; null where no other card would remain. The library asks Dawn
  * for a high-performance adapter, which takes a discrete card before an
  * integrated one whatever either's memory, and its Node binding takes no

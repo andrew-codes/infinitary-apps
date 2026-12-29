@@ -1,0 +1,479 @@
+[
+  {
+    "run": 52040130809,
+    "head": "19c64f9b327fa164e540e0e0a04c36ab32a9f6b9",
+    "ref": "refs/heads/inf/let-a-persons-own-theme-set-the-look-not-only-aa41",
+    "inputs": {
+      "affected": true,
+      "base": "7e254a965f41313bb5ad0dd3e3993c7b7dcf0a15",
+      "starve": false,
+      "waits": false,
+      "tools": false,
+      "perf": false,
+      "recording": false,
+      "guest_observer": false,
+      "site_visit": false,
+      "priority": "normal"
+    },
+    "lastPass": "",
+    "jobs": [
+      {
+        "key": "job-1",
+        "label": "job 1 of 8: iPhone, iPhone Duo",
+        "passes": [
+          { "device": "duo", "part": "cards-new", "round": 1 },
+          { "device": "iphone", "part": "cards-revise", "round": 1 },
+          { "device": "iphone", "part": "project-filter", "round": 1 },
+          { "device": "iphone", "part": "cards-reader", "round": 1 },
+          { "device": "iphone", "part": "cards-notes", "round": 1 },
+          { "device": "iphone", "part": "cards-secret-bring", "round": 1 },
+          { "device": "iphone", "part": "cards-drafts", "round": 1 },
+          { "device": "iphone", "part": "cards-reads", "round": 1 },
+          { "device": "iphone", "part": "cards-share", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-2",
+        "label": "job 2 of 8: iPad",
+        "passes": [
+          { "device": "ipad", "part": "join-read", "round": 1 },
+          { "device": "ipad", "part": "cards-files", "round": 1 },
+          { "device": "ipad", "part": "project-filter", "round": 1 },
+          { "device": "ipad", "part": "cards-secret-bring", "round": 1 },
+          { "device": "ipad", "part": "panels", "round": 1 },
+          { "device": "ipad", "part": "big-home", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-3",
+        "label": "job 3 of 8: iPad",
+        "passes": [
+          { "device": "ipad", "part": "cards-swipe", "round": 1 },
+          { "device": "ipad", "part": "cards-share", "round": 1 },
+          { "device": "ipad", "part": "panels-files", "round": 1 },
+          { "device": "ipad", "part": "rest", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-4",
+        "label": "job 4 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "join-read", "round": 1 },
+          { "device": "iphone", "part": "cards-top-bar", "round": 1 },
+          { "device": "iphone", "part": "cards-swipe", "round": 1 },
+          { "device": "iphone", "part": "cards-copy", "round": 1 },
+          { "device": "iphone", "part": "cards-carried", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-5",
+        "label": "job 5 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-merge", "round": 1 },
+          { "device": "iphone", "part": "cards-files", "round": 1 },
+          { "device": "iphone", "part": "cards-new", "round": 1 },
+          { "device": "iphone", "part": "cards-diagram", "round": 1 },
+          { "device": "iphone", "part": "languages", "round": 1 },
+          { "device": "iphone", "part": "panels", "round": 1 },
+          { "device": "iphone", "part": "big-home", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-6",
+        "label": "job 6 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "task-files", "round": 1 },
+          { "device": "iphone", "part": "cards-media", "round": 1 },
+          { "device": "iphone", "part": "cards-revised-scroll", "round": 1 },
+          { "device": "iphone", "part": "cards-edges", "round": 1 },
+          { "device": "iphone", "part": "settings-pages", "round": 1 },
+          { "device": "iphone", "part": "panels-files", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-7",
+        "label": "job 7 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-form", "round": 1 },
+          { "device": "iphone", "part": "cards-place", "round": 1 },
+          { "device": "iphone", "part": "talk-compose", "round": 1 },
+          {
+            "device": "iphone",
+            "part": "rest",
+            "round": 3,
+            "tests": [
+              "InfinitaryTests/PhoneColorThemeTests/testAnOwnThemesLookReachesCardsAndNotTheAppsOwnColors"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "job-8",
+        "label": "job 8 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-secret", "round": 1 },
+          { "device": "iphone", "part": "cards-run", "round": 1 },
+          { "device": "iphone", "part": "rest", "round": 1 },
+          {
+            "device": "iphone",
+            "part": "rest",
+            "round": 2,
+            "tests": [
+              "InfinitaryTests/PhoneColorThemeTests/testAnOwnThemesLookReachesCardsAndNotTheAppsOwnColors"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "run": 52059230146,
+    "head": "23b11b36c5bda786c145b60f582e6b055ae7553f",
+    "ref": "refs/heads/inf/let-a-persons-own-theme-set-the-look-not-only-aa41",
+    "inputs": {
+      "affected": true,
+      "base": "676eb9e5f470a80997b13bb49f7fc2485d52b756",
+      "starve": false,
+      "waits": false,
+      "tools": false,
+      "perf": false,
+      "recording": false,
+      "guest_observer": false,
+      "site_visit": false,
+      "priority": "normal"
+    },
+    "lastPass": "",
+    "jobs": [
+      {
+        "key": "job-1",
+        "label": "job 1 of 8: iPhone, iPhone Duo",
+        "passes": [
+          { "device": "duo", "part": "cards-new", "round": 1 },
+          { "device": "iphone", "part": "cards-revise", "round": 1 },
+          { "device": "iphone", "part": "project-filter", "round": 1 },
+          { "device": "iphone", "part": "cards-reader", "round": 1 },
+          { "device": "iphone", "part": "cards-notes", "round": 1 },
+          { "device": "iphone", "part": "cards-secret-bring", "round": 1 },
+          { "device": "iphone", "part": "cards-drafts", "round": 1 },
+          { "device": "iphone", "part": "cards-reads", "round": 1 },
+          { "device": "iphone", "part": "cards-share", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-2",
+        "label": "job 2 of 8: iPad",
+        "passes": [
+          { "device": "ipad", "part": "join-read", "round": 1 },
+          { "device": "ipad", "part": "cards-files", "round": 1 },
+          { "device": "ipad", "part": "project-filter", "round": 1 },
+          { "device": "ipad", "part": "cards-secret-bring", "round": 1 },
+          { "device": "ipad", "part": "panels", "round": 1 },
+          { "device": "ipad", "part": "big-home", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-3",
+        "label": "job 3 of 8: iPad",
+        "passes": [
+          { "device": "ipad", "part": "cards-swipe", "round": 1 },
+          { "device": "ipad", "part": "cards-share", "round": 1 },
+          { "device": "ipad", "part": "panels-files", "round": 1 },
+          { "device": "ipad", "part": "rest", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-4",
+        "label": "job 4 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "join-read", "round": 1 },
+          { "device": "iphone", "part": "cards-top-bar", "round": 1 },
+          { "device": "iphone", "part": "cards-swipe", "round": 1 },
+          { "device": "iphone", "part": "cards-copy", "round": 1 },
+          { "device": "iphone", "part": "cards-carried", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-5",
+        "label": "job 5 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-merge", "round": 1 },
+          { "device": "iphone", "part": "cards-files", "round": 1 },
+          { "device": "iphone", "part": "cards-new", "round": 1 },
+          { "device": "iphone", "part": "cards-diagram", "round": 1 },
+          { "device": "iphone", "part": "languages", "round": 1 },
+          { "device": "iphone", "part": "panels", "round": 1 },
+          { "device": "iphone", "part": "big-home", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-6",
+        "label": "job 6 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "task-files", "round": 1 },
+          { "device": "iphone", "part": "cards-media", "round": 1 },
+          { "device": "iphone", "part": "cards-revised-scroll", "round": 1 },
+          { "device": "iphone", "part": "cards-edges", "round": 1 },
+          { "device": "iphone", "part": "settings-pages", "round": 1 },
+          { "device": "iphone", "part": "panels-files", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-7",
+        "label": "job 7 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-form", "round": 1 },
+          { "device": "iphone", "part": "cards-place", "round": 1 },
+          { "device": "iphone", "part": "talk-compose", "round": 1 },
+          {
+            "device": "iphone",
+            "part": "rest",
+            "round": 3,
+            "tests": [
+              "InfinitaryTests/PhoneColorThemeTests/testAnOwnThemesLookReachesCardsAndNotTheAppsOwnColors"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "job-8",
+        "label": "job 8 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-secret", "round": 1 },
+          { "device": "iphone", "part": "cards-run", "round": 1 },
+          { "device": "iphone", "part": "rest", "round": 1 },
+          {
+            "device": "iphone",
+            "part": "rest",
+            "round": 2,
+            "tests": [
+              "InfinitaryTests/PhoneColorThemeTests/testAnOwnThemesLookReachesCardsAndNotTheAppsOwnColors"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "run": 52078795268,
+    "head": "816956cdfaffa0ced63d52d6cd8253b8771b44c5",
+    "ref": "refs/heads/inf/let-a-persons-own-theme-set-the-look-not-only-aa41",
+    "inputs": {
+      "affected": true,
+      "base": "99eef8a76676aec32baf494f24550e9bde3c0a4d",
+      "starve": false,
+      "waits": false,
+      "tools": false,
+      "perf": false,
+      "recording": false,
+      "guest_observer": false,
+      "site_visit": false,
+      "priority": "normal"
+    },
+    "lastPass": "",
+    "jobs": [
+      {
+        "key": "job-1",
+        "label": "job 1 of 8: iPhone, iPhone Duo",
+        "passes": [
+          { "device": "duo", "part": "cards-new", "round": 1 },
+          { "device": "iphone", "part": "cards-revise", "round": 1 },
+          { "device": "iphone", "part": "project-filter", "round": 1 },
+          { "device": "iphone", "part": "cards-reader", "round": 1 },
+          { "device": "iphone", "part": "cards-notes", "round": 1 },
+          { "device": "iphone", "part": "cards-secret-bring", "round": 1 },
+          { "device": "iphone", "part": "cards-drafts", "round": 1 },
+          { "device": "iphone", "part": "cards-reads", "round": 1 },
+          { "device": "iphone", "part": "cards-share", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-2",
+        "label": "job 2 of 8: iPad",
+        "passes": [
+          { "device": "ipad", "part": "join-read", "round": 1 },
+          { "device": "ipad", "part": "cards-files", "round": 1 },
+          { "device": "ipad", "part": "project-filter", "round": 1 },
+          { "device": "ipad", "part": "cards-secret-bring", "round": 1 },
+          { "device": "ipad", "part": "panels", "round": 1 },
+          { "device": "ipad", "part": "big-home", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-3",
+        "label": "job 3 of 8: iPad",
+        "passes": [
+          { "device": "ipad", "part": "cards-swipe", "round": 1 },
+          { "device": "ipad", "part": "cards-share", "round": 1 },
+          { "device": "ipad", "part": "panels-files", "round": 1 },
+          { "device": "ipad", "part": "rest", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-4",
+        "label": "job 4 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "join-read", "round": 1 },
+          { "device": "iphone", "part": "cards-top-bar", "round": 1 },
+          { "device": "iphone", "part": "cards-swipe", "round": 1 },
+          { "device": "iphone", "part": "cards-copy", "round": 1 },
+          { "device": "iphone", "part": "cards-carried", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-5",
+        "label": "job 5 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-merge", "round": 1 },
+          { "device": "iphone", "part": "cards-files", "round": 1 },
+          { "device": "iphone", "part": "cards-new", "round": 1 },
+          { "device": "iphone", "part": "cards-diagram", "round": 1 },
+          { "device": "iphone", "part": "languages", "round": 1 },
+          { "device": "iphone", "part": "panels", "round": 1 },
+          { "device": "iphone", "part": "big-home", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-6",
+        "label": "job 6 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "task-files", "round": 1 },
+          { "device": "iphone", "part": "cards-media", "round": 1 },
+          { "device": "iphone", "part": "cards-revised-scroll", "round": 1 },
+          { "device": "iphone", "part": "cards-edges", "round": 1 },
+          { "device": "iphone", "part": "settings-pages", "round": 1 },
+          { "device": "iphone", "part": "panels-files", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-7",
+        "label": "job 7 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-form", "round": 1 },
+          { "device": "iphone", "part": "cards-place", "round": 1 },
+          { "device": "iphone", "part": "talk-compose", "round": 1 },
+          {
+            "device": "iphone",
+            "part": "rest",
+            "round": 3,
+            "tests": [
+              "InfinitaryTests/PhoneColorThemeTests/testAnOwnThemesLookReachesCardsAndNotTheAppsOwnColors"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "job-8",
+        "label": "job 8 of 8: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-secret", "round": 1 },
+          { "device": "iphone", "part": "cards-run", "round": 1 },
+          { "device": "iphone", "part": "rest", "round": 1 },
+          {
+            "device": "iphone",
+            "part": "rest",
+            "round": 2,
+            "tests": [
+              "InfinitaryTests/PhoneColorThemeTests/testAnOwnThemesLookReachesCardsAndNotTheAppsOwnColors"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "run": 52019979209,
+    "head": "36529fe404c1b0329c629993ee3b5928ee5145f1",
+    "ref": "refs/heads/inf/phone-ages-and-other-counts-skip-the-regions-dea8",
+    "inputs": {
+      "affected": true,
+      "base": "b2ed43f87214befe42c520892b85852ef26a7648",
+      "starve": false,
+      "waits": false,
+      "tools": false,
+      "perf": false,
+      "recording": false,
+      "guest_observer": false,
+      "site_visit": false,
+      "priority": "normal"
+    },
+    "lastPass": "8a54eaef709b71bd372e94e05235072ffe2d848e",
+    "jobs": [
+      {
+        "key": "job-1",
+        "label": "job 1 of 4: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-merge", "round": 1 },
+          { "device": "iphone", "part": "cards-new", "round": 1 },
+          { "device": "iphone", "part": "cards-diagram", "round": 1 },
+          { "device": "iphone", "part": "cards-secret", "round": 1 },
+          { "device": "iphone", "part": "languages", "round": 1 },
+          { "device": "iphone", "part": "panels", "round": 1 },
+          { "device": "iphone", "part": "cards-carried", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-2",
+        "label": "job 2 of 4: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-files", "round": 1 },
+          { "device": "iphone", "part": "project-filter", "round": 1 },
+          { "device": "iphone", "part": "cards-notes", "round": 1 },
+          { "device": "iphone", "part": "cards-secret-bring", "round": 1 },
+          { "device": "iphone", "part": "cards-drafts", "round": 1 },
+          { "device": "iphone", "part": "cards-run", "round": 1 },
+          { "device": "iphone", "part": "cards-reads", "round": 1 },
+          { "device": "iphone", "part": "cards-share", "round": 1 },
+          { "device": "iphone", "part": "cards-copy", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-3",
+        "label": "job 3 of 4: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-form", "round": 1 },
+          { "device": "iphone", "part": "cards-top-bar", "round": 1 },
+          { "device": "iphone", "part": "cards-reader", "round": 1 },
+          { "device": "iphone", "part": "cards-swipe", "round": 1 },
+          { "device": "iphone", "part": "cards-place", "round": 1 }
+        ]
+      },
+      {
+        "key": "job-4",
+        "label": "job 4 of 4: iPhone",
+        "passes": [
+          { "device": "iphone", "part": "cards-media", "round": 1 },
+          { "device": "iphone", "part": "cards-revise", "round": 1 },
+          { "device": "iphone", "part": "cards-revised-scroll", "round": 1 },
+          { "device": "iphone", "part": "cards-edges", "round": 1 },
+          { "device": "iphone", "part": "panels-files", "round": 1 },
+          { "device": "iphone", "part": "big-home", "round": 1 }
+        ]
+      }
+    ]
+  },
+  {
+    "run": 52027421755,
+    "head": "cd9312e2cbf4e62ef0f1dcbb9fa8c6952b44d2e3",
+    "ref": "refs/heads/inf/phone-ages-and-other-counts-skip-the-regions-dea8",
+    "inputs": {
+      "affected": true,
+      "base": "b4af8dca67e38b9d17bb44b8d3fbccc7504cb3e6",
+      "starve": false,
+      "waits": false,
+      "tools": false,
+      "perf": false,
+      "recording": false,
+      "guest_observer": false,
+      "site_visit": false,
+      "priority": "normal"
+    },
+    "lastPass": "8a54eaef709b71bd372e94e05235072ffe2d848e",
+    "jobs": [
+      {
+        "key": "job-1",
+        "label": "job 1 of 1: iPhone",
+        "passes": [{ "device": "iphone", "part": "join-read", "round": 1 }]
+      }
+    ]
+  }
+]

@@ -62,9 +62,10 @@ export function speechDevice(providers: readonly string[]): SpeechDevice | null 
 }
 
 /**
- * Where this computer transcribes: nowhere without a graphics card, so
- * dictation hides rather than falling back to the processor (the captain's
- * answer for a computer with no suitable card); in the voice helper when its
+ * Where this computer transcribes: nowhere without a graphics card that can
+ * run the model, so dictation hides rather than falling back to the
+ * processor (the captain's answer for a computer with no suitable card); in
+ * the voice helper when its
  * speech library lists a graphics provider; otherwise in the window, whose
  * own graphics adapter then decides (`detectVoiceSupport`).
  */
@@ -73,8 +74,10 @@ export function recognizerPlaceFor(ability: {
   providers: readonly string[] | null;
   /** Whether this computer has a graphics card the library can run on. */
   graphicsCard: boolean;
+  /** Whether the card the library opens does 16-bit shader work; null where it was not asked or did not say. */
+  halfPrecision: boolean | null;
 }): RecognizerPlace {
-  if (!ability.graphicsCard) return "none";
+  if (!ability.graphicsCard || ability.halfPrecision === false) return "none";
   return speechDevice(ability.providers ?? []) === null ? "window" : "helper";
 }
 
@@ -85,6 +88,15 @@ export function recognizerPlaceFor(ability: {
  */
 export type SpeechAbilityRequest = { id: number; type: "ability" };
 export type SpeechAbilityResponse = { id: number; type: "ability"; providers: string[] | null };
+
+/**
+ * The question after it, where the library lists a graphics provider:
+ * whether the card it opens does the 16-bit shader work the fp16 encoder
+ * needs, or null where the check failed for another reason. Asked apart, so
+ * a card that hangs or ends the helper leaves the providers known.
+ */
+export type HalfPrecisionRequest = { id: number; type: "half-precision" };
+export type HalfPrecisionResponse = { id: number; type: "half-precision"; runs: boolean | null };
 
 export type RecognizerRequest =
   | { id: number; type: "init" }
@@ -111,8 +123,18 @@ export type RecognizerResponse =
 const GRAPHICS_MEMORY_ERROR =
   /OUT_OF_DEVICE_MEMORY|OUT_OF_HOST_MEMORY|out of memory|Invalid Buffer|Failed to download data from buffer/i;
 
+/**
+ * What a speech library's error says when the graphics card does no 16-bit
+ * shader work (WebGPU's `shader-f16`), which the fp16 encoder needs (#1366,
+ * #1545): ONNX Runtime at the encoder's first pass ("Program Cast requires
+ * f16 but the device does not support it"), and transformers.js in the
+ * window at the load ("The device (webgpu) does not support fp16.").
+ */
+const GRAPHICS_F16_ERROR = /requires f16 but the device does not support it|does not support fp16/i;
+
 /** The typed reason in a speech library's error, or null where it names none the window words. */
 export function recognizerFailureIn(message: string): RecognizerFailure | null {
+  if (GRAPHICS_F16_ERROR.test(message)) return "graphics-f16";
   return GRAPHICS_MEMORY_ERROR.test(message) ? "graphics-memory" : null;
 }
 
@@ -271,14 +293,14 @@ export function createRecognizerHandler(
           try {
             await recognize(asr, new Float32Array(WHISPER_SAMPLE_RATE / 2));
           } catch (error) {
-            // A card that could not hold the model fails every later
+            // A card that cannot hold or run the model fails every later
             // request too, so the warm-up says so while the person is still
             // talking, and the main process can move the helper to another
             // card (docs/architecture.md section 8). Any other priming
             // failure waits for the real call to show itself; the log keeps
             // it, which the person never sees.
             const message = errorText(error);
-            if (recognizerFailureIn(message) === "graphics-memory") throw error;
+            if (recognizerFailureIn(message) !== null) throw error;
             // i18n-exempt: a voice log line, never shown to a person
             log(`The warm-up pass failed: ${message}`);
           }

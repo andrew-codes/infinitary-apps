@@ -20,7 +20,7 @@ import { type DiskPauses, diskPausesAt } from "../placed/diskPauses";
 import { endHolder, findFolderHolders, type HolderOptions } from "../placed/folderHolders";
 import { processRoots } from "../placed/processRoots";
 import { hostPlatform } from "../platform";
-import { removeAll } from "../removeWhole";
+import { removeUnlocking } from "../removePastRefusals";
 import type { TaskRecord } from "../storage/taskRecords";
 import { type KeptJob, type KeptJobs, keptJobsAt } from "./keptJobs";
 import { keepLeftovers, LeftBehindHere, type LeftBehindOptions } from "./leftBehind";
@@ -33,19 +33,31 @@ import { endWindowsTree } from "./windowsTree";
  * that outlives the commands that started it. The close runs each stop the
  * crewmate registered, newest first, then ends the programs that still hold
  * the task's working copy or temporary folder and belong to no live task,
- * before either folder goes. A task carried on by a successor hands its
- * stops to that task and stops nothing. The same sweep runs on a computer
+ * before either folder goes, leaving a virtual machine or container runtime
+ * other work may share. A task carried on by a successor hands its stops to
+ * that task and stops nothing, but for those that run in the container this
+ * close destroys. The same sweep runs on a computer
  * that runs work, inside its close order, and answers its report home.
  */
 
 /** How long one registered stop may run before it is ended and counted as not finished. */
 export const STOP_TIME_MS = 60_000;
 
+/** A task's container as its close finds it: `enter` runs a command inside, while it is there to run one. */
+export type ClosingEnvironment = { name: string; enter?: string; close: () => Promise<void> };
+
 export type LeftoverSweep = {
   /** The task's own folder, which keeps its stops. */
   taskFolder: string;
   /** The folders whose holders are its leftovers: its working copy and temporary folder. */
   folders: readonly string[];
+  /**
+   * The container its commands ran in, when it had one. The stops registered
+   * inside run there and then it goes, with every program in it. The folders'
+   * holders are not looked for: a runtime's own virtual machine holds them
+   * for every task's container, and ending it would end the others.
+   */
+  environment?: ClosingEnvironment;
   /** The task that carries its work on, on this same computer: its folder and key. */
   handTo?: { folder: string; key: string };
   /**
@@ -66,7 +78,12 @@ export type LeftoverSweep = {
  * commands run and the stop was written (`windowsBash`), and one that runs
  * past its time ends with every program under it (`taskkill /T`).
  */
-export function runStop(stop: TaskStop, fallbackCwd: string, timeMs: number): Promise<StopOutcome> {
+export function runStop(
+  stop: TaskStop,
+  fallbackCwd: string,
+  timeMs: number,
+  enter?: string,
+): Promise<StopOutcome> {
   const cwd = stop.cwd && existsSync(stop.cwd) ? stop.cwd : fallbackCwd;
   const windows = hostPlatform() === "win32";
   const ownGroup = !windows;
@@ -81,8 +98,9 @@ export function runStop(stop: TaskStop, fallbackCwd: string, timeMs: number): Pr
     };
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(bash ?? stop.command, bash ? ["-c", stop.command] : [], {
-        shell: !bash,
+      const shell = enter ?? bash;
+      child = spawn(shell ?? stop.command, shell ? ["-c", stop.command] : [], {
+        shell: !shell,
         cwd: existsSync(cwd) ? cwd : undefined,
         env: hostEnv(),
         stdio: "ignore",
@@ -149,6 +167,14 @@ export function leftBehindHere(
 
 export async function sweepLeftovers(input: LeftoverSweep): Promise<LeftoversReport> {
   const paused = (await input.endDiskPauses?.()) ?? [];
+  const { environment } = input;
+  const timeMs = input.stopTimeMs ?? STOP_TIME_MS;
+  const inside = await runInside(input.taskFolder, environment, timeMs);
+  // One that could not be destroyed stays in its own record, for the next start to destroy.
+  if (environment)
+    await environment
+      .close()
+      .catch(() => inside.push({ label: environment.name, outcome: "failed" }));
   // A task carried on hands its stops and keeps to the task that goes on, and runs none.
   const handed = input.handTo
     ? handOverStops(input.taskFolder, input.handTo.folder)
@@ -161,12 +187,11 @@ export async function sweepLeftovers(input: LeftoverSweep): Promise<LeftoversRep
           handedTo: input.handTo.key,
         }
       : {};
-  const timeMs = input.stopTimeMs ?? STOP_TIME_MS;
   const ran: { stop: TaskStop; outcome: StopOutcome }[] = [];
   const removes: { stop: TaskStop; outcome: StopOutcome }[] = [];
   let kept: LeftoversReport["kept"] = [];
   if (!input.handTo) {
-    for (const stop of takeStops(input.taskFolder))
+    for (const stop of takeStops(input.taskFolder, { inside: false }))
       ran.push({ stop, outcome: await runStop(stop, input.taskFolder, timeMs) });
     const keeps = takeKeeps(input.taskFolder);
     // A merged or answered close, or one of a task still open, as after a
@@ -188,11 +213,11 @@ export async function sweepLeftovers(input: LeftoverSweep): Promise<LeftoversRep
         const outcome = await runKeptCommand(keep.label, keep.remove, keep.folder, timeMs);
         // A job removed cleanly takes its kept folder; a failed remove keeps both for a later look.
         // A folder the job left read-only is made writable once; one still not gone stays, never stopping the close.
-        if (outcome.outcome === "ran") removeAll(keep.folder);
+        if (outcome.outcome === "ran") await removeUnlocking(keep.folder);
         removes.push({ stop, outcome });
       }
   }
-  const stops = ran.map((entry) => entry.outcome);
+  const stops = [...inside, ...ran.map((entry) => entry.outcome)];
   const keepsReport = {
     ...(kept.length > 0 ? { kept } : {}),
     ...(removes.length > 0 ? { removed: removes.map((entry) => entry.outcome) } : {}),
@@ -201,7 +226,7 @@ export async function sweepLeftovers(input: LeftoverSweep): Promise<LeftoversRep
   // Its folders go either way, so what still holds them ends (the captain's
   // answer on the review of INF-3447's piece 1).
   const reading = await findFolderHolders(
-    input.folders.filter((folder) => existsSync(folder)),
+    environment ? [] : input.folders.filter((folder) => existsSync(folder)),
     input.holders,
   );
   if (reading.status !== "checked") {
@@ -220,7 +245,8 @@ export async function sweepLeftovers(input: LeftoverSweep): Promise<LeftoversRep
     ...paused,
     ...(await Promise.all(
       reading.holders
-        .filter(({ pid, started }) => checked.get(pid) !== started)
+        // Ending a machine other work shares would stop that work's containers.
+        .filter(({ pid, started, shared }) => !shared && checked.get(pid) !== started)
         .map((holder) =>
           endHolder(holder, input.graceMs !== undefined ? { graceMs: input.graceMs } : {}),
         ),
@@ -239,6 +265,28 @@ export async function sweepLeftovers(input: LeftoverSweep): Promise<LeftoversRep
 }
 
 /**
+ * Runs the stops registered inside a container, in it, even when another task
+ * carries the work on, since what they stop goes with it. One that has no
+ * container left to run in counts as failed and runs nowhere: a command
+ * written for the inside never runs on the computer. None is kept for a later
+ * look, which would run it there.
+ */
+async function runInside(
+  taskFolder: string,
+  environment: ClosingEnvironment | undefined,
+  timeMs: number,
+): Promise<StopOutcome[]> {
+  const outcomes: StopOutcome[] = [];
+  for (const stop of takeStops(taskFolder, { inside: true }))
+    outcomes.push(
+      environment?.enter
+        ? await runStop(stop, taskFolder, timeMs, environment.enter)
+        : { label: stop.label, outcome: "failed" },
+    );
+  return outcomes;
+}
+
+/**
  * A program in a group another live task declared (a heavy run,
  * `LoadLine`) is that task's, never this one's leftover.
  */
@@ -251,6 +299,11 @@ export function ownedByOtherTask(
     return group !== undefined && group.owner !== taskId && isLive(group.owner);
   };
 }
+
+/** The containers of a computer's tasks (`TaskEnvironments`), as a close reads them. */
+export type ClosingEnvironments = {
+  closing(taskId: string): Promise<ClosingEnvironment | undefined>;
+};
 
 /** What a computer that runs work keeps of its tasks that the sweep reads (`PlacedTasks`). */
 export type PlacedTasksPart = {
@@ -267,7 +320,15 @@ export type PlacedTasksPart = {
  */
 export function placedLeftovers(
   tasks: PlacedTasksPart,
-  timing: { stopTimeMs?: number; graceMs?: number; pauses?: DiskPauses } = {},
+  {
+    environments,
+    ...timing
+  }: {
+    stopTimeMs?: number;
+    graceMs?: number;
+    pauses?: DiskPauses;
+    environments?: ClosingEnvironments;
+  } = {},
 ): (
   task: string,
   close: {
@@ -276,10 +337,12 @@ export function placedLeftovers(
     keeps?: "keep" | "remove";
   },
 ) => Promise<LeftoversReport> {
-  return (task, { carriedTo, startedAt, keeps }) => {
+  return async (task, { carriedTo, startedAt, keeps }) => {
     const folders = tasks.folders(task);
+    const environment = await environments?.closing(task);
     return sweepLeftovers({
       taskFolder: folders.root,
+      ...(environment ? { environment } : {}),
       ...(timing.pauses
         ? { endDiskPauses: () => timing.pauses?.end(task, timing.graceMs) ?? Promise.resolve([]) }
         : {}),
@@ -344,6 +407,7 @@ export type LeftoverProgramsOptions = {
    */
   removeKept?: (job: KeptJob, say: (text: string) => void) => Promise<{ removed: boolean }>;
   pauses?: DiskPauses;
+  environments?: ClosingEnvironments;
   tasks: TasksPart;
   stopTimeMs?: number;
   graceMs?: number;
@@ -412,6 +476,25 @@ export class LeftoverPrograms {
     return sweep;
   }
 
+  /**
+   * A task still open left this computer: its container goes, once the stops
+   * registered inside have run there. Answers what ran, and throws while the
+   * container is not gone, for the move to try again.
+   */
+  async leave(taskId: string): Promise<LeftoversReport | undefined> {
+    const environment = await this.options.environments?.closing(taskId);
+    if (!environment) return undefined;
+    const stops = await runInside(
+      join(this.options.crewmatesDir, taskId),
+      environment,
+      this.options.stopTimeMs ?? STOP_TIME_MS,
+    );
+    const report: LeftoversReport = { stops, programs: [], holders: "checked" };
+    noteLeftovers(this.options.tasks, taskId, report);
+    await environment.close();
+    return report;
+  }
+
   settled(taskId: string): Promise<void> {
     return this.sweeps.get(taskId) ?? Promise.resolve();
   }
@@ -469,8 +552,13 @@ export class LeftoverPrograms {
             : []),
           join(taskFolder, TEMP_DIR_NAME),
         ];
+    // One on another computer has its container there.
+    const environment = record.deviceId
+      ? undefined
+      : await this.options.environments?.closing(taskId);
     const report = await sweepLeftovers({
       taskFolder,
+      ...(environment ? { environment } : {}),
       ...(this.options.pauses
         ? {
             endDiskPauses: () =>
@@ -593,11 +681,13 @@ export function leftoverProgramsAt(
   keptJobs: KeptJobs,
   tasks: LeftoverProgramsOptions["tasks"],
   removeKept: NonNullable<LeftoverProgramsOptions["removeKept"]>,
+  environments: ClosingEnvironments,
 ): LeftoverPrograms {
   return new LeftoverPrograms({
     crewmatesDir,
     keptJobs,
     removeKept,
+    environments,
     pauses: diskPausesAt(dirname(crewmatesDir)),
     tasks,
     log: (line) => console.warn(`[leftovers] ${line}`),

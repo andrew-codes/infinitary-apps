@@ -110,6 +110,26 @@ const CASES: WordsCases<FirstmateCaptainWakeKind> = {
         '[fm-op] {"version":1,"event":"answer_task_closed","task":{"id":"bc46286c","key":"","title":"Verify the large-file audit"},"card":{"id":"card-plan","title":"Restructure 39 files"},"choice":{"id":"abandon","label":"Abandon","effect":null},"close":{"status":"done","reason":"answered","actor":"captain"},"read":{"tool":"tasks","arguments":{"key":"bc46286c"}},"next":"This receipt is not the plan. For any choice that files, starts or saves work, use read to recover the full report, closing offer and submitted answers before acting. Judge the choice by meaning, not its label: Approve and build, Start the next step and Save and defer are examples, not an allowlist. Routine acknowledgements and choices that abandon work (for example, Abandon) need no read. Follow HANDOFF and the plans guide: reuse an existing successor for authorized work, save deferred work unstarted, and keep design-only and later gates."}',
     },
   ],
+  "answer-chosen": [
+    {
+      name: "a choice whose task another card keeps open (outside #1940)",
+      wake: {
+        facts: {
+          kind: "answer-chosen",
+          handoff: {
+            version: 1,
+            event: "answer_task_chosen",
+            task: { id: "bc46286c", key: "INF-2625", title: "Verify the large-file audit" },
+            card: { id: "card-bc46286c-large-files-plan", title: "Restructure 39 files" },
+            choice: { id: "approve", label: "Approve and build", effect: null },
+            still_asks: { id: "card-bc46286c-private", title: "Make the repository private?" },
+          },
+        },
+      },
+      words:
+        '[fm-op] {"version":1,"event":"answer_task_chosen","task":{"id":"bc46286c","key":"INF-2625","title":"Verify the large-file audit"},"card":{"id":"card-bc46286c-large-files-plan","title":"Restructure 39 files"},"choice":{"id":"approve","label":"Approve and build","effect":null},"still_asks":{"id":"card-bc46286c-private","title":"Make the repository private?"},"read":{"tool":"tasks","arguments":{"key":"INF-2625"}},"read_card":{"tool":"open_work","arguments":{"card":"card-bc46286c-large-files-plan"}},"next":"This receipt is not the plan. For any choice that files, starts or saves work, use read to recover the full report, and read_card this card\'s closing offer and submitted answers before acting. Judge the choice by meaning, not its label: Approve and build, Start the next step and Save and defer are examples, not an allowlist. Routine acknowledgements and choices that abandon work (for example, Abandon) need no read. Follow HANDOFF and the plans guide: reuse an existing successor for authorized work, save deferred work unstarted, and keep design-only and later gates. Act on this choice now, and never close the task or the card in still_asks for it: the task stays open while that card asks the user. It closes by itself as answered only when the last card they answer is one of its crewmate\'s own answers. After any other last card, such as an app approval, your own question, a card its crewmate goes on from or a withdrawn card, close it as answered once nothing on it asks and its crewmate has finished."}',
+    },
+  ],
   "project-setup": [
     {
       name: "added with settings, a note and work",
@@ -365,7 +385,7 @@ const CASES: WordsCases<FirstmateCaptainWakeKind> = {
         },
       },
       words:
-        '[fm-op] Nothing took effect after the captain\'s message, so they have no answer yet. Their words, verbatim: "Is the wakes split done?". It was a reply under your card "Restructure status" (card-f). Your card was refused because the crewmate\'s card card-a is already on screen for that work: write on it with emit_card and its id. Show them the answer now with emit_card and answering true, or answer in the card\'s thread; a reaction may stand in only when the message asks for nothing. Starting, steering, stopping or closing work and changing settings are refused this turn.',
+        '[fm-op] Nothing took effect after the captain\'s message, so they have no answer yet. Their words, verbatim: "Is the wakes split done?". It was a reply under your card "Restructure status" (card-f). Your card was refused because the crewmate\'s card card-a is already on screen for that work: write on it with infinitary-card-axi emit and its id. Show them the answer now with infinitary-card-axi emit and answering true, or answer in the card\'s thread; a reaction may stand in only when the message asks for nothing. Starting, steering, stopping or closing work and changing settings are refused this turn.',
     },
     {
       name: "a reply under the first mate's own card names its thread alone (INF-5202)",
@@ -378,7 +398,7 @@ const CASES: WordsCases<FirstmateCaptainWakeKind> = {
         },
       },
       words:
-        '[fm-op] Nothing took effect after the captain\'s message, so they have no answer yet. Their words, verbatim: "Is that cosmetic or legal?". It was the captain\'s message 5897, a reply under your card "Google sign-in ownership" (card-fm-11). Answer it once, in that card\'s thread: emit_card with id card-fm-11, reply and answers_message 5897. Change the card itself only when the answer changes what it says. A reaction may stand in only when the message asks for nothing. Starting, steering, stopping or closing work and changing settings are refused this turn.',
+        '[fm-op] Nothing took effect after the captain\'s message, so they have no answer yet. Their words, verbatim: "Is that cosmetic or legal?". It was the captain\'s message 5897, a reply under your card "Google sign-in ownership" (card-fm-11). Answer it once, in that card\'s thread: infinitary-card-axi emit with id card-fm-11, reply and answers_message 5897. Change the card itself only when the answer changes what it says. A reaction may stand in only when the message asks for nothing. Starting, steering, stopping or closing work and changing settings are refused this turn.',
     },
     {
       name: "filed on a task, owner unnamed",
@@ -392,7 +412,7 @@ const CASES: WordsCases<FirstmateCaptainWakeKind> = {
         },
       },
       words:
-        '[fm-op] Nothing took effect after the captain\'s message, so they have no answer yet. Their words, verbatim: "Is the wakes split done?". It was filed on task 479823ee "Restructure the wakes file". Your card was refused because the crewmate\'s card is already on screen for that work. They typed this to you, so a line on that card does not answer it: send your card again with emit_card and answering true. A reaction may stand in only when the message asks for nothing. It was not a reply under a card, so it has no number for answers_message: leave answers_message out, and name the message with ask_id "ask-10". Starting, steering, stopping or closing work and changing settings are refused this turn.',
+        '[fm-op] Nothing took effect after the captain\'s message, so they have no answer yet. Their words, verbatim: "Is the wakes split done?". It was filed on task 479823ee "Restructure the wakes file". Your card was refused because the crewmate\'s card is already on screen for that work. They typed this to you, so a line on that card does not answer it: send your card again with infinitary-card-axi emit and answering true. A reaction may stand in only when the message asks for nothing. It was not a reply under a card, so it has no number for answers_message: leave answers_message out, and name the message with ask_id "ask-10". Starting, steering, stopping or closing work and changing settings are refused this turn.',
     },
     {
       name: "a refused card",
@@ -405,7 +425,7 @@ const CASES: WordsCases<FirstmateCaptainWakeKind> = {
         },
       },
       words:
-        '[fm-op] Nothing took effect after the captain\'s message, so they have no answer yet. Their words, verbatim: "Is the wakes split done?". Your card was refused. Show them the answer now with emit_card and answering true, or answer in the card\'s thread; a reaction may stand in only when the message asks for nothing. It was not a reply under a card, so it has no number for answers_message: leave answers_message out, and name the message with ask_id "ask-11". Starting, steering, stopping or closing work and changing settings are refused this turn.',
+        '[fm-op] Nothing took effect after the captain\'s message, so they have no answer yet. Their words, verbatim: "Is the wakes split done?". Your card was refused. Show them the answer now with infinitary-card-axi emit and answering true, or answer in the card\'s thread; a reaction may stand in only when the message asks for nothing. It was not a reply under a card, so it has no number for answers_message: leave answers_message out, and name the message with ask_id "ask-11". Starting, steering, stopping or closing work and changing settings are refused this turn.',
     },
     {
       // Issue #880: a message typed outside any card has no number, and a
@@ -419,7 +439,7 @@ const CASES: WordsCases<FirstmateCaptainWakeKind> = {
         },
       },
       words:
-        '[fm-op] Nothing took effect after the captain\'s message, so they have no answer yet. Their words, verbatim: "What changed in the meter?". Show them the answer now with emit_card and answering true, or answer in the card\'s thread; a reaction may stand in only when the message asks for nothing. It was not a reply under a card, so it has no number for answers_message: leave answers_message out, and name the message with ask_id "cd2762b0". Starting, steering, stopping or closing work and changing settings are refused this turn.',
+        '[fm-op] Nothing took effect after the captain\'s message, so they have no answer yet. Their words, verbatim: "What changed in the meter?". Show them the answer now with infinitary-card-axi emit and answering true, or answer in the card\'s thread; a reaction may stand in only when the message asks for nothing. It was not a reply under a card, so it has no number for answers_message: leave answers_message out, and name the message with ask_id "cd2762b0". Starting, steering, stopping or closing work and changing settings are refused this turn.',
     },
     {
       name: "work that ended unanswered",
@@ -433,7 +453,7 @@ const CASES: WordsCases<FirstmateCaptainWakeKind> = {
         },
       },
       words:
-        '[fm-op] The work for the captain\'s message ended with no card that answers it: 479823ee "Restructure the wakes file", b9299a73 "Review: Restructure the wakes file", so they have no answer yet. Their words, verbatim: "Is the wakes split done?". It was filed on task 479823ee "Restructure the wakes file". Show them the answer the work found now with emit_card and answering true, from its record. It was not a reply under a card, so it has no number for answers_message: leave answers_message out, and name the message with ask_id "ask-12". If another task took the work over, link it as the replacement with link_tasks instead. Starting, steering, stopping or closing work and changing settings are refused this turn.',
+        '[fm-op] The work for the captain\'s message ended with no card that answers it: 479823ee "Restructure the wakes file", b9299a73 "Review: Restructure the wakes file", so they have no answer yet. Their words, verbatim: "Is the wakes split done?". It was filed on task 479823ee "Restructure the wakes file". Show them the answer the work found now with infinitary-card-axi emit and answering true, from its record. It was not a reply under a card, so it has no number for answers_message: leave answers_message out, and name the message with ask_id "ask-12". If another task took the work over, link it as the replacement with infinitary-task-axi link instead. Starting, steering, stopping or closing work and changing settings are refused this turn.',
     },
   ],
   "taken-back": [

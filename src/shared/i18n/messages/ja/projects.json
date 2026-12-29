@@ -5,8 +5,15 @@
     "plural": "count",
     "other": "{project} のタスク{count}件は、プルリクエストを作らずにローカルで作業するようになりました。"
   },
+  "projectsFolderCopyStranded": "{copy} の作業コピーが属するプロジェクトのフォルダが {folder} にないため、そのまま残しました。フォルダを移動した場合は、「設定 → プロジェクト」で新しい場所を入力してください。",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "other": "{project} は移動先のフォルダを使うようになりました。未完了のタスク{count}件も一緒に移りました。"
+  },
   "projectsFolderHoldsSignIns": "{path} にはアプリ自身のサインインやキーが含まれており、それらはコピーされません。含まないフォルダを指定してください。",
   "projectsFolderIsFile": "{path} はフォルダではなくファイルです。プロジェクトのフォルダを指定してください。",
+  "projectsFolderLacksWork": "このフォルダには {tasks} の作業が入っていないため、何も変更していません。プロジェクトの別のコピーではなく、移動したフォルダを選んでください。",
+  "projectsFolderMoveFirst": "先にプロジェクトのフォルダを移動してください。フォルダの設定を変えてもファイルは移動しません。",
   "projectsFolderNotBundled": "{path} をバンドルできませんでした: {reason}。",
   "projectsForgeAccountUpdate": "コードのホストで複数あるアカウントの 1 つを使うプロジェクトで作業する前に、{name} を更新する必要があります。",
   "projectsHost": "プロジェクトのホスト",

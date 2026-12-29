@@ -44,6 +44,15 @@ export const DISCORD_DIRECT_MESSAGE = "direct_message";
 
 /** Pages one look reads of one list; the next look goes on from there. */
 const PAGES = 10;
+/** Message pages one look reads across a forum's posts; the next look goes on from there. */
+const FORUM_PAGES = 50;
+/**
+ * How far before the newest thing seen in a forum its floor stays, so a post
+ * the look's lists missed, or whose newest message they gave late, is still
+ * read by a later look. Discord's lag and the time a look takes to read its
+ * lists fit in it together.
+ */
+export const FORUM_LATE_MS = 10 * 60_000;
 /** The most messages Discord's search answers at once. */
 const SEARCH_PAGE = 25;
 /**
@@ -70,12 +79,16 @@ const HOLDS_THREADS = new Set([0, 5, 15, 16]);
 export const DISCORD_EVENTS: readonly IntegrationEventSpec[] = [
   {
     name: DISCORD_MESSAGE_POSTED,
-    label: "A message is posted in a channel or thread",
+    label: "A message is posted in a channel, thread or forum",
     description:
-      "Someone other than the bot posts a message in the channel or thread named (channel: its ID, or a Discord link to it); a thread's messages are told only by naming the thread, and joins, pins and other notices are left out. The person's own messages are told. With from (a member's ID or a mention of them, such as <@123456789012345678>), only that member's messages. Told once per message. The summary names the server, the channel, the thread, the author, the time and the message's link, never its words: read it with read_message.",
+      "Someone other than the bot posts a message in the channel, thread or forum named (channel: its ID, or a Discord link to it). A forum tells the messages of all its posts, a new post's first message included; a text channel's threads are told only by naming the thread, and joins, pins and other notices are left out. The person's own messages are told. With from (a member's ID or a mention of them, such as <@123456789012345678>), only that member's messages. Told once per message. The summary names the server, the channel, the thread, the author, the time and the message's link, never its words: read it with read_message.",
     every: 2,
     filters: [
-      { name: "channel", label: "Channel or thread (its ID or a link to it)", required: true },
+      {
+        name: "channel",
+        label: "Channel, thread or forum (its ID or a link to it)",
+        required: true,
+      },
       { name: "from", label: "From (a member's ID or mention, empty for anyone)" },
     ],
     checkFilter: (filter) => channelProblem(filter) ?? memberProblem(filter),
@@ -165,6 +178,7 @@ function idAt(ms: number): string {
 const after = (a: string, b: string) => BigInt(a) > BigInt(b);
 const later = (a: string, b: string) => (after(a, b) ? a : b);
 const earlier = (a: string, b: string) => (after(a, b) ? b : a);
+const inOrder = (a: string, b: string) => (a === b ? 0 : after(a, b) ? 1 : -1);
 
 const idOf = (raw: Raw): string | undefined => {
   const id = text(raw.id);
@@ -212,6 +226,12 @@ type SearchPlace = { from: string; seen: string[] };
 /** The place a thread look listens from: a moment, and the threads opened at it already passed. */
 type ThreadPlace = { from: number; seen: string[] };
 
+/**
+ * The place a forum look goes on from: every message up to `from` is told or
+ * passed in every post, and so is each up to its id in the `posts` read past it.
+ */
+type ForumPlace = { from: string; posts: Record<string, string> };
+
 function savedPlace(cursor: string | null): Raw & { seen: string[] } {
   let saved: Raw = {};
   try {
@@ -233,6 +253,15 @@ function searchPlace(cursor: string | null): SearchPlace | undefined {
 function threadPlace(cursor: string | null): ThreadPlace | undefined {
   const { from, seen } = savedPlace(cursor);
   return typeof from === "number" && Number.isFinite(from) ? { from, seen } : undefined;
+}
+
+function forumPlace(cursor: string | null): ForumPlace | undefined {
+  const { from, posts } = savedPlace(cursor);
+  if (typeof from !== "string" || !isDiscordId(from)) return undefined;
+  const read = Object.entries(asRaw(posts)).filter(
+    (each): each is [string, string] => typeof each[1] === "string" && isDiscordId(each[1]),
+  );
+  return { from, posts: Object.fromEntries(read) };
 }
 
 /** A first look's answer, which tells nothing; one whose saved place cannot be read says so. */
@@ -293,11 +322,23 @@ export function discordEventLooks(now: () => number) {
     return `${called("the thread", own, id)} of ${channelWords(parentName, parent)} in ${inServer}`;
   };
 
-  /** The messages after an id, oldest first, a page at a time as Discord lists them. */
-  const messagesAfter = async (context: LookContext, channel: string, from: string) => {
+  /**
+   * The messages after an id, oldest first, a page at a time as Discord lists
+   * them; `more` says the pages ended before the list did.
+   */
+  const messagesAfter = async (
+    context: LookContext,
+    channel: string,
+    from: string,
+    most = PAGES,
+  ) => {
     const found: Raw[] = [];
     let at = from;
-    for (let page = 0; page < PAGES; page += 1) {
+    let more = true;
+    let pages = 0;
+    while (more && pages < most) {
+      const page = pages;
+      pages += 1;
       const query = { after: at, limit: String(DISCORD_READ_MAX) };
       const answer = await pageAfter(page === 0, () =>
         ask(context, { path: `channels/${channel}/messages`, query }),
@@ -306,9 +347,9 @@ export function discordEventLooks(now: () => number) {
       const listed = asList(answer).filter((message) => idOf(message));
       found.push(...listed);
       at = listed.reduce((newest, message) => later(newest, idOf(message) as string), at);
-      if (listed.length < DISCORD_READ_MAX) break;
+      more = listed.length >= DISCORD_READ_MAX;
     }
-    return { messages: found.toSorted(byId), at };
+    return { messages: found.toSorted(byId), at, more, pages };
   };
 
   const newestMessage = async (context: LookContext, channel: string) => {
@@ -357,12 +398,12 @@ export function discordEventLooks(now: () => number) {
     // i18n-exempt: words served to the agents, which stay English
     if (said && !from) throw new DiscordLookError("from takes a Discord member's ID or mention.");
     const channel = asRaw(await ask(context, { path: `channels/${id}` }));
-    if (FORUM_TYPES.has(channel.type as number))
-      throw new DiscordLookError(
-        // i18n-exempt: words served to the agents, which stay English
-        `${channelWords(text(channel.name), id)} is a forum, whose messages are in its posts: listen with ${DISCORD_THREAD_OPENED} for new posts, or name one post.`,
-      );
     const server = text(channel.guild_id);
+    const tells = (message: Raw) =>
+      written(message, context.bot) &&
+      (from === undefined || text(asRaw(message.author).id) === from);
+    if (server && FORUM_TYPES.has(channel.type as number))
+      return lookForum(row, context, { ...channel, id }, server, cursor, tells);
     const newest = text(channel.last_message_id);
     const hidden = async (at: string) => {
       if (server && newest && isDiscordId(newest) && after(newest, at))
@@ -376,11 +417,7 @@ export function discordEventLooks(now: () => number) {
     }
     const { messages, at } = await messagesAfter(context, id, cursor);
     if (messages.length === 0) await hidden(cursor);
-    const told = messages.filter(
-      (message) =>
-        written(message, context.bot) &&
-        (from === undefined || text(asRaw(message.author).id) === from),
-    );
+    const told = messages.filter(tells);
     if (told.length === 0) return { cursor: at, items: [] };
     const where = server
       ? await placeWords(row, context, { ...channel, id }, server)
@@ -392,6 +429,123 @@ export function discordEventLooks(now: () => number) {
         // i18n-exempt: a summary served to the agents, which stays English
         itemOf(message, `A message in ${where} by ${authorOf(message)}`, server, id),
       ),
+    };
+  };
+
+  /**
+   * A forum's posts as they stand, each once. The active list is read on both
+   * sides of the archived one, since a post archived or reopened between two
+   * reads would otherwise be in neither.
+   */
+  const forumPosts = async (
+    context: LookContext,
+    forum: string,
+    server: string,
+    since: number | undefined,
+  ) => {
+    const { threads, whole, archivedBefore } = await threadsSince(context, forum, server, since);
+    const posts = new Map(threads.map((post) => [idOf(post) as string, post]));
+    for (const post of await activeThreads(context, forum, server)) {
+      const id = idOf(post);
+      if (id) posts.set(id, post);
+    }
+    return { posts: [...posts.values()], whole, archivedBefore };
+  };
+
+  /** The messages of all of a forum's posts, each told once (`ForumPlace`). */
+  const lookForum = async (
+    row: string,
+    context: LookContext,
+    forum: Raw,
+    server: string,
+    cursor: string | null,
+    tells: (message: Raw) => boolean,
+  ): Promise<IntegrationLook> => {
+    const id = text(forum.id) as string;
+    const name = text(forum.name);
+    if (name) remember(JSON.stringify([row, "channel", id]), name);
+    const checkRead = (newest: string) =>
+      checkHistory(row, context, { ...forum, last_message_id: newest }, server);
+    /** The newest moment Discord itself gives, never this computer's clock, less the wait for late ones. */
+    const floor = (from: string, posts: Raw[]) => {
+      const newest = Math.max(
+        msOf(posts.map(newestIn).reduce(later, from)),
+        ...posts.map(archivedAt).filter((at) => at !== undefined),
+      );
+      return later(from, idAt(newest - FORUM_LATE_MS));
+    };
+    const place = forumPlace(cursor);
+    /**
+     * The first look's place: past every message there, telling none. One that
+     * starts again keeps what its old place had read past, since a list that
+     * lags would put it behind messages already told.
+     */
+    const start = async (): Promise<IntegrationLook> => {
+      const { posts, archivedBefore } = await forumPosts(context, id, server, undefined);
+      const newest = posts.map(newestIn).reduce(later, "0");
+      if (newest !== "0") await checkRead(newest);
+      // Posts on further pages were archived, so last written in, before the last one listed.
+      const from = later(floor(place?.from ?? id, posts), idAt(archivedBefore ?? msOf(id)));
+      const readTo = new Map(Object.entries(place?.posts ?? {}));
+      for (const post of posts) {
+        const own = idOf(post) as string;
+        readTo.set(own, later(readTo.get(own) ?? "0", newestIn(post)));
+      }
+      return placed(forumPlaceAt(from, readTo), cursor);
+    };
+    if (!place) return start();
+    // A post archived before the floor holds nothing newer than it.
+    const since = msOf(place.from) - CLOCK_SLACK_MS;
+    const { posts, whole } = await forumPosts(context, id, server, since);
+    // More was archived since than one look reads, so what was written between is not known.
+    if (!whole) return start();
+    const readTo = new Map(Object.entries(place.posts));
+    const placeOf = (post: Raw) => later(readTo.get(idOf(post) as string) ?? "0", place.from);
+    const waiting = posts
+      .filter((post) => after(newestIn(post), placeOf(post)))
+      .toSorted((a, b) => inOrder(placeOf(a), placeOf(b)));
+    const told: { message: Raw; post: Raw }[] = [];
+    let left = FORUM_PAGES;
+    let unread: string | undefined;
+    let unseen = "0";
+    let refusal: unknown;
+    let answered = false;
+    for (const post of waiting) {
+      const own = idOf(post) as string;
+      const held = placeOf(post);
+      const read =
+        left > 0
+          ? await messagesAfter(context, own, held, Math.min(left, PAGES)).catch((error) => {
+              refusal ??= error;
+              return undefined;
+            })
+          : undefined;
+      left -= read?.pages ?? 1;
+      if (read) {
+        answered = true;
+        told.push(...read.messages.filter(tells).map((message) => ({ message, post })));
+        const last = text(post.last_message_id) ?? "0";
+        if (read.messages.length === 0 && after(last, held)) unseen = later(unseen, last);
+        // The newest message may be deleted: a list read to its end passes it all the same.
+        readTo.set(own, read.more ? read.at : later(read.at, last));
+      }
+      // A post not read to its end keeps the floor at or under its place.
+      if (!read || read.more) unread = earlier(unread ?? placeOf(post), placeOf(post));
+    }
+    // One post's refusal waits for the next look, unless it is all Discord answered.
+    if (refusal !== undefined && !answered) throw refusal;
+    if (unseen !== "0") await checkRead(unseen);
+    const from = floor(place.from, posts);
+    const items: IntegrationEventItem[] = [];
+    for (const { message, post } of told.toSorted((a, b) => byId(a.message, b.message))) {
+      const where = await placeWords(row, context, post, server);
+      // i18n-exempt: a summary served to the agents, which stays English
+      const words = `A message in ${where} by ${authorOf(message)}`;
+      items.push(itemOf(message, words, server, idOf(post) as string));
+    }
+    return {
+      cursor: forumPlaceAt(unread === undefined ? from : earlier(from, unread), readTo),
+      items,
     };
   };
 
@@ -426,6 +580,12 @@ export function discordEventLooks(now: () => number) {
     };
   };
 
+  /** A channel's open threads; the server's list holds the private ones the bot was added to as well. */
+  const activeThreads = async (context: LookContext, channel: string, server: string) =>
+    asList(asRaw(await ask(context, { path: `guilds/${server}/threads/active` })).threads).filter(
+      (thread) => text(thread.parent_id) === channel && thread.type !== PRIVATE_THREAD,
+    );
+
   /**
    * A channel's threads opened since a moment. Threads are dated by
    * Discord's own creation time, since a thread started from a message
@@ -439,12 +599,7 @@ export function discordEventLooks(now: () => number) {
     server: string,
     since: number | undefined,
   ) => {
-    const active = asList(
-      asRaw(await ask(context, { path: `guilds/${server}/threads/active` })).threads,
-    ).filter(
-      // The server's active list holds the private threads the bot was added to as well.
-      (thread) => text(thread.parent_id) === channel && thread.type !== PRIVATE_THREAD,
-    );
+    const active = await activeThreads(context, channel, server);
     const found = new Map(active.map((thread) => [text(thread.id), thread]));
     let before: string | undefined;
     let whole = false;
@@ -755,8 +910,7 @@ function written(message: Raw, bot: string): boolean {
 }
 
 function byId(a: Raw, b: Raw): number {
-  const [one, two] = [idOf(a) ?? "0", idOf(b) ?? "0"];
-  return one === two ? 0 : after(one, two) ? 1 : -1;
+  return inOrder(idOf(a) ?? "0", idOf(b) ?? "0");
 }
 
 /** When a thread opened: Discord's own creation time, or for a thread older than that field, its id's. */
@@ -768,6 +922,24 @@ function openedAt(thread: Raw): number {
 function placeAt(from: number, threads: Raw[], seen: readonly string[] = []): string {
   const at = threads.filter((thread) => openedAt(thread) === from).map((each) => idOf(each) ?? "");
   return JSON.stringify({ from, seen: [...new Set([...seen, ...at])] } satisfies ThreadPlace);
+}
+
+/** The newest message Discord names in a post, or the post itself, whose first message has its id. */
+function newestIn(post: Raw): string {
+  const last = text(post.last_message_id);
+  const own = idOf(post) ?? "0";
+  return last && isDiscordId(last) ? later(last, own) : own;
+}
+
+function archivedAt(post: Raw): number | undefined {
+  const at = Date.parse(text(asRaw(post.thread_metadata).archive_timestamp) ?? "");
+  return Number.isFinite(at) ? at : undefined;
+}
+
+/** A forum's saved place, keeping only the posts read past the floor, so it stays small. */
+function forumPlaceAt(from: string, readTo: ReadonlyMap<string | undefined, string>): string {
+  const past = [...readTo].filter(([post, at]) => post !== undefined && after(at, from));
+  return JSON.stringify({ from, posts: Object.fromEntries(past) } satisfies ForumPlace);
 }
 
 /** A name as a summary shows it: one line, however it was written. */

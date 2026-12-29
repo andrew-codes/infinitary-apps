@@ -4,7 +4,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 /**
  * The command process's entry (src/core/axi/axiProcess.ts) built the way
- * the app builds it - one file, its imports inlined - so a test forks the
+ * the app builds it - its imports inlined, the commands in a file of their own
+ * that its threads load - so a test forks the
  * real thing with plain Node, as `sqlProcessBundle` does for the query
  * process. SQLite's native module stays where it is installed, named by its
  * full path, as the app's build keeps it outside the bundle: inlined into an
@@ -48,6 +49,7 @@ export async function buildAxiProcess(outDir: string): Promise<string> {
         output: {
           format: "es",
           entryFileNames: "axiProcess.mjs",
+          chunkFileNames: "[name]-[hash].mjs",
           paths: { "better-sqlite3": sqlite },
         },
       },

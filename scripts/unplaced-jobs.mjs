@@ -25,7 +25,7 @@
  * is running again or has a newer attempt, so a repair's own rerun is never
  * doubled. Main's check, an alpha cut and an outside pull request are never
  * read here: a main check is never retried (the captain's direction), and an
- * outside run waits for a maintainer's approval.
+ * outside run waits for a review's pass (scripts/intake/start-checks.mjs).
  *
  * Started by hand with a run's id, it is a dry run: it reads that run's
  * newest attempt, or the attempt named, writes what it would do to the job

@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "dropped-work-stays-out-of-batches",
+      "kind": "fix",
+      "area": "projects",
+      "title": "Work a change dropped no longer comes back with the next one",
+      "body": "When one change was built on another, and you then approved a newer version of the first that dropped some of its work, the second could bring that work back into the next batch without saying so. The batch now leaves the second change out and tells its crewmate which files to take out or claim as its own.",
+      "noPicture": "This changes which work a batch carries, not how any view looks.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

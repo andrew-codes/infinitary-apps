@@ -4,6 +4,7 @@ import {
   type MergeWays,
   repairFixesOf,
 } from "@shared/batches";
+import { said } from "@shared/i18n/said";
 import { describe, expect, it, vi } from "vitest";
 import {
   EVERY_WAY,
@@ -109,7 +110,7 @@ describe("a held batch", () => {
       batch: { number: 31, members: [{ taskId: "t-parser" }, { taskId: "t-export" }] },
     });
     expect(home.heard.notes.at(-1)).toEqual(
-      BATCH_WORDS.held("meter", "#31", ["unit-tests", "lint"]),
+      said("feedBatchHeldNotPassed", { project: "meter", label: "#31", count: 2 }),
     );
     // A member of a held batch of several is paused, and its own crewmate is not woken.
     expect(home.batches.status(REPO, PARSER.taskId, PARSER.head)).toMatchObject({ kind: "paused" });
@@ -280,6 +281,8 @@ describe("a held batch", () => {
         url: held.url,
         failed: ["unit-tests", "lint"],
         notRun: ["journeys", "browser-tests"],
+        // The merge card leaves out what the project itself skipped: nothing cut it short.
+        skipped: ["browser-tests"],
       },
     ]);
     expect(home.heard.settled).toContainEqual(["t-parser", "t-export"]);
@@ -1378,6 +1381,54 @@ describe("a held batch", () => {
       home.record().repairSet?.members.find((m) => m.taskId === EXPORT.taskId)?.refusal,
     ).toMatchObject({ head: EXPORT.head, cause: "combine" });
     expect(home.heard.repairRefused.filter((ev) => ev.taskId === EXPORT.taskId)).toHaveLength(1);
+  });
+
+  // Intent: outside request #978, a bug being fixed: an approved fix left out beside a held change
+  // was refused and told to rebuild, though it only clashed without that change. Once that
+  // change combines again, Try again carries the same version of the fix.
+  it("refuses only the held change when an approved fix is left out beside it", async () => {
+    const home = await heldBatch();
+    const held = home.open();
+    expect(await home.batches.declareFix(REPO, FIX.taskId, FIX.head)).toBeUndefined();
+    home.conflicting.add(EXPORT.taskId);
+    home.conflicting.add(FIX.taskId);
+    home.approve(FIX);
+    await home.pass();
+
+    expect(home.heard.repairRefused.map(({ kind, taskId }) => ({ kind, taskId }))).toEqual([
+      { kind: "member", taskId: "t-export" },
+    ]);
+    expect(home.record().repairSet?.fixes.filter((f) => f.refusal)).toEqual([]);
+
+    home.conflicting.clear();
+    expect(
+      await home.batches.answer(REPO, { action: "try-again", head: held.head }),
+    ).toBeUndefined();
+    expect(home.members()).toEqual(["t-parser", "t-export", "t-fix"]);
+    expect(home.open().hold).toBeUndefined();
+  });
+
+  // Intent: outside request #978, the same bug once the fix has joined and the hold was released.
+  it("refuses only the held change when a fix that joined is left out beside it behind a moved default branch", async () => {
+    const home = await heldBatch();
+    home.builtOn.set(FIX.head, home.open().head);
+    expect(await home.batches.declareFix(REPO, FIX.taskId, FIX.head)).toBeUndefined();
+    await home.approve(FIX);
+    await home.pass();
+    expect(home.open().hold).toBeUndefined();
+    const joined = home.open().head;
+
+    home.conflicting.add(EXPORT.taskId);
+    home.conflicting.add(FIX.taskId);
+    home.host.report([passed("unit-tests"), passed("lint")]);
+    home.host.ready("behind");
+    await home.pass();
+
+    expect(home.open()).toMatchObject({ head: joined, hold: { head: joined } });
+    expect(home.members()).toEqual(["t-parser", "t-export", "t-fix"]);
+    expect(home.heard.repairRefused.map(({ kind, taskId }) => ({ kind, taskId }))).toEqual([
+      { kind: "member", taskId: "t-export" },
+    ]);
   });
 
   // A declared pass survives a fresh hold of the same version for branch rules.

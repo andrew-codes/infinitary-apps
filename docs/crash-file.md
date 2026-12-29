@@ -31,6 +31,7 @@ The app adds four named values (`src/main/crashFile.ts`):
 
 - `answering`: the channel of the answer to another computer or phone the process was making, such as `inf:session:roster`, and absent when it was making none.
   It covers a home's answers to its devices and a work computer's answers to its home (`whileAnswering`, `src/core/connection/answerNote.ts`).
+  A task's record is written over several turns of the main thread, and each of them names it; between two of them nothing does.
   A channel the other end made up is never noted, since its words would ride the file.
 - `main-heap-used` and `main-heap-total`: the main thread's JavaScript heap in bytes, noted every five seconds and as each answer begins.
 - `main-heap-read-at`: when those two were read.

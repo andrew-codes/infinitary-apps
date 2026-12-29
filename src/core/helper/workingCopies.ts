@@ -11,7 +11,9 @@ import {
 import { mkdir, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { forgeOf, forgePlace, type KnownForgeHost } from "@shared/forge";
-import { englishOf, said } from "@shared/i18n/said";
+import { type SaidPart, saidLine, saidPart } from "@shared/i18n/said";
+import type { ProjectBlock } from "@shared/projectBlocks";
+import type { ContainerRuntime, RuntimeFact } from "@shared/runsIn";
 import { cutText } from "@shared/textCut";
 import {
   PLACED_COPY_CHUNK_BYTES,
@@ -21,10 +23,12 @@ import {
   type WorkOrderResponse,
   worktreesDirOf,
 } from "@shared/work";
-import type { BundledRef, ReadableRef } from "@shared/workCopies";
+import type { BundledRef, OwnEarlierAt, ReadableRef } from "@shared/workCopies";
 import type { LANDING_REFUSED_THERE } from "@shared/workCopyOrders";
 import { z } from "zod";
+import { SaidError } from "../../shared/i18n/saidError";
 import { checkKeptFile, refuseUnkeptWork } from "../computers/copies";
+import { runtimeFact, runtimeRefusal } from "../environments/runtimeFacts";
 import { writePiece } from "../files/pieces";
 import type { GitEndpoint } from "../forge/gitEndpoint/gitEndpoint";
 import type { KeyOwner } from "../forge/gitEndpoint/keys";
@@ -37,7 +41,12 @@ import { bundleRef, commitOf, sha256Of, takeBundle } from "../workspace/bundles"
 import { changeFileStats } from "../workspace/changeFileStats";
 import { cloneProject, objectFormatOf, originAnswers } from "../workspace/clone";
 import { copyKeeper } from "../workspace/copyKeeper";
-import { ForgeAuthRequiredError, forgeAuthRequired } from "../workspace/forgeAuth";
+import {
+  ForgeAuthRequiredError,
+  forgeAuthRequired,
+  OrganizationBlocksError,
+  projectRefused,
+} from "../workspace/forgeAuth";
 import {
   checkoutOf,
   git,
@@ -45,10 +54,12 @@ import {
   renamedFrom,
   unpushedPast,
 } from "../workspace/git";
-import { diskFreeBytes, spaceWords } from "../workspace/landingRehearsal";
+import { diskFreeBytes, spaceSaid } from "../workspace/landingRehearsal";
 import { clearOtherFormat, initRepository } from "../workspace/objectFormat";
 import type { ApprovedVersion } from "../workspace/stackedBase";
 import { branchOfTask, defaultTaskBranch, taskBranches } from "../workspace/taskBranches";
+import { bindCloneRemote, bringTaskBranch, giveToClone } from "../workspace/taskClone";
+import { taskCloneAt } from "../workspace/taskCloneFile";
 import { type MovedFolders, packWork, readManifest, unpackWork } from "../workspace/workMove";
 import {
   type DependencyInstall,
@@ -62,18 +73,19 @@ import {
   type WorkspaceService,
   type WorkspaceServiceOptions,
 } from "../workspace/workspaceService";
+import { ProjectAccounts } from "./projectAccounts";
 
 /** A clone's folder name here, by the origin it was cloned from. */
 function cloneKey(origin: string): string {
   return createHash("sha256").update(origin).digest("hex").slice(0, 16);
 }
 
-/** A rehearsal's refusal, in words cut to what its answer carries. */
+/** A rehearsal's refusal: its fact with that fact's English, or a raw error's words, cut to what its answer carries. */
 function refusedThere(
   kind: (typeof LANDING_REFUSED_THERE)[number],
-  text: string,
+  { text, said }: { text: string; said?: SaidPart | undefined },
 ): WorkOrderResponse<"inf:working-copy:move-check"> {
-  return { outcome: "refused", kind, text: cutText(text, 2000) };
+  return { outcome: "refused", kind, text: cutText(text, 2000), ...(said ? { said } : {}) };
 }
 
 function errorWords(caught: unknown): string {
@@ -146,6 +158,10 @@ export type WorkingCopiesOptions = Pick<WorkspaceServiceOptions, "pnpm" | "pool"
    * kind, so a refused clone there reads as that host's sign-in being needed.
    */
   knownHosts?: () => readonly KnownForgeHost[];
+  /** The work mode's record of the account each project uses; one of its own when absent. */
+  projectAccounts?: ProjectAccounts;
+  /** What a project's host names as stopping this computer's own sign-in, by `account` where one is named, from it. */
+  projectBlock?: (origin: string, account?: string) => Promise<ProjectBlock | undefined>;
   /** The free disk space where working copies go, in bytes; the disk's own reading unless named. */
   freeBytes?: (dir: string) => number;
   /**
@@ -154,7 +170,19 @@ export type WorkingCopiesOptions = Pick<WorkspaceServiceOptions, "pnpm" | "pool"
    * Absent, as with no endpoint, a move carries none.
    */
   gitCreated?: Pick<GitEndpoint, "createdBy" | "carryCreated">;
+  /** What a container runtime here says of itself; its own program's answer unless named. */
+  runtimeFact?: (runtime: ContainerRuntime) => Promise<RuntimeFact>;
 };
+
+/** The runtime a task's commands run in cannot hold its container here, with what it said. */
+export class RuntimeNotReady extends SaidError {
+  constructor(
+    said: SaidPart,
+    readonly fact: RuntimeFact,
+  ) {
+    super(said);
+  }
+}
 
 const branchNoteSchema = z.object({
   branch: z.string().min(1),
@@ -185,14 +213,15 @@ export class WorkingCopies {
   /** One change to a task's working copy at a time, in order. */
   private readonly chains = new KeyedTurns();
   private readonly arriving = new Map<string, Arriving>();
+  /** Tasks whose commands run in a container, as the order making their copy said. */
+  private readonly contained = new Set<string>();
   private readonly signedInTo: (host: string) => boolean;
+  private readonly projectBlock: WorkingCopiesOptions["projectBlock"];
   private readonly gitCreated: WorkingCopiesOptions["gitCreated"];
+  private readonly runtimeFact: NonNullable<WorkingCopiesOptions["runtimeFact"]>;
   private readonly signedInAs: (host: string, account: string) => boolean;
-  /**
-   * The account each origin's project uses, as the home last named it: a
-   * clone's requests are made before any task's note names it.
-   */
-  private readonly originAccounts = new Map<string, string | undefined>();
+  /** A clone's requests are made before any task's note names the project's account. */
+  private readonly projectAccounts: ProjectAccounts;
   private readonly knownHosts: () => readonly KnownForgeHost[];
   /** Tasks whose branch is left in a repository here with no folder, as last found (`findLeftovers`). */
   private readonly leftoverTasks = new Set<string>();
@@ -209,8 +238,11 @@ export class WorkingCopies {
   constructor(dataDir: string, options: WorkingCopiesOptions = {}) {
     this.signedInTo = options.signedInTo ?? (() => false);
     this.gitCreated = options.gitCreated;
+    this.runtimeFact = options.runtimeFact ?? ((runtime) => runtimeFact(runtime));
+    this.projectBlock = options.projectBlock;
     this.signedInAs = options.signedInAs ?? (() => true);
     this.knownHosts = options.knownHosts ?? (() => []);
+    this.projectAccounts = options.projectAccounts ?? new ProjectAccounts(this.knownHosts);
     this.worktreesDir = worktreesDirOf(dataDir);
     this.reposDir = join(dataDir, "repos");
     this.defaultWorkspaceDir = join(dataDir, "default-workspace");
@@ -233,6 +265,7 @@ export class WorkingCopies {
         knownHosts: this.knownHosts,
         pool: options.pool ?? {},
         fetchTimeoutMs: this.fetchTimeoutMs,
+        ownClone: (task) => this.contained.has(task),
       },
     );
   }
@@ -286,8 +319,8 @@ export class WorkingCopies {
       // A task's fork and its project are on one host and use one account.
       if (note?.origin && forgeOf(note.origin).host === host.toLowerCase()) return of(note.account);
     }
-    for (const [origin, account] of this.originAccounts)
-      if (isRepository(origin, host, repository)) return of(account);
+    const named = this.projectAccounts.at(host, repository);
+    if (named) return named;
     const names = await readdir(this.branchesDir).catch(() => [] as string[]);
     for (const name of names) {
       const note = await this.branchNote(name.replace(/\.json$/, ""));
@@ -309,13 +342,21 @@ export class WorkingCopies {
     );
   }
 
+  /** The organization that stops this computer's git from a project, asked with the account that git used. */
+  private async blockOf(origin: string): Promise<ProjectBlock | undefined> {
+    const { host, owner, name } = forgeOf(origin, this.knownHosts());
+    if (!host || !owner || !name) return undefined;
+    const project = await this.accountFor({ kind: "fetch" }, host, `${owner}/${name}`);
+    return this.projectBlock?.(origin, project?.account);
+  }
+
   /**
    * Notes the account the home named for a project, so its clone's
    * requests use it; a project that names an account this computer holds
    * no sign-in to waits for that sign-in here, never using another.
    */
   private requireAccount(project: { origin: string; account?: string }): void {
-    this.originAccounts.set(project.origin, project.account);
+    this.projectAccounts.name(project.origin, project.account);
     const where = forgeOf(project.origin, this.knownHosts());
     if (
       project.account &&
@@ -422,8 +463,10 @@ export class WorkingCopies {
     branch?: string,
     workingBranch?: string,
     local?: string,
+    runsIn?: ContainerRuntime,
   ): Promise<PreparedCopy> {
     return this.serial(task, async () => {
+      await this.holdsContainer(task, runsIn);
       if (base?.task === task) throw new Error("A working copy must be separate from its source.");
       const source = base ? await this.workspaceOf(base.task) : undefined;
       if (base && !source) throw new Error("The source task has no working copy here.");
@@ -431,7 +474,8 @@ export class WorkingCopies {
       if (project) this.requireAccount(project);
       if (project && !base) {
         const existing = await this.workspaceOf(task);
-        if (existing?.branch && (!branch || branch === existing.branch)) {
+        const fits = !runsIn || (existing && taskCloneAt(existing.cwd));
+        if (existing?.branch && fits && (!branch || branch === existing.branch)) {
           const read = (key: string) => git(existing.cwd, ["config", "--get", key]).catch(() => "");
           const routed = async () => {
             const fetch = (await read(`branch.${existing.branch}.remote`)) || "origin";
@@ -457,6 +501,7 @@ export class WorkingCopies {
           };
           if (!(await routed().catch(() => false))) {
             await inheritWorktreeRemotes(existing.repoDir, existing.cwd, project, existing.branch);
+            await bindCloneRemote(existing.cwd, project, existing.branch);
             if (!(await routed()))
               throw new Error(
                 "The working copy's fetch and push do not use the approved project route.",
@@ -518,6 +563,18 @@ export class WorkingCopies {
         ...(made.acquired ? { acquired: made.acquired } : {}),
       };
     });
+  }
+
+  /** Notes what the task's commands run in, refusing a runtime that is not ready before anything is made for it. */
+  private async holdsContainer(task: string, runsIn: ContainerRuntime | undefined): Promise<void> {
+    if (!runsIn) {
+      this.contained.delete(task);
+      return;
+    }
+    const fact = await this.runtimeFact(runsIn);
+    const refused = runtimeRefusal(fact, null);
+    if (refused) throw new RuntimeNotReady(refused, fact);
+    this.contained.add(task);
   }
 
   /**
@@ -760,7 +817,12 @@ export class WorkingCopies {
       return { dir, cloned: true };
     } catch (caught) {
       await rm(making, { recursive: true, force: true }).catch(() => undefined);
-      throw forgeAuthRequired(origin, caught, this.knownHosts()) ?? caught;
+      const signIn = forgeAuthRequired(origin, caught, this.knownHosts());
+      if (signIn) throw signIn;
+      const block = projectRefused(origin, caught, this.knownHosts())
+        ? await this.blockOf(origin).catch(() => undefined)
+        : undefined;
+      throw block ? new OrganizationBlocksError(block) : caught;
     }
   }
 
@@ -780,6 +842,8 @@ export class WorkingCopies {
     fileStats?: true,
     /** As the order's `countFrom` and `landed`: approved versions the line count leaves out, beside `builtOn`. */
     countFrom: readonly ApprovedVersion[] = [],
+    /** As the order's `ownEarlier`: batch versions' own earlier versions the line count counts. */
+    ownEarlier: readonly OwnEarlierAt[] = [],
   ): Promise<WorkOrderResponse<"inf:working-copy:revision">> {
     const workspace = await this.workspaceOf(task);
     if (!workspace) throw new Error("The source task has no working copy here.");
@@ -822,6 +886,7 @@ export class WorkingCopies {
       [...countFrom, ...(from ? [{ head: from }] : [])],
       base,
       batchBases,
+      ownEarlier,
     );
     const commitsUnder = await this.workspace.commitsUnder(workspace.repoDir, head, base);
     const sinceRead = since ? await this.workspace.sinceRead(workspace.repoDir, since, head) : null;
@@ -921,6 +986,7 @@ export class WorkingCopies {
         await git(workspace.repoDir, ["check-ref-format", "--branch", branch]);
       const own = branch ?? workspace.branch;
       if (ref === "branch" && !own) return { sha: null };
+      if (ref === "branch" && own === workspace.branch) await bringTaskBranch(workspace.cwd);
       const name =
         ref === "branch"
           ? `refs/heads/${own}`
@@ -1084,6 +1150,7 @@ export class WorkingCopies {
       const workspace = await this.workspaceOf(task);
       if (!workspace) throw new Error("No working copy is here for this task.");
       const branch = workspace.branch || (await branchOfTask(workspace.repoDir, task));
+      await bringTaskBranch(workspace.cwd, { whole: true });
       const { manifest, pack } = await packWork(
         workspace.cwd,
         branch,
@@ -1111,6 +1178,7 @@ export class WorkingCopies {
   ): Promise<WorkOrderResponse<"inf:working-copy:move-in">> {
     const { task, project, seed, head } = request;
     return this.serial(task, async () => {
+      await this.holdsContainer(task, request.runsIn);
       const remote = project && "origin" in project && project.pushOrigin ? project : undefined;
       checkPushOrigin(remote);
       if (project && "origin" in project) this.requireAccount(project);
@@ -1145,6 +1213,7 @@ export class WorkingCopies {
       if (this.has(task)) {
         dir = this.dir(task);
         if (remote) await inheritWorktreeRemotes(repoDir, dir, remote, branch);
+        await bindCloneRemote(dir, remote, branch);
       } else {
         dir = (
           await this.workspace.createTaskWorktree(
@@ -1188,11 +1257,11 @@ export class WorkingCopies {
       try {
         checkPushOrigin(remote);
       } catch (caught) {
-        return refusedThere("repository", errorWords(caught));
+        return refusedThere("repository", { text: errorWords(caught) });
       }
       const space = existingParent(this.worktreesDir);
       const free = this.freeBytes(space);
-      if (free < needBytes) return refusedThere("space", spaceWords(free, needBytes));
+      if (free < needBytes) return refusedThere("space", saidLine(spaceSaid(free, needBytes)));
       let repoDir: string | undefined;
       if (!project) {
         repoDir = existsSync(join(this.defaultWorkspaceDir, ".git"))
@@ -1205,13 +1274,13 @@ export class WorkingCopies {
             () => "",
           );
           if (url !== project.origin)
-            return refusedThere("repository", englishOf(said("crewmateMoveRefusedOtherOrigin")));
+            return refusedThere("repository", saidLine(saidPart("crewmateMoveRefusedOtherOrigin")));
           repoDir = clone;
         } else {
           try {
             await originAnswers(project.origin, space, this.fetchTimeoutMs);
           } catch {
-            return refusedThere("repository", englishOf(said("crewmateMoveRefusedUnreachable")));
+            return refusedThere("repository", saidLine(saidPart("crewmateMoveRefusedUnreachable")));
           }
         }
       } else {
@@ -1226,7 +1295,7 @@ export class WorkingCopies {
         const at = await git(this.dir(task), ["rev-parse", "HEAD"]).catch(() => undefined);
         return at && (!head || at === head)
           ? { outcome: "takes" as const }
-          : refusedThere("path", englishOf(said("crewmateMoveRefusedFolder")));
+          : refusedThere("path", saidLine(saidPart("crewmateMoveRefusedFolder")));
       }
       const read = await this.workspace.rehearseMovingWorktree(
         checked(task),
@@ -1234,7 +1303,7 @@ export class WorkingCopies {
         head,
         branch,
       );
-      if (read.refused) return refusedThere(read.refused.kind, read.refused.text);
+      if (read.refused) return refusedThere(read.refused.kind, read.refused);
       if (read.unread) return { outcome: "unread" as const, ...read.unread };
       return { outcome: "takes" as const };
     });
@@ -1250,6 +1319,7 @@ export class WorkingCopies {
       if (!workspace) throw new Error("The destination task has no working copy.");
       if ((await commitOf(workspace.repoDir, input.to)) !== input.sha)
         await takeBundle(workspace.repoDir, file, input, input.from, input.to, input.sha);
+      await giveToClone(workspace.cwd, [input.to]);
       await rm(file, { force: true });
       return { ref: input.to };
     });

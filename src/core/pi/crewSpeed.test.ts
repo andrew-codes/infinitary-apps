@@ -1,6 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { zstdDecompressSync } from "node:zlib";
 import type { AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
+import { streamSimple as streamCodex } from "@earendil-works/pi-ai/api/openai-codex-responses";
 import { streamSimple as streamResponses } from "@earendil-works/pi-ai/api/openai-responses";
+import { OPENAI_CODEX_MODELS } from "@earendil-works/pi-ai/providers/openai-codex.models";
 import { XAI_MODELS } from "@earendil-works/pi-ai/providers/xai.models";
 import type { CrewSpeed, SpeedSelection } from "@shared/crewSpeed";
 import { afterEach, describe, expect, it } from "vitest";
@@ -37,13 +40,16 @@ afterEach(async () => {
 
 type Answer = (body: Record<string, unknown>, reply: ServerResponse) => void;
 
-/** A local xAI endpoint answering each request in turn; `bodies` keeps what Pi sent. */
-async function xai(answers: Answer[]) {
+/** A local provider endpoint answering each request in turn; `bodies` keeps what Pi sent. */
+async function endpointOf(answers: Answer[]) {
   const bodies: Record<string, unknown>[] = [];
   const server = createServer(async (request: IncomingMessage, reply) => {
-    let text = "";
-    for await (const chunk of request) text += chunk;
-    const body = JSON.parse(text) as Record<string, unknown>;
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const sent = Buffer.concat(chunks);
+    // Pi's Codex driver compresses the request it posts.
+    const plain = request.headers["content-encoding"] === "zstd" ? zstdDecompressSync(sent) : sent;
+    const body = JSON.parse(plain.toString()) as Record<string, unknown>;
     bodies.push(body);
     const answer = answers[bodies.length - 1];
     if (!answer) throw new Error(`No answer for request ${bodies.length}`);
@@ -56,8 +62,9 @@ async function xai(answers: Answer[]) {
   return { baseUrl: `http://127.0.0.1:${address.port}/v1`, bodies };
 }
 
-/** A completed reply naming the tier it served, as xAI's stream does from its first event. */
-function served(tier: string, usage = { input: 1000, output: 500 }): Answer {
+/** A completed reply naming the tier it served, as xAI's stream does from its first event; `created` is the first event's own tier where it differs. */
+function served(tier: string, created = tier): Answer {
+  const usage = { input: 1000, output: 500 };
   const item = {
     type: "message",
     id: "msg_1",
@@ -71,7 +78,7 @@ function served(tier: string, usage = { input: 1000, output: 500 }): Answer {
       [
         {
           type: "response.created",
-          response: { id: "resp_1", status: "in_progress", service_tier: tier },
+          response: { id: "resp_1", status: "in_progress", service_tier: created },
         },
         {
           type: "response.output_item.added",
@@ -118,7 +125,11 @@ function grok(baseUrl: string): Model<"openai-responses"> {
 }
 
 /** A crewmate session's spec (`speed` set) or the first mate's and Decisions' (none). */
-function session(saved?: CrewSpeed) {
+function session(
+  saved?: CrewSpeed,
+  streamSimple: unknown = streamResponses,
+  offered?: readonly CrewSpeed[],
+) {
   const recorded: SpeedSelection[] = [];
   const servedSpeeds: [string, string, CrewSpeed][] = [];
   const spec = {
@@ -133,9 +144,9 @@ function session(saved?: CrewSpeed) {
       : {}),
   } as unknown as SessionSpec;
   const runtime = speedRuntime(
-    { streamSimple: streamResponses } as unknown as ModelRuntime,
+    { streamSimple } as unknown as ModelRuntime,
     spec,
-    () => undefined,
+    () => offered,
     (accountId, modelId, speed) => servedSpeeds.push([accountId, modelId, speed]),
   );
   return { runtime, recorded, servedSpeeds };
@@ -155,7 +166,7 @@ async function ask(
 
 describe("Grok crew speed on Pi's xAI wire", () => {
   it("sends priority for a crewmate's Fast, keeps the confirmed tier and Pi's 2× estimate", async () => {
-    const endpoint = await xai([served("priority"), served("default")]);
+    const endpoint = await endpointOf([served("priority"), served("default")]);
     const fast = session("fast");
     const reply = await ask(fast.runtime, grok(endpoint.baseUrl));
     const standard = session("standard");
@@ -177,7 +188,7 @@ describe("Grok crew speed on Pi's xAI wire", () => {
   });
 
   it("keeps the first mate and Decisions at Standard while Fast is saved for crew work", async () => {
-    const endpoint = await xai([served("default")]);
+    const endpoint = await endpointOf([served("default")]);
     const seat = session();
     const reply = await ask(seat.runtime, grok(endpoint.baseUrl));
     expect(reply.stopReason).toBe("stop");
@@ -187,7 +198,7 @@ describe("Grok crew speed on Pi's xAI wire", () => {
   });
 
   it("sends Standard with a reason when Ultrafast is asked of Grok, which sells no Ultrafast", async () => {
-    const endpoint = await xai([served("default")]);
+    const endpoint = await endpointOf([served("default")]);
     const ultra = session("ultrafast");
     await ask(ultra.runtime, grok(endpoint.baseUrl));
     expect(endpoint.bodies.map((body) => body.service_tier)).toEqual(["default"]);
@@ -199,7 +210,7 @@ describe("Grok crew speed on Pi's xAI wire", () => {
   });
 
   it("retries once at Standard when xAI refuses the tier with a 4xx naming service_tier", async () => {
-    const endpoint = await xai([refused(422, XAI_TIER_REFUSAL), served("default")]);
+    const endpoint = await endpointOf([refused(422, XAI_TIER_REFUSAL), served("default")]);
     const fast = session("fast");
     const reply = await ask(fast.runtime, grok(endpoint.baseUrl));
     expect(reply.stopReason).toBe("stop");
@@ -216,11 +227,58 @@ describe("Grok crew speed on Pi's xAI wire", () => {
     ["a 400 that names another parameter", refused(400, XAI_REASONING_REFUSAL)],
     ["a 500", refused(500, { error: "service_tier unavailable: internal error" })],
   ])("never replays work after %s", async (_name, answer) => {
-    const endpoint = await xai([answer, served("default")]);
+    const endpoint = await endpointOf([answer, served("default")]);
     const fast = session("fast");
     const reply = await ask(fast.runtime, grok(endpoint.baseUrl));
     expect(reply.stopReason).toBe("error");
     expect(endpoint.bodies).toHaveLength(1);
     expect(fast.recorded.every((selection) => selection.reason === undefined)).toBe(true);
+  });
+});
+
+/**
+ * Codex crew speed on Pi's own Codex wire. Intent: a user's report that Fast
+ * does not work, their record reading "Provider confirmed Standard". The
+ * replies carry the tiers OpenAI gave a ChatGPT Pro sign-in on 2026-12-25 in
+ * 66 timed requests: `auto` as each opened and `default` as each completed, at
+ * every speed, while Fast and Ultrafast ran quicker than Standard.
+ */
+describe("Codex crew speed on Pi's Codex wire", () => {
+  /** The driver reads the account from the sign-in's claims; this one is made up. */
+  const CLAIMS = { "https://api.openai.com/auth": { chatgpt_account_id: "account-1" } };
+  const SIGN_IN = `e30.${Buffer.from(JSON.stringify(CLAIMS)).toString("base64url")}.c2lnbmVk`;
+
+  async function askCodex(speed: CrewSpeed, id: "gpt-6.3-astra" | "gpt-6.2-sol", answer: Answer) {
+    const endpoint = await endpointOf([answer]);
+    const crew = session(speed, streamCodex, ["fast", "ultrafast"]);
+    const listed = OPENAI_CODEX_MODELS[id];
+    if (!listed) throw new Error(`Pi's catalog no longer lists ${id}`);
+    const model = { ...listed, baseUrl: endpoint.baseUrl } as Model<"openai-codex-responses">;
+    const reply = await crew.runtime
+      .streamSimple(model, context, { apiKey: SIGN_IN, maxRetries: 0, transport: "sse" })
+      .result();
+    expect(reply.stopReason).toBe("stop");
+    return { tiers: endpoint.bodies.map((body) => body.service_tier), recorded: crew.recorded };
+  }
+
+  it.each([
+    ["fast", "gpt-6.3-astra", "priority"],
+    ["ultrafast", "gpt-6.2-sol", "ultrafast"],
+    ["standard", "gpt-6.3-astra", "default"],
+  ] as const)(
+    "sends %s and keeps the reply's default out of the record",
+    async (speed, id, tier) => {
+      const { tiers, recorded } = await askCodex(speed, id, served("default", "auto"));
+      expect(tiers).toEqual([tier]);
+      expect(recorded).toEqual([{ requested: speed, sent: speed }]);
+    },
+  );
+
+  it.each([
+    ["fast", "gpt-6.3-astra", "priority"],
+    ["ultrafast", "gpt-6.2-sol", "ultrafast"],
+  ] as const)("confirms %s when a reply names its own tier", async (speed, id, tier) => {
+    const { recorded } = await askCodex(speed, id, served(tier, "auto"));
+    expect(recorded.at(-1)).toEqual({ requested: speed, sent: speed, confirmed: tier });
   });
 });

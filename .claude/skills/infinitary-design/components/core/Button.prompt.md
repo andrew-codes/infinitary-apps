@@ -19,10 +19,11 @@ A pending button shows its pending label alone.
 
 ### A split button
 
-A button with a choice of how it runs, such as Critique and Review carefully choosing the model that reviews, is one pill: its border wraps the words and a 30 px chevron segment (Lucide chevron-down, 14 px), parted by a `--line-2` hairline that stops 8 px short of the top and bottom.
+A button with a choice of how it runs, such as Critique, Advise and Review carefully choosing the model that reviews, is one pill: its border wraps the words and a 30 px chevron segment (Lucide chevron-down, 14 px), parted by a `--line-2` hairline that stops 8 px short of the top and bottom.
 Each half lights `--bg-3` under the pointer on its own, and the hairline hides while either half is lit.
 The words half is the button and presses as it would alone; the chevron is its own Tab stop with `aria-haspopup="menu"`, named for what it chooses ("Choose a model for Critique"), and its rest label names the command key that opens it. ↓ on the chevron opens the menu, Esc in it returns to the chevron, and Delete or Backspace on it clears a pick.
 The menu is a `MenuCascade` whose first row is Auto, checked while nothing is picked; a pick starts nothing and reads in the words, the picked name in `--accent`, until Auto or Delete clears it.
+On iPhone, iPad and Android the pill is the phone's own choice button with a 34 pt chevron half, a long press on the words opens the menu as the chevron does, and the menu is the system's own.
 
 A button that cannot be pressed for a reason is marked `off` rather than `disabled`: dimmed the same way, it stays a Tab stop (`aria-disabled`), and a press does nothing.
 Its `note` says why on rest, the pointer's or the keyboard's focus, in the icon button's label, and is its accessible description; a `note` on a button that can be pressed says a fact the button only hints at, such as where its press is done (readme, "Facts shown on rest").

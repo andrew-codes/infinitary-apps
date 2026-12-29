@@ -69,16 +69,53 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-/* The crewmate's own words, in the face the app speaks in. */
+/* The crewmate's own words, in the face the app speaks in, drawn from their
+   marks (SaidText) and spaced as a card body's semantic HTML is. */
 .fm-crew-said {
   font-family: var(--font-ui);
   font-size: var(--text-base);
   line-height: var(--leading-body);
   color: var(--fg-1);
+}
+/* :where keeps this reset below the spacing rules after it. */
+.fm-crew-said :where(p, ul, ol, pre) {
+  margin: 0;
+}
+.fm-crew-said :is(p, li) {
   white-space: pre-wrap;
 }
-.fm-crew-live::after {
-  content: "";
+.fm-crew-said > * + * {
+  margin-top: var(--space-2);
+}
+.fm-crew-said li > * + *,
+.fm-crew-said li + li {
+  margin-top: var(--space-1);
+}
+.fm-crew-said :is(ul, ol) {
+  padding-inline-start: var(--space-4);
+}
+.fm-crew-said li::marker {
+  color: var(--fg-2);
+}
+/* The words are already --fg-1, so bold and a heading stand out by weight
+   alone, heavier than a card body's 500, which also lifts their color. */
+.fm-crew-said :is(strong, [data-said-heading]) {
+  font-weight: var(--weight-semibold);
+}
+.fm-crew-said code {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.fm-crew-said pre {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--bg-1);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+/* The working caret at the end of the words still streaming. */
+.fm-crew-caret {
   display: inline-block;
   width: 0.5em;
   height: 1em;
@@ -334,7 +371,7 @@
   align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--field-line, var(--line-1));
   border-radius: var(--radius-m);
   background: var(--surface-input);
   transition:
@@ -342,7 +379,7 @@
     box-shadow var(--dur-fast) var(--ease-out);
 }
 .fm-crew-compose[data-focus] {
-  border-color: var(--line-2);
+  border-color: var(--field-line, var(--line-2));
   box-shadow: var(--focus-ring);
 }
 .fm-crew-compose .prompt {

@@ -16,6 +16,7 @@ import {
   wholeCoreFiles,
 } from "./heavy-run-place.ts";
 import { MAC_UNIT_FILES } from "./mac-unit-tests.ts";
+import { type LimitUse, nearLimitLines } from "./near-limit.ts";
 import { prRuns } from "./pr-paths.ts";
 import { workingTree } from "./rebase-recheck.ts";
 import {
@@ -91,6 +92,8 @@ export const LINUX_SKIPS: Readonly<Record<string, string>> = {
   "src/core/claude/claudeLoginProbe.test.ts": "runs only when asked, on a real Claude sign-in",
   "src/core/claude/claudeModelProbe.test.ts": "runs only when asked, on a signed-in Claude",
   "src/core/claude/claudeTimedWait.live.test.ts": "runs only when asked, on a signed-in Claude",
+  "src/core/claude/claudeTurnFreed.integration.test.ts":
+    "needs an installed Claude client from 2.1.354, which the branch check's machines lack",
   "src/main/host/chrome/installedBrowserPolicy.integration.test.ts":
     "needs a policy file only installed-browser-policy.yml writes",
 };
@@ -98,12 +101,22 @@ export const LINUX_SKIPS: Readonly<Record<string, string>> = {
 const WINDOWS_ONLY: ReadonlySet<string> = new Set(windowsOnlyTests(ROOT));
 
 /**
- * Why no hosted Linux round proves all of this file, or undefined when one does. The lists are this script's own, never
- * those of the version under `--root`, which may be older than a list.
+ * The Windows-only test files: this script's own list, and that of the version under `root`, which may add one of its
+ * own. `edited_rounds` runs main's script on another version, so main's list alone refused a version's new Windows-only
+ * test as skipped for no listed reason and ran none of its later rounds. An older version may have no list at all.
  */
-export function linuxCannotProve(file: string): string | undefined {
+export function windowsOnly(root = ROOT): ReadonlySet<string> {
+  if (root === ROOT || !existsSync(join(root, ".github/windows-tests"))) return WINDOWS_ONLY;
+  return new Set([...WINDOWS_ONLY, ...windowsOnlyTests(root)]);
+}
+
+/**
+ * Why no hosted Linux round proves all of this file, or undefined when one does. The Mac and Linux lists are this
+ * script's own, never those of the version under `root`, which may be older than a list; the Windows list is both.
+ */
+export function linuxCannotProve(file: string, root = ROOT): string | undefined {
   if (MAC_LISTED.has(file)) return "needs a Mac: scripts/mac-unit-tests.ts lists it";
-  if (WINDOWS_ONLY.has(file))
+  if (windowsOnly(root).has(file))
     return "its Windows cases run only on Windows: the branch check's Windows job runs them once";
   return LINUX_SKIPS[file];
 }
@@ -117,7 +130,7 @@ export function selectLocalUnits(
   const edited = selectRepeats(changed, (file) => existsSync(join(root, file)));
   const readers = directUnitReach(changed, unitFiles(root), root, lockfilePatch);
   const once = readers.filter((file) => MAC_LISTED.has(file));
-  const repeat = edited.repeat.filter((file) => linuxCannotProve(file) !== undefined);
+  const repeat = edited.repeat.filter((file) => linuxCannotProve(file, root) !== undefined);
   return {
     repeat,
     once,
@@ -172,10 +185,11 @@ export function selectLinuxReach(
   // at worst a browser file runs in both steps, and never in neither.
   const browserStep = prRuns(changed).browser;
   const reach: LinuxReach = { run: [], repeat: [], elsewhere: [], windows: [] };
+  const windowsListed = windowsOnly(root);
   const edited = new Set(selectRepeats(changed, (file) => existsSync(join(root, file))).repeat);
   const readers = directUnitReach(changed, unitFiles(root), root, lockfilePatch);
   for (const file of [...new Set([...edited, ...readers])].toSorted()) {
-    if (WINDOWS_ONLY.has(file)) reach.windows.push(file);
+    if (windowsListed.has(file)) reach.windows.push(file);
     // Linux runs every file, a Mac-listed one's portable cases included
     // (scripts/mac-unit-tests.ts), so an edited one runs here too: #1420's
     // edited tests/run-temp-root.test.ts is Mac-listed and failed on Linux.
@@ -392,7 +406,15 @@ export function endHistoryAtHead(root: string): void {
   writeFileSync(resolve(root, git("rev-parse", "--git-path", "shallow")), `${git("rev-parse", "HEAD")}\n`);
 }
 
-type FileReport = { name: string; assertionResults?: { status: string }[] };
+type FileReport = {
+  name: string;
+  assertionResults?: {
+    status: string;
+    fullName?: string;
+    /** What our patch to `@vitest/runner` keeps of a passing test's limit; none for a test without a limit. */
+    meta?: { infinitaryLimitUse?: { usedMs: number; limitMs: number } };
+  }[];
+};
 type ReachRun = (args: string[], reportFile: string) => number | null;
 
 /**
@@ -452,7 +474,8 @@ export function runLinuxReach(
 /**
  * The edited files' three rounds on Linux: fresh Vitest runs, never a retry, ending at the first failed or
  * interrupted round. A file with no passing case proved nothing here, so it is named, and fails the step unless a
- * list says why and so keeps its local rounds (`linuxCannotProve`).
+ * list says why and so keeps its local rounds (`linuxCannotProve`). Once every round passed, a test whose slowest
+ * run came too near its time limit still fails the step (`nearLimitLines`).
  */
 export function runEditedRounds(
   files: readonly string[],
@@ -461,6 +484,7 @@ export function runEditedRounds(
   root = ROOT,
 ): number {
   if (files.length === 0) return 0;
+  const uses: LimitUse[] = [];
   for (let round = 1; round <= REPEATS; round++) {
     report([`Edited test files, round ${round} of ${REPEATS}`]);
     const { status, ran } = reachOnce(files, run, report, root);
@@ -468,6 +492,7 @@ export function runEditedRounds(
       report([`Round ${round} of ${REPEATS} failed; later rounds did not run.`]);
       return status;
     }
+    uses.push(...limitUses(ran, root));
     if (round > 1) continue;
     const proved = new Set(
       ran
@@ -475,11 +500,11 @@ export function runEditedRounds(
         .map(({ name }) => relative(root, name)),
     );
     const skipped = files.filter((file) => !proved.has(file));
-    const unlisted = skipped.filter((file) => linuxCannotProve(file) === undefined);
+    const unlisted = skipped.filter((file) => linuxCannotProve(file, root) === undefined);
     if (skipped.length > 0)
       report([
         "No case of these edited files passed on Linux, so these rounds do not prove them:",
-        ...skipped.map((file) => `- \`${file}\` (${linuxCannotProve(file) ?? "no list says why"})`),
+        ...skipped.map((file) => `- \`${file}\` (${linuxCannotProve(file, root) ?? "no list says why"})`),
       ]);
     if (unlisted.length > 0) {
       report([
@@ -489,7 +514,21 @@ export function runEditedRounds(
     }
   }
   report([`All ${REPEATS} rounds of the edited test files passed.`]);
-  return 0;
+  const near = nearLimitLines(uses);
+  if (near.length === 0) return 0;
+  report(near);
+  return 1;
+}
+
+/** What each passing case of a round used of its time limit. */
+function limitUses(ran: readonly FileReport[], root: string): LimitUse[] {
+  return ran.flatMap(({ name, assertionResults = [] }) =>
+    assertionResults.flatMap(({ status, fullName, meta }) =>
+      status === "passed" && meta?.infinitaryLimitUse
+        ? [{ test: `\`${relative(root, name)}\`, ${fullName}`, ...meta.infinitaryLimitUse }]
+        : [],
+    ),
+  );
 }
 
 /** Every edited surviving Vitest file, and the Mac-listed ones among them. */
@@ -808,7 +847,7 @@ async function main(): Promise<void> {
     const lines = [
       `Edited test files since ${base}, ${REPEATS} rounds in CI:`,
       ...repeat.map((file) => {
-        const why = linuxCannotProve(file);
+        const why = linuxCannotProve(file, root);
         return `- \`${file}\`${why ? ` (keeps its local rounds too: ${why})` : ""}`;
       }),
     ];

@@ -225,6 +225,16 @@ describe("a call's turns", () => {
     ]);
   });
 
+  it("drops the space before a reply's first words", () => {
+    const turns = play([
+      { at: 0, kind: "heard", text: "Show me" },
+      { at: 500, kind: "reply-start", reply: "r1" },
+      { at: 500, kind: "said", text: " Sure." },
+      { at: 600, kind: "said", text: " Here it is." },
+    ]);
+    expect(turns[0]?.voice).toMatchObject({ reply: "r1", text: "Sure. Here it is." });
+  });
+
   it("withdraws a voice answer cut inside its first second and keeps taking words; one a second uncut answers (rule 7)", () => {
     const cut = play([
       { at: 0, kind: "heard", text: "Show me" },
@@ -788,5 +798,44 @@ describe("the voice's replies", () => {
     expect(clock.said(1_300, ", checking.")).toEqual([
       { at: 1_300, kind: "said", text: ", checking." },
     ]);
+  });
+
+  // The project's call replay, Grok Voice call 7: two responses in one reply drew as
+  // "Going to card four.No card is titled card four."
+  it("space a new response's first words from the reply's last sentence, and only there", () => {
+    const clock = new ReplyClock("call.");
+    clock.audio(1_000, 48_000);
+    clock.said(1_050, "Going to card four.");
+    expect(clock.said(1_100, "No card is titled card four.", true)).toEqual([
+      { at: 1_100, kind: "said", text: " No card is titled card four." },
+    ]);
+    expect(clock.words).toBe(" No card is titled card four.");
+    clock.said(1_200, " There are", true);
+    expect(clock.words).toBe(" There are");
+    clock.said(1_300, " 1.");
+    expect(clock.said(1_350, "5")).toEqual([{ at: 1_350, kind: "said", text: "5" }]);
+    expect(clock.words).toBe("5");
+  });
+
+  it("give a new response no space when its words open a reply", () => {
+    const clock = new ReplyClock("call.");
+    expect(clock.said(1_000, "Hello.", true)).toEqual([
+      { at: 1_000, kind: "reply-start", reply: "call.r1" },
+      { at: 1_000, kind: "said", text: "Hello." },
+    ]);
+    clock.audio(1_000, 4_800);
+    expect(clock.said(5_000, "Next.", true)).toEqual([
+      { at: 5_000, kind: "reply-end", reply: "call.r1" },
+      { at: 5_000, kind: "reply-start", reply: "call.r2" },
+      { at: 5_000, kind: "said", text: "Next." },
+    ]);
+  });
+
+  it("space held words of a new response once their audio joins the reply they follow", () => {
+    const clock = new ReplyClock("call.");
+    clock.audio(1_000, 4_800);
+    clock.said(1_050, "Done.");
+    expect(clock.said(1_150, "Anything", true)).toEqual([]);
+    expect(clock.audio(1_200, 4_800)).toEqual([{ at: 1_200, kind: "said", text: " Anything" }]);
   });
 });

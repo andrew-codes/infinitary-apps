@@ -1,3 +1,4 @@
+import { awayWord } from "@shared/devices";
 import * as m from "@shared/i18n/messages.generated";
 import type { ProjectAccountRef } from "@shared/repos";
 import { signInPlace, wordedPlace } from "@shared/signIns";
@@ -29,7 +30,12 @@ export function ProjectAccountChoices({
   );
   for (const device of computers) {
     const { where } = wordedPlace(signInPlace(device));
-    const off = !device.allowNewProject ? m.settingsDevicesSignInsKeepGoingUpdate() : undefined;
+    const off =
+      device.reach !== "in-reach"
+        ? awayWord(device.reach === "connecting", device.updating, device.restarting)
+        : !device.allowNewProject
+          ? m.settingsDevicesSignInsKeepGoingUpdate()
+          : undefined;
     for (const account of device.signIns?.accounts ?? []) {
       if (account.useOn)
         rows.push({

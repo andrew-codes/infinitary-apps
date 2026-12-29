@@ -1,8 +1,10 @@
+import type { RestartLock } from "@shared/channels/secrets";
+import { HOME } from "@shared/deviceNames";
 import { SECRET_ASK_CARD_WORDS, SECRETS_KEYRING_WORDS, type SecretsView } from "@shared/secrets";
 import { askingView, askingViewLists } from "../askedFromAView";
 import { hostPlatform } from "../platform";
 import type { CustodySetup, KeyringPassword } from "./custody";
-import { LINUX_SEALED_SECRETS } from "./fromAWindow";
+import { LINUX_SEALED_SECRETS, LINUX_TPM_ACCESS } from "./fromAWindow";
 import type { ProtectedSecrets } from "./protected";
 import type { SecretsSettingsOptions } from "./settings";
 
@@ -91,6 +93,28 @@ export function sealReading(host: SecretsSettingsOptions): SecretsView["seal"] {
   if (seal && remote && (!host.controller?.(remote) || !askingViewLists(LINUX_SEALED_SECRETS)))
     return undefined;
   return seal;
+}
+
+export async function restartDetails(
+  host: SecretsSettingsOptions,
+  availability: "locked" | "unavailable",
+  verifyTpm: boolean,
+): Promise<Omit<RestartLock, "id">> {
+  const seal = sealReading(host);
+  const takesPassword =
+    seal === "recover" || (await keyringPasswordHere(host, availability, undefined));
+  const setup =
+    availability === "locked" &&
+    (seal === "access" || seal === "libraries") &&
+    (!askingView() || askingViewLists(LINUX_TPM_ACCESS))
+      ? await host.seal?.setup?.(verifyTpm)
+      : undefined;
+  return {
+    computer: host.homeName?.() ?? HOME.the,
+    takesPassword,
+    ...(seal ? { seal } : {}),
+    ...(setup ? { setup } : {}),
+  };
 }
 
 export async function lockedCopy(host: SecretsSettingsOptions, seal: SecretsView["seal"]) {

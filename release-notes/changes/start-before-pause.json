@@ -1,0 +1,22 @@
+{
+  "entries": [
+    {
+      "id": "start-before-pause",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Tasks you start just before your first mate pauses no longer wait",
+      "body": "If your first mate paused right after you pressed Start, that task stayed on Starting until the pause ended. It now starts as it is, and its activity says why. A conversation with your first mate that does not open within 5 minutes now says so on a card.",
+      "noPicture": "The change is when a task starts, and the task and card look as they did",
+      "noDocsSite": "No page of the documentation site describes a task started just before a pause",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "interrupt-first-mate-turn-core",
+      "reason": "Lets the app end a first mate turn that ignores its stop. No button offers it yet; the change that adds the button carries the note."
+    }
+  ]
+}

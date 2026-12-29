@@ -1,3 +1,4 @@
+import { agoStep } from "./ago";
 import { HERE, PLACE_SAID } from "./deviceNames";
 import { formatList } from "./i18n/format.ts";
 import * as m from "./i18n/messages.generated.ts";
@@ -125,7 +126,7 @@ export function recordBarOf(task: RecordBarInput): RecordBar | null {
       ? task.waitingCardId || (task.requiredAction && task.requiredAction.state !== "blocked")
         ? "show-card"
         : null
-      : // A plan card away for its critique comes forward early from its record
+      : // A card away for its critique or advice comes forward early from its record
         // (docs/delivery-rigor.md, "Critiquing a plan").
         task.awayCardId
         ? "show-card"
@@ -177,8 +178,8 @@ export const MOVE_LABELS = {
 };
 
 /** Why a computer out of reach cannot take or give up a task now. */
-export function moveOutOfReachSaid(computer: string): Said {
-  return said("recordMoveOutOfReach", { computer });
+export function moveOutOfReachSaid(computer: string): SaidPart {
+  return saidPart("recordMoveOutOfReach", { computer });
 }
 
 /** `moveOutOfReachSaid` in English, for the words the first mate reads. */
@@ -188,13 +189,8 @@ export function moveOutOfReach(computer: string): string {
 
 /** How long ago `at` was, in words that need no time zone: "3 hours ago". */
 function agoSaid(at: number, now: number): SaidPart {
-  const minutes = Math.floor(Math.max(0, now - at) / 60_000);
-  if (minutes < 1) return saidPart("recordAgeJustNow");
-  if (minutes < 60) return saidPart("recordMoveMinutesAgo", { count: minutes });
-  const hours = Math.floor(minutes / 60);
-  return hours < 48
-    ? saidPart("recordMoveHoursAgo", { count: hours })
-    : saidPart("recordAgeDays", { count: Math.floor(hours / 24) });
+  const step = agoStep(at, now);
+  return "count" in step ? saidPart(step.name, { count: step.count }) : saidPart(step.name);
 }
 
 /** `agoSaid` in English, for the words the first mate reads. */
@@ -259,9 +255,8 @@ export function computerMoveLine(move: ComputerMoveView): string {
       : move.messages === "reach" && move.state === "waiting" && move.waitingFor.length
         ? m.recordMoveKeepsWorking()
         : undefined;
-  return [line, messages, move.problem && m.recordMoveLastTry({ problem: move.problem })]
-    .filter(Boolean)
-    .join(" ");
+  const problem = move.problem && wordedLine({ text: move.problem, said: move.problemSaid });
+  return [line, messages, problem && m.recordMoveLastTry({ problem })].filter(Boolean).join(" ");
 }
 
 /** What the move waits for, each by its fact; a home from before the facts sends English alone. */

@@ -88,3 +88,24 @@ export function keptWorkSaid(kept: KeptWork): SaidPart {
       : saidPart("recordNoteHostKeptCommits", { count });
   return kept.dirty ? saidPart("recordNoteHostKeptEdits") : saidPart("recordNoteHostKeptWork");
 }
+
+/**
+ * Where the commits only a task's own clone holds are in the project's
+ * repository (`syncTaskClone`), one ref per commit named by its id, until
+ * the clone goes.
+ */
+export function cloneRefPrefix(taskId: string): string {
+  return `refs/infinitary/clone/${taskId}/`;
+}
+
+/**
+ * Where a clone gets the project's tip of its branch when that holds commits
+ * the clone's own does not (`syncTaskClone`), for its crewmate to merge. One
+ * name whatever the branch, so a branch of another name never blocks it.
+ */
+export const PROJECT_BRANCH_REF = "refs/infinitary/project-branch";
+
+/** The tree of a clone's edits while they are being saved (`withTree`). */
+export function cloneTreeRefFor(taskId: string): string {
+  return `refs/infinitary/clone-tree/${taskId}`;
+}

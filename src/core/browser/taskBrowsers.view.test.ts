@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { deferred } from "../../../tests/helpers/deferred";
@@ -208,6 +208,105 @@ describe('a stopped page kept with its task (docs/task-browser.md, "After a rest
       url: "http://localhost:5173/account",
       quit: true,
     });
+  });
+
+  /**
+   * Formal verification, bounded check. The rule (docs/task-browser.md,
+   * "Taking control": nothing records the captain's time and the crewmate
+   * never hears of it): a browser that stops while the captain holds it keeps
+   * its page's address without the query and fragment, whichever way it came
+   * to the captain, whichever way it stops and wherever the page is; only the
+   * captain's own page from the project, still on the address it is served
+   * at, keeps them. Every case below runs on the real browsers and file.
+   */
+  describe("a stop while the captain holds the page (bounded check)", () => {
+    const SERVED = "http://127.0.0.1:4100";
+    const folder = { folder: "/work/project", path: "index.html" };
+    const serve = async (path: string) => ({ folder: path, origin: SERVED, close: () => {} });
+    type Setup = ReturnType<typeof harness>;
+
+    const holds: Record<string, (setup: Setup) => Promise<unknown>> = {
+      "Take control": async ({ browsers }) => {
+        await browsers.forTask("t1").navigate({ url: "http://localhost:5173/login" });
+        return browsers.takeControl("t1");
+      },
+      "a request for help": async ({ browsers }) => {
+        await browsers.forTask("t1").navigate({ url: "http://localhost:5173/login" });
+        await browsers.requestHelp("t1", {
+          site: "localhost:5173",
+          reason: "The page asks for a person.",
+          after: "I read the page.",
+        });
+        return browsers.takeControl("t1");
+      },
+      "a project page in the crewmate's browser": async ({ browsers }) => {
+        await browsers.forTask("t1").navigate({ url: "http://localhost:5173/login" });
+        return browsers.openPage("t1", folder);
+      },
+      "a project page of the captain's own": ({ browsers }) => browsers.openPage("t1", folder),
+    };
+    const stops: Record<string, (setup: Setup) => void> = {
+      "the quit": ({ browsers }) => browsers.closeAll(),
+      "Stop browser": ({ browsers }) => void browsers.stopByCaptain("t1"),
+      "a page crash": ({ pages }) => pages[0]?.opened.onGone("crashed"),
+    };
+    const places = [
+      ["http://localhost:5173/callback?code=made-up-code", "http://localhost:5173/callback"],
+      ["http://localhost:5173/callback#id_token=made-up-code", "http://localhost:5173/callback"],
+      [
+        "http://localhost:5173/callback?code=made-up-code#id_token=made-up-code",
+        "http://localhost:5173/callback",
+      ],
+      // The served address is the start of this one's text, and another site all the same.
+      [`${SERVED}0/callback?code=made-up-code`, `${SERVED}0/callback`],
+      [`${SERVED}/play.html?level=2#door`, `${SERVED}/play.html`],
+    ] as const;
+
+    const cases = Object.keys(holds).flatMap((hold) =>
+      Object.keys(stops).flatMap((stop) =>
+        places.map(([at, bare]) => ({
+          hold,
+          stop,
+          at,
+          kept:
+            hold === "a project page of the captain's own" && at.startsWith(`${SERVED}/`)
+              ? at
+              : bare,
+        })),
+      ),
+    );
+
+    it.each(cases)("$hold, then $stop at $at", async ({ hold, stop, at, kept }) => {
+      const folders = scratchDir("infinitary-kept-pages-");
+      const keptPages = keptPagesIn((taskId) => join(folders, taskId));
+      const before = harness({ keptPages, serve, session: "run-1" });
+      expect(await holds[hold]?.(before)).toMatchObject({ ok: true });
+      // The page moves by itself, as a site's sign-in sends it on.
+      const page = before.pages[0] as FakePage;
+      page.current = at;
+      page.opened.onNavigated(at);
+      expect(before.browsers.fact("t1")).toMatchObject({ control: "captain", url: at });
+      stops[stop]?.(before);
+
+      const file = JSON.parse(readFileSync(join(folders, "t1", KEPT_PAGE_FILE_NAME), "utf8"));
+      expect(file.fact).toMatchObject({ state: "stopped", url: kept });
+      const after = harness({ keptPages, serve, session: "run-2" });
+      expect(after.browsers.fact("t1")).toMatchObject({ state: "stopped", url: kept });
+      expect(await after.browsers.reopen("t1")).toEqual({ ok: true });
+      expect(after.pages[0]?.effects).toContain(`load ${kept}`);
+      if (stop !== "the quit") {
+        expect(before.browsers.fact("t1")).toMatchObject({ state: "stopped", url: kept });
+      }
+    });
+  });
+
+  it("keeps the whole address of a page the crewmate holds, so Open again finds its place", async () => {
+    const folders = scratchDir("infinitary-kept-pages-");
+    const keptPages = keptPagesIn((taskId) => join(folders, taskId));
+    const { browsers } = harness({ keptPages });
+    await browsers.forTask("t1").navigate({ url: "http://localhost:5173/signup?step=2#seat" });
+    browsers.closeAll();
+    expect(keptPages.read("t1")?.fact.url).toBe("http://localhost:5173/signup?step=2#seat");
   });
 
   it("keeps a stopped browser's page and its reason, and forgets it once the task closes", async () => {

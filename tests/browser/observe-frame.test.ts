@@ -14,6 +14,7 @@ import {
   type ObserveUsageTotals,
 } from "../../src/shared/observe";
 import type { ReadName, ReadResult } from "../../src/shared/reads";
+import { NOTES } from "./notesPanel";
 
 /**
  * The Observe frame program and its stylesheet, the very text the app's own
@@ -510,4 +511,19 @@ test("keeps the transcript in view beside a session's twenty newest re-reads, wh
   await expect.poll(() => doc().activeElement === header).toBe(true);
   await userEvent.keyboard("{PageDown}");
   await expect.poll(() => header.scrollTop).toBeGreaterThan(0);
+});
+
+// Outside issue #2052: Observe names an added panel's maker as its header does, and none as none.
+test("says who made an added panel, and only that it was added when it names no maker", async () => {
+  await publish("personal.mounts", {
+    extensions: [
+      { ...NOTES, id: "mine" },
+      { ...NOTES, id: "nameless", source: "installed" },
+      { ...NOTES, id: "named", source: "installed", by: "Acme" },
+    ],
+  });
+  const badges = (id: string) => words(one(`[data-observe-mount="${id}"] .row-badges`));
+  expect(badges("mine")).not.toContain("added");
+  expect(badges("nameless")).toMatch(/added$/);
+  expect(badges("named")).toMatch(/added · Acme$/);
 });

@@ -152,7 +152,7 @@ Antes de fusionar un cambio en la carpeta, su tarjeta de fusión dice qué hace 
 ## Lo que se queda en Configuración {#what-stays-in-settings}
 
 Un archivo nunca puede activar una automatización, aprobar trabajo ni ampliar lo que alguien puede hacer.
-Las etiquetas, **Adónde van los cambios**, **Preguntar antes de fusionar**, **Tarjetas de decisión**, el límite de coste, los secretos y la computadora en la que se ejecuta un proyecto se quedan en Configuración.
+Las etiquetas, **Adónde van los cambios**, **Preguntar antes de fusionar**, **Mostrar una nota cuando el trabajo se fusiona por su cuenta**, **Tarjetas de decisión**, el límite de coste, los secretos, la computadora en la que se ejecuta un proyecto y **Se ejecuta dentro de** se quedan en Configuración.
 Un archivo que nombra uno de ellos no se usa, y la página del proyecto nombra el ajuste que intentó fijar.
 
 ## Cuando un archivo tiene un problema {#when-a-file-has-a-problem}

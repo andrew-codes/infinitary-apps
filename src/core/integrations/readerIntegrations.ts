@@ -23,6 +23,7 @@ export type ReaderDoor = {
     action: string,
     input: unknown,
     reason?: string,
+    replaces?: string,
   ) => Promise<IntegrationAnswer>;
   ahead: (rows: unknown) => Promise<AheadAnswer>;
 };
@@ -80,8 +81,8 @@ export function readerIntegrations(taskId: string, door: ReaderDoor): TaskIntegr
         })),
       };
     },
-    call: (name, action, input, _signal, reason) =>
-      door.call({ kind: "task", taskId }, name, action, input, reason),
+    call: (name, action, input, _signal, reason, replaces) =>
+      door.call({ kind: "task", taskId }, name, action, input, reason, replaces),
     // A reader's task is refused there: its calls wait one at a time.
     ahead: (rows) => door.ahead(rows),
   };

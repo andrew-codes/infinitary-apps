@@ -29,14 +29,26 @@ enum phoneTestSession {
 }
 
 // Unlike a tap, a test-home read is safe to repeat. Return its last value for the journey's failure message.
+// The pause between reads is slept a load-clock tick at a time, each tick a look at the deadline: the clock counts at
+// most two ticks of any gap between looks, so one look per read counted 50 ms of each pause, and a 20 s wait read once
+// a second ran to its 400 s cap, past the call journey's 5 minute allowance (phone run 52177375311).
 @MainActor func readPhoneUntil<Value>(_ timeout: TimeInterval, interval: TimeInterval = 0.25,
                                       read: @MainActor () async throws -> Value,
                                       until: (Value) -> Bool) async throws -> Value {
     var deadline = PhoneWaitDeadline(timeout)
     var value = try await read()
-    while !until(value), !deadline.expired() {
-        try await Task.sleep(for: .seconds(interval))
+    // `until` is asked once per reading: the call journey's steadiness check keeps the reading before as it answers.
+    var held = until(value)
+    while !held, !deadline.expired() {
+        let wake = ContinuousClock.now.advanced(by: .seconds(interval))
+        while ContinuousClock.now < wake, !deadline.expired() {
+            try await Task.sleep(for: min(.seconds(PhoneWaitDeadline.tick), ContinuousClock.now.duration(to: wake)))
+        }
         value = try await read()
+        held = until(value)
+    }
+    if !held {
+        print("Phone read failed: condition never held; budget \(timeout)s, cap \(gradesBudgets ? timeout : phoneRequestBudget(timeout))s")
     }
     return value
 }

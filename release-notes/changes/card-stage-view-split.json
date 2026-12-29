@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "card-stage-view-split",
+      "reason": "Internal: the card stack's stage view, thread-line write and push to the window move to their own files; nothing a person sees changes."
+    }
+  ]
+}

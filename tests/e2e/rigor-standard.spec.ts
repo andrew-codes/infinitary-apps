@@ -41,6 +41,7 @@ import {
   STANDARD_TIER_MISSING_HEADING_MARKER,
   standardTier,
 } from "./scenarios/standardTier";
+import { asScripted } from "./scriptedView";
 import { authoredFirst, factsStrip, shownCard } from "./stack";
 
 /**
@@ -182,13 +183,22 @@ test("a standard-tier crewmate's completion card renders the completion outline 
     "pi",
     undefined,
     undefined,
-    undefined,
     procedure,
     undefined,
     undefined,
     undefined,
-    undefined,
     runbookText,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    // guides: the app this journey launches serves them, so the prompt names each one in place of its text.
+    true,
   );
   const bodies = mockProvider?.requestBodies() ?? [];
   const crewmate = bodies.filter(
@@ -285,7 +295,7 @@ test("a missing completion heading is refused and the corrected outline publishe
     body.includes("Card refused"),
   );
   expect(refused.length).toBeGreaterThan(0);
-  const request = JSON.parse(refused[0] ?? "{}");
+  const request = JSON.parse(asScripted(refused[0] ?? "{}"));
   const refusal = request.messages
     .flatMap((message: { content: unknown }) =>
       typeof message.content === "string" ? [message.content] : [],

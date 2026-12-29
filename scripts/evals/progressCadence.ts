@@ -2,7 +2,7 @@ import { Type } from "typebox";
 import { boundTool, stringEnum } from "../../src/core/session/tools.ts";
 import type { ApprovalCase, EvalRun } from "./approvalHandoff.ts";
 import { approvalHost } from "./host.ts";
-import { shellInArm } from "./toolArm.ts";
+import { withTaskShell } from "./servedCommands.ts";
 import { foldRecoveryText } from "../../src/core/orchestrator/crewFolds.ts";
 import { type PlanItem, planOf } from "../../src/shared/taskPlan.ts";
 
@@ -140,15 +140,10 @@ export const progressHost: typeof approvalHost = async (test, dir, model, protec
       return { text: steps[step] };
     },
   });
-  let prompt = shellInArm(
+  let prompt = withTaskShell(
     test.context,
     "There is no shell, push or pull request here, and all delivery access",
-    {
-      tools: "There is no push or pull request here, the shell runs no program, and all delivery access",
-      commands:
-        "There is no push or pull request here, the shell runs only the task commands, and all delivery access",
-    },
-  );
+    "There is no push or pull request here, the shell runs only the task commands, and all delivery access");
   if (fold) {
     clock.offset = -40 * MINUTE_MS;
     host.tasks.noteProgress(
@@ -164,16 +159,10 @@ export const progressHost: typeof approvalHost = async (test, dir, model, protec
       taskKey: host.tasks.get(build)?.key || build,
       ...(saved ? { plan: { saved, now: Date.now() } } : {}),
     });
-    const summary = shellInArm(
+    const summary = withTaskShell(
       SUMMARY,
       "There is no shell, push, pull request or card in this exercise, and no merge authorization.",
-      {
-        tools:
-          "There is no push, pull request or card in this exercise, the shell runs no program, and there is no merge authorization.",
-        commands:
-          "There is no push, pull request or card in this exercise, the shell runs only the task commands, and there is no merge authorization.",
-      },
-    );
+      "There is no push, pull request or card in this exercise, the shell runs only the task commands, and there is no merge authorization.");
     prompt = `${summary}\n\n${told}\n\n${CONTINUE}`;
   }
   return {

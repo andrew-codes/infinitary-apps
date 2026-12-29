@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "close-hold-read-off-main-thread",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Shorter pauses when a task closes on a long task history",
+      "body": "Each time a task closed, the app worked out which earlier tasks live work still builds on before clearing old tasks' leftover files. On a long history that took the main process 30 to 50 ms each time, and longer on a busy computer. It now reads that in the background record reader, so the window keeps answering.",
+      "noPicture": "Nothing on screen changes: the app pauses less as tasks close.",
+      "noDocsSite": "No docs site page describes how the app clears a closed task's leftover files or where it reads what holds them.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

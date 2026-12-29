@@ -1,0 +1,81 @@
+name: phone-daily
+
+# Every phone part on every device its row names, on main's newest version, once a day
+# (docs/testing/daily-phone-run.md). A branch's request runs only the parts near its change, so this run is what finds a
+# break in a part no branch ran. Nothing waits on it: no merge, batch, alpha or release reads it.
+#
+# `choose` skips a day with nothing to find, `phone` is the phone release's own dealt check at the ordinary priority, and
+# `result` starts phone-daily-result.yml, which can rerun a failed part only once this run has ended.
+
+on:
+  schedule:
+    - cron: "7 3 * * *"
+      timezone: America/Los_Angeles
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A day's run may wait long for a Mac. The next waits behind it, and `queue: max` keeps a waiting rerun from being
+# replaced by the next day's run, or replacing it.
+concurrency:
+  group: phone-daily
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  choose:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Daily' }} · Choose whether the phone parts run
+    runs-on: ${{ fromJSON(vars.LINUX_QUEUES || '{}').light || vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.choose.outputs.run }}
+    steps:
+      # Main's history, for what changed since the last full pass.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - id: choose
+        run: node scripts/phone-daily.ts choose
+        env:
+          RUNS_TOKEN: ${{ github.token }}
+
+  phone:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Daily' }} · Phone checks
+    needs: choose
+    if: needs.choose.outputs.run == 'true'
+    uses: ./.github/workflows/phone.yml
+    permissions:
+      contents: read
+      actions: write
+    with:
+      trigger: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Daily' }}
+      source_commit: ${{ github.sha }}
+
+  # GitHub starts no workflow_run for a rerun its own token asked for, but does start a dispatch.
+  result:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual request' || 'Daily' }} · Ask for the reading of this run
+    needs: [choose, phone]
+    if: always() && needs.choose.outputs.run != 'false'
+    # Its token may write, so it stays on GitHub's own machines.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        with:
+          retries: 3
+          script: |
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'phone-daily-result.yml', ref: context.ref,
+              inputs: { run: String(context.runId), attempt: process.env.GITHUB_RUN_ATTEMPT }
+            });

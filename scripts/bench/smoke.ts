@@ -1,6 +1,6 @@
 /**
  * The whole-app smoke's tasks (Layer 4 of the tools-or-commands comparison,
- * docs/account-evaluation.md, "Tools or commands"): eight DeepSWE tasks drawn
+ * docs/account-evaluation.md, "Reading a recorded comparison"): eight DeepSWE tasks drawn
  * with a fixed seed across the pool's languages, so every smoke round runs
  * the same tasks and its pairs compare with the last round's.
  *

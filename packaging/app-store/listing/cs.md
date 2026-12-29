@@ -36,13 +36,11 @@ Ještě nemáte počítač? Klepněte na „Prohlédnout si ukázku“ a vyzkou�
 
 ## What's New
 
-- Aplikace a její widget na ploše se znovu otevírají na iPhonu a iPadu se systémem iOS 18 až 25.
-- Úkol má nově záložku „Časová osa“, která ukazuje, kam šel jeho čas: práce, kontroly, posouzení, čekání na vás a další.
-- Karta s plánem připraveným ke schválení má nově tlačítko „Kritizovat“: nezávislý kritik plán přečte a plán se upraví dřív, než se rozhodnete.
-- Když je váš počítač mimo dosah, můžete v Nastavení v části „Váš počítač“ zkusit jeho jinou adresu.
-- Když je aplikace zaměřená na projekt, záložka „Panely“ vynechá panely přiřazené k jiným projektům.
-- Vaše posádka teď umí vytvářet obrázky, například ikony a ilustrace, s vaším placeným tarifem Codex nebo předplatným Grok.
-- Přejetí přes karty teď kartu otočí, i když je telefon zaneprázdněný.
+- Opravili jsme zamrzání, ke kterému při nečinnosti aplikace mohlo docházet přibližně jednou za minutu.
+- V Nastavení v sekci Komunita můžete najít a přidat sdílené příručky a panely.
+- Dřívější úkoly najdete podle slov v jejich zprávách, kartách a hlášeních.
+- Když potáhnutím odpovíte na kartu sloučení, vaše volba zůstane zachována, pokud se změní jen stav kontrol.
+- Zrušením poznámky se teď zruší i výběr textu na kartě.
 
 Některé z těchto změn vyžadují nejnovější verzi Infinitary na vašem počítači.
 

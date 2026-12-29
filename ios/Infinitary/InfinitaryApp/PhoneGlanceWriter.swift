@@ -10,53 +10,45 @@ import WidgetKit
 @MainActor final class PhoneGlanceWriter {
     /// The colors last drawn, kept for a record that names no computer.
     private(set) var colors: PhoneGlance.Colors?
-    private let save: (PhoneGlance) throws -> Void
-    private let forgetPushed: () throws -> Void
-    private let read: (PhoneGlance.Slot) throws -> PhoneGlance?
-    private let redraw: () -> Void
+    /// The Keychain and iOS's widget service each answer another process's call, so both are asked off the main thread.
+    private let saves: PhoneGlanceSaves
 
-    init(save: @escaping (PhoneGlance) throws -> Void = { try PhoneGlanceStore.save($0, in: .app) },
-         forgetPushed: @escaping () throws -> Void = { try PhoneGlanceStore.forget(.push) },
-         read: @escaping (PhoneGlance.Slot) throws -> PhoneGlance? = { try PhoneGlanceStore.read($0) },
-         redraw: @escaping () -> Void = { WidgetCenter.shared.reloadAllTimelines() }) {
-        self.save = save
-        self.forgetPushed = forgetPushed
-        self.read = read
-        self.redraw = redraw
+    init(saves: PhoneGlanceSaves? = nil) {
+        let line = DispatchQueue(label: "infinitary.widget-record", qos: .utility)
+        self.saves = saves ?? PhoneGlanceSaves(run: { line.async(execute: $0) }, redraw: { WidgetCenter.shared.reloadAllTimelines() })
     }
 
     /// Writes `facts`, what Home shows of the computer shown, stamped with when that computer was last heard: a write
     /// made while it is out of reach, or as the app leaves, never tells the widget old facts were true just now.
-    func shown(_ facts: PhoneGlance, heard: Date?, now: Date = Date()) {
+    /// `leaving` keeps the app awake until the record is written, since iOS may suspend it right after.
+    func shown(_ facts: PhoneGlance, heard: Date?, now: Date = Date(), leaving: Bool = false) {
         if let colors = facts.colors { self.colors = colors }
         // A board the session never heard has no time its facts were true; the last record stays, with its own.
         guard let heard else { return }
         var record = facts
         record.at = min(heard, now).timeIntervalSince1970
-        keep(record)
+        saves.add(.shown(record), done: leaving ? Self.awake() : nil)
     }
 
     /// No computer shows: the widget says to open Infinitary, and the push slot is emptied (`PhoneGlanceStore.showNone`).
     func none(now: Date = Date()) {
-        keep { try PhoneGlanceStore.showNone(.none(at: now.timeIntervalSince1970, colors: colors), saveApp: save,
-                                             forgetPushed: forgetPushed) }
+        saves.add(.none(.none(at: now.timeIntervalSince1970, colors: colors)), done: Self.awake())
     }
 
     /// A computer the app does not show was forgotten: the widget's record lets go of it (`PhoneGlanceStore.forgot`).
     /// A slot the Keychain cannot read or empty now is replaced by the next record of the computer shown or by `none`.
-    func forgot(computer pin: String) {
-        try? PhoneGlanceStore.forgot(pin, shown: { try read(.app) }, kept: { try read(.push) },
-                                     showNone: { none() }, forgetPushed: forgetPushed)
+    func forgot(computer pin: String, now: Date = Date()) {
+        saves.add(.forgot(pin, none: .none(at: now.timeIntervalSince1970, colors: colors)), done: Self.awake())
     }
 
-    private func keep(_ glance: PhoneGlance) {
-        keep { try save(glance) }
-    }
+    /// A withdrawal's facts for the computer shown (`PhoneGlanceStore.keepPushed`), in line with the app's own changes.
+    func pushed(_ glance: PhoneGlance) { saves.add(.pushed(glance), done: Self.awake()) }
 
-    private func keep(_ write: () throws -> Void) {
-        // A write the Keychain refuses, such as before the first unlock, is tried again at the next change.
-        do { try write() } catch { return }
-        redraw()
+    /// Keeps iOS from suspending the app until the block it returns runs: a computer's titles must leave the record even
+    /// when the person leaves the app at once, and a withdrawal may arrive while it is in the background.
+    private static func awake() -> @Sendable () -> Void {
+        let task = UIApplication.shared.beginBackgroundTask(withName: "Widget record") // i18n-exempt: iOS's own log only
+        return { Task { @MainActor in UIApplication.shared.endBackgroundTask(task) } }
     }
 
     /// The app's colors in each base, as the window draws them under the phone's own Theme: a look that sets its base
@@ -96,7 +88,7 @@ struct PhoneGlanceWatch: View {
         Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
             .onChange(of: facts, initial: true) { _, facts in if let facts { writer.shown(facts, heard: session.heardAt) } }
             .onChange(of: phase) { _, phase in
-                if phase == .background, let facts { writer.shown(facts, heard: session.heardAt) }
+                if phase == .background, let facts { writer.shown(facts, heard: session.heardAt, leaving: true) }
             }
     }
 

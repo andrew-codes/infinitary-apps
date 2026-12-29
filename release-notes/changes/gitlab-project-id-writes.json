@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "gitlab-project-id-writes",
+      "reason": "The gateway applies the merge card and default-branch limits to a crewmate's GitLab write that names its project by project ID; no view, wording or merge from a card changes."
+    }
+  ]
+}

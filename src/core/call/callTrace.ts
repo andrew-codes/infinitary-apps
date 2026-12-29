@@ -68,10 +68,13 @@ export type ProviderError = { type?: string; code?: string; message?: string };
 
 /**
  * A provider event as a trace line names it: its type, the audio times it
- * carries and, for an error event, its error.
+ * carries and, for an error event, its error. How a reply ended is for a
+ * sample's reader (`voiceSamples.ts`), and no trace line holds it.
  */
 export type ProviderEvent = {
   type: string;
+  /** A realtime `response.done`'s own status, "completed" once the voice said all it had to. */
+  status?: string;
   audioStartMs?: number;
   audioEndMs?: number;
   error?: ProviderError;

@@ -12,6 +12,7 @@ import { Button, Input } from "../design";
 import { useFirstMatePlace } from "../devices/useFirstMatePlace";
 import { isView } from "../devices/viewWords";
 import { AccountChoice, choosableAccounts } from "./AccountChoice";
+import { AddressLink } from "./AddressLink";
 import {
   ADD_PROJECT_WORDS,
   FOLDER_THERE_WORDS,
@@ -771,10 +772,28 @@ export function AddProject({
           marginTop: error || status || busy === "folder" ? "var(--space-2)" : 0,
         }}
       >
-        {error ?? status ?? (busy === "folder" ? m.settingsAddProjectAdding() : null)}
+        {error ? (
+          <WithPage words={error} />
+        ) : (
+          (status ?? (busy === "folder" ? m.settingsAddProjectAdding() : null))
+        )}
       </div>
       {choosing && foot}
     </section>
+  );
+}
+
+/** A refusal with the page it names as a link, such as the one where an organization's owner approves the app. */
+function WithPage({ words }: { words: string }) {
+  const page = /https:\/\/[!-~]*[\w/=-]/.exec(words);
+  if (!page) return words;
+  const { host, pathname } = new URL(page[0]);
+  return (
+    <>
+      {words.slice(0, page.index)}
+      <AddressLink address={`https://${host}${pathname}`} url={page[0]} />
+      {words.slice(page.index + page[0].length)}
+    </>
   );
 }
 

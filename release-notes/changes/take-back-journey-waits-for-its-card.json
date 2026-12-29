@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "take-back-journey-waits-for-its-card",
+      "reason": "Internal: the journey that takes a shared panel back now gives the crewmate the same minute to put its card up as the file's other steps, and keeps the shorter wait for the window to draw it. Only a test changed; the app is the same."
+    }
+  ]
+}

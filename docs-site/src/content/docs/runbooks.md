@@ -65,7 +65,8 @@ Seven start off until you turn them on: **Batched pull requests**, **Pull reques
   Each reply or close waits for your click unless you allowed it.
   It also sets what a crewmate reading an issue may propose and the choices its card gives you, such as **Welcome a pull request** on an idea: nothing is filed, and the crewmate asks to reply that a pull request is welcome, the project's own way.
   See [A step that waits on work](/tasks-and-crewmates/#a-step-that-waits-on-work).
-- **Heartbeat**: when work starts waiting with nothing to bring it up, or after a long quiet spell, your first mate looks over the waiting work, moves it on or asks you once.
+- **Heartbeat**: when started work makes no real progress for 2 hours, or after a long quiet spell, your first mate looks at what holds it up, moves it on or asks you once.
+  It looks again each time that wait doubles, and never raises work you put off unless something about it changed.
   It brings an automation you can pause in Settings → **Automation**, and turning the runbook off removes it.
 - **Self-improvement**: reviews of how your work went that propose changes to your setup, each on one card where you choose what happens to every finding.
   It brings a weekly crew review on Monday mornings, and a planning card where your first mate offers each of your code projects a development review, an architecture review and backlog upkeep, each on its own weekday.
@@ -81,6 +82,8 @@ Seven start off until you turn them on: **Batched pull requests**, **Pull reques
   See [Moving from kunchenguid/firstmate](/from-firstmate/).
 - **Feedback**: type `/feedback` and a few words in any message box, and a crewmate drafts an issue for Infinitary's maker that you read and publish yourself.
   It carries facts about the app and your system, never your names, paths or projects.
+- **Share**: press **Share** on a panel or runbook you made, or ask your first mate, and a crewmate gets it ready for anyone to add.
+  One card shows every file and the listing as they will be public, and nothing is sent before you press **Share it publicly**.
 - **Advanced architecture**: maps a project's parts and how they connect, and shows what a change moves on that map.
   It is an experiment.
 - **Formal verification**: when a change makes or changes a rule that must hold in every case, such as who may do what or which order things may happen in, a crewmate checks that rule against your project's real code, with the strongest method that fits: a proof, a check of every order of events or every case up to a bound, or otherwise many generated cases, and its merge card names the rule, how it was checked and what was left unchecked.
@@ -144,6 +147,7 @@ Ask your first mate to add a runbook from a web address or a folder, such as "Ad
 
 You can also ask for one from the public list of runbooks people share, such as "Find a runbook for standup notes."
 Your first mate offers what it finds, and the card then names the author's GitHub account and the version listed.
+Settings → **Community** shows the same list, with **Add** beside each one.
 
 Nothing is added until you answer its card, titled with the runbook's name, such as "Add Release notes?".
 The card names where the runbook comes from, who made it, what it reaches, and any built-in runbook it turns off.
@@ -152,9 +156,9 @@ The card names where the runbook comes from, who made it, what it reaches, and a
 - **Don't add** turns it down and deletes what was fetched.
 
 A card you put aside keeps the offer waiting.
-An update to an added runbook asks you again on the same kind of card.
+An update to an added runbook asks you again, and [Update or remove what you added](/panels/#update-or-remove-what-you-added) says how you learn of one.
 
-To remove an added runbook, ask your first mate to remove it by its name.
+To remove an added runbook, press **Remove** on its row in **Settings**, **Runbooks**, or ask your first mate to remove it by its name.
 A built-in runbook it turned off stays off until you turn it on again.
 
 Only a built-in runbook or one of your own brings automations, so an added runbook or a project's runbook that holds them shows why, with no switch, and guides nobody.

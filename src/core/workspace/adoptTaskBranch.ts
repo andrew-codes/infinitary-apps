@@ -7,6 +7,8 @@ import {
   taskRemoteName,
 } from "./git";
 import { markTaskBranch, TASK_BRANCH_PREFIX, taskOfBranch, unmarkTaskBranch } from "./taskBranches";
+import { bindCloneRemote, moveCloneBranch, restoreCloneBranch } from "./taskClone";
+import { taskCloneAt } from "./taskCloneFile";
 
 /**
  * The task's work was rebuilt on `to` (docs/forge.md, "A rebuild on a new
@@ -23,7 +25,8 @@ import { markTaskBranch, TASK_BRANCH_PREFIX, taskOfBranch, unmarkTaskBranch } fr
  * `restore` undoes a move the task's record did not take, whole or partway:
  * `from` is the rebuilt branch the working copy still has checked out, so it
  * needs no checkout of `to`, and it acts only when `from` carries the task's
- * mark, since a move refused before marking wrote nothing to undo.
+ * mark, since a move refused before marking wrote no mark to undo; the note
+ * of a task's own clone goes back either way.
  */
 export async function adoptTaskBranch(input: {
   repoDir: string;
@@ -36,6 +39,8 @@ export async function adoptTaskBranch(input: {
 }): Promise<void> {
   const { repoDir, cwd, taskId, from, to } = input;
   if (input.restore) {
+    // First, since a move can fail after the note changed and before any mark did.
+    await restoreCloneBranch(cwd, to);
     if ((await taskOfBranch(repoDir, from)) !== taskId) return;
   } else if (from.startsWith(TASK_BRANCH_PREFIX))
     throw new Error(
@@ -46,6 +51,8 @@ export async function adoptTaskBranch(input: {
     throw new Error(`The working copy has ${checkedOut || "no branch"} checked out, not ${to}.`);
   const owner = await taskOfBranch(repoDir, to);
   if (owner && owner !== taskId) throw new Error(`${to} is another task's branch.`);
+  // The new branch of a task's own clone reaches the project's repository first, to be marked there.
+  if (!input.restore) await moveCloneBranch(cwd, to);
   // The task's own remote carries the addresses its pushes go to; the new
   // branch takes the same ones before the old remote goes.
   const remote = taskRemoteName(from);
@@ -54,13 +61,13 @@ export async function adoptTaskBranch(input: {
   await markTaskBranch(repoDir, to, taskId);
   const [origin] = origins;
   if (origin) {
-    await inheritWorktreeRemotes(
-      repoDir,
-      cwd,
-      { origin, ...(pushes[0] ? { pushOrigin: pushes[0] } : {}) },
-      to,
-    );
+    const addresses = { origin, ...(pushes[0] ? { pushOrigin: pushes[0] } : {}) };
+    await inheritWorktreeRemotes(repoDir, cwd, addresses, to);
     await releaseTaskRemote(repoDir, from);
+    if (taskCloneAt(cwd)) {
+      await bindCloneRemote(cwd, addresses, to);
+      await releaseTaskRemote(cwd, from);
+    }
   }
   if ((await taskOfBranch(repoDir, from)) === taskId) await unmarkTaskBranch(repoDir, from);
 }

@@ -3,6 +3,7 @@ import type { CardNote } from "@shared/cardNotes";
 import {
   ANYTHING_ELSE_ANSWER,
   type Card,
+  type CardAction,
   type CardAnswer,
   type CardMessage,
   type CardObservation,
@@ -89,34 +90,23 @@ export function readerSavedLine(key: string, words: string): string {
 
 type Origin = { shape?: { unsafe_data_reader?: boolean } | null };
 
-/** The mark a run card's row carries when an unsafe data reader's card is drawn in it. */
-export const RUN_READER_ROW = "data-inf-run-reader";
-
 /**
- * Whether an unsafe data reader wrote this card, or a run card drew a
- * reader's card among its rows (`RUN_READER_ROW`, docs/automation.md, "A run's card").
+ * Whether an unsafe data reader's words reach this card: a reader wrote it,
+ * or it is an automation run's card (docs/automation.md, "A run's card").
+ * A run card counts whole, not only while a reader's row is drawn in it:
+ * a row leaves its body once answered, at the tightest fold and when a
+ * restart redraws it without the rows that finished, while the card's
+ * answers, thread lines and the replies typed under it keep that row's
+ * words. The record's views hold run cards by the same rule (`RUN_CARD`
+ * in `src/core/storage/views.ts`).
  */
 export function readerWroteCard(
   tasks: { get(id: string): Origin | undefined },
-  card: Pick<Card, "author" | "taskId"> & Partial<Pick<Card, "body">>,
+  card: Pick<Card, "id" | "author" | "taskId">,
 ): boolean {
-  if (card.author === "host" && card.body?.includes(RUN_READER_ROW)) return true;
+  if (card.id.startsWith(RUN_CARD_PREFIX)) return true;
   if (card.author !== "crewmate" || !card.taskId) return false;
   return tasks.get(card.taskId)?.shape?.unsafe_data_reader === true;
-}
-
-/**
- * Whether a captain's reply typed under this card carries a reader's words:
- * its notes' excerpts and places, and the labels and proposals in its
- * answers. A reader's card does (`readerWroteCard`), and so does every
- * automation run's card, since a reader's row leaves the run card's body
- * once answered while a reply typed under it keeps that row's words.
- */
-export function readerWroteReplyCard(
-  tasks: { get(id: string): Origin | undefined },
-  card: Pick<Card, "id" | "author" | "taskId"> & Partial<Pick<Card, "body">>,
-): boolean {
-  return card.id.startsWith(RUN_CARD_PREFIX) || readerWroteCard(tasks, card);
 }
 
 /**
@@ -185,6 +175,50 @@ export function answersWithAuthorWordsMarked(
       ...(labels ? { labels: labels.map(marked) } : {}),
     };
   });
+}
+
+/** Strings in a choice's effect or put-off that are the app's own names, or an id it looked up. */
+const APP_NAMED: ReadonlySet<string> = new Set([
+  "kind",
+  "mode",
+  "after",
+  "target",
+  "section",
+  "op",
+  "task",
+]);
+
+/**
+ * A card's choice with its author's words passed through `mark`: its label,
+ * and every string of its effect and put-off but `APP_NAMED`, so a field
+ * added to either is marked until it is named there. The id stays, since an
+ * agent and the record name the choice by it.
+ */
+export function choiceWithAuthorWordsMarked<
+  T extends Pick<CardAction, "label" | "effect" | "until">,
+>(choice: T, mark: (words: string) => string): T {
+  return {
+    ...choice,
+    label: mark(choice.label),
+    ...(choice.effect ? { effect: stringsMarked(choice.effect, mark) } : {}),
+    ...(choice.until ? { until: stringsMarked(choice.until, mark) } : {}),
+  };
+}
+
+/** Every string in it, an inner record's keys too since an event filter's are free, but the top fields `APP_NAMED` holds. */
+function stringsMarked<T extends object>(value: T, mark: (words: string) => string): T {
+  const marked = (inner: unknown): unknown => {
+    if (typeof inner === "string") return mark(inner);
+    if (Array.isArray(inner)) return inner.map(marked);
+    if (typeof inner === "object" && inner !== null)
+      return Object.fromEntries(
+        Object.entries(inner).map(([key, item]) => [mark(key), marked(item)]),
+      );
+    return inner;
+  };
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, APP_NAMED.has(key) ? item : marked(item)]),
+  ) as T;
 }
 
 /**
@@ -318,6 +352,11 @@ function shownValue(value: unknown): unknown {
   }
   return shown ?? value;
 }
+
+/** An unsafe data reader's filing at high: a stranger's words must not raise a task (`filedPriority`). */
+export const READER_HIGH_REFUSED =
+  // i18n-exempt: a refusal served to the crewmate, never shown to a person
+  "Nothing was filed. An unsafe data reader sets no priority: file it again without priority. The first mate reads each of your filings with your report and sets its priority.";
 
 /**
  * Why an unsafe data reader's report is refused when it declares free text

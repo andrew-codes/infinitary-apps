@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "outside-intake-made-for-the-issue",
+      "reason": "Changes this repository's contributor and intake instructions only; no app behavior changes."
+    }
+  ]
+}

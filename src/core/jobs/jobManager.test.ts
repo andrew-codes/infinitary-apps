@@ -617,6 +617,7 @@ describe("JobManager (R2: the exit is the wake)", () => {
         ownerId: "t9",
         command: "make build",
         exitCode: null,
+        startedAt: 1_000,
         durationMs: 0,
         tail: "",
         interrupted: "crash",
@@ -654,6 +655,58 @@ describe("JobManager (R2: the exit is the wake)", () => {
     // The exit keeps its row for its hearer to let go (`JobEnds.exited`).
     await expect.poll(() => exits).toHaveLength(1);
     expect(calls).toEqual(["keep true"]);
+  });
+
+  // INF-19201 (#2320): what a job the quit stopped had written, and the exit
+  // of one that ended as the quit came, reach the next run.
+  it("leaves the next run a quit job's output so far, and the real exit of one that had ended", async () => {
+    const db = openInMemoryDatabase();
+    const jobs = new JobManager({ db, onExit: () => {} });
+    const start = async (command: string) => {
+      const outcome = await jobs.run({ ownerId: "t1", command, cwd: "/tmp", capMs: 50 });
+      if (outcome.kind !== "job") throw new Error("expected a job");
+      return outcome.jobId;
+    };
+    const dir = scratchDir("infinitary-job-quit-");
+    const printed = join(dir, "printed");
+    const running = await start(`echo 40 rivets; touch '${printed}'; sleep 60`);
+    while (!existsSync(printed)) await turn();
+    await turn();
+    jobs.disposeAll();
+    const told: JobExit[] = [];
+    new JobEnds({
+      store: new JobStore(db),
+      tell: (end) => {
+        told.push(end);
+        return "kept";
+      },
+      now: () => Date.now(),
+    }).recover();
+    expect(told).toEqual([
+      expect.objectContaining({
+        jobId: running,
+        exitCode: null,
+        tail: "40 rivets",
+        interrupted: "quit",
+      }),
+    ]);
+
+    // This one exits while the app is busy, so the quit reaches it before the app heard.
+    const store = new JobStore(db);
+    const after = new JobManager({ db, onExit: () => {} });
+    await after.run({
+      ownerId: "t1",
+      command: "echo built; exit 3",
+      cwd: "/tmp",
+      background: true,
+    });
+    execFileSync("/bin/sleep", ["1"]);
+    after.disposeAll();
+    await expect
+      .poll(() => store.rows())
+      .toEqual([expect.objectContaining({ exit: expect.objectContaining({ exitCode: 3 }) })]);
+    expect(store.rows()[0]).toMatchObject({ exit: { tail: "built" } });
+    expect(store.rows()[0]).not.toHaveProperty("stoppedAt");
   });
 
   // #2093: every foreground command's close asked the home for a presentation
@@ -771,6 +824,51 @@ describe("a job's exit wake", () => {
     );
     expect(served({ ...cutOff, durationMs: 0, interrupted: "crash" }, "crewmate")).toBe(
       '[job] background job 45d291d9 did not finish there: "pnpm test:ios" was still running when Infinitary ended unexpectedly on the computer running it, and it may have kept running, even to the end. No exit will come; check what it left before you run it again.',
+    );
+  });
+
+  // INF-19201 (#2320): an update's crewmate hears what really became of its
+  // background work and where its output is, so nothing is lost or done twice.
+  it("names the output of a client's task, says one that finished finished, and claims no end nobody saw", () => {
+    const task = {
+      jobId: "a9e93eac",
+      ownerId: "t1",
+      command: "Survey the rivets",
+      durationMs: 37_000,
+      tail: "",
+    };
+    const path = "/private/tmp/claude-501/tasks/a9e93eac.output";
+    const cut = { ...task, exitCode: null };
+    expect(
+      served(
+        { ...cut, interrupted: "client", paused: true, output: { path, transcript: true } },
+        "crewmate",
+      ),
+    ).toBe(
+      `[job] background job a9e93eac did not finish: "Survey the rivets" was stopped after 37s, when Infinitary paused this task for an update. No exit will come; use what it had already done, and run again only what is still missing. The subagent's transcript is ${path}, on the computer that ran it: a long file, so read its end or search it.`,
+    );
+    expect(served({ ...cut, interrupted: "quit", output: { path } }, "crewmate")).toBe(
+      `[job] background job a9e93eac did not finish: "Survey the rivets" was stopped after 37s, when Infinitary stopped on the computer running it. No exit will come; use what it had already done, and run again only what is still missing. Its output is in ${path}, on the computer that ran it.`,
+    );
+    expect(
+      served(
+        {
+          ...task,
+          exitCode: 0,
+          tail: "Forty rivets.",
+          outcome: "completed",
+          output: { path, transcript: true },
+        },
+        "crewmate",
+      ),
+    ).toBe(
+      `[job] background job a9e93eac finished: "Survey the rivets" ended after 37s. If its result has not reached you yet, use it from here rather than running it again. The subagent's transcript is ${path}, on the computer that ran it: a long file, so read its end or search it. Its result:\nForty rivets.`,
+    );
+    expect(served({ ...cut, outcome: "stopped", output: { path } }, "crewmate")).toBe(
+      `[job] background job a9e93eac was stopped earlier: "Survey the rivets" had run for 37s when it was stopped, perhaps by you. Run it again only if you still need it. Its output is in ${path}, on the computer that ran it.`,
+    );
+    expect(served({ ...cut, interrupted: "quit", unseen: true }, "crewmate")).toBe(
+      '[job] background job a9e93eac did not report an end: "Survey the rivets" had run for 37s when Infinitary stopped on the computer running it, and nobody saw how it ended. It may have finished. No exit will come; check what it left before you run it again.',
     );
   });
 

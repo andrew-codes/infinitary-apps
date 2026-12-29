@@ -9,6 +9,7 @@ import { UNMANAGED } from "@shared/managedPolicy";
 import { remoteLoginWords } from "@shared/remoteLogin";
 import { SECRETS_AREAS } from "@shared/secrets";
 import { describe, expect, it, vi } from "vitest";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import { fakeClockEachTest, setup, tick } from "../../../tests/helpers/firstmateHarness";
 import { asAView } from "../askedFromAView";
 import type { CoreDispatch } from "../dispatcher";
@@ -35,7 +36,7 @@ describe("FirstmateAgent", () => {
     });
     await agent.converse("connect my MacBook Air");
     const tool = (name: string) => {
-      const found = specs[0]?.tools.find((entry) => entry.name === name);
+      const found = heldTools(specs[0]).find((entry) => entry.name === name);
       if (!found) throw new Error(`Missing ${name}`);
       return found;
     };
@@ -85,7 +86,7 @@ describe("FirstmateAgent", () => {
     const { agent, session, specs, supervisor } = setup();
     agent.bindAppDispatch(async () => true as never);
     await agent.converse("open my use history in Secrets");
-    const tool = specs[0]?.tools.find((entry) => entry.name === "app_change");
+    const tool = heldTools(specs[0]).find((entry) => entry.name === "app_change");
     const area = SECRETS_AREAS[2];
     await tool?.run({ action: "secrets-page", value: { page: area.value }, evidence: "asked" });
     const card = supervisor.cards
@@ -115,7 +116,7 @@ describe("FirstmateAgent", () => {
     const { agent, session, specs, supervisor } = setup();
     agent.bindAppDispatch(async () => true as never);
     await agent.converse("open my use history in Secrets");
-    const tool = specs[0]?.tools.find((entry) => entry.name === "app_change");
+    const tool = heldTools(specs[0]).find((entry) => entry.name === "app_change");
     const area = SECRETS_AREAS[2];
     await tool?.run({ action: "secrets-page", value: { page: area.value }, evidence: "asked" });
     const card = supervisor.cards
@@ -155,7 +156,7 @@ describe("FirstmateAgent", () => {
       return (channel === "inf:devices:list" ? devices : true) as never;
     });
     await agent.converse("add my mini by a command");
-    const app = specs[0]?.tools.find((entry) => entry.name === "app_change");
+    const app = heldTools(specs[0]).find((entry) => entry.name === "app_change");
     if (!app) throw new Error("Missing app_change");
     const change = (action: string, value: unknown) =>
       app.run({ action, value, evidence: "the captain asked" });
@@ -240,7 +241,7 @@ describe("FirstmateAgent", () => {
     });
     agent.bindAppDispatch(dispatch);
     await agent.converse("stop Studio controlling my first mate");
-    const appChange = specs[0]?.tools.find((entry) => entry.name === "app_change");
+    const appChange = heldTools(specs[0]).find((entry) => entry.name === "app_change");
     if (!appChange) throw new Error("Missing app_change");
     const value = { deviceId: "studio-1", ability: "control", on: false };
     await appChange.run({ action: "device-ability", value, evidence: "the captain asked" });
@@ -353,7 +354,7 @@ describe("FirstmateAgent", () => {
       return (channel === "inf:devices:list" ? devices : true) as never;
     });
     await agent.converse("add my mini at sam@mini.local");
-    const app = specs[0]?.tools.find((entry) => entry.name === "app_change");
+    const app = heldTools(specs[0]).find((entry) => entry.name === "app_change");
     if (!app) throw new Error("Missing app_change");
     const change = (action: string, value: unknown) =>
       app.run({ action, value, evidence: "the captain asked" });
@@ -507,7 +508,7 @@ describe("FirstmateAgent", () => {
       return (channel === "inf:devices:list" ? [] : true) as never;
     });
     await agent.converse("add my mini at sam@mini.local");
-    const app = specs[0]?.tools.find((entry) => entry.name === "app_change");
+    const app = heldTools(specs[0]).find((entry) => entry.name === "app_change");
     if (!app) throw new Error("Missing app_change");
     const add = (address: string) =>
       app.run({
@@ -611,7 +612,7 @@ describe("FirstmateAgent", () => {
     });
     await agent.converse("sign in to codex on the mini");
     const change = (value: unknown) => {
-      const found = specs[0]?.tools.find((entry) => entry.name === "app_change");
+      const found = heldTools(specs[0]).find((entry) => entry.name === "app_change");
       if (!found) throw new Error("Missing app_change");
       return found.run({
         action: "device-sign-in",
@@ -643,9 +644,9 @@ describe("FirstmateAgent", () => {
     expect(supervisor.cards.snapshot().map((entry) => entry.title)).toContain(
       "Sign in to OpenRouter as Builder",
     );
-    const state = specs[0]?.tools.find((entry) => entry.name === "app_state");
+    const state = heldTools(specs[0]).find((entry) => entry.name === "app_state");
     if (!state) throw new Error("Missing app_state");
-    const facts = JSON.stringify(JSON.parse((await state.run({ area: "intelligence" })).text));
+    const facts = (await state.run({ action: "device-sign-in" })).text;
     expect(facts).toContain('"windowConnected":true');
     expect(facts).toContain('"reach":"out-of-reach"');
     expect(facts).toContain('"reason":"background-off"');
@@ -658,7 +659,7 @@ describe("FirstmateAgent", () => {
     );
     expect(asked).not.toContain("inf:devices:sign-in");
     expect((await change({ deviceId: "gone", provider: "xai" })).text).toBe(
-      "No computer that runs work has that deviceId. Look with app_state.",
+      "No computer that runs work has that deviceId. Look with infinitary-app-axi state.",
     );
 
     const open = card.actions.find((action) => action.default);

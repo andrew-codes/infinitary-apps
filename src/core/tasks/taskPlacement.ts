@@ -18,10 +18,14 @@ import {
   UNCOMPARED_WAIT,
 } from "@shared/placement";
 import type { Reasoning } from "@shared/reasoning";
+import type { RepoView } from "@shared/repos";
 import { type HostStamp, stampOnto, type WorkShape } from "@shared/routingPolicy";
+import type { RunsIn } from "@shared/runsIn";
 import type { MoveEnding, StayHold, StayTaker } from "@shared/workStay";
 import type { TaskGate, TaskRecord } from "../storage/taskRecords";
+import { keptWorkSaid } from "../workspace/workspaceRefs";
 import { TaskGraphRefusal } from "./taskGraph";
+import { runsInOf } from "./taskRunsIn";
 import { TaskService } from "./taskService";
 import { type TaskWriter, withShapeKey } from "./taskWriter";
 
@@ -305,9 +309,10 @@ export class TaskPlacement {
       let shape = withShapeKey(record.shape, "computer_move", move ?? undefined);
       if (move || cancel) shape = withShapeKey(shape, "move_cancel", cancel);
       // Cancelling a move the app asked for the hours keeps the task where it
-      // is, as the captain's keep does: the hours never move or pause it again.
+      // is until it closes, as Start now does: without this mark the next look
+      // at its computer's hours would ask the same move again.
       const cancelledMove = cancelled ? record.shape?.computer_move : undefined;
-      if (cancelledMove?.hours) shape = withShapeKey(shape, "hours_watch", undefined);
+      if (cancelledMove?.hours) shape = withShapeKey(shape, "hours_watch", { startNow: true });
       // The same for a wait: no later wait moves it off the computer it was kept on.
       if (cancelledMove?.hours || cancelledMove?.waited !== undefined)
         shape = withShapeKey(shape, "wait_move", {
@@ -564,8 +569,8 @@ export class TaskPlacement {
         ]);
       // What this Mac brought home was the computer it left: the next one's starts afresh.
       shape = withShapeKey(shape, "home_copy", undefined);
-      // A move the app asked keeps watching the hours, unpaused there; one
-      // the captain asked names the computer, so neither the hours nor a wait
+      // A move the app asked keeps its hours mark, unpaused there; one the
+      // captain asked names the computer, so neither the hours nor a wait
       // moves it on.
       const byApp = input.move.hours !== undefined || input.move.waited !== undefined;
       const watch = record.shape?.hours_watch;
@@ -611,10 +616,10 @@ export class TaskPlacement {
   }
 
   /**
-   * The end of a direction's hours watched for a started Automatic task
-   * (`WorkShape.hours_watch`, docs/helper.md, "When the hours in a
-   * direction end"), null to stop watching, with one Activity and feed
-   * line in the app's words when given.
+   * What the app keeps of a started Automatic task for its computer's own
+   * work hours (`WorkShape.hours_watch`, docs/helper/computer-work-hours.md),
+   * null for nothing, with one Activity and feed line in the app's words
+   * when given.
    */
   setHoursWatch(id: string, watch: HoursWatch | null, line?: { text: string; said: Said }): void {
     const at = this.writer.now();
@@ -953,7 +958,11 @@ export class TaskPlacement {
         actor: "host",
         kind: "note",
         text: wait.words,
-        ...(wait.said ? { data: { said: wait.said } } : {}),
+        data: {
+          ...(wait.said ? { said: wait.said } : {}),
+          // A wait that queues the task says when its start was asked for (`requestHolds`).
+          ...(record.startPolicy === "on-request" ? { startAsked: true, journal: true } : {}),
+        },
         feed: false,
       });
     })();
@@ -1017,6 +1026,22 @@ export class TaskPlacement {
       if (record.placement && record.placement.snapshot.computerId !== deviceId)
         throw new TaskGraphRefusal("A committed task stays on the computer it chose.");
       this.writer.patch(id, { deviceId, updatedAt: this.writer.now() });
+    })();
+  }
+
+  /**
+   * Where a starting task's commands run, saved with it: once it began it
+   * keeps this answer, whatever its project says by then, since its folder
+   * and its container were made for that one. A queued task's claim settled
+   * it already (`TaskStarts.claimForDispatch`); this settles any other start.
+   */
+  settleRunsIn(id: string, repo: Partial<Pick<RepoView, "kind" | "runsIn">> | undefined): RunsIn {
+    return this.writer.write(() => {
+      const record = this.writer.mustGet(id);
+      const runsIn = runsInOf(record, repo);
+      if (runsIn !== (record.runsIn ?? null))
+        this.writer.patch(id, { runsIn, updatedAt: this.writer.now() });
+      return runsIn;
     })();
   }
 
@@ -1109,6 +1134,31 @@ export class TaskPlacement {
       }
     });
     run();
+  }
+
+  /**
+   * Puts back the note of where a closed task's work was saved, found again
+   * by its ref (`findLostSaves`), dated at the close it belongs to. Nothing
+   * when the task was opened again or says it by now.
+   */
+  nameLostSave(id: string, save: { ref: string; sha: string }): void {
+    this.writer.write(() => {
+      const record = this.writer.store.get(id);
+      if (!record?.closedAt || !TaskService.isClosed(record)) return;
+      if (this.writer.events.latestWithObject(id, "note", "saved")) return;
+      // What the save held beside its commit went with the first note.
+      const saved = keptWorkSaid({ ...save, dirty: false, unlandedCommits: 0 });
+      const line = saidLine(said("recordNoteHostCopyRemoved", { saved }));
+      this.writer.addEvent({
+        taskId: id,
+        at: record.closedAt,
+        actor: "host",
+        kind: "note",
+        text: line.text,
+        data: { saved: save, news: false, said: line.said },
+        feed: false,
+      });
+    })();
   }
 
   /** The worktree is gone; the record and its session stay (D2). */

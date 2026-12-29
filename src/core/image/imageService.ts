@@ -93,8 +93,10 @@ export type ImageServiceOptions = {
   grokUrl?: string;
 };
 
+type RefusableAccount = { id: string; plan?: string; planRefused?: boolean };
+
 /**
- * The accounts a picture request met the provider's refusal for the plan
+ * The accounts a picture or clip request met the provider's refusal for the plan
  * on, each with its plan reading then: such an account is not tried again
  * until that reading changes (INF-11689's approved plan, item 2). Kept by
  * the computer whose accounts they are, for as long as the app runs. Only
@@ -105,12 +107,12 @@ export type ImageServiceOptions = {
 export class PlanRefusals {
   private readonly marks = new Map<string, string | undefined>();
 
-  mark(account: ImageAccount): void {
+  mark(account: RefusableAccount): void {
     this.marks.set(account.id, account.plan);
   }
 
   /** The accounts with each mark whose plan reading is unchanged; a changed reading drops its mark. */
-  apply(accounts: ImageAccount[]): ImageAccount[] {
+  apply<Account extends RefusableAccount>(accounts: Account[]): Account[] {
     return accounts.map((account) => {
       if (!this.marks.has(account.id)) return account;
       if (this.marks.get(account.id) === account.plan) return { ...account, planRefused: true };
@@ -131,6 +133,8 @@ const REFUSAL_WORDS: Record<ImageGenerationRow, Record<ImageRefusal, string>> = 
     off: "Codex is off under Image generation in Settings > Intelligence",
     none: "no Codex account is connected and on on this computer",
     format: "Codex cannot make this picture",
+    "left-out":
+      "Use on in Settings > Intelligence leaves this project out of every Codex account here",
     free: "the Codex plan here is a Free plan, which makes no pictures",
     plan: "the Codex plan here does not include image generation",
     unread: "the Codex allowance has not been read",
@@ -141,6 +145,8 @@ const REFUSAL_WORDS: Record<ImageGenerationRow, Record<ImageRefusal, string>> = 
     none: "no Grok subscription is connected and on on this computer",
     format:
       "Grok makes only JPEG pictures with no transparent background, so it can make this one only with a .jpg path and no transparent background",
+    "left-out":
+      "Use on in Settings > Intelligence leaves this project out of every Grok subscription here",
     free: "the Grok subscription here makes no pictures",
     plan: "xAI refused pictures for the Grok subscription here",
     unread:

@@ -13,12 +13,14 @@
   "batchesControlStopUnconfirmed": "La fusion de {label} a déjà été envoyée, donc il ne peut plus être arrêté.",
   "batchesControlStopUnread": "L’app a demandé la fermeture de {label}, mais n’a pas pu le relire là où se trouve le projet, donc elle ne sait pas s’il est fermé. Les nouveaux lots sont en pause, et l’app le relit à son prochain passage.",
   "batchesPanelAfter": "après #{number}",
+  "batchesPanelBatchName": "Lot #{number}",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "one": "Lot #{number} · {count} modification",
     "many": "Lot #{number} · {count} modifications",
     "other": "Lot #{number} · {count} modifications"
   },
+  "batchesPanelChangeClashesKey": "En conflit avec {key}",
   "batchesPanelChangeClashesTrial": "En conflit sur l’exécution anticipée de #{number}",
   "batchesPanelChangeClashesWith": "En conflit avec {branch}",
   "batchesPanelChangeFits": "Prêt",
@@ -26,39 +28,40 @@
   "batchesPanelChangeMoved": "Modifié depuis l’approbation",
   "batchesPanelChangeRebuilding": "En reconstruction",
   "batchesPanelChangeRebuildingAhead": "En reconstruction, conflit avec {key}",
+  "batchesPanelChangeRefused": "Ne peut pas rejoindre le lot : {reason}",
+  "batchesPanelChangeTrying": "En cours d’essai",
   "batchesPanelChangeUnchecked": "Pas encore vérifié",
   "batchesPanelChangeWaitsBatchCombine": "Attend que #{number} soit recombiné",
   "batchesPanelChangeWaitsBatchRepair": "Attend la réparation de #{number}",
   "batchesPanelChangeWaitsFor": "Attend {key}",
   "batchesPanelChangeWaitsRepair": "Attend une réparation précédente",
   "batchesPanelChangeWaitsRepairAhead": "Attend la réparation de {key}",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "one": "{count} modification",
+    "many": "{count} modifications",
+    "other": "{count} modifications"
+  },
   "batchesPanelChecking": "vérification depuis {duration}",
   "batchesPanelCheckingFix": "les vérifications tournent avec le correctif {key} avant son approbation",
   "batchesPanelCheckingFixFor": "vérifie le correctif {duration}",
-  "batchesPanelChecksFull": "Vérifications : {passed} réussies, {failed} échouées, {running} en cours, lues à {time}",
+  "batchesPanelChecks": "Vérifications",
   "batchesPanelChecksUnread": "vérifications pas encore lues",
   "batchesPanelClosed": "fermé",
   "batchesPanelClosedNumber": "#{number} fermé",
-  "batchesPanelColumnBatch": "Lot",
   "batchesPanelColumnChange": "Modification",
   "batchesPanelColumnChanges": "Modifications",
   "batchesPanelColumnEnded": "Fin",
   "batchesPanelColumnFormed": "Formé",
   "batchesPanelColumnHeld": "Fois retenu",
   "batchesPanelColumnJoins": "Rejoint",
-  "batchesPanelColumnNext": "Prochaine étape",
   "batchesPanelColumnState": "État",
   "batchesPanelColumnTook": "Durée",
-  "batchesPanelColumnWhy": "Pourquoi",
   "batchesPanelCombining": "regroupement",
-  "batchesPanelCountFailed": "{count} échouées",
-  "batchesPanelCountPassed": "{count} réussies",
   "batchesPanelCountQueued": "{count} en attente dans la file de sa CI",
   "batchesPanelCountQueuedFor": "en attente dans la file de sa CI depuis {duration}",
-  "batchesPanelCountRunning": "{count} en cours",
   "batchesPanelEmpty": "Aucun lot dans ce projet",
   "batchesPanelEndedTook": "{time} · a duré {took}",
-  "batchesPanelFailedNames": "Vérifications échouées : {names}",
   "batchesPanelFix": "correctif {keys}",
   "batchesPanelFixRunFailed": "vérifications avec le correctif {key} échouées avant son approbation",
   "batchesPanelFixRunPassed": "vérifications avec le correctif {key} réussies avant son approbation",
@@ -101,6 +104,7 @@
     "other": "{count} min"
   },
   "batchesPanelNeedsYou": "vous attend depuis {duration}",
+  "batchesPanelNewBatch": "Nouveau lot",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "one": "Nouveau lot · {count} modification",
@@ -134,7 +138,6 @@
   "batchesPanelOpenSettings": "Ouvrir dans Réglages",
   "batchesPanelOpenTask": "Ouvrir {key}",
   "batchesPanelOpening": "ouverture",
-  "batchesPanelPassedOnRerun": "Réussie à la relance : {names}",
   "batchesPanelPause": "Mettre en pause",
   "batchesPanelPausedFor": "en pause depuis {duration}",
   "batchesPanelPausedHeading": "Nouveaux lots en pause",
@@ -145,6 +148,12 @@
     "one": "{count} en conflit",
     "many": "{count} en conflit",
     "other": "{count} en conflit"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "one": "{count} en conflit avec {key}",
+    "many": "{count} en conflit avec {key}",
+    "other": "{count} en conflit avec {key}"
   },
   "batchesPanelPracticeClashesWith": {
     "plural": "count",
@@ -173,7 +182,19 @@
     "many": "{count} en reconstruction",
     "other": "{count} en reconstruction"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "one": "{count} ne peut pas rejoindre le lot",
+    "many": "{count} ne peuvent pas rejoindre le lot",
+    "other": "{count} ne peuvent pas rejoindre le lot"
+  },
   "batchesPanelPracticeTrialNote": "Vérifié sur l’exécution anticipée du lot bloqué #{number}. Un changement en conflit là ne sera reconstruit qu’une fois cette exécution devenue la version du lot.",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "one": "{count} en cours d’essai",
+    "many": "{count} en cours d’essai",
+    "other": "{count} en cours d’essai"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "one": "{count} pas encore vérifié",
@@ -277,6 +298,8 @@
   "batchesPanelWhoSentBack": "{key} a retiré les changements en échec et corrige le reste.",
   "batchesPanelWhoStalled": "Rien ne fait avancer ce lot : {key} s’est arrêté et aucune vérification ne tourne.",
   "batchesPanelWhoUnconfirmed": "La fusion n’a pas été confirmée là où votre projet est hébergé. Rien n’a été renvoyé : Réessayer envoie une nouvelle fusion.",
+  "batchesPanelWhyShort": "Afficher moins",
+  "batchesPanelWhyWhole": "Afficher la raison complète",
   "batchesReadWords": "vos lots de modifications approuvées",
   "batchesRetryApprovalEnded": "{label} n’a pas été regroupé de nouveau, donc rien n’a été poussé : l’approbation de {keys} a pris fin pendant que le lot était retenu à {head}. Approuvez de nouveau {keys} à cette version, ou renvoyez la modification dont l’approbation a pris fin ; une version approuvée plus tard attend dans la file le prochain lot."
 }

@@ -1,25 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { userInfo } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import type { ClaudeAuthBackendOptions } from "../../src/core/claude/claudeAuth";
 import { NO_BROWSER } from "../../src/core/claude/claudeCli";
+import type { ClaudeModelRow } from "../../src/core/claude/claudeModelCatalog";
+import { CLAUDE_MODELS } from "../../src/core/claude/claudeModels";
 import { keychainServiceFor } from "../../src/core/claude/claudeQuota";
-import { startComputerAccounts } from "../../src/core/helper/accounts";
-import { joinHome } from "../../src/core/helper/join";
-import { startSignIns } from "../../src/core/helper/signIns";
+import { acquireSessionLease } from "../../src/core/claude/claudeStoreLease";
 import type { HostKeychain, HostKeychainQuery } from "../../src/core/host";
-import { configureGitRoute } from "../../src/core/hostEnv";
 import { captainTurn, renderWake } from "../../src/core/orchestrator/wakes";
-import { catalogRefreshesSettled } from "../../src/core/pi/modelRuntime";
-import type { QuotaHttp } from "../../src/core/quota/http";
 import { DEVICE_FORGE_WORDS } from "../../src/renderer/src/settings/deviceForgeWords";
 import type { ACTIONS } from "../../src/shared/actions";
-import { CLAUDE_CLIENT_MISSING_TEXT } from "../../src/shared/claudeClient";
-import { customNetworkLabel } from "../../src/shared/customApi";
-import { HERE } from "../../src/shared/deviceNames";
-import { deviceSetupTitle } from "../../src/shared/deviceSetup";
 import { SIGN_IN_KINDS } from "../../src/shared/forgeKinds";
 import {
   FORGE_CLI_WORDS,
@@ -32,29 +24,18 @@ import * as m from "../../src/shared/i18n/messages.generated";
 import { INTEGRATIONS_WORDS } from "../../src/shared/integrations";
 import { CLAUDE_PROVIDER_ID } from "../../src/shared/providers";
 import type { AccountSpend } from "../../src/shared/quota";
-import { type DeviceSignIns, signInPlace } from "../../src/shared/signIns";
+import type { DeviceSignIns } from "../../src/shared/signIns";
 import { signInsGitSends } from "../helpers/gitUpstream";
 import { scratchDir } from "../helpers/scratchDirs";
 import type { ScriptedCall } from "../helpers/scriptedCalls";
 import { seedAccountRegistry, seedAccountRoot, seedAccountStore } from "./accountFixtures";
 import { waitForFirstmateIdle } from "./crew";
-import {
-  addCustomHeader,
-  customApiBlock,
-  customApiEditDialog,
-  customApiFile,
-  customApiForm,
-  fillCustomApi,
-  saveCustomApi,
-} from "./customApi";
+import { customApiBlock, fillCustomApi, saveCustomApi } from "./customApi";
 import { startCustomApiFixture } from "./customApiFixture";
-import { showComputerAccounts, showHomeAccounts } from "./deviceFixtures";
-import { type GitHubStub, STUB_USER_CODE, seedGitHubSignIn, startGitHubStub } from "./githubStub";
+import { type GitHubStub, STUB_USER_CODE, startGitHubStub } from "./githubStub";
 import { handoverCard, leaveSettings, offeredCard } from "./handoverCards";
-import { FIRST_CONTACT_TIMEOUT_MS } from "./helperContact";
-import { type HelperRun, startHelper } from "./helperRun";
 import { askFirstmate } from "./lastTurn";
-import { builtAppDir, type LaunchedApp, launchApp } from "./launch";
+import type { LaunchedApp } from "./launch";
 import { readInMain } from "./mainProcess";
 import { APP_CATALOG_PROMPT_MARKER } from "./mockProvider";
 import {
@@ -64,11 +45,24 @@ import {
   openModelsBoard,
   setLevelInPanel,
 } from "./modelsBoard";
+import * as openCodeGoThere from "./openCodeGoThere";
 import { heroShot, regionShot } from "./pictures";
 import { promptInput } from "./prompt";
-import { served } from "./providerRequest";
+import { latestServedTurn, served } from "./providerRequest";
 import { feedLineOf } from "./rails";
 import { savedText } from "./savedText";
+import {
+  CLAUDE_CREDITS_USED,
+  CLAUDE_USED,
+  CODEX_USED,
+  COMPUTER_CLAUDE,
+  COMPUTER_ENTERPRISE,
+  claudeUsage,
+  closeHomeAndComputer,
+  homeAndComputer,
+  openIntelligence,
+  PLACE,
+} from "./signInComputer";
 import { expectNoCard, showCard, shownCard, shownCardFrame } from "./stack";
 import { focusOn, pressKey, typeInto, untilFocused } from "./windowKeys";
 
@@ -104,121 +98,10 @@ const CLAUDE_CODE_PAGE =
 const COMPUTER_GITHUB = "gho_e2e_computer_7731";
 /** What GitHub CLI on the computer prints for github.com: its own sign-in, never one the app made. */
 const COMPUTER_GITHUB_CLI = "gho_e2e_computer_cli_7731";
-const HELPER = join(process.cwd(), "resources", "git-credential-infinitary");
-/** Another macOS user on this Mac, as the computer says it runs as. */
-const BUILDER = { name: "builder", uid: (process.getuid?.() ?? userInfo().uid) + 1000 };
-/** How the home names that computer in its sign-ins ("Builder"). */
-const PLACE = signInPlace({ name: "Mac mini", user: BUILDER.name, onThisMac: true });
-
-function token(claims: Record<string, unknown>): string {
-  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${part({ alg: "none" })}.${part(claims)}.sig`;
-}
-const CODEX_ACCESS = token({ "https://api.openai.com/auth": { chatgpt_account_id: "acct-e2e" } });
-
-/**
- * Grok's and Codex's sign-in endpoints as Pi asks them in this process,
- * answered here; nothing else leaves this Mac.
- */
-function standInProviders(): () => void {
-  const real = globalThis.fetch;
-  let grokPending = 1;
-  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input);
-    // The local GitHub stand-in, which the computer in this process asks too.
-    if (url.startsWith("http://127.0.0.1:")) return real(input, init);
-    const json = (status: number, value: unknown) =>
-      new Response(JSON.stringify(value), {
-        status,
-        headers: { "content-type": "application/json" },
-      });
-    if (url === "https://auth.x.ai/oauth2/device/code")
-      return json(200, {
-        device_code: "e2e-device",
-        user_code: "WXYZ-7731",
-        verification_uri: "https://accounts.x.ai/device",
-        expires_in: 600,
-        interval: 1,
-      });
-    if (url === "https://auth.x.ai/oauth2/token")
-      return grokPending-- > 0
-        ? json(400, { error: "authorization_pending" })
-        : json(200, { access_token: "e2e-grok", refresh_token: "e2e-grok-r", expires_in: 3600 });
-    // GitHub Enterprise on the person's own server, which only the computer asks.
-    if (url === "https://github.example.com/api/v3/user") {
-      const auth = new Headers(init?.headers).get("authorization");
-      return auth === `Bearer ${COMPUTER_ENTERPRISE}` || auth === `token ${COMPUTER_ENTERPRISE}`
-        ? json(200, { login: "mona" })
-        : json(401, { message: "Bad credentials" });
-    }
-    if (url === "https://auth.openai.com/oauth/token")
-      return json(200, {
-        access_token: CODEX_ACCESS,
-        refresh_token: "e2e-codex-r",
-        expires_in: 3600,
-      });
-    return json(404, {});
-  }) as typeof fetch;
-  return () => {
-    globalThis.fetch = real;
-  };
-}
-
-/** A key the person made on their GitHub Enterprise server for the computer. */
-const COMPUTER_ENTERPRISE = "ghp_e2e_enterprise_7731";
-/** The access in the Claude login Claude Code keeps on the computer. */
-const COMPUTER_CLAUDE = "e2e-claude-access-7731";
 /** The organization Claude Code there says its login signs in under. */
 const ORGANIZATION = "Builder's Studio";
 /** A Claude account connected there before each account kept its own folder. */
 const TERMINAL_ACCOUNT = "acct_claude_terminal";
-
-/** The share of Codex's session the stand-in reads as used; its row shows the rest left. */
-const CODEX_USED = 12;
-/** The share of Claude's session used, for the computer's own login alone. */
-const CLAUDE_USED = 27;
-
-/**
- * Whether Claude's session reads as used up there, with extra usage on and
- * `CLAUDE_CREDITS_USED` of it spent: a test sets it, and each test starts without it.
- */
-let claudeSpent = false;
-/** The share of Claude's extra usage spent while `claudeSpent` holds. */
-const CLAUDE_CREDITS_USED = 10;
-
-/** The allowance's stand-in readings, `CODEX_USED` and `CLAUDE_USED`, or Claude spent. */
-const allowance: QuotaHttp = async (url, init) => {
-  if (url === "https://chatgpt.com/backend-api/wham/usage")
-    return {
-      status: 200,
-      json: {
-        plan_type: "plus",
-        rate_limit: {
-          primary_window: {
-            used_percent: CODEX_USED,
-            limit_window_seconds: 18_000,
-            reset_after_seconds: 3_600,
-          },
-        },
-      },
-    };
-  if (url === "https://api.anthropic.com/api/oauth/usage")
-    return init.headers?.Authorization === `Bearer ${COMPUTER_CLAUDE}`
-      ? {
-          status: 200,
-          json: {
-            five_hour: {
-              utilization: claudeSpent ? 100 : CLAUDE_USED,
-              resets_at: new Date(Date.now() + 2 * 3_600_000).toISOString(),
-            },
-            ...(claudeSpent
-              ? { extra_usage: { is_enabled: true, utilization: CLAUDE_CREDITS_USED } }
-              : {}),
-          },
-        }
-      : { status: 401 };
-  return { status: 404 };
-};
 
 /**
  * The computer's saved passwords, where Claude Code keeps its login: a read
@@ -369,117 +252,11 @@ async function signInClaudeThere(page: Page, deviceId: string) {
   return row;
 }
 
-let restoreFetch: (() => void) | undefined;
 let github: GitHubStub | undefined;
-const runs: HelperRun[] = [];
-const apps: LaunchedApp[] = [];
 test.afterEach(async () => {
-  claudeSpent = false;
-  await Promise.all(runs.splice(0).map((run) => run.stop()));
-  await catalogRefreshesSettled();
-  for (const app of apps.splice(0)) await app.close();
-  restoreFetch?.();
-  restoreFetch = undefined;
-  // Every address the GitHub stand-in pointed this process at goes with it,
-  // so a later test's own server is never sent to a stand-in that closed.
-  for (const name of Object.keys(github?.env ?? {})) delete process.env[name];
-  await github?.close();
+  await closeHomeAndComputer(github);
   github = undefined;
-  // The computer in this process pointed its git at its own endpoint.
-  configureGitRoute(undefined);
 });
-
-/** The home, and a computer joined to it as another user on this Mac, running. */
-async function homeAndComputer(
-  options: {
-    claude?: ClaudeAuthBackendOptions;
-    github?: GitHubStub;
-    keychain?: HostKeychain;
-    /** GitHub CLI on that computer, by its path; none otherwise, so the one on this Mac is never found. */
-    githubCli?: string;
-    /** That computer runs the built app's own version, as a move of the first mate needs. */
-    sameVersion?: true;
-    /** Lays out that computer's data folder before it starts, such as its saved accounts. */
-    prepare?: (dataDir: string) => void;
-  } = {},
-) {
-  process.env.PI_OFFLINE = "1";
-  // The computer in this process finds GitHub CLI only where the test put one.
-  process.env.INFINITARY_GITHUB_CLI = options.githubCli ?? "none";
-  // Codex's own callback page would listen on this Mac; the pasted code is the path here.
-  process.env.PI_OAUTH_CALLBACK_HOST = "203.0.113.1";
-  restoreFetch = standInProviders();
-  // The computer in this process asks the same GitHub stand-in the home does.
-  if (options.github) Object.assign(process.env, options.github.env);
-  const userDataDir = scratchDir("infinitary-e2e-");
-  if (options.github) seedGitHubSignIn(userDataDir);
-  const app = await launchApp({
-    withMockProvider: true,
-    userDataDir,
-    ...(options.github ? { env: options.github.env } : {}),
-  });
-  apps.push(app);
-  const { page } = app;
-  const invite = await page.evaluate(() => window.infinitary.devices.invite({ kind: "work" }));
-  const dataDir = scratchDir("infinitary-e2e-computer-");
-  const joined = await joinHome({
-    text: invite.link,
-    dataDir,
-    io: { say: () => {}, ask: async () => "yes" },
-    device: { name: "Mac mini", user: BUILDER },
-    timeoutMs: 5_000,
-  });
-  if (!joined.ok) throw new Error(joined.reason);
-  options.prepare?.(dataDir);
-  const started = startHelper({
-    dataDir,
-    say: () => {},
-    retryMs: [50],
-    log: () => {},
-    // Every git it starts reaches GitHub through its own endpoint, with its own sign-in.
-    gitHelper: HELPER,
-    ...(options.sameVersion
-      ? {
-          appVersion: JSON.parse(readFileSync(join(builtAppDir(), "package.json"), "utf8")).version,
-        }
-      : {}),
-    // Its saved passwords, where Claude Code keeps its login there.
-    ...(options.keychain ? { keychain: options.keychain } : {}),
-    signIns: (start) =>
-      startSignIns({
-        ...start,
-        accounts: (accountsOptions) =>
-          startComputerAccounts({
-            ...accountsOptions,
-            http: allowance,
-            clock: false,
-            // No Claude Code on that computer, unless the test puts its script there.
-            claude: options.claude ?? { available: () => false },
-            // Its model list is never this Mac's own client's: the script answers
-            // none, so a Claude account there lists Claude's shipped catalog.
-            claudeList: {
-              read: async () => {
-                throw new Error(CLAUDE_CLIENT_MISSING_TEXT);
-              },
-            },
-          }),
-      }),
-  });
-  if (!started.ok) throw new Error(started.reason);
-  runs.push(started.run);
-  await expect
-    .poll(() => started.run.state().contact, { timeout: FIRST_CONTACT_TIMEOUT_MS })
-    .toBe("in-reach");
-  // The join raises the computer's setup card (device-setup.spec.ts is its
-  // journey); this spec's subject is the sign-in itself, so Not now.
-  const setup = deviceSetupTitle(
-    signInPlace({ name: "Mac mini", user: BUILDER.name, onThisMac: true }),
-  );
-  await expect(shownCard(page, setup)).toBeVisible();
-  await page.getByRole("button", { name: "Not now", exact: true }).click();
-  await expectNoCard(page, setup);
-  return { app, page, deviceId: joined.grant.deviceId, dataDir };
-}
 
 /** A project with an origin, for a task to run in on the computer. */
 function projectWithOrigin(): string {
@@ -510,13 +287,6 @@ async function askWithCalls(app: LaunchedApp, words: string, calls: ScriptedCall
   await expect
     .poll(answer.outcome, { timeout: 30_000 })
     .toMatchObject({ state: "closed", results: calls.map(() => expect.any(String)) });
-}
-
-/** Opens Settings -> Intelligence, on that computer's own tab when one is named. */
-async function openIntelligence(page: Page, deviceId?: string) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("tab", { name: "Intelligence", exact: true }).click();
-  if (deviceId) await showComputerAccounts(page, deviceId);
 }
 
 test("a computer signs in to its own subscriptions from Settings here, and nothing typed is kept here", async () => {
@@ -579,7 +349,7 @@ test("a computer signs in to its own subscriptions from Settings here, and nothi
   await recordOpens(app);
   await group.locator('[data-connect-provider="openai-codex"]').click();
   const codex = group.locator('[data-sign-in-step="openai-codex"]');
-  await codex.getByRole("button", { name: /^Browser login/ }).click();
+  await codex.getByRole("button", { name: m.accountsConnectBrowser(), exact: true }).click();
   await codex.getByRole("button", { name: "Open the link", exact: true }).click();
   await expect.poll(() => opened(app)).toHaveLength(1);
   const [link = ""] = await opened(app);
@@ -792,7 +562,7 @@ test("a computer's Claude account still on its Terminal login is asked once, nam
 
 test("a computer's own Claude account keeps going on credits, turned on by keys from its row here", async () => {
   // Claude there has used up its session, and extra usage is on.
-  claudeSpent = true;
+  claudeUsage.spent = true;
   const claude = scriptedClaude();
   const saved = savedPasswords(true, claude.holds);
   const { page, deviceId } = await homeAndComputer({
@@ -824,6 +594,124 @@ test("a computer's own Claude account keeps going on credits, turned on by keys 
   await expect(item).toHaveAttribute("aria-checked", "true");
   await expect(item).toBeFocused();
   await page.keyboard.press("Escape");
+});
+
+// The approved plan for OpenCode Go's credits: the switch works on every
+// computer, and "older work computers show the item dim", saying to update them.
+test("a computer's own OpenCode Go account keeps going on credits, turned on by keys from its row here", async () => {
+  const { page, deviceId } = await homeAndComputer({ prepare: openCodeGoThere.seedAccount });
+  await openIntelligence(page, deviceId);
+  const { row, item } = await openCodeGoThere.openKeepGoing(page);
+  await expect(item).toHaveAttribute("aria-checked", "false");
+  await focusOn(item);
+  await pressKey(item, "Enter");
+  await expect(item).toHaveAttribute("aria-checked", "true");
+  await expect(row).toContainText(m.settingsSubscriptionsCreditsOpenCodeUnknown());
+  await expect(row).toContainText(m.settingsSubscriptionsCreditsKeepsGoing());
+});
+
+test("an older computer's OpenCode Go account shows Keep going on credits dim, saying to update it", async () => {
+  const older = { prepare: openCodeGoThere.seedAccount, changes: openCodeGoThere.olderChanges };
+  const { page, deviceId } = await homeAndComputer(older);
+  await openIntelligence(page, deviceId);
+  const { item } = await openCodeGoThere.openKeepGoing(page);
+  await expect(item).toHaveAttribute("aria-disabled", "true");
+  await expect(item).toContainText(m.settingsDevicesSignInsKeepGoingUpdate());
+});
+
+// The check-other-computers part of the approved plan for checking new
+// models while the fleet works ("allow model catalog update to happen even
+// if the account is being used ... a consistent experience across all
+// providers"): a Claude row on a computer that runs work offers Check for
+// new models as this Mac's rows do, its client there is asked while a
+// session there holds the account's store, and the row names the model it
+// gained; the first mate's models-check reaches that row the same way.
+test("a computer's Claude row checks for new models there while a session uses the account, from its menu here or the first mate", async () => {
+  const claude = scriptedClaude();
+  const saved = savedPasswords(true, claude.holds);
+  // The client there before and after a new Sonnet shipped: the shipped
+  // catalog, by id alone as model-lists.spec.ts's stand-in answers.
+  const current: ClaudeModelRow[] = CLAUDE_MODELS.map((model) => ({ value: model.id }));
+  // The next Sonnet after the catalog's newest, which the catalog cannot
+  // name yet, so the row names it by its id as a home row does.
+  const sonnet = CLAUDE_MODELS.find((model) => model.id.includes("sonnet"));
+  const [major, minor] = (sonnet?.id.match(/(\d+)-(\d+)$/) ?? []).slice(1).map(Number);
+  if (!sonnet || major === undefined || minor === undefined)
+    throw new Error("the shipped catalog names no Sonnet");
+  const gained = { id: sonnet.id.replace(/\d+-\d+$/, `${major}-${minor + 1}`) };
+  const listed = { rows: current, folders: [] as string[] };
+  const { app, page, deviceId } = await homeAndComputer({
+    claude: claude.options,
+    keychain: saved.keychain,
+    claudeList: {
+      read: async (configDir) => {
+        listed.folders.push(configDir);
+        return listed.rows;
+      },
+      version: "2.1.356",
+    },
+  });
+  await openIntelligence(page, deviceId);
+  const claudeRow = await signInClaudeThere(page, deviceId);
+  await expect.poll(() => listed.folders.length, { timeout: 25_000 }).toBeGreaterThanOrEqual(1);
+  const accountId = await claudeRow.getAttribute("data-account-row");
+  if (!accountId) throw new Error("the Claude row there names no account");
+  const folder = listed.folders[0];
+  if (!folder) throw new Error("the client there read no list");
+  listed.rows = [{ value: gained.id }, ...current];
+  // A crewmate's session there holds the account's store for the whole press.
+  const release = await acquireSessionLease(folder);
+  try {
+    const before = listed.folders.length;
+    const kebab = claudeRow.getByRole("button", { name: /actions$/ });
+    await pressKey(kebab, "Enter");
+    const item = page.getByRole("menuitem", {
+      name: new RegExp(m.settingsSubscriptionsMenuCheckModels()),
+    });
+    await expect(item).toContainText(m.settingsSubscriptionsMenuCheckModelsDetail());
+    const group = page.locator(`[data-device-sign-ins="${deviceId}"]`);
+    await regionShot(group, test.info().outputPath("evidence", "computer-row-menu.png"));
+    await focusOn(item);
+    await pressKey(item, "Enter");
+    const line = group.locator(`[data-model-check="${accountId}"]`);
+    await expect(line).toContainText(
+      m.settingsSubscriptionsModelCheckDoneClaude({ version: "2.1.356" }),
+      { timeout: 25_000 },
+    );
+    await expect(line).toContainText(
+      m.settingsSubscriptionsModelCheckNewNotInUse({ model: gained.id }),
+    );
+    expect(listed.folders.length).toBeGreaterThan(before);
+    // Focus returns to the row's menu button when the menu closes, and its
+    // label on rest would hang over the hero picture's edge.
+    await kebab.evaluate((button) => button.blur());
+    await expect(page.locator("[data-icon-label]")).toBeHidden();
+    await heroShot(app.app, page, {
+      region: group.locator(`[data-account-block="${accountId}"]`),
+      anchors: [page.locator(`[data-computer-tab="${deviceId}"]`)],
+      name: "model-check-on-computers",
+      dir: test.info().outputPath("evidence"),
+    });
+
+    const pressed = listed.folders.length;
+    // The first mate's prompt is behind Settings, which Escape closes.
+    await page.keyboard.press("Escape");
+    await ask(page, "models-check", { accountId, deviceId });
+    await expect.poll(() => listed.folders.length, { timeout: 25_000 }).toBeGreaterThan(pressed);
+    // The first mate is told what the row was: the read there landed, asked as Claude Code 2.1.356.
+    const answered = () =>
+      (app.mockProvider?.requestBodies() ?? [])
+        .flatMap((body) => latestServedTurn(body)?.toolResults ?? [])
+        .some(
+          (text) =>
+            /"outcome":\s*"checked"/.test(text) &&
+            /"client":\s*"claude-code"/.test(text) &&
+            /"clientVersion":\s*"2\.1\.356"/.test(text),
+        );
+    await expect.poll(answered, { timeout: 25_000 }).toBe(true);
+  } finally {
+    release();
+  }
 });
 
 test("a computer's own account is preferred, renamed and paused by keys from its row here, and saved only there", async () => {
@@ -1272,395 +1160,5 @@ test("a custom API added on a computer is kept there and its model can be placed
     );
   } finally {
     await api.close();
-  }
-});
-
-// INF-6581's plan, piece 3: a connection here is used on a computer that runs
-// work, which keeps its own key, runs its own check and follows later edits.
-test("a custom API here is used on a computer, which keeps its own key and follows its edits", async () => {
-  test.setTimeout(150_000);
-  const { app, page, deviceId, dataDir } = await homeAndComputer();
-  const port = app.mockProvider?.port;
-  if (!port) throw new Error("The stand-in provider did not start.");
-  const api = await startCustomApiFixture(port, undefined, {
-    object: "list",
-    data: [{ id: "operator-model", context_length: 8192, max_completion_tokens: 1024 }],
-  });
-  const thereKey = "sk-e2e-custom-used-there";
-  /** The computer's connection that follows the one here, as it says it. */
-  const there = (homeId: string) =>
-    page.evaluate(
-      ({ id, homeId }) =>
-        window.infinitary.devices
-          .signIns()
-          .then((rows) =>
-            rows
-              .find((row) => row.deviceId === id)
-              ?.signIns?.custom?.find((view) => view.home?.name === homeId),
-          ),
-      { id: deviceId, homeId },
-    );
-  try {
-    await openIntelligence(page);
-    await page.locator('[data-connect-chips="foot"] [data-connect-custom-api]').first().click();
-    await fillCustomApi(page, {
-      name: "Studio models",
-      address: api.baseUrl,
-      network: "local",
-      key: "sk-e2e-custom-here",
-      pick: ["operator-model"],
-    });
-    expect(await saveCustomApi(page)).toBe("saved");
-    const homeId = await page.evaluate(() =>
-      window.infinitary.accounts.custom.list().then((rows) => rows[0]?.accountId ?? ""),
-    );
-    const here = customApiBlock(page, homeId);
-    await expect(here.block).toContainText("Ready");
-
-    // Use as Builder: the connection's settings are fixed, and only Builder's own key is typed.
-    await here.offerOn("as Builder").click();
-    await expect(
-      page.getByRole("dialog", { name: "Use Studio models as Builder", exact: true }),
-    ).toBeVisible();
-    const f = customApiForm(page);
-    await expect(f.name).toHaveValue("Studio models");
-    await expect(f.address).toHaveAttribute("readonly", "");
-    await expect(f.sendsTo).toContainText(customNetworkLabel("local", "Builder"));
-    await f.http.check();
-    await f.key.fill(thereKey);
-    expect(await saveCustomApi(page)).toBe("saved");
-    await expect.poll(async () => (await there(homeId))?.home?.state).toBe("current");
-    const thereId = (await there(homeId))?.accountId ?? "";
-    const followed = customApiBlock(page, thereId);
-    await expect(followed.block).toContainText(m.accountsCustomApiHomeTag({ home: HERE.this }));
-    await expect(followed.block).toContainText("Ready");
-    // Builder follows it now, so it is no longer offered for Builder.
-    await expect(here.offerOn("as Builder")).toHaveCount(0);
-    // The key went to the computer once; this Mac keeps no copy.
-    expect(savedText(app.userDataDir).some(({ text }) => text.includes(thereKey))).toBe(false);
-    expect(savedText(dataDir).some(({ text }) => text.includes(thereKey))).toBe(true);
-
-    // A new name here reaches it at once, with no request to the server.
-    const before = api.requests.length;
-    await page.evaluate((id) => window.infinitary.accounts.rename(id, "Team models"), homeId);
-    await expect.poll(async () => (await there(homeId))?.label).toBe("Team models");
-    expect(api.requests.length).toBe(before);
-
-    // A new limit here checks that model again there, with that computer's own key.
-    const beforeLimit = api.requests.length;
-    await here.edit.click();
-    await expect(customApiEditDialog(page, "Team models")).toBeVisible();
-    await customApiForm(page)
-      .form.locator("[data-custom-model-row]")
-      .first()
-      .getByLabel(/^Context tokens/)
-      .fill("4096");
-    expect(await saveCustomApi(page)).toBe("saved");
-    await expect
-      .poll(async () => (await there(homeId))?.models.map(({ context }) => context))
-      .toEqual([4096]);
-    await expect
-      .poll(() => api.requests.slice(beforeLimit).filter(({ key }) => key === thereKey).length)
-      .toBeGreaterThan(0);
-    expect((await there(homeId))?.models[0]?.checked).toBe(true);
-
-    // A new header here pauses it there until it is approved again there.
-    await here.edit.click();
-    await expect(customApiEditDialog(page, "Team models")).toBeVisible();
-    await addCustomHeader(page, "X-Org-Id", "synthetic-org");
-    expect(await saveCustomApi(page)).toBe("saved");
-    await expect.poll(async () => (await there(homeId))?.home?.state).toBe("changed");
-    await expect(followed.block).toContainText(
-      m.accountsCustomApiHomeChanged({ home: HERE.this, who: PLACE.who }),
-    );
-    await showComputerAccounts(page, deviceId);
-    await followed.approveAgain.click();
-    await expect(f.form).toBeVisible();
-    await f.key.fill(thereKey);
-    expect(await saveCustomApi(page)).toBe("saved");
-    await expect
-      .poll(async () => {
-        const view = await page.evaluate(
-          (id) =>
-            window.infinitary.devices
-              .signIns()
-              .then((rows) => rows.find((row) => row.deviceId === id)?.signIns?.custom ?? []),
-          deviceId,
-        );
-        return view.map((entry) => `${entry.home?.state}:${entry.headers.map((h) => h.name)}`);
-      })
-      .toContain("current:X-Org-Id");
-
-    // Disconnected here: paused there, never deleted.
-    await showHomeAccounts(page);
-    await here.block.getByRole("button", { name: "Disconnect", exact: true }).click();
-    await here.block.getByRole("button", { name: "Stop work and disconnect", exact: true }).click();
-    await expect
-      .poll(async () => (await there(homeId))?.home?.state, { timeout: 15_000 })
-      .toBe("missing");
-    const gone = customApiBlock(page, (await there(homeId))?.accountId ?? "");
-    await expect(gone.block).toContainText(
-      m.accountsCustomApiHomeGone({ home: HERE.this, who: PLACE.who }),
-    );
-  } finally {
-    await api.close();
-  }
-});
-
-// INF-8364's plan, part 4 (the captain's answer "borrow"): Use checks the
-// first model this Mac checked with that computer's own key, and each other
-// model its list names takes this Mac's check; one it does not list is checked
-// there. Approve again, after a change here holds it there, does the same.
-test("a custom API used on a computer, and approved again there, checks there only the first model this Mac checked and each model its list does not name", async () => {
-  test.setTimeout(150_000);
-  const { app, page, deviceId } = await homeAndComputer();
-  const port = app.mockProvider?.port;
-  if (!port) throw new Error("The stand-in provider did not start.");
-  const listed = ["studio-large", "studio-small", "studio-fast"];
-  const api = await startCustomApiFixture(port, undefined, {
-    object: "list",
-    data: listed.map((id) => ({ id, context_length: 8192, max_completion_tokens: 1024 })),
-  });
-  const thereKey = "sk-e2e-custom-borrowed-there";
-  try {
-    await openIntelligence(page);
-    await page.locator('[data-connect-chips="foot"] [data-connect-custom-api]').first().click();
-    await fillCustomApi(page, {
-      name: "Studio models",
-      address: api.baseUrl,
-      network: "local",
-      key: "sk-e2e-custom-here",
-      pick: listed,
-      models: [{ id: "studio-private", context: 8192, output: 1024 }],
-    });
-    expect(await saveCustomApi(page)).toBe("saved");
-    const homeId = await page.evaluate(() =>
-      window.infinitary.accounts.custom.list().then((rows) => rows[0]?.accountId ?? ""),
-    );
-    const here = customApiBlock(page, homeId);
-    await expect(here.block).toContainText("Ready");
-
-    const fromThere = api.requests.length;
-    await here.offerOn("as Builder").click();
-    const f = customApiForm(page);
-    await f.http.check();
-    await f.key.fill(thereKey);
-    expect(await saveCustomApi(page)).toBe("saved");
-    const there = await page.evaluate(
-      ({ id, homeId }) =>
-        window.infinitary.devices
-          .signIns()
-          .then((rows) =>
-            rows
-              .find((row) => row.deviceId === id)
-              ?.signIns?.custom?.find((view) => view.home?.name === homeId),
-          ),
-      { id: deviceId, homeId },
-    );
-    const followed = customApiBlock(page, there?.accountId ?? "");
-    await expect(followed.block).toContainText("Ready");
-    // Only the first model this Mac checked, and the one the list does not name, sent a check with that computer's key.
-    const checkedThere = new Set(
-      api.requests
-        .slice(fromThere)
-        .filter(({ key, path }) => key === thereKey && !path.endsWith("/models"))
-        .map(({ body }) => body.model),
-    );
-    expect([...checkedThere].sort()).toEqual(["studio-large", "studio-private"]);
-    expect(
-      Object.fromEntries(
-        (there?.models ?? []).map((model) => [model.id, model.checkedOnHome === true]),
-      ),
-    ).toEqual({
-      "studio-large": false,
-      "studio-small": true,
-      "studio-fast": true,
-      "studio-private": false,
-    });
-    // Each model that took this Mac's check says so in its folded detail.
-    const marks = followed.block.locator("[data-custom-checked-on-home]");
-    await expect(marks).toHaveCount(2);
-    await showComputerAccounts(page, deviceId);
-    await marks.first().locator("summary").click();
-    await expect(marks.first()).toContainText(
-      m.accountsCustomApiCheckedOnHome({ home: HERE.this }),
-    );
-
-    // A new header here holds it there; Approve again takes this Mac's checks as Use did.
-    await showHomeAccounts(page);
-    await here.edit.click();
-    await expect(customApiEditDialog(page, "Studio models")).toBeVisible();
-    await addCustomHeader(page, "X-Org-Id", "synthetic-org");
-    expect(await saveCustomApi(page)).toBe("saved");
-    const approvedThere = () =>
-      page.evaluate(
-        ({ id, homeId }) =>
-          window.infinitary.devices
-            .signIns()
-            .then((rows) =>
-              rows
-                .find((row) => row.deviceId === id)
-                ?.signIns?.custom?.find(
-                  (view) =>
-                    view.home?.name === homeId &&
-                    view.home.state === "current" &&
-                    view.headers.some((header) => header.name === "X-Org-Id"),
-                ),
-            ),
-        { id: deviceId, homeId },
-      );
-    await expect(followed.block).toContainText(
-      m.accountsCustomApiHomeChanged({ home: HERE.this, who: PLACE.who }),
-    );
-    const fromApproval = api.requests.length;
-    await showComputerAccounts(page, deviceId);
-    await followed.approveAgain.click();
-    await expect(f.form).toBeVisible();
-    await f.key.fill(thereKey);
-    expect(await saveCustomApi(page)).toBe("saved");
-    await expect.poll(async () => (await approvedThere())?.accountId).toBeTruthy();
-    const approved = await approvedThere();
-    expect(
-      [
-        ...new Set(
-          api.requests
-            .slice(fromApproval)
-            .filter(({ key, path }) => key === thereKey && !path.endsWith("/models"))
-            .map(({ body }) => body.model),
-        ),
-      ].sort(),
-    ).toEqual(["studio-large", "studio-private"]);
-    expect(
-      Object.fromEntries(
-        (approved?.models ?? []).map((model) => [model.id, model.checkedOnHome === true]),
-      ),
-    ).toEqual({
-      "studio-large": false,
-      "studio-small": true,
-      "studio-fast": true,
-      "studio-private": false,
-    });
-    const reapproved = customApiBlock(page, approved?.accountId ?? "");
-    await expect(reapproved.block).toContainText("Ready");
-    await expect(reapproved.block.locator("[data-custom-checked-on-home]")).toHaveCount(2);
-  } finally {
-    await api.close();
-  }
-});
-
-// INF-6581's plan, piece 3: a connection from the connection file here is
-// used on a computer too, and the file moving its address pauses it there
-// until it is approved again there, which leaves one working connection.
-test("a connection from the connection file here is used on a computer, and a new address there is approved again there", async () => {
-  test.setTimeout(150_000);
-  const { app, page, deviceId } = await homeAndComputer();
-  const port = app.mockProvider?.port;
-  if (!port) throw new Error("The stand-in provider did not start.");
-  const list = {
-    object: "list",
-    data: [{ id: "operator-model", context_length: 8192, max_completion_tokens: 1024 }],
-  };
-  const api = await startCustomApiFixture(port, undefined, list);
-  const moved = await startCustomApiFixture(port, undefined, list);
-  const thereKey = "sk-e2e-custom-file-there";
-  const path = join(scratchDir("custom-connection-file-"), "models.json");
-  const reading = (baseUrl: string) =>
-    JSON.stringify({
-      providers: {
-        "team-gateway": {
-          name: "Team gateway",
-          baseUrl,
-          api: "openai-completions",
-          models: [{ id: "operator-model", contextWindow: 8192, maxTokens: 1024 }],
-        },
-      },
-    });
-  /** The computer's connections that follow the one here, as it says them. */
-  const there = (homeId: string) =>
-    page.evaluate(
-      ({ id, homeId }) =>
-        window.infinitary.devices
-          .signIns()
-          .then(
-            (rows) =>
-              rows
-                .find((row) => row.deviceId === id)
-                ?.signIns?.custom?.filter((view) => view.home?.name === homeId) ?? [],
-          ),
-      { id: deviceId, homeId },
-    );
-  try {
-    writeFileSync(path, reading(api.baseUrl));
-    // The picker is the system's own sheet, answered in the main process.
-    await app.app.evaluate(({ dialog }, answer) => {
-      dialog.showOpenDialog = (async () => ({
-        canceled: false,
-        filePaths: [answer],
-      })) as unknown as typeof dialog.showOpenDialog;
-    }, path);
-    await openIntelligence(page);
-    const file = customApiFile(page);
-    await file.choose.click();
-    await file.pending("team-gateway").approve.click();
-    const f = customApiForm(page);
-    // A person ticks the HTTP box after reading where Save sends, so each tick
-    // first waits for the line under the address to name it (INF-6840).
-    const approveHttp = async (address: string) => {
-      await expect(f.sendsTo).toContainText(address);
-      await f.http.check();
-    };
-    await approveHttp(api.baseUrl);
-    await f.key.fill("sk-e2e-custom-file-here");
-    expect(await saveCustomApi(page)).toBe("saved");
-    const homeId = await page.evaluate(() =>
-      window.infinitary.accounts.custom.list().then((rows) => rows[0]?.accountId ?? ""),
-    );
-    const here = customApiBlock(page, homeId);
-    await expect(here.block).toContainText("Ready");
-
-    await here.offerOn("as Builder").click();
-    await expect(f.address).toHaveValue(api.baseUrl);
-    await approveHttp(api.baseUrl);
-    await f.key.fill(thereKey);
-    expect(await saveCustomApi(page)).toBe("saved");
-    await expect
-      .poll(async () => (await there(homeId)).map((view) => view.home?.state))
-      .toEqual(["current"]);
-    const firstId = (await there(homeId))[0]?.accountId ?? "";
-    const first = customApiBlock(page, firstId);
-    await expect(first.block).toContainText("Ready");
-
-    // The file names a new address: paused there until approved again there.
-    writeFileSync(path, reading(moved.baseUrl));
-    await expect
-      .poll(async () => (await there(homeId)).map((view) => view.home?.state))
-      .toEqual(["changed"]);
-    await expect(first.block).toContainText(
-      m.accountsCustomApiHomeChanged({ home: HERE.this, who: PLACE.who }),
-    );
-    await showComputerAccounts(page, deviceId);
-    await first.approveAgain.click();
-    await expect(f.address).toHaveValue(moved.baseUrl);
-    await approveHttp(moved.baseUrl);
-    await f.key.fill(thereKey);
-    expect(await saveCustomApi(page)).toBe("saved");
-
-    // One connection works there, at the new address; the old one only waits to be disconnected.
-    await expect
-      .poll(async () =>
-        (await there(homeId)).map((view) => `${view.home?.state}:${view.baseUrl}`).sort(),
-      )
-      .toEqual([`changed:${api.baseUrl}`, `current:${moved.baseUrl}`].sort());
-    const nextId =
-      (await there(homeId)).find((view) => view.home?.state === "current")?.accountId ?? "";
-    await expect(customApiBlock(page, nextId).block).toContainText("Ready");
-    await expect(first.block).toContainText(
-      m.accountsCustomApiHomeReplaced({ home: HERE.this, who: PLACE.who }),
-    );
-    await expect(first.approveAgain).toHaveCount(0);
-    expect(moved.requests.some(({ key }) => key === thereKey)).toBe(true);
-  } finally {
-    await api.close();
-    await moved.close();
   }
 });

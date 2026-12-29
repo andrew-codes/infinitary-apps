@@ -255,10 +255,9 @@ internal fun QuestionBubble(text: String, open: Boolean, onToggle: () -> Unit, t
 @Composable
 internal fun CardBrowserStrip(session: PhoneSession, card: PhoneCard, attachment: JsonElement) {
     val palette = LocalPalette.current
-    val board by session.taskBoard.collectAsState()
     val computer = session.mac.collectAsState().value.name
     val taskId = attachment["taskId"].text
-    val read = PhoneRecord.browserLineRead(board?.tasks?.firstOrNull { it.id == taskId })
+    val read by session.taskBoard.collectPart(taskId) { board -> PhoneRecord.browserLineRead(board?.tasks?.firstOrNull { it.id == taskId }) }
     var line by remember(attachment) { mutableStateOf<PhoneRecord.BrowserLine?>(null) }
     // Home draws the strip from the first cards read, and a record's read is refused until contact is In reach and cut off
     // by a reconnect. The board can land before that reach, or come back unchanged, so neither it nor the reach words say

@@ -140,7 +140,7 @@ describe("the watchdog", () => {
       const last = pings().at(-1);
       return last?.type === "ping" ? last.seq : 0;
     };
-    await expect(controller.heard()).resolves.toBeUndefined(); // no document born yet
+    await expect(controller.heard()).resolves.toBe(false); // no document born yet
     controller.receive({ fm: 2, type: "ready" });
     let heard = 0;
     let asked = 0;

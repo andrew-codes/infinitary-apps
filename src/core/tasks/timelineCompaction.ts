@@ -1,5 +1,8 @@
+import type { GateRecord } from "@shared/actionGate";
 import { said, saidLine } from "@shared/i18n/said";
 import { PERSONAL_READ_FIELD } from "@shared/personalSet";
+import { liftableStop } from "../policy/actionOrder";
+import { newestFactsOf } from "../storage/keptLines";
 import type { InsertTaskEvent, TaskEvent, TaskEventStore } from "../storage/taskEventStore";
 
 /**
@@ -14,10 +17,9 @@ import type { InsertTaskEvent, TaskEvent, TaskEventStore } from "../storage/task
  * event another task's Activity reads (docs/task-record.md, "Whom an event
  * concerns"), and so is every event whose data marks it `journal: true`,
  * a record a replay reads back (docs/programs.md, "The journal and replay"),
- * and so is every line a once-only guard reads back: a card's raised line, a
- * line that stopped or started the task, the line that attached a message to
- * it and each note named in `GUARD_NOTE_KEYS`, and every note naming where
- * the task's work came from or its automation run (`COMPACTION_CANDIDATE`).
+ * and so is every line the code reads back later (`keptLines.ts`), and every
+ * note naming where the task's work came from or its automation run
+ * (`COMPACTION_CANDIDATE`).
  */
 export const TIMELINE_CAP = 500;
 export const TIMELINE_KEEP = 400;
@@ -96,6 +98,26 @@ function keepLatest(
 }
 
 /**
+ * The lines a fold leaves although it may take them: the newest line of each
+ * fact whose newest alone is read (`NEWEST_KEYS`). Of the action gate's
+ * verdicts on one call the newest stays only when it is a stop the captain's
+ * yes can lift, so the stop of a call that ran since never reads as standing.
+ */
+function heldBack(events: TaskEventStore, taskId: string): ReadonlySet<number> {
+  const newest = new Map<string, TaskEvent>();
+  for (const event of events.compactableNewest(taskId))
+    for (const fact of newestFactsOf(event)) newest.set(fact, event);
+  return new Set(
+    [...newest.values()]
+      .filter((event) => {
+        const verdict = event.data?.actionGate as GateRecord | undefined;
+        return !verdict || liftableStop(verdict);
+      })
+      .map((event) => event.id),
+  );
+}
+
+/**
  * Fold the oldest ordinary events of an over-cap timeline into one
  * `compacted` row. Prospective provenance stays verbatim so its contract,
  * lineage and control evidence remain available to offline readers. Runs
@@ -107,11 +129,17 @@ function keepLatest(
 export function compactTimeline(events: TaskEventStore, taskId: string): TaskEvent | undefined {
   const count = events.countFor(taskId);
   if (count <= TIMELINE_CAP) return undefined;
-  const oldest = events.oldestCompactable(taskId, count - TIMELINE_KEEP + 1);
+  const held = heldBack(events, taskId);
+  const free = (event: TaskEvent) => !held.has(event.id);
+  const over = count - TIMELINE_KEEP + 1;
+  const oldest = events
+    .oldestCompactable(taskId, over + held.size)
+    .filter(free)
+    .slice(0, over);
   const boundary = oldest.at(-1)?.at;
   if (boundary === undefined) return undefined;
-  const upTo = events.compactableUpTo(taskId, boundary);
-  const compactableCount = events.countCompactable(taskId);
+  const upTo = events.compactableUpTo(taskId, boundary).filter(free);
+  const compactableCount = events.countCompactable(taskId) - held.size;
   const folded = upTo.length < compactableCount ? upTo : oldest;
   if (folded.length <= 1) return undefined;
   const data: CompactedEventData = { folded: 0, firstAt: boundary, lastAt: boundary, kinds: {} };

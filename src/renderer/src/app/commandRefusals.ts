@@ -32,6 +32,7 @@ import { secretsMoveRefusal } from "../settings/secretsMove";
 import { searchableCard } from "./cardSearchRows";
 import { cardStage } from "./cardStage";
 import { callRefusal, mainMessageRefusal } from "./composer";
+import { shownCardSections } from "./sectionSearchRows";
 import {
   cardFindable,
   conversationShown,
@@ -121,11 +122,17 @@ export type WindowFacts = {
   threadJump?: boolean;
   /** The shown card draws its sound strip: the captain pressed one of its clips' Listen. */
   soundStrip?: boolean;
+  /** The shown card's row offers Allow, or Turn on microphone. */
+  captureAllow?: boolean;
+  /** The shown card asks for the camera or microphone. */
+  captureNotNow?: boolean;
+  /** A card has the camera or microphone on, wherever its row is. */
+  captureOn?: boolean;
   /** The shown task record offers Move to a computer. */
   taskMove?: boolean;
   /** The shown task record's Model value opens its model menu. */
   taskSwitchModel?: boolean;
-  /** The shown card's Critique or Review carefully draws its model menu's chevron. */
+  /** The shown card's Critique, Advise or Review carefully draws its model menu's chevron. */
   cardsReviewModel?: boolean;
   /** The shown record offers Close as done (INF-3169's plan, piece 3). */
   taskCloseDone?: boolean;
@@ -171,6 +178,14 @@ function findRefusal(s: RefusalState): string | null {
   const entry = shownEntry(s);
   if (entry?.browserTaskId) return m.refuseBrowserTabCannotBeFound();
   return entry && cardFindable(entry) ? null : m.refuseThisCardCannotBeFound();
+}
+
+/** Going to a section: wherever words are found, on a card whose body has sections. */
+function sectionRefusal(s: RefusalState): string | null {
+  return (
+    findRefusal(s) ??
+    (shownCardSections(s).sections.length > 0 ? null : m.refuseThisCardHasNoSections())
+  );
 }
 
 /** The Tasks panel's Find a task, which `cards.find-or-task` runs where no card can be found. */
@@ -297,6 +312,7 @@ const WAITS_FOR_CARD = new Set<ShellCommandId>([
   "cards.find-next",
   "cards.find-previous",
   "cards.find-or-task",
+  "cards.show-section",
   "cards.cursor",
   "cards.select-words",
   "focus.card-reply",
@@ -385,6 +401,7 @@ const REFUSALS: Readonly<
   "project-focus.clear": (_s, facts) =>
     facts.projectFocus?.focus ? null : m.refuseEveryProjectIsShown(),
   "cards.go-to": (s) => (s.cards.some(searchableCard) ? null : m.refuseNoCardsAreOpen()),
+  "cards.show-section": sectionRefusal,
   "settings.find": () => null,
   "cards.previous": pageRefusal,
   "cards.next": pageRefusal,
@@ -538,6 +555,12 @@ const REFUSALS: Readonly<
   },
   "cards.sound": (s, facts) =>
     cardRefusal(s) ?? (facts.soundStrip ? null : m.refuseThisCardIsPlayingNoSound()),
+  "cards.capture-allow": (s, facts) =>
+    cardRefusal(s) ?? (facts.captureAllow ? null : m.refuseNoCardAsksForCapture()),
+  "cards.capture-not-now": (s, facts) =>
+    cardRefusal(s) ?? (facts.captureNotNow ? null : m.refuseNoCardAsksForCapture()),
+  // From anywhere, Settings included: a camera or microphone that is on can always be stopped.
+  "cards.capture-stop": (_s, facts) => (facts.captureOn ? null : m.refuseNoCaptureIsOn()),
   "settings.open": (s) => (s.view === "settings" ? m.refuseSettingsIsAlreadyOpen() : null),
   // From anywhere, Settings included: it goes to the Keyboard tab.
   "settings.keyboard": () => null,

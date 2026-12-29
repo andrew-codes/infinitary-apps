@@ -37,7 +37,7 @@ import {
 } from "./knowledgeBrowser";
 import { PINS_CLAIM, seedKnowledge, WEBSITE } from "./knowledgeSeed";
 import { launchApp } from "./launch";
-import { resizeWindow } from "./layout";
+import { resizeWindow, within } from "./layout";
 import { restOnTaskKey, rowSummary, taskKeyLinks } from "./rails";
 import { readKnowledgeData } from "./savedData";
 import { dragCardTo, SHOWN_ENTRY } from "./stack";
@@ -130,6 +130,23 @@ test("Open Knowledge by name, then the keys walk the graph, orbit and zoom it, o
       await expect(concept(page, k.website)).toBeVisible();
       await expect(browser(page).locator("[data-knowledge-connection]")).toHaveCount(6);
       expect(await camera(page)).toEqual(HOME);
+    });
+
+    // The captain's pick of the whole graph with its controls (candidate 12 of the practice
+    // audit), in the size of a 14-inch laptop's window.
+    await test.step("the whole graph shows with its controls inside it, before any scroll", async () => {
+      await resizeWindow(app, page, { width: 1512, height: 860 });
+      const controls = browser(page).locator("[data-knowledge-camera-controls]");
+      await expect(async () => {
+        const [card, drawing, corner] = await Promise.all([
+          browserCard(page).boundingBox(),
+          graph(page).boundingBox(),
+          controls.boundingBox(),
+        ]);
+        if (!card || !drawing || !corner) throw new Error("The graph is not drawn");
+        expect(within(drawing, card)).toEqual([]);
+        expect(within(corner, drawing)).toEqual([]);
+      }).toPass();
     });
 
     await test.step("the arrows choose concepts, Enter inspects, Esc comes back, and the Connections list names the selected concept's", async () => {

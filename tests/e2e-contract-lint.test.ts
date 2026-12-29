@@ -17,6 +17,21 @@ vi.setConfig({ testTimeout: 10_000 });
  * tests/e2e, and reports an error: every rule's migration has landed.
  */
 
+function registeredJourney(root: string): string {
+  const dir = join(root, "tests/e2e");
+  mkdirSync(dir, { recursive: true });
+  const file = "journey.spec.ts";
+  writeFileSync(
+    join(dir, "lanes.ts"),
+    "export const RENDERER_SUITES = [], APPLICATION_SUITES = [];",
+  );
+  writeFileSync(
+    join(dir, "desktop-suites.ts"),
+    `export const DESKTOP_SUITES = [${JSON.stringify(file)}];`,
+  );
+  return join(dir, file);
+}
+
 const RULES = {
   bareTag: "A bare-tag query",
   classSelector: "A class names a look",
@@ -442,9 +457,7 @@ describe("native pointer actions in e2e frames", () => {
 
   it("the command fails on a native frame action and passes an in-frame action", () => {
     const root = scratchDir("infinitary-e2e-frame-command-");
-    const dir = join(root, "tests/e2e");
-    mkdirSync(dir, { recursive: true });
-    const file = join(dir, "journey.spec.ts");
+    const file = registeredJourney(root);
     const run = () =>
       spawnSync(process.execPath, [resolve("scripts/lint-e2e-frames.ts"), root], {
         encoding: "utf8",
@@ -457,18 +470,17 @@ describe("native pointer actions in e2e frames", () => {
     writeFileSync(file, 'clickInBody(page.frameLocator("iframe").getByRole("button"));');
     const kept = run();
     expect(kept.status).toBe(0);
-    expect(kept.stdout).toContain("e2e-frame-actions: 0 error(s), 1 files checked");
+    expect(kept.stdout).toContain("e2e-frame-actions: 0 error(s), 3 files checked");
   });
 
   it("the command fails on words a spec types where it asserts, or copies from the product", () => {
     const root = scratchDir("infinitary-e2e-typed-words-command-");
     mkdirSync(join(root, "src"), { recursive: true });
-    mkdirSync(join(root, "tests/e2e"), { recursive: true });
+    const file = registeredJourney(root);
     writeFileSync(
       join(root, "src/devices.ts"),
       'export const NO_WORK = "It takes no new work until it is updated.";',
     );
-    const file = join(root, "tests/e2e/journey.spec.ts");
     const run = () =>
       spawnSync(process.execPath, [resolve("scripts/lint-e2e-frames.ts"), root], {
         encoding: "utf8",
@@ -494,6 +506,6 @@ describe("native pointer actions in e2e frames", () => {
     );
     const kept = run();
     expect(kept.status).toBe(0);
-    expect(kept.stdout).toContain("e2e-typed-words: 0 error(s), 1 files checked");
+    expect(kept.stdout).toContain("e2e-typed-words: 0 error(s), 3 files checked");
   });
 });

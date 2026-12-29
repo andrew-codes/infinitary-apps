@@ -19,10 +19,16 @@ A stable build and an ordinary development run never start it.
 The main thread beats every 10 ms (`HEARTBEAT_MS`), each beat stamped on the process's monotonic clock (`process.hrtime`), which the main thread and the watchdog on its own worker thread read alike.
 It writes each beat's stamp and its speed probe ("The record") to memory the two threads share, and posts the watchdog a message only for a beat that ends a silence near the line, carries a changed window state, or is the run's first.
 That message carries `process.threadCpuUsage()`, the other readings of its own beat and of the beat before it, and the steps that ended between them ("The minute pass's steps"), so the watchdog notes the span before a stall from what the main thread took then, however long it rested before (INF-15537's plan, part quiet-heartbeat: a message every beat woke the watchdog a hundred times a second at rest).
-The watchdog looks the moment the main thread's silence would reach the line, and at least once each line's length, so it notices a stall within a millisecond or two of the line.
-When no heartbeat has come for 50 ms (`FREEZE_THRESHOLD_MS`, INF-2078's plan: the stall a person feels while typing or scrolling), the watchdog asks the main thread once for its call path, through the inspector (`inspector.Session.connectToMainThread()`).
-The watchdog asks first and hands on the incident's start right after,
-before it handles the answer or another heartbeat:
+The line is 50 ms without a heartbeat (`FREEZE_THRESHOLD_MS`, INF-2078's plan: the stall a person feels while typing or scrolling).
+The watchdog looks 5 ms before the main thread's silence would reach it (`ASK_EARLY_MS`) and asks the main thread once for its call path,
+through the inspector (`inspector.Session.connectToMainThread()`).
+It looks again at the line, and only a silence that reaches it is a stall:
+one that ends before it writes nothing, and its answer is dropped.
+Asking early keeps the place of a stall that ends just past the line,
+since the watchdog's own look comes up to a few milliseconds late on a busy computer:
+asked at the line, 36 of an alpha's newest 500 stalls had ended first, 34 of them of 50 to 53 ms (INF-21502).
+One question costs the main thread about a quarter of a millisecond.
+It hands on the incident's start at the line without waiting for the answer:
 a stall just past the line can end within milliseconds (INF-9755,
 which found a third of call paths read after their stall had ended while two rewrites of the record went ahead of the request).
 When the next heartbeat arrives, it completes the same incident with the processor time the main thread spent during it.
@@ -31,11 +37,10 @@ so nothing that happens after the watchdog notices the stall counts in it (INF-7
 which found stalls just past the line recorded 8 to 16 ms too long with a record an alpha user's size and,
 whatever its size,
 many never recorded).
-A gap the watchdog did not see while it lasted,
-such as one just past the line,
+A gap the watchdog did not see reach the line,
+such as one just past it,
 is recorded complete when its ending heartbeat arrives,
-with no start,
-no call path and no capture times;
+with no start and the call path it had asked for by then, if any;
 a long one can still hold a native sample ("The native sample").
 Elapsed times use the monotonic clock; wall time labels the record only.
 A gap through which the watchdog itself did not run for 50 ms past its next look's due time is the whole process or computer pausing,
@@ -105,7 +110,31 @@ the memory reading being written,
 the tally's thread after its last write ("The per-version tally") and the watchdog's thread,
 which ends only once the threads it started have.
 So nothing the recorder started writes in the app's data folder after the core has stopped (INF-16197, which found a core's stop resolving while both threads still ran, and a check that removed the folder right after it meeting a late file).
-A memory reading still being taken is dropped, and a thread the system still holds in a file call 2 seconds after it was told to end (`WRITERS_END_WAIT_MS`) holds the quit no longer.
+A memory reading still being taken is dropped.
+A thread the system holds in a file call holds the quit 2 seconds at most (`WRITERS_END_WAIT_MS`), which the stop and the process's end share, after up to 2 more for the tally's last write.
+
+On a Mac the ready thread ("The ready time") uses koffi,
+and a thread ended inside koffi aborts the whole process:
+Node refuses the exceptions koffi raises on a thread that is ending,
+and koffi answers that refusal by aborting (INF-20116,
+which found a stop in the thread's first tenth of a second,
+while it loads koffi,
+end the process).
+So the thread goes into koffi only through a gate in memory the threads share (`src/core/freeze/koffiGate.ts`),
+and whoever ends it first closes the gate,
+which lets it in no more,
+and waits until it is out:
+
+- The recorder's stop closes the gate, then terminates the watchdog.
+- A watchdog that fails closes it from its own `exit` listener.
+- A process that ends with the recorder running closes it from its `exit` listener.
+
+The load takes a few milliseconds and a reading a few microseconds,
+so none of them waits for long.
+The stop and the process's end give up after the 2 seconds above.
+The stop then leaves the thread and its watchdog running,
+and a process that ends with the thread still in koffi can abort.
+Any other code that uses koffi off a process's main thread needs such a gate too.
 
 ## The record
 
@@ -286,7 +315,21 @@ There a long stall keeps the JavaScript names, the `waited` and `late` marks and
 
 Most recorded stalls began in the seconds right after the once-a-minute pass over open tasks, and their call paths were spread over hundreds of places, so the record could not say which step of the pass crossed the line (INF-4076).
 The recorder now times each step and tags each stall with the step that was running (`src/core/freeze/passSteps.ts`, `PassSteps`).
-A step is one pass the ticker runs (`src/core/orchestrator/ticker.ts`), named as it registered, such as `idle-ladder`, `gate-sweep` or `check-watch`, and four pieces of work the passes set off that run in turns of their own: `sweep-release`, which lets the held board and presentation updates go, `board-push`, which builds the task board's push, `board-send`, which writes and sends that board on a later turn, and `presentation-refresh`, each row's posture and place.
+A step is one pass the ticker runs (`src/core/orchestrator/ticker.ts`),
+named as it registered,
+such as `idle-ladder`,
+`gate-sweep` or `check-watch`,
+and five pieces of work that run in turns of their own:
+`sweep-release`,
+which lets the held board and presentation updates go,
+`board-push`,
+which builds the task board's push,
+`board-send`,
+which writes and sends that board on a later turn,
+`presentation-refresh`,
+each row's posture and place,
+and `task-detail`,
+each turn of a task record's read for a window or a phone (`TaskProtocol.detailRead`).
 A pass that starts async work returns its promise to the ticker, which awaits nothing; only the steps follow it, to see when it settles.
 With no recorder, which is every build but an alpha, a step only runs; with one, the step's result, its thrown error and a rejection left unhandled are the same as before.
 
@@ -362,8 +405,9 @@ The same runner times it (`StepRunner`, `CoreServices.step`), so its stalls are 
   that turn's end reads them instead.
   Then it delivers what it queued, such as the one retry for a message left without an answer, so that does not wait for the minute's tick.
 - `message:<channel>`, tallied: every message on the app's connections, a window's, a phone's or another computer's, as the core's dispatcher starts answering it; a request queued behind others runs its handler later as `handler:<channel>`, tallied too.
+- `watch-rounds`: the look at the run and check watches every 30 seconds between the minute's passes (`CrewWatch.pollRounds`; `docs/forge.md`, "The pace of the watches").
 - `settle-facts` and `held-recheck`:
-  the check watch's work once its reads came back,
+  the watches' work once a look's reads came back, the minute pass's or a `watch-rounds` look's,
   `held-recheck` also the card stack's look at its held cards after a record change (`CardService.recheckAfterChange`),
   and `evidence-record`,
   a check reading's record writes (`ChangeChecks.readWatched`),
@@ -378,6 +422,8 @@ The same runner times it (`StepRunner`, `CoreServices.step`), so its stalls are 
   a key read's row,
   built once the task was read ahead (`docs/task-record.md`,
   "What a by-key read reads ahead"),
+  each turn of a `timeline` field's read (`docs/task-record.md`,
+  "The unified timeline"),
   a list's rows,
   built once the record's thread answers its page,
   and a review window page's rows,
@@ -391,6 +437,51 @@ The same runner times it (`StepRunner`, `CoreServices.step`), so its stalls are 
 
 INF-10149 found half of an alpha run's stall time in no step and its most frequent board push traced only by elimination, which is why these timers run as steps and each presentation invalidation names its source.
 Other timers, such as the personal workspace's poll and the resource feed's idle disk reading, run in no step, and a stall's `ran` shows how much time that leaves.
+
+## Waiting to collect an ended program
+
+Whoever starts a program also collects it from the system once it ends, and on a Mac that can wait.
+The Mac tells the app that a program is ending before the program can be collected.
+Node's libuv then asks for it with a `waitpid` that returns only once it can be.
+In between, the ending program still has to finish, which took up to half a second on a busy Mac.
+The asking happens on the thread that started the program, so when that is the main thread the whole app waits with it.
+On Linux, libuv asks without waiting.
+
+Such a stall's call path is `ChildProcess._handle.onexit` alone, and its `cpuMs` is a few milliseconds however long it was.
+INF-19722 read the app's ending programs beside this record: through most or all of such a stall, one git was still ending.
+
+So the programs the app runs many times a minute start on a thread of their own (`src/core/programThread.ts`).
+It does nothing else, and the main thread hears each program's end as a message:
+
+- every git the app runs and reads once it ended, except one whose caller asks for its process number as it starts (`onStart`);
+- the readings of open files, processes and this computer's hardware and memory: `lsof`, `ps`, `top`, `pgrep`, `ioreg`, `sysctl` and `vm_stat`.
+
+A slow collection there delays the answers of the other programs on that thread, never the window.
+That thread also makes the system call that starts each program, which held the main thread about 0.8 ms for each git.
+Since the main thread goes on meanwhile,
+it can close a port while the new program still holds a copy of it;
+the connection waits that out before it listens there again (`docs/connection.md`,
+"When and where it listens").
+
+Chromium collects the app's own helper processes the same way, on the app's main thread, whoever asked for their end.
+Such a stall is a wait named `(anonymous)` in Electron's `browser_init`, where the helper's exit is told to the app.
+So a helper that would end many times a minute is kept instead, such as the one task commands run in (`docs/axi-commands/kept-process.md`).
+
+Two kinds of program still start on the main thread, so the wait stays possible there:
+
+- One that talks both ways while it runs, or whose process number its caller needs at once.
+  These are the model clients, crew background commands, hooks and links to other computers.
+  The folder watch and the git that streams a project or a large file are here too.
+- One that runs once in a while, such as a version check or an installer.
+
+INF-19722 measured what that leaves, over 24 minutes on a busy Mac where the main thread still ran everything.
+Of about 44,000 programs it could name, 42,000 were gits: 240 took 50 ms or more to finish ending, the slowest 502 ms.
+About 90 were of the two kinds above, and the slowest of those took 24 ms, so none reached the recorder's 50 ms line.
+About 2,800 more ended too fast to be named.
+
+It then ran the code from before and after side by side for 11 minutes on that Mac, each starting 33 programs a second under a recorder of its own.
+The old code froze 11 times, 1.2 seconds in all, and 8 of those were this wait, 475 ms at worst; the new code never froze.
+Both readings leave out 46 seconds in which a test script had filled the Mac's process limit.
 
 ## The system's memory
 
@@ -517,6 +608,13 @@ On a record of 7,847 tasks with 13 live, every place that reading timed ran 2 to
 Earlier readings add the rest: 33 open messages in 13 chains, INF-3896's closed goals, 6,449 answered cards with the offers that carry their words, the change stories, live validation and CI repair records the board's closed rows keep, the earlier work the open cards name, and a heaviest task record of 248 offers.
 INF-4224's reading adds what makes each task heavier to read: the work shape a started task carries, delivery evidence on 6,030 tasks, 1,727 required-action offers and the 67 tasks the captain's required actions filed, and its column sizes add the words each task holds: every task's brief, the closed tasks' final reports and the words in the delivery evidence.
 Only counts and sizes come from the captain's record; every word is made in the seed, and every row goes through the stores the app writes with.
+Only the progress lines,
+most of the events,
+are written many at once instead,
+as the rows the one writer would leave (`seedProgressLines`,
+held to it by `tests/helpers/taskDelivery.test.ts`):
+one at a time,
+they took most of the journey's ten minutes on a slow hosted Linux machine.
 The seed prints how long each of its parts took.
 
 Before the app opens the record, the journey times the places the app repeats at rest on a copy of it, so the app opens the record as the seed left it, each the app's own code wired as `services.ts` wires it (`tests/e2e/recordPlaces.ts`): machine ties against one machine's 3,471 open files, a board build and push after one write, the first mate's context, the ready sweep, the closed-task pass a close sets off, and a minute pass.
@@ -534,6 +632,7 @@ It fails, naming the call path, on any recorded stall of 250 ms or more of the m
 It grades processor time, never wall time, so a busy test computer that stretches a stall does not fail it.
 A slower processor does spend more processor time on the same work: GitHub's three-processor Mac spent about twice the project Mac's, and reached the line on about one batch run in three with no app change, so the full Mac check runs this journey on the project's Mac, and an outside pull request's run, which reaches none of the project's Macs, leaves it to the batch its merge click puts it in (`PROJECT_MAC_JOURNEYS`, `docs/testing.md`, "E2E scheduling and launch diagnostics").
 Every run prints and annotates its busiest stall, so a change that brings the app nearer the line shows before it crosses it.
+Its words, and a failure's, name the step the stall fell in, what set that step off and the speed probe around it, so a reader tells a slower test computer from more work.
 It also prints how many stalls the recorder named and how long their call paths took to arrive once asked for.
 That time counts the wait until the main thread next ran JavaScript as well as the read, so a long built-in call or a wait shows there as a long time the read itself did not cost.
 The journey chooser selects it for every change that edits the recorder or the main process's own start and clock, and for other main-process changes only through its ordinary rules (`docs/testing.md`, "Journeys on the pull request", rule 11; INF-2486).

@@ -89,6 +89,24 @@ describe("a merged task's first tag", () => {
     expect((await read({}))[0]?.first_tag).toBeUndefined();
   });
 
+  it("names the first tag for a merge saved by its short id, the tag on that commit included", async () => {
+    const { folder, merged, read } = project();
+    commitAt(folder, "start", "2026-11-20T10:00:00Z");
+    gitIn(folder, ["tag", "v0.8.19"]);
+    const change = commitAt(folder, "the change", "2026-11-21T10:00:00Z");
+    gitIn(folder, ["tag", "v0.8.20-alpha.213"]);
+    commitAt(folder, "stable", "2026-11-22T10:00:00Z");
+    gitIn(folder, ["tag", "v0.8.20"]);
+    merged("t1", change.slice(0, 11));
+    merged("t2", change.slice(0, 7).toUpperCase());
+
+    expect((await read({ key: "t1", tag: "^v[0-9]" }))[0]?.first_tag).toBe("v0.8.20-alpha.213");
+    expect((await read({ key: "t1", tag: "^v[0-9]+\\.[0-9]+\\.[0-9]+$" }))[0]?.first_tag).toBe(
+      "v0.8.20",
+    );
+    expect((await read({ key: "t2" }))[0]?.first_tag).toBe("v0.8.20-alpha.213");
+  });
+
   it("is null while no tag holds the merge commit", async () => {
     const { folder, merged, read } = project();
     commitAt(folder, "start", "2026-11-20T10:00:00Z");

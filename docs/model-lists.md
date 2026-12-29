@@ -147,7 +147,14 @@ The captain's two rules:
 
 ## Checking one account now
 
-Each of this Mac's account rows in Settings → Intelligence offers "Check for new models" beside Model slots, with the line "Uses no allowance" (INF-8664's approved plan, part 3; the captain's answer "Both: on its own, plus that menu item").
+Each account row in Settings → Intelligence,
+this Mac's and each computer's that runs work,
+offers "Check for new models" beside Model slots,
+with the line "Uses no allowance" (INF-8664's approved plan,
+part 3;
+the captain's answer "Both:
+on its own,
+plus that menu item").
 It reads that one account's list now through `inf:models:check` (`AccountStore.checkAccount`), the same read the schedule above starts, except that a Pi account's press asks pi.dev at once even inside Pi's own 4-hour window (Pi's `force`, one catalog request with no key and no tokens) and answers failed when that catalog did not land; then its own list, a Claude account's client list, and for Antigravity the offer check (`AntigravityHome.checkAccount`, `docs/antigravity-client.md`, "The model list").
 No read sends a model turn, and a newly offered model lands as any read's does ("The news").
 The answer is one of a closed set (`ModelCheckOutcome`, `src/shared/modelCheck.ts`), and the row says it for a minute under its name (`modelChecks.ts`): "Checked just now", or why not - busy (the account's sign-in is being updated: a Claude sign-in, sign-out or renewal rewrites its store, or Antigravity's sign-in runs), said as "Not checked: this account's sign-in is being updated.
@@ -169,19 +176,59 @@ The first mate's `models-check` answer carries the same facts, and its served li
 Neither a busy nor a failed check needs a second press, and the row says it runs again on its own: a busy read is deferred and starts again at the next allowance reading (`ServedModels.retryDeferred`), and a failed or too slow one waits for the schedule above, the next catalog pass or an opening of Settings → Intelligence once its gap has passed.
 A development run's `INFINITARY_PI_CATALOG_URL` (`src/core/standIns.ts`) points every Pi runtime's catalog at a stand-in pi.dev, so a press's catalog request can be checked live without reaching pi.dev; `accountStore.test.ts` checks the press through the real Pi backend against such a stand-in.
 Bedrock, custom connections and a paused account offer no item (`checksModelsFree`): Bedrock's check sends a request per model that AWS may bill, and a custom connection's listing sends the person's key to their server, so both stay on their own Sign in again and Fetch from server.
-A computer that runs work's rows share this computer's row menu (`AccountRow`) but offer none either, since `ComputerAccountGroups` passes them no check; their lists keep that computer's schedule.
-Command search's `models.check`, Check for new models, checks every row that offers the item and opens Subscriptions on the first row, so each row says how its check ended (`docs/keyboard.md`).
-A window controlling a home without the `model-check` change sends nothing and says that home needs an update.
-It is the asked catalog line `models-check` (`src/shared/settingsActs.ts`), an act like Recheck allowance, so the first mate checks an account when the captain asks, and each check that found an account to read leaves one Activity line.
-`accountStore.test.ts` and `antigravityOffers.integration.test.ts` own the outcomes and what a check found, `modelChecks.test.ts` each provider's lines and which rows offer it, and `tests/e2e/model-lists.spec.ts` drives it by keys and from command search.
+A computer that runs work's rows offer the same item by the same rule,
+and its check runs on that computer:
+`inf:models:check` names the computer as its second element,
+the home sends it `inf:sign-ins:model-check` naming the account (`DeviceSignIns.checkModels`,
+`docs/helper/model-check-order.md`),
+and that computer runs its own `AccountStore.checkAccount`,
+Antigravity's offer check included,
+and answers the same `ModelCheck`.
+That computer keeps no Models board,
+so its answer names no new models;
+the home reads that computer's rows again,
+which carry the list the check read,
+and adds the models its own board now marks new from them (`withNewModels`),
+so the row says what a home row's says.
+A computer in reach whose app lists no `model-check-on-computers` change is never sent the order:
+its rows show the item dim with "Update Infinitary on {computer} before checking for new models here.",
+and the home refuses a request naming it with the same words.
+A computer out of reach still offers the item, whatever its version,
+and its check answers failed without sending anything (`computerModelCheck`).
+Command search's `models.check`,
+Check for new models,
+checks every row that offers the item undimmed,
+this computer's and each computer's that takes the check or is out of reach,
+and opens Subscriptions on the first row,
+so each row says how its check ended (`docs/keyboard.md`).
+A window controlling a home without the `model-check` change sends nothing and says that home needs an update;
+one controlling a home without `model-check-on-computers` sends no check naming a computer and says the same.
+It is the asked catalog line `models-check` (`src/shared/settingsActs.ts`),
+an act like Recheck allowance,
+so the first mate checks an account when the captain asks,
+naming a computer's account by its `deviceId` too,
+and each check that found an account to read leaves one Activity line.
+`accountStore.test.ts` and `antigravityOffers.integration.test.ts` own the outcomes and what a check found,
+`modelChecks.test.ts` each provider's lines and which rows offer it,
+`modelCheckOrders.integration.test.ts` a check on a computer that runs work,
+and `tests/e2e/model-lists.spec.ts` and `tests/e2e/device-sign-ins.spec.ts` drive it by keys,
+from command search and by the first mate.
 
 ## Crew speed
 
-Each provider's catalog entry may carry a typed speed offer (`speedOffer` in `src/shared/providers.ts`): the faster speeds it offers, the tier each speed sends, where availability comes from, how a refusal of the tier looks, whether Pi's cost estimate stays and the cost line the Models panel and the first mate read.
+Each provider's catalog entry may carry a typed speed offer (`speedOffer` in `src/shared/providers.ts`):
+the faster speeds it offers,
+the tier each speed sends,
+where availability comes from,
+whether a reply's `default` tier names the speed served,
+how a refusal of the tier looks,
+whether Pi's cost estimate stays and the cost line the Models panel and the first mate read.
 A model whose provider has no offer shows no speed control, and saving a speed for it is refused.
 
 - **Codex** offers Fast and Ultrafast.
-  Ultrafast consumes 8× included allowance or 6× purchased credits, and Fast consumes 2.5× allowance or 2× credits.
+  Fast consumes 2× purchased credits, and 2× included allowance on GPT-6.3 Astra and GPT-6.2 or 2.5× on older models.
+  Ultrafast consumes 6× allowance on GPT-6.2 or 8× on older models, and 6× credits, or 3× on GPT-6.2 through February 28, 2027.
+  These are OpenAI's [price page](https://learn.chatgpt.com/docs/pricing), read on December 25, 2026.
 - **Grok** offers Fast only, xAI's `priority` service tier on the same model.
   Grok charges it at 2× the token rate; on a Grok subscription it uses about 6× the weekly credits of Standard on Grok 4.5 to 4.7, and 2× on other models.
 
@@ -199,6 +246,14 @@ The computer running the work keeps the tier the last reply to a faster request 
 Execution checks only the actual account and model on the computer running the work.
 A request that cannot use the saved speed uses Standard on that same account and model and explains why in the feed and the task’s Activity.
 Requested, sent and provider-confirmed speeds are separate facts; an absent provider confirmation is not success evidence.
+A `default` tier confirms Standard only under an offer whose `defaultNamesSpeed` is true (Grok).
+OpenAI ends every Codex reply with `default`, at every speed: 66 timed requests on a ChatGPT Pro sign-in in December 2026 all did.
+In the same requests Fast ran a median 1.5 times quicker than Standard on GPT-6.3 Astra and GPT-6.2 Sol, in all 24 pairs.
+So a Codex `default` is never kept as a confirmation (`tierConfirmsSpeed` in `src/shared/crewSpeed.ts`),
+and the task's record says the speed was requested and sent and that Codex does not say which speed it used;
+a reply naming `priority` or `ultrafast` still confirms.
+The home drops the same confirmation from a work computer on an older version.
+Lines written before keep their words.
 
 Only the crewmate preset carries a speed policy, including its compaction and branch summaries.
 The Pi adapter composes the existing payload hook on a per-session runtime facade (`src/core/pi/crewSpeed.ts`, on the shared request facade `crewFacade.ts`), because Pi’s simple Codex stream drops a bare `serviceTier` option.
@@ -207,7 +262,7 @@ A tier refusal before any output retries once at Standard: Codex's is a structur
 A network failure, any other error or a response with output never automatically replays work.
 Codex's accelerated responses retain token counts but omit Pi’s ordinary listed-price estimates, which do not price subscription acceleration; Grok's keep Pi's estimate, which already doubles the list price for `priority`.
 Provider-reported allowance meters are unchanged.
-`src/core/pi/crewSpeed.test.ts` holds Pi's real Responses client to the tier sent, the confirmation, the one retry and the estimate.
+`src/core/pi/crewSpeed.test.ts` holds Pi's real Responses and Codex clients to the tier sent, the confirmation, the one retry and the estimate.
 
 ## Codex instructions
 

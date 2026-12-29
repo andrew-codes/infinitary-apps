@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-one-rule-text",
+      "reason": "This changes only how this project answers its own outside issues: its intake page, its scripts and their tests. People who use the app see no difference."
+    }
+  ]
+}

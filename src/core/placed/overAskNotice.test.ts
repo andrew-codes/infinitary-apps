@@ -202,8 +202,10 @@ describe("a heavy run that outgrows its ask", () => {
   it("measures no run against its ask that is not shown to be its task's", async () => {
     const f = await fixture();
     f.line.dispose();
+    await f.line.written();
     const saved = JSON.parse(readFileSync(f.stateFile, "utf8")) as object[];
-    const told = [{}, { owned: true }].map((shown) => {
+    const told: { id: string | undefined; times: number | undefined }[] = [];
+    for (const shown of [{}, { owned: true }]) {
       writeFileSync(f.stateFile, JSON.stringify(saved.map((held) => ({ ...held, ...shown }))));
       const clock = { now: 0 };
       const rows = voiceRun(36 * GIB);
@@ -219,8 +221,9 @@ describe("a heavy run that outgrows its ask", () => {
       for (; clock.now <= 120_000; clock.now += 2_000) line.observe(reading, rows);
       const [run] = line.snapshot().runs;
       line.dispose();
-      return { id: run?.id, times: run?.overAsk?.memory?.times };
-    });
+      await line.written();
+      told.push({ id: run?.id, times: run?.overAsk?.memory?.times });
+    }
     expect(told).toEqual([
       { id: f.id, times: undefined },
       { id: f.id, times: 2 },

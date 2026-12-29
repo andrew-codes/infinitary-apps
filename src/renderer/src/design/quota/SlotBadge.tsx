@@ -86,7 +86,7 @@ export function SlotBars({ slot }: { slot: Slot }) {
           style={{
             width: 3,
             height: 4 + i * 2,
-            borderRadius: 1,
+            borderRadius: "calc(1px * var(--corners, 1))",
             background: i < b.bars ? b.color : "var(--bg-3)",
           }}
         />

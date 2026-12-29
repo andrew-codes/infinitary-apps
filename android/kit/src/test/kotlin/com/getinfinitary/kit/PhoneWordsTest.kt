@@ -2,6 +2,7 @@ package com.getinfinitary.kit
 
 import kotlinx.serialization.json.JsonArray
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -63,6 +64,27 @@ class PhoneWordsTest {
         assertTrue(waits[1].line, waits[1].line.startsWith("$english · since "))
         assertEquals(1_795_975_200_000.0, waits[1].since!!, 0.0)
         assertEquals("Waiting for a computer to start it · start of wait not recorded", waits[2].line)
+    }
+
+    /** A start wait that began today keeps its date, as the desktop's line does, so the phone and the desktop read alike. */
+    @Test fun keepsTheDateOnAWaitThatBeganToday() {
+        val now = System.currentTimeMillis().toDouble()
+        val wait = PhoneTask.QueueWait.read(json(mapOf(
+            "line" to "Wartet auf ihre Teile · seit heute", "since" to now, "said" to mapOf("m" to "taskQueueWaitParts"),
+        )))
+        assertEquals("Waiting for its parts · since ${PhoneFormats.monthDayTime(now)}", wait.line)
+    }
+
+    /**
+     * The captain's pick of a queued row's words: a wait for a set time says when it starts and nothing else, in the
+     * phone's own language and time zone from the time the Mac sends, whatever language the Mac wrote its line in.
+     */
+    @Test fun wordsAStartTimeFromItsTime() {
+        val wait = PhoneTask.QueueWait.read(json(mapOf(
+            "line" to "Startet 15. Nov., 10:00", "since" to 1_793_000_000_000, "starts" to 1_794_765_600_000,
+        )))
+        assertTrue(wait.line, wait.line.startsWith("Starts Nov 1"))
+        assertFalse(wait.line, "since" in wait.line)
     }
 
     /**
@@ -129,5 +151,24 @@ class PhoneWordsTest {
             rows.map { it.ending },
         )
         assertEquals(listOf("Move the harbour charts", "How to chart the harbour", "Which tide table", "Soundings are in", "Which berth"), rows.map { it.title })
+    }
+
+    /**
+     * INF-17311's goal: a closed task's line reads in the app's language, the app's own note from the fact the Mac sends
+     * beside it (`closing.noteSaid`), and a note a person wrote, an older Mac's, or one with a fact this catalog cannot
+     * word, as the Mac wrote it. The words beside the facts are German, as `readsHowACardEndedFromItsFact` does, to see
+     * which of the two it read.
+     */
+    @Test fun readsHowATaskClosedFromItsFact() {
+        val german = "ihr Crewmitglied hat die Antwort berichtet"
+        val closings = (json(listOf(
+            mapOf("at" to 4, "note" to german, "noteSaid" to mapOf("m" to "recordClosedNoteAnswerReported")),
+            mapOf("at" to 3, "note" to "Erledigt durch INF-3020", "noteSaid" to mapOf("m" to "recordClosedCarriedDone", "a" to mapOf("key" to "INF-3020"))),
+            mapOf("at" to 2, "note" to german),
+            mapOf("at" to 1, "note" to german, "noteSaid" to mapOf("m" to "noSuchMessage")),
+            mapOf("at" to 0, "note" to null),
+        )) as JsonArray).map(PhoneTask.Closing::read)
+        assertEquals(listOf("its crewmate reported the answer", "Done through INF-3020", german, german, null), closings.map { it.note })
+        assertEquals(listOf(4.0, 3.0, 2.0, 1.0, 0.0), closings.map { it.at })
     }
 }

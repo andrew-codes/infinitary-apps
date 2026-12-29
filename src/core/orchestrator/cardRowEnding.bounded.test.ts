@@ -17,7 +17,7 @@ import { knowledgeApprovalOf } from "../knowledge/homeKnowledge";
 import type { CardRowActor, CardRowEnding } from "../storage/cardRowEnding";
 import { CardStore } from "../storage/cardStore";
 import { UsageStore } from "../storage/usageStore";
-import { usageWrapped } from "../storage/usageWrapped";
+import { readWrappedStep, usageWrapped } from "../storage/usageWrapped";
 
 /**
  * The rule, from the goal: whatever id a card declares, every reader of the
@@ -122,7 +122,7 @@ function contextLine(agent: { buildContextBlock(): string }, cardId: string) {
 fakeClockEachTest();
 
 describe("a card row's readers tell the captain's choice from every other ending", () => {
-  it("reads every ending as the rule says, over every id, owner and ending", () => {
+  it("reads every ending as the rule says, over every id, owner and ending", async () => {
     const crewCases = CASES.flatMap((c, n) => (c.owner === "crewmate card" ? [{ ...c, n }] : []));
     const caseCard = (n: number, id: string): Card => ({
       ...crewCard(`card-t${n}-case`, `t${n}`, `Which export, case ${n}?`, "<p>CSV or JSON.</p>"),
@@ -143,7 +143,7 @@ describe("a card row's readers tell the captain's choice from every other ending
         {
           ...crewCard(`card-t${n}-earlier`, `t${n}`, "Which format?", "<p>CSV.</p>"),
           actions: [{ id: "csv", label: "Use CSV", default: true }],
-          // Older than the case card: newestAnswerForTask orders by creation.
+          // Older than the case card: answersForTask orders by creation.
           createdAt: Date.now() - 1000,
         },
         caseCard(n, id),
@@ -234,7 +234,7 @@ describe("a card row's readers tell the captain's choice from every other ending
         expect(resolution && knowledgeApprovalOf(`T-${n}`, resolution).action, where).toBe(
           byCaptain ? c.id : undefined,
         );
-        expect(cards.newestAnswerForTask(taskId)?.id, where).toBe(
+        expect(cards.answersForTask(taskId)[0]?.id, where).toBe(
           byCaptain ? cardId : `card-t${n}-earlier`,
         );
       }
@@ -244,9 +244,13 @@ describe("a card row's readers tell the captain's choice from every other ending
     // Every captain pick on a case card changed the recommendation; every
     // earlier card's pick kept it; no other ending is a decision.
     const names = { model: (ref: { id: string }) => ref.id, provider: (id: string) => id };
-    expect(
-      usageWrapped(new UsageStore(db), { period: "all" }, { now: Date.now(), names }).decisions,
-    ).toEqual({
+    const usage = new UsageStore(db);
+    const wrapped = await usageWrapped(
+      (step) => readWrappedStep(usage, step),
+      { period: "all" },
+      { now: Date.now(), names },
+    );
+    expect(wrapped.decisions).toEqual({
       made: crewCases.length + captainPicks,
       kept: crewCases.length,
       changed: captainPicks,

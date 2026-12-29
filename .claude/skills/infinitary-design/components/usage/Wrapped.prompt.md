@@ -13,8 +13,7 @@ It takes Tab in the top bar's order; Escape from the view it opened leaves Setti
 At the top an `h3` "Wrapped" over `--fg-3` "A picture of what your crew did, for you to post.
 It is drawn on this computer and nothing is uploaded.", with a secondary small "Back to Usage" on the right.
 Below, two columns `--space-6` apart: the picture, up to 460 px wide at 1080 : 1350 with `--radius-l` corners and `--shadow-2`, and the options; under 720 px of container width the options stack under the picture, which centers.
-While the read is out the picture's place reads "Reading your numbers…"; a failed read reads "Couldn't read your numbers.
-Try opening Wrapped again." in `--warn`; a period with nothing finished reads "Nothing to draw yet.
+While the read is out the picture's place reads "Reading your numbers…"; a read that failed twice reads "Couldn't read your numbers." in `--warn` over the reason in `--fg-3`, such as "Reading them took too long, so Infinitary stopped it.", with a secondary small "Try again" `--space-3` below, which puts the focus on the checked Look and reads again; a period with nothing finished reads "Nothing to draw yet.
 Your picture fills in once your crew finishes a task in this period."
 
 **The options**, `--space-5` apart, each a `--text-sm` weight-600 `--fg-1` label over its control: Look (grouped pills Tiles · Year ring · Crew orbit), Colors (Deep space · Ember · Daylight), Period (This year · Last 30 days · All time), Name on the picture (a text field like Usage's selects, placeholder "Optional, such as @yourname", 40 characters at most), Numbers (`--fg-3` "Tiles shows 5 numbers.

@@ -83,7 +83,7 @@ object PhoneProjectFocus {
     fun held(saved: String?, board: PhoneBoard?): String? = held(saved, board?.let(::pills))
 
     /** `held` from the board's pills, read once for both; null pills is a board not yet read. */
-    internal fun held(saved: String?, pills: Pills?): String? {
+    fun held(saved: String?, pills: Pills?): String? {
         if (saved == null) return null
         if (pills == null) return saved
         return if (pills.shown && pills.projects.any { it.id == saved }) saved else null

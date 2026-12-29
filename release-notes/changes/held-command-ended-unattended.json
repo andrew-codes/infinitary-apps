@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "held-command-ended-unattended",
+      "kind": "improvement",
+      "area": "devices",
+      "title": "A macOS question on a Mac nobody is using no longer holds up a crewmate",
+      "body": "When macOS asks about a crewmate's program on a Mac nobody is using, Infinitary ends that program after two minutes or a little more, on any Mac that runs your work. The task says what was ended, where and why, and the crewmate goes another way. It asks you on a card only when the work needs that folder. While someone is using the Mac, nothing is ended. macOS's question stays on that Mac's screen, and Settings → Devices keeps naming the Mac.",
+      "picture": {
+        "dark": "held-command-ended-unattended-dark.webp",
+        "light": "held-command-ended-unattended-light.webp",
+        "alt": "A task's Info saying Infinitary ended ls: macOS on Mac mini asked about Documents, and nobody answered there"
+      },
+      "docsSite": [
+        "troubleshooting"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

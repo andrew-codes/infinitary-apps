@@ -3,8 +3,8 @@
  * crewmate's saved prompt". A Claude conversation starts over when the prompt it was stamped
  * with changes (`ClaudeSessionRecord.changedSinceStart`), so a fact that changes while a task
  * runs - a computer joining, a daylight saving shift - must ride a turn (`SERVED_FACTS`) and
- * leave the stamp alone. This composes the stamp under worlds that differ in the two facts the
- * composer can be handed (the computer list and the zone's offset) and requires the same
+ * leave the stamp alone. This composes the stamp under worlds that differ in the facts the
+ * composer can be handed (the computer list, the zone's offset and the task's folders) and requires the same
  * hashes; the other served facts are composed on their turn and named with where.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -25,7 +25,7 @@ type World = {
 
 /**
  * How world B moves each fact the table serves that the stamp's composer can be handed: the
- * computer list and the clock's zone offset.
+ * computer list, the clock's zone offset, and another task's folders and working copy.
  */
 const MOVES = {
   computers: {
@@ -38,6 +38,17 @@ const MOVES = {
     },
   },
   timeZone: { at: "2026-11-01T09:30:00Z" },
+  // INF-16001's approved plan: "Start-up text is the same bytes for every task: task folders are
+  // named in the first message", so the next task reads it from the provider's cache.
+  folders: {
+    spec: {
+      taskId: "task-2",
+      cwd: "/work/worktrees/task-2",
+      evidenceDir: "/work/tasks/task-2/evidence",
+      tempDir: "/work/tasks/task-2/temp",
+      cardBodiesDir: "/work/tasks/task-2/card-bodies",
+    },
+  },
 } satisfies Partial<Record<ServedFact, { spec?: Partial<CrewmateSpec>; at?: string }>>;
 
 /**
@@ -53,6 +64,8 @@ const SERVED_OUTSIDE_THE_STAMP: Partial<Record<ServedFact, string>> = {
 const WORLD_A: World = {
   spec: {
     computers: { here: "Work Mac", workers: [{ name: "Work Mac" }] },
+    evidenceDir: "/work/tasks/task-1/evidence",
+    cardBodiesDir: "/work/tasks/task-1/card-bodies",
   },
   at: "2026-11-01T08:30:00Z",
 };
@@ -107,7 +120,7 @@ describe("a crewmate's stamped prompt", () => {
     },
   );
 
-  it("keeps the same hashes when both facts move at once", () => {
+  it("keeps the same hashes when every fact moves at once", () => {
     process.env.TZ = "America/Los_Angeles";
     vi.useFakeTimers({ toFake: ["Date"] });
     const root = scratchDir("crew-stable-prompt-all-");

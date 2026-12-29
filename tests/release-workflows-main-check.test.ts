@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { selectLanes } from "../scripts/check-lanes.mjs";
 import { runJobNames } from "./helpers/ciJobNames";
 import {
   githubScript,
@@ -772,20 +773,20 @@ describe("main's check of a push a batch partly covered", () => {
     return { outputs, summaries };
   }
 
-  it("names the batch run and reruns only Browser tests (Linux), the one lane of main's full check it did not pass on its first try", async () => {
+  it("names the batch run and reruns both Browser groups when the historical unsplit Browser job failed on its first try", async () => {
     const { outputs, summaries } = await sortPush();
     expect(outputs).toEqual({
       kind: "partial",
       batch: "47594742496",
       pull: "",
-      lanes: '["browser"]',
+      lanes: '["browser-1","browser-2"]',
       startup: "false",
     });
     // The summary lists what main reruns and what the alpha reruns: the
     // run's six Linux serial groups stand for none of today's ten alone, so
     // the alpha reruns the whole serial lane (INF-10880).
     expect(summaries.join("\n")).toContain(
-      "so main reruns only the lanes it did not pass on its first try: browser; the alpha reruns the journey lanes it did not pass on its first try: linux-serial-1, linux-serial-2, linux-serial-3, linux-serial-4, linux-serial-5, linux-serial-6, linux-serial-7, linux-serial-8, linux-serial-9, linux-serial-10.",
+      "so main reruns only the lanes it did not pass on its first try: browser-1, browser-2; the alpha reruns the journey lanes it did not pass on its first try: linux-serial-1, linux-serial-2, linux-serial-3, linux-serial-4, linux-serial-5, linux-serial-6, linux-serial-7, linux-serial-8, linux-serial-9, linux-serial-10.",
     );
 
     // The run shows the batch run's name, Browser tests alone, which
@@ -798,17 +799,12 @@ describe("main's check of a push a batch partly covered", () => {
         sort: { outputs },
         request: {
           outputs: {
-            lanes: "[]",
-            tests: JSON.stringify([
-              {
-                tests: "Browser tests",
-                projects: "--project browser",
-                shard: 1,
-                shards: 1,
-                chromium: true,
-              },
-            ]),
-            journeys: "[]",
+            ...Object.fromEntries(
+              Object.entries(selectLanes(JSON.parse(outputs.lanes!))).map(([key, value]) => [
+                key,
+                JSON.stringify(value),
+              ]),
+            ),
           },
         },
       },
@@ -818,7 +814,8 @@ describe("main's check of a push a batch partly covered", () => {
       "Main push · Compare with checked batches",
       "Main push · Partly covered by batch run 47594742496",
       "Main push · Desktop checks / Main push · Check verification request",
-      "Main push · Desktop checks / Main push · Browser tests (Linux)",
+      "Main push · Desktop checks / Main push · Browser tests (Linux; group 1/2)",
+      "Main push · Desktop checks / Main push · Browser tests (Linux; group 2/2)",
       "Main push · Start the alpha cut",
     ]);
     const verify = loadYamlFile(".github/workflows/main.yml") as {

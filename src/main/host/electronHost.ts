@@ -16,6 +16,7 @@ import {
 import { hostDesktop, hostPlatform, hostPlatformProfile } from "../../core/platform";
 import { relaunchInstalledCopy } from "../appImageRestart";
 import { electronAwakePort } from "../awakeHold";
+import { createLinkPreviewDrawer } from "../linkPreview/draw";
 import { noteNoticedCard, noteNotifiedCard } from "../notifiedCard";
 import { followProcessesGone } from "../processesGone";
 import { needsLinger } from "../startAtBootContext";
@@ -27,11 +28,13 @@ import { createAxiProcessSpawner } from "./axiProcess";
 import { createDarwinSecretClipboard } from "./darwinSecretClipboard";
 import { diskDiscovery } from "./diskDiscovery";
 import { createDesktopKeychain } from "./electronKeychain";
+import { createGraphicsProcessSpawner } from "./graphicsProcess";
 import { hostProbes } from "./hostProbes";
 import { openExternalOnLinux } from "./linuxOpenExternal";
 import { createLinuxSecretClipboard } from "./linuxSecretClipboard";
+import { createLocalDialProcessSpawner } from "./localDialProcess";
 import { macUpdateStandIn } from "./macUpdateStandIn";
-import { createMacUpdateDriver } from "./macUpdates";
+import { createMacUpdateDriver, type UpdateRestart } from "./macUpdates";
 import {
   type NotificationParts,
   notificationCenterStandIn,
@@ -69,7 +72,7 @@ export type ElectronHostOptions = {
   /** The frame realm's library this build made (`HostCapabilities.frameLib`). */
   frameLib?: HostCapabilities["frameLib"];
   /** Settle running work before Squirrel replaces and restarts this app. */
-  prepareUpdateRestart?: () => Promise<void>;
+  updateRestart?: UpdateRestart;
   /**
    * What starts this program again once its own update replaced it, in
    * place of quitting and reopening it: Infinitary started by a command
@@ -95,6 +98,8 @@ export type ElectronHostOptions = {
   /** The built `sqlProcess` entry: the query process behind the `sql` read. */
   sqlProcessPath?: string | undefined;
   diskVolumeProcessPath?: string | undefined;
+  /** The built `graphicsProcess` entry: the process that reads a Mac's graphics chip. */
+  graphicsProcessPath?: string | undefined;
   recordProcessPath?: string | undefined;
   /** The built `axiProcess` entry: the process that runs one task command. */
   axiProcessPath?: string | undefined;
@@ -104,6 +109,8 @@ export type ElectronHostOptions = {
   panelProcessPath?: string | undefined;
   /** The built `setAsideProcess` entry: the process one file the files command copies is set aside in. */
   setAsideProcessPath?: string | undefined;
+  /** The built `localDialProcess` entry: the process that holds a task browser's connections to this computer's own servers. */
+  localDialProcessPath?: string | undefined;
   /** The Linux autostart entry's name: this run's data folder's name (`startAtLoginFor`). */
   autostartName?: string | undefined;
   /** The flavor of this run's folders (../workContext.ts `ownRunFlavor`), when the window knows it. */
@@ -214,11 +221,13 @@ export function createElectronHost(options: ElectronHostOptions = {}): HostCapab
     keychainProcessPath,
     sqlProcessPath,
     diskVolumeProcessPath,
+    graphicsProcessPath,
     recordProcessPath,
     axiProcessPath,
     programProcessPath,
     panelProcessPath,
     setAsideProcessPath,
+    localDialProcessPath,
     openWindow,
   } = options;
   const startAtLogin = startAtLoginFor(options.autostartName ?? ownAutostartName());
@@ -264,8 +273,8 @@ export function createElectronHost(options: ElectronHostOptions = {}): HostCapab
     app.isPackaged &&
     !isolatedUserDataDir &&
     packagedFlavor(readPackageJsonAt(app.getAppPath())) === "release" &&
-    options.prepareUpdateRestart
-      ? { macUpdates: createMacUpdateDriver(options.prepareUpdateRestart) }
+    options.updateRestart
+      ? { macUpdates: createMacUpdateDriver(options.updateRestart) }
       : {}),
     // A development or test run may stand in a direct copy's update (macUpdateStandIn.ts).
     ...(() => {
@@ -371,6 +380,7 @@ export function createElectronHost(options: ElectronHostOptions = {}): HostCapab
     keychain: createDesktopKeychain(keychainProcessPath, Boolean(isolatedUserDataDir)),
     capture: { capturePanel: captureDockedPanel },
     ...hostProbes(),
+    linkPreview: createLinkPreviewDrawer(),
     // Electron's private footprint, in kilobytes: macOS's phys_footprint, which
     // counts compressed and swapped memory that resident size leaves out.
     processFootprint: () =>
@@ -398,6 +408,9 @@ export function createElectronHost(options: ElectronHostOptions = {}): HostCapab
       return picked.canceled ? [] : picked.filePaths;
     }, openExternal),
     ...(diskVolumeProcessPath ? { diskDiscovery: diskDiscovery(diskVolumeProcessPath) } : {}),
+    ...(graphicsProcessPath && hostPlatform() === "darwin"
+      ? { graphicsProcess: createGraphicsProcessSpawner(graphicsProcessPath) }
+      : {}),
     // Staying awake while this computer's crew works (docs/helper.md, "Staying awake while it works").
     awake: electronAwakePort({
       electron: { powerSaveBlocker, powerMonitor },
@@ -416,6 +429,9 @@ export function createElectronHost(options: ElectronHostOptions = {}): HostCapab
     ...(panelProcessPath ? { panelProcess: createPanelProcessSpawner(panelProcessPath) } : {}),
     ...(setAsideProcessPath
       ? { setAsideProcess: createSetAsideProcessSpawner(setAsideProcessPath) }
+      : {}),
+    ...(localDialProcessPath
+      ? { localDialProcess: createLocalDialProcessSpawner(localDialProcessPath) }
       : {}),
   };
 }

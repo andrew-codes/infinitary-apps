@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "heartbeat-standstill-clock",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Heartbeat notices any work that stopped moving",
+      "body": "With the Heartbeat on, your first mate now hears about any started task that made no real progress for 2 hours, whatever the reason: a hold, a spent plan, a waiting line or a card. It hears again each time that wait doubles. Beside each task it sees what your plans, computers and batches can take right now, so it can move the work on or ask you once.",
+      "noPicture": "This changes what the first mate reads on each Heartbeat; no screen changes.",
+      "docsSite": ["runbooks"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -6,12 +6,9 @@ import {
   type CodexRequest,
   codexImageBackend,
 } from "../../../tests/helpers/codexImageBackend";
-import { crewmateToolDelegate } from "../../../tests/helpers/crewmateToolDelegate";
+import { CODEX, pictureCrewmate } from "../../../tests/helpers/pictureCrewmate";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
-import { generateImage } from "../image/imageService";
-import { crewmateSessionSpec } from "../orchestrator/crewSession";
-import { appPathsFor, crewmateEvidenceDir } from "../paths";
-import { LOCAL_MACHINE_ID, type SessionEvent } from "../session/session";
+import { LOCAL_MACHINE_ID } from "../session/session";
 import { IMAGE_INSTRUCTION, imagePayload, runCodexImage } from "./codexImage";
 import { catalogRefreshesSettled } from "./modelRuntime";
 import { createPiSessionFactory } from "./session";
@@ -53,77 +50,11 @@ function textOf(input: unknown): string {
   return JSON.stringify(input);
 }
 
-const CODEX = { provider: "openai-codex", id: "gpt-6.1-sol" };
-
-type Booked = { taskId: string; accountId: string; usage: unknown };
-
-/**
- * A crewmate's real Pi session with `generate_image` bound as the crew binds
- * it here: every call makes its picture on the given accounts, the first
- * the crewmate's own.
- */
-async function crewmate(runtime: ModelRuntime, accounts = ["acct-codex"]) {
-  const root = scratchDir("codex-image-crewmate-");
-  const paths = appPathsFor(root);
-  const cwd = join(root, "worktrees", "task-1");
-  mkdirSync(cwd, { recursive: true });
-  const factory = createPiSessionFactory({ agentDir: join(root, "pi") });
-  const booked: Booked[] = [];
-  const bound: string[] = [];
-  const evidenceDir = crewmateEvidenceDir(paths, "task-1");
-  const spec = crewmateSessionSpec(
-    paths,
-    {
-      ...crewmateToolDelegate(),
-      machineId: LOCAL_MACHINE_ID,
-      taskId: "task-1",
-      cwd,
-      evidenceDir,
-      model: CODEX,
-      images: true,
-      onGenerateImage: (input, signal) =>
-        generateImage(
-          {
-            choice: () => ({}),
-            accounts: () =>
-              accounts.map((id) => ({
-                id,
-                row: "codex" as const,
-                enabled: true,
-                plan: "plus",
-                spent: false,
-                onCredits: false,
-              })),
-            bind: async (account) => {
-              bound.push(account.id);
-              return { backend: "pi", accountId: account.id, runtime };
-            },
-            open: factory.open,
-            model: () => CODEX,
-            recordUsage: ({ taskId, accountId, usage }) =>
-              booked.push({ taskId, accountId, usage }),
-          },
-          {
-            taskId: "task-1",
-            cwd,
-            roots: [cwd, join(evidenceDir, "..")],
-            own: accounts[0],
-          },
-          input,
-          signal,
-        ),
-    },
-    { backend: "pi", accountId: accounts[0], runtime },
-  );
-  const session = await factory.open(spec);
-  const events: SessionEvent[] = [];
-  session.subscribe((event) => events.push(event));
-  closers.push(async () => {
-    session.dispose();
-    await session.closed();
-  });
-  return { spec, session, events, cwd, booked, bound };
-}
+const crewmate = async (runtime: ModelRuntime, accounts?: string[]) => {
+  const made = await pictureCrewmate(runtime, { accounts });
+  closers.push(made.close);
+  return made;
+};
 
 /** What the crewmate's request after the call read back, as text and pictures. */
 function answerOf(requests: Request[]) {

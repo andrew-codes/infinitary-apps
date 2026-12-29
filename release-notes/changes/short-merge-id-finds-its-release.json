@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "short-merge-id-finds-its-release",
+      "kind": "fix",
+      "area": "tasks",
+      "title": "Work closed with a short commit id now finds the release that holds it",
+      "body": "When your first mate closes a task as merged in a commit named by a short id, the task now shows the first release holding that commit, and the steps waiting for that release, such as a reply telling someone the fix shipped, start once it is out. Before, such a task read as in no release, so those steps kept waiting. Tasks closed this way earlier are found too.",
+      "noPicture": "No screen changes: the existing release line and waiting steps now find the release.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

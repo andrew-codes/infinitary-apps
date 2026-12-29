@@ -5,11 +5,14 @@
  * do not.
  */
 
+import { createHash } from "node:crypto";
 import { REGISTRY_BRANCH } from "../intake-labels.mjs";
 import { PICTURES_CAP, pictureRefusal, pictureType } from "./pictures.mjs";
 
 export { REGISTRY_BRANCH };
 export const INDEX_PATH = "index.json";
+/** The app refuses an index past 16 MB (src/core/plugins/listingIndex.ts), so a maintainer hears at half of it. */
+export const INDEX_NOTICE_BYTES = 8 * 1024 * 1024;
 export const AGREEMENT_STATUS = "Contributor License Agreement";
 export const NEEDS_MAINTAINER = "needs maintainer";
 /** "At most 3 an author and 60 in all a day": each review spends the intake plan's allowance. */
@@ -31,6 +34,9 @@ export const quoted = (words) =>
     .slice(0, 600)}\``;
 
 const LISTING_PATH = /^listings\/([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/;
+
+/** Whether `id` can name a listing file. */
+export const isListingId = (id) => LISTING_PATH.test(listingPath(id));
 
 export const listingPath = (id) => `listings/${id}.json`;
 
@@ -130,11 +136,21 @@ export function reviewRoom(reviews, { author, day }) {
   return { ok: true };
 }
 
-/** The index for the app to read: every listing, withdrawn ones included, by id. */
+/** The index for the app to read: every listing, withdrawn ones included, by id, one a line. */
 export function indexText(listings) {
   const ordered = listings.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return `${JSON.stringify({ version: 1, listings: ordered }, null, 2)}\n`;
+  const lines = ordered.map((listing) => `\n${JSON.stringify(listing)}`);
+  return `{"version":1,"listings":[${lines.join(",")}${lines.length > 0 ? "\n" : ""}]}\n`;
 }
+
+/** Git's id for a file holding `text`, which tells whether a file differs without reading it. */
+export function blobId(text) {
+  const bytes = Buffer.from(text);
+  return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
+}
+
+export const inPages = (all, size) =>
+  Array.from({ length: Math.ceil(all.length / size) }, (_, i) => all.slice(i * size, (i + 1) * size));
 
 export const listingText = (listing) => `${JSON.stringify(listing, null, 2)}\n`;
 
@@ -195,7 +211,11 @@ function reportAnswer(body, label) {
 
 export function reportedId(body) {
   const answer = reportAnswer(body, "Listing");
-  return answer && LISTING_PATH.test(listingPath(answer)) ? answer : null;
+  return answer && isListingId(answer) ? answer : null;
 }
 
 export const reportedVersion = (body) => reportAnswer(body, "Version");
+
+/** The report form's own words for a report about a picture (.github/ISSUE_TEMPLATE/listing-report.yml). */
+export const PICTURE_REASON = "Its picture is wrong or should not be shown";
+export const reportsPicture = (body) => reportAnswer(body, "Reason") === PICTURE_REASON;

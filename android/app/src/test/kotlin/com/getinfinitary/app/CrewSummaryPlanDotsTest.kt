@@ -1,12 +1,14 @@
 package com.getinfinitary.app
 
 import android.app.Application
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.TextLayoutResult
 import com.getinfinitary.kit.PhoneReach
 import com.getinfinitary.kit.PhoneRequest
 import com.getinfinitary.kit.PhoneSession
@@ -16,8 +18,10 @@ import com.getinfinitary.kit.get
 import com.getinfinitary.kit.list
 import com.getinfinitary.kit.text
 import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,6 +37,9 @@ import org.robolectric.annotation.GraphicsMode
  * INF-17262: the crew summary held each row of its plan's short labels to 15 dp, so at 200% text they sat on the line
  * over the footer. At every text size Android's own setting offers, the labels keep the room over that line they have at
  * the default size, and past eight dots, where they stagger, the row above stays clear of the dots.
+ *
+ * INF-17316: a staggered line's first and last labels begin and end with the line, half a column off their dots, and ran
+ * into the label beside them in their row. They keep the room the row's other labels keep.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -59,9 +66,21 @@ class CrewSummaryPlanDotsTest(textScale: Float) : PhoneScreenFixture() {
         assertRoom("under the labels", ROOM_OVER_THE_LINE, lineTop() - below.maxOf(::bottom))
     }
 
-    /** The summary of a recorded task, once the record's own read of it has answered. */
-    private fun summary(name: String) {
-        val task = JsonObject(recorded.single { it["name"].text == name }["row"]!!.jsonObject + ("waitingCardId" to JsonNull))
+    @Test fun aLongPlansEndLabelsStayClearOfTheLabelsBesideThem() {
+        summary("a long plan, clipped", LONG_AT_THE_ENDS)
+        val rows = labels().sortedBy(::top).chunked(5) { row -> row.map(::words).sortedBy { it.start } }
+        assertEquals("the plan's labels in each row", listOf(5, 5), rows.map { it.size })
+        assertRoom("after the first label", BETWEEN_LABELS, rows[0][1].start - rows[0][0].endInclusive)
+        assertRoom("before the last label", BETWEEN_LABELS, rows[1][4].start - rows[1][3].endInclusive)
+    }
+
+    /** The summary of a recorded task, its plan cut to steps of these short names if given, once the record's own read of it has answered. */
+    private fun summary(name: String, shorts: List<String>? = null) {
+        val row = recorded.single { it["name"].text == name }["row"]!!.jsonObject
+        val plan = row["plan"]!!.jsonObject
+        val items = shorts?.let { plan["items"].list.zip(it) { item, short -> JsonObject(item.jsonObject + ("short" to JsonPrimitive(short))) } }
+            ?: plan["items"].list
+        val task = JsonObject(row + ("waitingCardId" to JsonNull) + ("plan" to JsonObject(plan + ("items" to JsonArray(items)))))
         val computer = StandInComputer(mapOf(PhoneRequest.`detail`.raw to task))
         val session = PhoneSession(mac, { computer }, scope, "1.0.0", decoding = Dispatchers.Main)
         val shown = PhoneTask.read(task)
@@ -85,6 +104,14 @@ class CrewSummaryPlanDotsTest(textScale: Float) : PhoneScreenFixture() {
 
     private fun bottom(node: SemanticsNode) = node.positionInRoot.y + node.size.height
 
+    /** Where a label's words start and end across the screen, an ellipsis included. */
+    private fun words(node: SemanticsNode): ClosedFloatingPointRange<Float> {
+        val laid = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!(laid)
+        val left = node.positionInRoot.x
+        return with(laid.single()) { left + getLineLeft(0)..left + getLineRight(0) }
+    }
+
     /** At least `dp`, short of it by no more than the half pixel each edge is rounded to. */
     private fun assertRoom(where: String, dp: Int, pixels: Float) {
         val least = dp * context.resources.displayMetrics.density - 1
@@ -94,6 +121,10 @@ class CrewSummaryPlanDotsTest(textScale: Float) : PhoneScreenFixture() {
     companion object {
         private const val ROOM_OVER_THE_LINE = 10
         private const val DOTS = 12
+        private const val BETWEEN_LABELS = 6
+
+        /** Ten steps, the first and last with a long name in their rows beside them. */
+        private val LONG_AT_THE_ENDS = listOf("Photograph", "Read", "Photograph", "Draw", "Port", "Test", "Note", "Photograph", "Check", "Photograph")
 
         // Android 15's Settings, Display, Font size (`entryvalues_font_size`).
         @JvmStatic

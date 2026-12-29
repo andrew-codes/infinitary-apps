@@ -627,7 +627,7 @@ describe("keeping an offer row's pick as its rule's standing answer", () => {
   });
 });
 
-// INF-7712's approved plan, part 3: a run files at most a card's worth of
+// INF-7712's approved plan, part 3: a run files at most the round's cap of
 // steps on its standing answers, counted across the readers its turn started.
 describe("a rule's run's round", () => {
   it("is every task the turn answering that run filed, by the run its origin saved, even after a newer run", () => {

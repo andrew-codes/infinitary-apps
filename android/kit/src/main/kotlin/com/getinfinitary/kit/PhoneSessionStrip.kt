@@ -66,13 +66,17 @@ internal class PhoneSessionStrip(
         if (project != stripFocus || (moved && stripReading != null)) readStrip()
     }
 
+    /** The newest moment the record holds, as far as this phone knows: what a turn that opens now stands after. */
+    val recordedUntil: Double
+        get() = (listOfNotNull(turn?.sentAt, turn?.previous?.sentAt) + stripPage.orEmpty().map { it.at }).maxOrNull() ?: 0.0
+
     /** The strip's rounds from the last turn and the page as they stand now. */
     private fun restrip() {
-        _stripRounds.value = PhoneConversation.strip(turn, stripPage, stripReadAt)
+        _stripRounds.value = PhoneConversation.strip(turn, stripPage, stripReadAt, count = PhoneConversation.roundsRead)
     }
 
     /**
-     * Reads the strip's page again, as many rounds as the strip shows; asks made while a read is out are owed one read
+     * Reads the strip's page again, as many rounds as the strip draws from; asks made while a read is out are owed one read
      * after it. A page read across a message sent meanwhile cannot say which messages it holds, and one read for a focus
      * since left is about another project, so neither shows: the turn's or the focus's change owes the read after it.
      */
@@ -83,7 +87,7 @@ internal class PhoneSessionStrip(
         val asked = turn
         val focus = conversationFocus
         val query = buildMap<String, JsonElement> {
-            put("limit", JsonPrimitive(PhoneConversation.roundsAtRest))
+            put("limit", JsonPrimitive(PhoneConversation.roundsRead))
             focus?.let { put("projectId", JsonPrimitive(it)) }
         }
         stripReading = scope.launch {

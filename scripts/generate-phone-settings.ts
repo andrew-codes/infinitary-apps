@@ -1,9 +1,8 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "vite";
 import { REPO_ROOT } from "./moduleRunner.ts";
 import { inlineCatalogPlugin } from "./generate-messages.ts";
-import { staleGeneratedFile } from "./github-errors.ts";
 import { ANDROID_ASSETS, ANDROID_WEBVIEW_TARGET, keepGenerated } from "./phone-android.ts";
 
 /**
@@ -19,14 +18,19 @@ export const PHONE_SETTINGS_SCRIPT = "ios/Infinitary/InfinitaryApp/SettingsWords
 export const ANDROID_SETTINGS_SCRIPT = `${ANDROID_ASSETS}/SettingsWords.generated.js`;
 const ENTRY = "ios/Infinitary/SettingsRuntime/settingsWords.ts";
 
-export async function phoneSettingsScript(target = "safari18"): Promise<string> {
+/**
+ * `led` leads an Arabic line that opens with a Latin word by a right-to-left
+ * mark, for iOS, which gives a text the direction of its first letter;
+ * Compose lays the same line out in the app's own direction.
+ */
+export async function phoneSettingsScript(target = "safari18", led = true): Promise<string> {
   const result = await build({
     configFile: false,
     root: REPO_ROOT,
     logLevel: "error",
     // The phone has no module loader for one language at a time, so its
     // Settings words carry every language inline (docs/i18n.md, "The catalog").
-    plugins: [inlineCatalogPlugin(REPO_ROOT)],
+    plugins: [inlineCatalogPlugin(REPO_ROOT, led)],
     resolve: { alias: { "@shared": join(REPO_ROOT, "src/shared") } },
     build: {
       write: false,
@@ -43,8 +47,6 @@ export async function phoneSettingsScript(target = "safari18"): Promise<string> 
 if (process.argv[1] && process.argv[1].endsWith("generate-phone-settings.ts")) {
   const path = join(REPO_ROOT, PHONE_SETTINGS_SCRIPT);
   const script = await phoneSettingsScript();
-  if (!process.argv.includes("--check")) writeFileSync(path, script);
-  else if (readFileSync(path, "utf8") !== script)
-    throw staleGeneratedFile(PHONE_SETTINGS_SCRIPT, "node scripts/generate-phone-settings.ts");
-  keepGenerated(ANDROID_SETTINGS_SCRIPT, await phoneSettingsScript(ANDROID_WEBVIEW_TARGET), "node scripts/generate-phone-settings.ts");
+  writeFileSync(path, script);
+  keepGenerated(ANDROID_SETTINGS_SCRIPT, await phoneSettingsScript(ANDROID_WEBVIEW_TARGET, false));
 }

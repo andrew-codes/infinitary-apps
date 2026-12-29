@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -589,9 +589,41 @@ describe("KnowledgeService", () => {
     const f = fixture({ dir: join(dir, "knowledge") });
     await seedConcepts(f);
     expect(readdirSync(join(dir, "knowledge"))).toContain("knowledge.db");
-    f.service.purge();
+    await f.service.purge();
     expect(readdirSync(dir)).toEqual([]);
     expect(f.service.count([ALPHA.id])).toBe(0);
+  });
+
+  /**
+   * INF-18864: the purge goes on past a file that refuses removal. A write made
+   * while it does is refused, never answered as saved and then deleted.
+   */
+  it("refuses a write while a purge goes on past a stuck file, and keeps the next one", async () => {
+    const dir = join(scratchDir("fm-knowledge-purge-stuck-"), "knowledge");
+    const f = fixture({ dir });
+    const { writer } = await seedConcepts(f);
+    const stuck = join(dir, "exports");
+    mkdirSync(stuck);
+    writeFileSync(join(stuck, "inbox.md"), "Every steer rides one durable inbox row.\n");
+    chmodSync(stuck, 0o500);
+    const write = (title: string) =>
+      f.record(writer, { action: "publish", kind: "concept", title, explanation: "x" });
+
+    const purge = f.service.purge();
+    const during = await write("Written during the purge");
+    const refusals = await purge;
+    const stayed = readdirSync(dir, { recursive: true });
+    const after = await write("Written after the purge");
+    chmodSync(stuck, 0o700);
+
+    expect(during).toMatchObject({ committed: false });
+    expect(refusals).toEqual([expect.objectContaining({ code: "EACCES" })]);
+    expect(stayed).toEqual(["exports", join("exports", "inbox.md")]);
+    expect(after).toMatchObject({ committed: true });
+    f.service.close();
+    expect(f.service.search(writer, { query: "written" }).hits.map((hit) => hit.title)).toEqual([
+      "Written after the purge",
+    ]);
   });
 
   it("requires a name hit or two body words and ignores conditions, numbers and loose prefixes", async () => {
@@ -771,7 +803,7 @@ describe("a standing direction changes through the app action catalog", () => {
         reason: "The captain checked Fix 3.",
       },
     );
-    expect(firstmate.text).toContain("app_change direction");
+    expect(firstmate.text).toContain("infinitary-app-axi change direction");
     expect(knowledge.directions.standing(scheduled)).toEqual([]);
   });
 });

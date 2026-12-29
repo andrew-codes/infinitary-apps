@@ -17,6 +17,7 @@ on:
       - resources/runbooks/**
       - scripts/prompt-budget.ts
       - tests/helpers/promptBudget.ts
+      - tests/helpers/realTokens.ts
       - tests/crewmate-fixed-context.test.ts
       - tests/firstmate-fixed-context.test.ts
       - .github/workflows/prompt-budget.yml
@@ -58,5 +59,6 @@ jobs:
           working-directory: Application Support/firstmate
       - run: pnpm install --frozen-lockfile
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       - run: node scripts/prompt-budget.ts

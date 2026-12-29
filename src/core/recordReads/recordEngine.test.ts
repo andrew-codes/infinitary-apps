@@ -155,12 +155,17 @@ describe("finding A: one placement snapshot per batch, matching task rows only",
       expect(found.total).toBe(1);
       expect(getMany).toHaveBeenCalledWith(["note"]);
       expect(list).not.toHaveBeenCalled();
+      // The word index as the record process's writer holds it once caught up.
+      tasks.searchIndex?.catchUpAll();
       let selection: ReturnType<typeof selectTasks> | undefined;
       const read = rowsRead(db, () => {
         selection = selectTasks(db, { text: "what's new", limit: 1, skip: 0 });
       });
-      expect(selection).toEqual({ ids: ["note"], total: 1 });
-      expect(read).toBe(1);
+      expect(selection).toEqual({ ids: ["note"], total: 1, matches: { note: { in: "title" } } });
+      // The matching row; the word search finding the same row once for each of
+      // its two phrases, "what s" and "new", and dropping it as already found;
+      // then its title and goal again to name where it matched (INF-8383).
+      expect(read).toBe(4);
       const page = await queryTasksAsync(
         tasks,
         { limit: 1, snapshot: true },

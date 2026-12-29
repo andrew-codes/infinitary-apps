@@ -11,11 +11,15 @@ by the same rule as the iPhone's (`docs/ios.md`,
 The pill (`PagerPlace`) holds the chevrons,
 the count with its menu and "N new",
 level with the box's capsule and as tall;
+"N new" stands about 14 dp from the next arrow as drawn,
+from the pill's end,
+and from its top and foot (`PILL_NEW_OVERLAP`);
 the box starts 8 dp after it and at rest shows the short placeholder "Ask first mate",
 one line,
 no Photos and no last turn,
 and once focused it takes the whole row,
 the pill steps aside and the rest comes back with the draft kept.
+During a call its newest exchange stays above the box at rest too (`PhoneConversation.besideCard`).
 40 dp of unbroken downward scroll in the shown card slides the top bar,
 the focus row and the sample's line up and the bottom row down,
 and the card's room grows to 8 dp above the screen's edge;
@@ -26,6 +30,7 @@ a tap on its bar,
 a card change,
 focus in the message box,
 keyboard focus moving into the bar or the pill,
+a choice that asks first (`ConfirmQuestion`, whose buttons come into view once that room has settled),
 the keyboard,
 a window size change and the app coming back each bring them back.
 The words being read keep their place on screen while the edges move:
@@ -62,6 +67,11 @@ while the reach line shows only the bottom row steps aside,
 and while the pill is away the card's bar shows the count.
 TalkBack and the other tools still get the rest row, the pill beside the short box.
 Where the pill would leave the box under 104 dp, as on a 320 dp phone with "N new", the pager stays under the card above a whole-width box (`BOX_LEAST`).
+While Swipe to decide holds a choice for Undo,
+the pill shows Undo with its ring between the chevrons and keeps its width (`HomeChrome.restingPager`),
+without the choice's name and "N new",
+so the card and the box stay where they are as a choice lands;
+TalkBack still says the choice.
 At rest with nothing typed the box draws no Send and the field no gap after its words,
 so the short hint reads whole beside a pill with "N new" on a 412 dp phone;
 on narrower phones,

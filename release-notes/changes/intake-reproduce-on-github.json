@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "intake-reproduce-on-github",
+      "reason": "How the project's maintainers reproduce outside bug reports, on GitHub's machines; nothing in the app changes."
+    }
+  ]
+}

@@ -38,6 +38,8 @@ export type PrOutcome = {
    */
   stop?: MergeStop;
   refusal?: SettleRefusal;
+  /** Beside `stop: "decisions"`: the title of the open question the merge waits on, when one does. */
+  asked?: string;
   /**
    * The merge the host confirmed, at the head it merged. `already` when the
    * app found it merged rather than sending it, unless it sent that version,
@@ -122,7 +124,30 @@ export type MergeStop =
   | "host-removed"
   /** The review's questions wait on the captain's answers (INF-5396's audit, finding 2). */
   | "questions"
+  /** The captain's answer holds it at the last look (`GateHold`). */
+  | "decisions"
+  /** The task's scheduled continuation holds it at the last look (`GateHold`). */
+  | "continuation"
+  /** The task waits for the plan's allowance at the last look (`GateHold`). */
+  | "allowance"
   | "refused";
+
+/**
+ * The last look's hold that ends without a new version: the captain's answer
+ * (`decisions`: an open question about the task, `asked` its title, a recorded
+ * wait on them or a gate they parked it on), the task's scheduled continuation
+ * or the plan's allowance coming back. Typed apart from a refusal so a kept
+ * merge waits on it by name, never as a refusal of the host's that its
+ * crewmate must fix.
+ */
+export type GateHold = {
+  wait: "decisions" | "continuation" | "allowance";
+  text: string;
+  asked?: string;
+};
+
+/** What the last look before a merge answers when it stops the merge. */
+export type LastLookRefusal = string | SettleRefusal | GateHold;
 
 /**
  * What a merge under the captain's kept approval holds to (FI3-304): the one
@@ -135,7 +160,7 @@ export type MergeBoundary = {
    * `mark` true is the same look before a queue-pr version is put in line
    * for the project's batch: nothing is recorded, since no merge request goes out.
    */
-  beforeDispatch: (head: string, mark?: boolean) => string | SettleRefusal | undefined;
+  beforeDispatch: (head: string, mark?: boolean) => LastLookRefusal | undefined;
   unattended: boolean;
 };
 
@@ -197,8 +222,16 @@ export function guidanceOutcome(held: string): PrOutcome {
   };
 }
 
-export function withdrawnOutcome(why: string | SettleRefusal): PrOutcome {
+export function withdrawnOutcome(why: LastLookRefusal): PrOutcome {
   const message = typeof why === "string" ? why : why.text;
+  if (typeof why !== "string" && "wait" in why)
+    return {
+      ok: false,
+      stop: why.wait,
+      // i18n-exempt: served to the first mate in the merge answer, stays English
+      text: `Cannot merge yet: ${message}${message.endsWith(".") ? "" : "."}`,
+      ...(why.asked !== undefined ? { asked: why.asked } : {}),
+    };
   return {
     ok: false,
     stop: "withdrawn",

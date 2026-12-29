@@ -65,6 +65,33 @@ describe("a report its turn's provider failure would have lost", () => {
     expect(inbox.allFor(taskId)).toEqual([]);
   });
 
+  // INF-21446: a prompt that joined a turn its client began by itself can come back unread.
+  it("is named again when the prompt that named it came back unread", async () => {
+    const harness = await stopped();
+    const { supervisor, crewmate, taskId, specs } = harness;
+    const guidance = "review version abc123 and report the verdict";
+    await supervisor.steer.steerCrewmate(taskId, guidance);
+    await settle();
+    await specs[0]?.onReport?.("Verdict: pass. No findings at abc123.", "Review passed", {
+      finished: true,
+    });
+    await failTurn(crewmate, taskId, "API Error: 529 Overloaded");
+
+    // As a Claude session answers a prompt its client's own turn ended without (`promptOrJoin`).
+    const told = `${keptReportNote("Review passed")}\n\n${guidance}`;
+    crewmate.promptOrJoin = async (text, images, order) => {
+      crewmate.promptOrJoin = undefined;
+      await crewmate.prompt(text, images, order);
+      return "unread";
+    };
+    await sweepWhenDue(harness, taskId);
+    expect(crewmate.promptCalls.at(-1)).toBe(told);
+    const prompts = crewmate.promptCalls.length;
+    await endTurn(crewmate, taskId);
+    await sweepWhenDue(harness, taskId);
+    expect(crewmate.promptCalls.slice(prompts)).toEqual([told]);
+  });
+
   it("is never named after a turn whose report counted", async () => {
     const harness = await stopped();
     const { supervisor, crewmate, taskId, tasks, specs } = harness;

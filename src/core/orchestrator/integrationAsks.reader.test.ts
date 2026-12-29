@@ -18,6 +18,7 @@ import {
   NOT_ALLOWED_WHY,
 } from "@shared/integrations";
 import {
+  APPROVAL_ROW_LIMIT,
   type BuildRowAsk,
   buildRowFieldOf,
   type ForgeWriteAsk,
@@ -203,6 +204,7 @@ describe("a reword on a reader's full approval card", () => {
     body: JSON.stringify({ body: words }),
     at,
   });
+  const FILLER = "fills-";
   const fullCard = async () => {
     const sent = vi.fn(
       async (_taskId: string, taken: IntegrationAskTaken): Promise<WriteAskSent> =>
@@ -242,20 +244,32 @@ describe("a reword on a reader's full approval card", () => {
         replaces === undefined ? ask : { ...ask, id: replaces },
       );
     };
-    for (const ask of rows) arrive(ask);
+    // The card's last free rows: kept naming it already, since each arrival
+    // draws every row again; the last of `rows` then draws them all.
+    for (const ask of rows.slice(0, -1)) arrive(ask);
+    for (let n = 0; n < APPROVAL_ROW_LIMIT - rows.length; n++)
+      h.tasks.delivery.keepWriteAsk(taskId, {
+        ...reply(`${FILLER}${n}`, 1000 + n, `Thanks for issue ${1000 + n}.`, 9),
+        card: cardId,
+      });
+    for (const ask of rows.slice(-1)) arrive(ask);
     await tick();
     const body = () => h.supervisor.cards.get(cardId)?.body ?? "";
-    const shown = () =>
-      [...body().matchAll(/data-inf-(?:ask|build)-row="([^"]+)"/g)].map((m) => m[1]);
+    const drawn = () =>
+      [...body().matchAll(/data-inf-(?:ask|build)-row="([^"]+)"/g)].map((m) => m[1] ?? "");
+    /** The rows this file names, without the ones that only fill the card. */
+    const shown = () => drawn().filter((id) => !id.startsWith(FILLER));
     const cardOf = (id: string) =>
       h.tasks.get(taskId)?.delivery?.writeAsks?.find((ask) => ask.id === id)?.card;
-    expect(shown()).toHaveLength(8);
+    expect(drawn()).toHaveLength(APPROVAL_ROW_LIMIT);
     return { h, taskId, sent, arrive, body, shown, cardOf };
   };
   const sentIds = (sent: ReturnType<typeof vi.fn>) =>
-    sent.mock.calls.map(([, taken]) =>
-      "ask" in (taken as IntegrationAskTaken) ? (taken as { ask: { id: string } }).ask.id : "-",
-    );
+    sent.mock.calls
+      .map(([, taken]) =>
+        "ask" in (taken as IntegrationAskTaken) ? (taken as { ask: { id: string } }).ask.id : "-",
+      )
+      .filter((id) => !id.startsWith(FILLER));
 
   it("keeps #152's row and shows the reworded #147 reply in the old one's row", async () => {
     const { arrive, body, shown } = await fullCard();
@@ -353,7 +367,7 @@ describe("a reword on a reader's full approval card", () => {
     expect(outcome).toEqual({ kind: "refused", why: NOT_ALLOWED_WHY, declined: true });
   });
 
-  // A card shows at most 8 rows; INF-8889's approved plan: a reply to an
+  // A full card starts another; INF-8889's approved plan: a reply to an
   // issue whose offer row waits on a later card goes as the captain ticked it.
   const offerFor = (issue: number, at: number): BuildRowAsk => ({
     ...offer,
@@ -514,7 +528,8 @@ describe("a reword on a reader's full approval card", () => {
     arrive(reply("reply-170", 170, "Thanks for issue 170.", 170));
     await tick();
     expect(cardOf("reply-167")).toBe("write-ask-offer-154");
-    expect(cardOf("reply-170")).toBe("write-ask-reply-170");
+    // It listed eight rows on a card, so this reply began one of its own.
+    h.tasks.delivery.listWriteAsk(taskId, "reply-170", "write-ask-reply-170");
     h.tasks.delivery.listWriteAsk(taskId, "held-154", "write-ask-offer-154~2");
 
     clickOnce(h, cardId, []);

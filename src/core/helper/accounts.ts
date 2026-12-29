@@ -3,6 +3,7 @@ import type { AllowanceReaderCheck } from "@shared/allowanceReader";
 import { ANTIGRAVITY_PROVIDER_ID } from "@shared/antigravity";
 import type { CutOff } from "@shared/authFailure";
 import type { CrewSpeed } from "@shared/crewSpeed";
+import type { ModelCheck } from "@shared/modelCheck";
 import type { ProviderView } from "@shared/providers";
 import type { QuotaSnapshotView } from "@shared/quota";
 import type { AntigravityMoved, LimitRefusal } from "@shared/signIns";
@@ -90,6 +91,10 @@ export type ComputerAccounts = {
    * reading.
    */
   setKeepGoingOnCredits: (accountId: string, on: boolean) => void;
+  /** The captain's own Recheck: ends refusals held where the switch is on (`OwnAllowance.recheckCredits`). */
+  recheckCredits?: () => void;
+  /** A paid request a provider served a session here (`OwnAllowance.noteServedPaid`); the home hears a change. */
+  noteServedPaid?: (accountId: string, startedAt: number) => void;
   /**
    * Records a typed cut-off a turn here met on its account
    * (`OwnAllowance.noteCutOff`), against this computer's latest reading.
@@ -105,6 +110,13 @@ export type ComputerAccounts = {
   limitRefused?: (accountId: string) => Promise<void>;
   /** Check now in the allowance reader's sheet, run here (`OwnAllowance.checkReader`). */
   checkReader?: (command: string) => Promise<AllowanceReaderCheck>;
+  /**
+   * Check for new models on one account here, as the home's own rows check
+   * theirs (`AccountStore.checkAccount`, Antigravity's offer check
+   * included). This computer keeps no Models board, so the answer names no
+   * new models; the home adds them.
+   */
+  checkModels?: (accountId: string) => Promise<ModelCheck>;
   /** Saves or removes an account's allowance reader here, and reads its allowance with it. */
   setAllowanceReader?: (accountId: string, command: string | undefined) => void;
   /**
@@ -280,8 +292,7 @@ export async function startComputerAccounts(
   // Keep going on credits (docs/quota.md), saved on this computer's own
   // accounts: laid over each reading as the home lays its own, so the home
   // routes a spent account here on credits while the switch serves.
-  const stamped = (): QuotaSnapshotView | null =>
-    latest && stampSnapshot(latest, (accountId) => vault.servesOnCredits(accountId));
+  const stamped = (): QuotaSnapshotView | null => latest && stampSnapshot(latest, vault);
   let reading: Promise<QuotaSnapshotView | null> | undefined;
   const readAllowance = (reason: string): Promise<QuotaSnapshotView | null> => {
     // Each account's own model list is read here when it is first seen and
@@ -375,8 +386,15 @@ export async function startComputerAccounts(
     antigravitySessions: antigravity.sessions(options.clientVersion ?? "0.0.0", served),
     antigravityMoved: () => antigravity.moved(),
     readModels: readAccount,
+    checkModels: own.checkAccount,
     setKeepGoingOnCredits: (accountId, on) =>
       sensor.setKeepGoingOnCredits(accountId, on, stamped()),
+    recheckCredits: () => sensor.recheckCredits(),
+    noteServedPaid: (accountId, startedAt) => {
+      if (!sensor.noteServedPaid(accountId, startedAt, stamped())) return;
+      const view = stamped();
+      if (view) options.onAllowance(view);
+    },
     noteCutOff,
     recordClaudeRateLimit: (accountId, reading) =>
       words.rateLimit(accountId, reading, () => void readAllowance("pushed")),

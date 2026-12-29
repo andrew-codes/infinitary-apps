@@ -299,6 +299,7 @@ async function main(): Promise<number> {
       availableModels: () => [{ ...model, slot: "low" as const }],
       quotaModels: () => undefined,
       selectAccount: () => (claude ? "claude" : undefined),
+      managed: () => false,
       flagshipAccountId: () => null,
       runtimeFor: async () => {
         if (!baseRuntime) throw new Error("No Pi runtime on a Claude binding.");

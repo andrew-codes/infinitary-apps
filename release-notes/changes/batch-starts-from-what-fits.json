@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "batch-starts-from-what-fits",
+      "kind": "improvement",
+      "title": "A batch starts at once from the changes that already fit",
+      "body": "When a project merges in batches, Infinitary now fits each change into the waiting batch as soon as you approve it. A change that clashes goes straight back to its crewmate, and several can be repaired at the same time. Start now, or a batch that is due, takes the changes that already fit without combining them all again, so it no longer takes minutes when many changes wait.",
+      "area": "projects",
+      "noPicture": "What changes is how soon a batch starts and a clash is repaired; the panel looks the same.",
+      "noDocsSite": "The docs site does not describe how a batch is put together.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -69,6 +69,20 @@ Your sign-in stays on the computer where your first mate lives.
 If a sign-in stops working, a card asks you to sign in again.
 Work that needs it waits until you do.
 
+### An organization that blocks Infinitary
+
+A GitHub organization can limit which apps open its private projects, and GitHub hides them from Infinitary until the organization approves it.
+When GitHub names the organization, **Add project** and your first mate name it too, and a task that cannot start waits on a card that names it.
+There are two ways on:
+
+- One of the organization's owners approves Infinitary on GitHub's page for it, which the card links to.
+  A member can ask them to on the same page.
+- You choose **Use GitHub CLI** in **Settings → Integrations**, on the computer where the task runs.
+  Infinitary asks GitHub CLI for its sign-in only once you choose it.
+
+If the organization asks for its single sign-on instead, the card links to that page on GitHub.
+The task starts by itself once GitHub opens the project.
+
 ### Several accounts on one host
 
 You can sign in to GitHub, GitLab, GitHub Enterprise or Bitbucket with more than one account, and each project uses exactly one of them for everything: cloning, pushing, its pull requests and the name its commits carry.
@@ -116,6 +130,18 @@ Its tasks go with it, and every task keeps its key.
 A project left with no repository leaves the list: the rest of its tasks, its tags and its automations join the other project, and its key is never used again.
 To combine two projects, move the repositories of one into the other.
 
+## Move a project's folder
+
+A project can follow its folder to a new place on the computer where your first mate lives.
+
+1. Move or rename the folder yourself first.
+   Changing it in Settings never moves files.
+2. Open the project in **Settings → Projects** and type the new place in **Folder**.
+3. Press **Save details**.
+
+Its open tasks come with it, with their commits and the edits they have not committed yet, and a crewmate in the middle of its work goes on.
+Name the folder that moved, not another copy of the project: when the folder does not hold a started task's work, Infinitary names that task and changes nothing.
+
 ## Tags
 
 Each project keeps its own list of tags, such as bug, feature or idea.
@@ -139,6 +165,12 @@ To tag a task and to find tasks by tag, see [Tasks and crewmates](/tasks-and-cre
 Your crew never works in your project's folder directly.
 Each crewmate works in its own working copy of your project, on its own branch.
 Your files stay as they are until you merge a change.
+
+On the project's page in **Settings → Projects**, **Runs in** chooses where your crew runs its commands: **Working copy**, which is the default, or a local container on **Docker**, **Podman** or **Apple container**.
+In a container, commands reach the network and the task's own copy and folders, not your computer's other files.
+Install the container app yourself and keep it running on each computer that runs the project's tasks, or those tasks do not start.
+Antigravity runs its commands on the computer itself, so it takes no tasks in such a project.
+A task that has started stays where it is when you change this.
 
 ## Focus on one project
 
@@ -213,10 +245,12 @@ When a batch whose checks passed has still not merged half an hour later, your f
 While a repair is working or a fix waits for your approval, the **Batches** panel shows status only (with **Review the fix** or **Open its card** when a card waits on you), and by-hand overrides stay in **Settings → Projects** under **Step in yourself**.
 The panel says what is happening, such as **repairing 14m** or **needs you 14m**, who has the next step and the repair's latest report, and shows its checks bar only while checks are running.
 Under its changes waiting, one line counts how many fit the next batch, are rebuilding, wait on a repair, wait for another change they are built on (named by its key) or are not checked yet, and names a held batch's fix waiting there, so the counts add up to the changes waiting.
-That line also says how many clash with the branch your work goes into, or changed since you approved them.
+That line also says how many clash with another change or with the branch your work goes into, can't join as approved, are being tried now, or changed since you approved them.
+Each change's result shows as soon as its own try ends, and stays until its next try ends.
 The counts stay through a restart and after a batch merges: the line then ends with how long ago the check ran, such as **checked 8m ago**, until a new check replaces it.
 While a held batch's checks run again with its fix, that line counts the waiting changes against the run's version, marked **on early run**, and asks no change to rebuild until that run becomes the batch's version; with no such run, it says how many wait for the batch's repair.
-Its details card, from the panel's header button or a batch's row, which opens it on that batch, lists each failed check, the fix and the changes in the batch, and how each waiting change fits the next batch, including when checked against a held batch's snapshot without mixing waiting work into its repair.
+Its details card, from the panel's header button or a batch's row, which opens it on that batch, says which check failed first and how many more did, who is fixing it and with which fix, and how each waiting change fits the next batch, including when checked against a held batch's snapshot without mixing waiting work into its repair.
+**Checks** and **Changes** fold under it with their counts, and its longer lists show five rows until you ask for the rest.
 
 When your project's checks write its generated files again on a batch (the files its `.gitattributes` marks `linguist-generated`), a change that clashes with the batch only in such files still goes in.
 Those files keep the batch's copy, the batch writes them again, and the batch pull request's description names them.
@@ -225,13 +259,20 @@ Those files keep the batch's copy, the batch writes them again, and the batch pu
 It is on for a new project.
 When a crewmate offers a merge, the decision model checks your standing directions against the card and the list of changed files, not the diff.
 It also reads the card's risk drawing, so a direction can name its ratings, such as "merge a change rated low on everything without asking" or "ask me first about any change rated high on Undo"; a rating the crewmate left out never counts as low.
-If one of your directions permits this change, the app merges the offered version and shows you which direction it followed.
-If your directions say to ask, the merge waits for your click.
+It first reads what each direction itself says about merging, so a direction about how work is done, such as the order of your screenshots, approves no merge.
+If a direction that lets changes merge without you covers this change, the app merges the offered version and shows you which direction it followed.
+If your directions say to ask, or forbid the app to merge this change, the merge waits for your click.
+A direction that forbids some merges, such as "never merge billing changes yourself", holds them in a project that merges on its own too, and a change also waits there when the decision model cannot tell whether that direction covers it.
 When a repair changes work you already approved, such as a held batch's fix rebuilt on newer work, its new merge card is checked against your directions the same way, so a fix they cover still merges without your click.
 When no direction decides, the project setting applies.
-Your first mate can also set a task to merge on its own as it starts, when one of your directions names that kind of work, such as the fix for a held batch; its merge card still waits for your click when that direction says to ask about the change, its risk ratings do not meet that direction, or the decision model has no clear reading of that direction; once the card is up, a later change to that direction does not stop the merge.
+Your first mate can also set a task to merge on its own as it starts, when one of your directions names that kind of work, such as the fix for a held batch; its merge card still waits for your click when that direction does not say changes may merge without you or says to ask about the change, its risk ratings do not meet that direction, the decision model has no clear reading of that direction, or another direction forbids the merge; once the card is up, a later change to that direction does not stop the merge, but a new direction that forbids it does.
 When you add or change a direction while a merge one of them approved still waits, the decision model reads that same version again: the merge goes on if a direction still permits it, and otherwise waits for you, with the task saying which direction changed.
 Turn it off, and work that passes the checks may merge without asking you.
+
+**Show a note when work merges on its own** is on for every project.
+On, work that merges without your click leaves you a note about what changed.
+Off, it leaves none: the merge shows in **Activity**, and its task's record keeps the note.
+Anything that fails or needs you still comes as a card, and so does a note the crewmate says you must read.
 
 **Merges need a review** turns on by itself when the project's rules, or its first pull request, show that a merge waits for a person's review, and you can turn it on or off yourself.
 While it is on, each pull request opens as a draft, and **Send for review** on its merge card marks it ready for review.

@@ -12,6 +12,7 @@ import type { TaskService } from "../tasks/taskService";
 import {
   createHomeBrowserStores,
   type HomeBrowserAudit,
+  type HomeBrowserOptions,
   startTaskBrowsers,
 } from "./homeTaskBrowsers";
 
@@ -33,8 +34,9 @@ export function startHomeBrowsers({
   placed,
   emit,
   audit,
+  environments,
 }: {
-  host: Pick<HostCapabilities, "app" | "browser">;
+  host: Pick<HostCapabilities, "app" | "browser" | "localDialProcess">;
   paths: AppPaths;
   tasks: Pick<TaskService, "get" | "note" | "listActive" | "onChange">;
   workDevices: HomeDevices["work"];
@@ -47,6 +49,7 @@ export function startHomeBrowsers({
   emit: CoreEventSink;
   /** The audit stream's sender (docs/audit-stream.md). */
   audit?: HomeBrowserAudit;
+  environments: HomeBrowserOptions["environments"];
 }) {
   const browserDisabled = (taskId: string) => {
     const device = tasks.get(taskId)?.deviceId;
@@ -70,8 +73,13 @@ export function startHomeBrowsers({
     browserPolicyReported: (device: string) => saidPolicies.reportedInContact(device),
     legacyGrant: (task: string) => placed.legacyBrowserGrant(task),
     audit,
+    environments,
   };
   const browserData = createHomeBrowserStores(browserOptions);
+  // Every window and phone hears the list whole, as a card's plain http links follow it.
+  browserData?.privateSites.onChange((sites) =>
+    emit("inf:browser:private-sites", { available: true, sites }),
+  );
   const readBrowsers = () =>
     browserData && startTaskBrowsers({ ...browserOptions, stores: browserData });
   const refreshBrowserPolicy = (deviceId?: string) => {

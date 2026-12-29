@@ -137,7 +137,7 @@ export async function runDocsAction(
       );
       const refused = refusalIn(body);
       // i18n-exempt: Google's refusal, served to the crew, which stays English
-      if (refused) throw new GoogleToolRefused(`Google Docs refused: ${refused}`);
+      if (refused) throw new GoogleToolRefused(`Google Docs refused: ${refused}`, refused);
       return answer({ id, added: text.length, link: docLink(id) });
     }
     case "replace_in_document": {
@@ -159,7 +159,7 @@ export async function runDocsAction(
       );
       const refused = refusalIn(body);
       // i18n-exempt: Google's refusal, served to the crew, which stays English
-      if (refused) throw new GoogleToolRefused(`Google Docs refused: ${refused}`);
+      if (refused) throw new GoogleToolRefused(`Google Docs refused: ${refused}`, refused);
       // Docs leaves out a count of zero, as Google's JSON leaves out every zero.
       const [count] = valuesOf(body.replies, "occurrencesChanged");
       return answer({ id: v.id, replaced: Number(count ?? 0) || 0, link: docLink(v.id) });

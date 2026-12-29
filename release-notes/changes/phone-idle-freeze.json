@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "phone-idle-freeze",
+      "kind": "fix",
+      "area": "devices",
+      "title": "The phone app no longer freezes for a moment about once a minute",
+      "body": "With several panels on the phone and a crew at work, the iPhone app could stop for up to half a second about once a minute, even with no touch. Panels you are not looking at now take in only the newest of what they missed, and that work no longer holds up the screen. The Android app has the same fix.",
+      "noPicture": "Nothing looks different: a short freeze no longer happens.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

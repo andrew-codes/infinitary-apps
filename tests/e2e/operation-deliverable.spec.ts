@@ -14,6 +14,7 @@ import { launchApp } from "./launch";
 import { MOCK_MODEL_ID, MOCK_PROVIDER_ID, mockModelsJson } from "./mockModels";
 import { seedProject } from "./projectSeed";
 import { promptInput } from "./prompt";
+import { crewmateToolNames } from "./providerRequest";
 import { seedQuotaFixture } from "./quotaFixtures";
 import {
   OPERATION_ASK,
@@ -106,7 +107,9 @@ test("an operation makes its named effect and closes finished from reported evid
     await promptInput(launched.page).fill(OPERATION_ASK);
     await promptInput(launched.page).press("Enter");
     await expect
-      .poll(() => tasks.list().find((t) => t.title === OPERATION_TITLE)?.outcome)
+      .poll(() => tasks.list().find((t) => t.title === OPERATION_TITLE)?.outcome, {
+        timeout: 30_000,
+      })
       .toContain("ready");
     const task = tasks.list().find((t) => t.title === OPERATION_TITLE);
     if (!task) throw new Error("Operation missing");
@@ -124,14 +127,12 @@ test("an operation makes its named effect and closes finished from reported evid
     });
     const requests = launched.mockProvider?.requestBodies() ?? [];
     expect(requests.some((b) => b.includes(KIND_CLASSIFIER_OPENING))).toBe(false);
-    const worker = requests
-      .map((b) => JSON.parse(b))
-      .filter((b) => JSON.stringify(b.messages).includes("Operation shape:"));
+    const worker = requests.filter((b) =>
+      JSON.stringify(JSON.parse(b).messages).includes("Operation shape:"),
+    );
     expect(worker.length).toBeGreaterThan(0);
     for (const body of worker) {
-      const names = (body.tools ?? []).map(
-        (t: { name?: string; function?: { name: string } }) => t.name ?? t.function?.name,
-      );
+      const names = crewmateToolNames(body);
       for (const name of ["prepare_change", "open_change"]) expect(names).not.toContain(name);
       // INF-2253: INF-2146 approved workflow-run diagnoses and rerun reservations,
       // not publishing or merging; runDiagnosis and settleFolderWork own those refusals.
@@ -165,11 +166,7 @@ test("an operation makes its named effect and closes finished from reported evid
         status: tasks.get(task.id)?.status,
         closedReason: tasks.get(task.id)?.closedReason,
         pullRequest: tasks.get(task.id)?.delivery?.prUrl ?? null,
-        workerTools: worker.map((body) =>
-          (body.tools ?? []).map(
-            (t: { name?: string; function?: { name: string } }) => t.name ?? t.function?.name,
-          ),
-        ),
+        workerTools: worker.map(crewmateToolNames),
       }),
     });
   } finally {

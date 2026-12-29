@@ -29,7 +29,7 @@ import type { StandInGithubSpec } from "./intakeGithub.ts";
 // The cases and the stand-in import app core modules, which plain Node cannot resolve.
 const runner = await openModuleRunner();
 const { OWNER_REPO, standInGithub } = await runner.import<typeof import("./intakeGithub.ts")>(join(import.meta.dirname, "intakeGithub.ts"));
-const caseModules = ["intakeReplayList.ts", "intakeReplayReader.ts", "intakeReplayProposer.ts", "intakeReplaySend.ts"];
+const { githubOf, shadowCases } = await runner.import<typeof import("./intakeShadowCases.ts")>(join(import.meta.dirname, "intakeShadowCases.ts"));
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const AGENT = join(ROOT, "scripts/intake/shadow/agent.mjs");
@@ -54,11 +54,6 @@ function standInReader(spec: StandInGithubSpec, folder: string) {
     return new Response(JSON.stringify(envelope.body), { status: envelope.status, headers: { "content-type": "application/json" } });
   };
   return gitHubReader({ repository: OWNER_REPO, token: "", fetchImpl: fetchImpl as typeof fetch });
-}
-
-function githubOf(c: IntakeCase): StandInGithubSpec | undefined {
-  const turn = c.turn as { github?: StandInGithubSpec };
-  return turn.github?.issues?.length ? turn.github : undefined;
 }
 
 function agent(role: string, args: { input: string; cwd: string; home: string; out: string; usage: string; batch: number[]; claude: string }) {
@@ -185,12 +180,7 @@ async function main() {
   }
   const out = resolve(values.out);
   mkdirSync(out, { recursive: true });
-  const all: IntakeCase[] = [];
-  for (const file of caseModules) {
-    const module = await runner.import<Record<string, unknown>>(join(import.meta.dirname, file));
-    for (const [name, value] of Object.entries(module)) if (name.endsWith("Cases") && Array.isArray(value)) all.push(...(value as IntakeCase[]));
-  }
-  const chosen = all.filter((c) => githubOf(c) && (!values.case?.length || values.case.includes(c.id)));
+  const chosen = shadowCases().filter((c) => !values.case?.length || values.case.includes(c.id));
   const summary: Replayed[] = [];
   const stopped: string[] = [];
   for (const c of chosen) {

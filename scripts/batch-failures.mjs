@@ -6,14 +6,17 @@
  * (verify.yml's linux-tests-confirm): once its own group's job ended, it
  * reads that job's log for the test files it names as failed, and runs
  * those files three rounds on the same version (scripts/batch-confirm.ts)
- * while the other groups and checks run on. Once every
- * check ended, batch-checks.yml's failures job reads the other failed jobs
- * of the checks it waits for, the sweep, the critical path and the startup
- * fixtures, and its later confirm runs their files. A failed job whose log
- * names no test file failed for something no rerun of a test answers, so
- * nothing runs again and the batch's check stays failed.
+ * while the other groups and checks run on. A Mac lane and a Linux journey
+ * group confirm their own failed files in their own job, which stays failed.
+ * Once every check ended, batch-checks.yml's failures job reads the other
+ * failed jobs of the checks it waits for, the sweep, the critical path and
+ * the startup fixtures, and its later confirm runs their files. A failed job
+ * whose log names no test file failed for something no rerun of a test
+ * answers, so the batch's check stays failed; the other failed jobs' files
+ * still run again.
  */
 import { BATCH_PULL_CHECKS, BATCH_PULL_GROUP_CONFIRM, isConfirmJob } from "./batch-pull.mjs";
+import { codeChecksState, ownConfirm } from "./batch-stop.mjs";
 
 // A test file's path as the runners print it, from the project's root. The
 // files go to the confirm as one list separated by spaces, so a path with
@@ -101,7 +104,7 @@ async function withFiles(github, repo, jobs, only) {
     } catch {
       // A log GitHub cannot give names no file.
     }
-    failed.push({ name: job.name, files, run_attempt: job.run_attempt });
+    failed.push({ name: job.name, files, run_attempt: job.run_attempt, confirm: ownConfirm(job) });
   }
   return failed;
 }
@@ -124,24 +127,30 @@ const isConfirmedCheckJob = (job) => CONFIRMED_CHECKS.some((check) => job.name.s
 
 /**
  * What is left to confirm once every check ended, from the run's failed
- * jobs and the jobs a test group's confirm already took (`confirmed`, names
- * without the checks' lead): `nothing` when those took every failed job,
- * `confirm` with the plan for the other failed jobs, and `unanswerable`
- * when one of those named no test file, or when no failed job could be read
- * at all.
+ * jobs and the jobs a confirm already took (`confirmed`, names without the
+ * checks' lead): `nothing` when those took every failed job, `confirm` with
+ * the plan for the other failed jobs, `partial` with the plan for those that
+ * named test files and `unnamed`, those that named none, which no confirm
+ * answers and so keep the batch failed, and `unanswerable` when none of the
+ * other jobs named a file, or no failed job could be read at all.
  */
 export function laterPlan(failedJobs, confirmed) {
   const taken = new Set(confirmed);
-  const rest = failedJobs.filter((job) => !taken.has(job.name.slice(BATCH_PULL_CHECKS.length)));
+  const short = (job) => job.name.slice(BATCH_PULL_CHECKS.length);
+  const rest = failedJobs.filter((job) => !taken.has(short(job)));
   if (failedJobs.length && !rest.length) return { left: "nothing" };
-  const plan = confirmPlan(rest);
-  return plan ? { left: "confirm", ...plan } : { left: "unanswerable" };
+  const plan = confirmPlan(rest.filter((job) => job.files.length));
+  if (!plan) return { left: "unanswerable" };
+  const unnamed = rest.filter((job) => !job.files.length).map(short);
+  return unnamed.length ? { left: "partial", ...plan, unnamed } : { left: "confirm", ...plan };
 }
 
 const say = (plan) =>
   `The failed test files run three more rounds on the same version for ${plan.jobs.split("\n").join(", ")} (${plan.files}).`;
 const UNANSWERABLE =
   "A failed job's log named no failed test file, so nothing runs again and the batch's check stays failed.";
+const unnamedNotice = (jobs) =>
+  `No failed test file was named by ${jobs.join(", ")}, so the batch's check stays failed; the other failed jobs' files are still confirmed.`;
 
 /** The name of the confirm a test group's job of the checks has beside it, by full names. */
 const groupConfirmName = (name) => {
@@ -150,10 +159,11 @@ const groupConfirmName = (name) => {
 };
 
 /**
- * What the test groups' own confirms answered, from the run's failed jobs
- * and every job of the run: `confirmed`, the failed jobs (names without the
- * checks' lead) a group's confirm ran beside, and `grouped`, `passed` when
- * every group confirm that ran passed (or none ran) and `failed` otherwise.
+ * What the confirms that run before the later one answered, from the run's
+ * failed jobs and every job of the run: `confirmed`, the failed jobs (names
+ * without the checks' lead) a test group's confirm ran beside or that ran
+ * their own, and `grouped`, `passed` when every one of those that ran passed
+ * (or none ran) and `failed` otherwise.
  */
 export function groupConfirms(failedJobs, jobs) {
   const ran = jobs.filter(
@@ -165,9 +175,12 @@ export function groupConfirms(failedJobs, jobs) {
   const attempts = new Map(ran.map((job) => [job.name, job.run_attempt ?? 1]));
   return {
     confirmed: failedJobs
-      .filter((job) => attempts.get(groupConfirmName(job.name)) >= (job.run_attempt ?? 1))
+      .filter((job) => job.confirm || attempts.get(groupConfirmName(job.name)) >= (job.run_attempt ?? 1))
       .map((job) => job.name.slice(BATCH_PULL_CHECKS.length)),
-    grouped: ran.every((job) => job.conclusion === "success") ? "passed" : "failed",
+    grouped:
+      ran.every((job) => job.conclusion === "success") && failedJobs.every((job) => job.confirm !== "failed")
+        ? "passed"
+        : "failed",
   };
 }
 
@@ -239,15 +252,23 @@ export async function failures({ github, context, core, replaced = [] }) {
     per_page: 100,
   });
   const { confirmed, grouped } = groupConfirms(failed, jobs);
-  const plan = replaced.length && !failed.length ? { left: "nothing" } : laterPlan(failed, confirmed);
+  // Failed code checks are answered by no rerun, and they stop the batch
+  // (scripts/batch-stop.mjs), so nothing more runs after them.
+  const plan =
+    codeChecksState(jobs) === "failed"
+      ? { left: "unanswerable" }
+      : replaced.length && !failed.length
+        ? { left: "nothing" }
+        : laterPlan(failed, confirmed);
   core.notice(
-    plan.left === "confirm"
+    plan.files
       ? say(plan)
       : plan.left === "nothing"
         ? "Every failed job's test files are already being confirmed, so nothing more runs."
         : UNANSWERABLE,
   );
-  if (grouped === "failed") core.notice("A test group's confirm failed, so the batch's check stays failed.");
+  if (plan.unnamed) core.notice(unnamedNotice(plan.unnamed));
+  if (grouped === "failed") core.notice("A confirm failed, so the batch's check stays failed.");
   core.setOutput("left", plan.left);
   core.setOutput("jobs", plan.jobs ?? "");
   core.setOutput("files", plan.files ?? "");

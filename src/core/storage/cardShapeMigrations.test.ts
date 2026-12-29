@@ -249,6 +249,8 @@ describe("migration 29 (one card shape with effects, cards/tasks/agents P1)", ()
         id: "discard",
         label: "Discard",
         effect: { kind: "settle", mode: "discard" },
+        // A card saved before discards asked first asks once it is read (#3161).
+        confirmDiscard: true,
         danger: true,
         variant: "danger",
       },

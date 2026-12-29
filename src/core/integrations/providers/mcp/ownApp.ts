@@ -46,8 +46,10 @@ export function addClient(
   if (signIn.clientAuth === "client_secret_basic" && signIn.clientKey)
     credentials.client = {
       ref: signIn.clientKey,
-      // i18n-exempt: the HTTP authorization scheme's own name
-      delivery: { kind: "header", name: "authorization", prefix: "Basic " },
+      delivery: signIn.rawKey
+        ? { kind: "basic", user: signIn.clientId }
+        : // i18n-exempt: the HTTP authorization scheme's own name
+          { kind: "header", name: "authorization", prefix: "Basic " },
     };
   else form.client_id = signIn.clientId;
   if (signIn.clientAuth === "client_secret_post" && signIn.clientKey)

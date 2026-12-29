@@ -96,6 +96,10 @@ export const BUILTIN_RUNBOOK_WORDS: Readonly<
     name: m.settingsRunbookSequencesName,
     description: m.settingsRunbookSequencesDescription,
   },
+  share: {
+    name: m.settingsRunbookShareName,
+    description: m.settingsRunbookShareDescription,
+  },
   testing: {
     name: m.settingsRunbookTestingName,
     description: m.settingsRunbookTestingDescription,

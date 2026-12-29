@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "review-live-check-one-question",
+      "kind": "fix",
+      "area": "cards",
+      "title": "One question for a live check a review wants",
+      "body": "When an independent review found that a change still needed a live check using something of yours, such as a sign-in or plan allowance, the review could ask for your yes on its card, and the crewmate who built the change then asked again. Now only that crewmate asks, once, on its check card, which shows what the check uses and what one run costs. If you say no, the check stays unproven on the merge card and you are not asked again. A review with other questions still asks those on its own card.",
+      "noPicture": "Which card asks changes, not how any card looks.",
+      "noDocsSite": "Tasks and crewmates already says the crewmate asks for a live check's yes on one card.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

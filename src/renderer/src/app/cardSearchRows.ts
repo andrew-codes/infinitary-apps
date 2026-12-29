@@ -22,15 +22,15 @@ export type CardSearchRow = {
    */
   brings: string;
   /**
-   * The card waits off the stack for its crewmate's close-out or its
-   * critique, which only the bring forward request releases early
+   * The card waits off the stack for its crewmate's close-out, its critique
+   * or its advice, which only the bring forward request releases early
    * (`CardRelease.shown`).
    */
   release: boolean;
 };
 
 /** What a card is found by beyond its title. */
-/** `away`: the card is its task's plan card, away for its critique. */
+/** `away`: the card is a plan card away for its critique, or a Review finding card away for its advice. */
 export type CardSearchFacts = {
   project?: string;
   key?: string;
@@ -128,8 +128,8 @@ export function cardSearchRows(
   );
   const waiting = cards
     .filter((card) => !card.ended && !searchableCard(card))
-    // A plan card away for its critique comes forward from here too, before its
-    // place is read (docs/delivery-rigor.md, "Critiquing a plan").
+    // A card away for its critique or advice comes forward from here too, before
+    // its place is read (docs/delivery-rigor.md, "Critiquing a plan").
     .filter((card) => placeOf.get(card.id)?.place === "waiting" || facts(card).away === true)
     .sort((a, b) => b.createdAt - a.createdAt);
   const inside = new Map<string, Card[]>();
@@ -172,7 +172,13 @@ export function cardSearchRows(
       row: {
         cardId: card.id,
         label: card.title,
-        context: [place, key, states[state]].filter(Boolean).join(" · "),
+        context: [
+          place,
+          key,
+          state === "away" && card.reviewTaskId ? m.shellCardSearchAwayAdvice() : states[state],
+        ]
+          .filter(Boolean)
+          .join(" · "),
         refusal:
           state === "waiting"
             ? waitRefusal(holder, wait, thisMac)

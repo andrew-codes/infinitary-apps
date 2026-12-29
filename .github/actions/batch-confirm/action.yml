@@ -33,14 +33,15 @@ runs:
     # A browser test file draws the window in the headless Chromium that
     # verify.yml's Browser tests job installs (docs/testing.md, "The browser
     # layer"). Without it Vitest stops before the file's first test, and the
-    # round fails for a test that never ran. Only a browser test file takes
-    # the download.
+    # round fails for a test that never ran. The browser door's journeys open
+    # the app in it too (docs/browser-door.md). No other file takes the
+    # download.
     - id: browser
       shell: bash
       env:
         FILES: ${{ inputs.files }}
       run: |
-        case " $FILES " in *\ tests/browser/*) echo "any=true" >> "$GITHUB_OUTPUT" ;; esac
+        case " $FILES " in *\ tests/browser/*|*browser-door*.spec.ts\ *) echo "any=true" >> "$GITHUB_OUTPUT" ;; esac
     - if: steps.browser.outputs.any == 'true'
       uses: ./Application Support/firstmate/.github/actions/browser-chromium
       with:

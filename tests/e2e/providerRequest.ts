@@ -6,6 +6,7 @@ import {
   withoutWordsMarks,
 } from "@shared/servedFrame";
 import { decode } from "@toon-format/toon";
+import { APP_TOOL_COMMANDS } from "../../src/core/axi/appToolRegistry";
 import { NotPlainCommand, type PlainCommand, shellCommands } from "../../src/core/axi/commandLine";
 import { SEAT_COMMAND_TOOL_NAME } from "../../src/core/axi/seatCommands";
 import { SEAT_COMMANDS, seatCommandWords } from "../../src/core/axi/seatRegistry";
@@ -141,10 +142,10 @@ function parsedArgs(text: string | undefined): Record<string, unknown> {
  * dialect carried them: chat completions put them on an assistant message's
  * `tool_calls`, Anthropic's messages as `tool_use` parts, the Responses API
  * as `function_call` items. Read from the calls themselves, never from the
- * request's text, where an answer may repeat a command's words. A first mate
- * served commands (docs/axi-commands.md, "The first mate's commands") calls a
- * tool by running its command through the command tool, so each such command
- * reads as the call it runs (`asSeatCalls`).
+ * request's text, where an answer may repeat a command's words. An app tool is
+ * called by running its command, through the command tool or a crewmate's
+ * shell (docs/axi-commands.md), so each such command reads as the call it runs
+ * (`asAppCalls`).
  */
 export function providerToolCalls(body: string): ProviderToolCall[] {
   if (!body.trimStart().startsWith("{")) return [];
@@ -169,26 +170,31 @@ export function providerToolCalls(body: string): ProviderToolCall[] {
         }));
       return [...chat, ...uses];
     })
-    .flatMap(asSeatCalls);
+    .flatMap(asAppCalls);
 }
 
-/** Each first mate command, `command verb`, and the tool it runs (`SEAT_COMMANDS`). */
-const SEAT_TOOL_BY_WORDS = new Map<string, string>(
-  SEAT_COMMANDS.flatMap((entry) =>
+/**
+ * Each app command, `command verb`, and the tool it runs: the crew's and the
+ * first mate's together, since a tool both hold keeps one command and verb.
+ */
+const TOOL_BY_WORDS = new Map<string, string>(
+  [...APP_TOOL_COMMANDS, ...SEAT_COMMANDS].flatMap((entry) =>
     entry.verbs.map(({ verb, tool }) => [`${entry.command} ${verb}`, tool] as const),
   ),
 );
+
+const APP_TOOLS = new Set(TOOL_BY_WORDS.values());
 
 /**
  * A command's arguments as its call's: `--input`'s JSON whole, a list's
  * `--<field>-json` as that field's JSON, and each other `--flag value` as its
  * field in snake case, its value as written. The schema that would type a
  * flag's value lives in the app, not the request, so a number or switch
- * passed as a flag reads as its text. Undefined where JSON does not parse:
- * the command tool reads no file, so it refuses such a command and, with it,
- * its whole line.
+ * passed as a flag reads as its text. Where JSON does not parse, a shell's
+ * command may name a file, so the field keeps its text; the command tool reads
+ * no file and refuses the whole line, so there the answer is undefined.
  */
-function seatCommandArgs(argv: readonly string[]): Record<string, unknown> | undefined {
+function commandArgs(argv: readonly string[], shell: boolean): Record<string, unknown> | undefined {
   const args: Record<string, unknown> = {};
   for (let at = 0; at < argv.length; at++) {
     const word = argv[at] ?? "";
@@ -198,44 +204,57 @@ function seatCommandArgs(argv: readonly string[]): Record<string, unknown> | und
     const value = inline ?? (next !== undefined && !next.startsWith("--") ? next : undefined);
     if (inline === undefined && value !== undefined) at++;
     const json = flag === "input" || flag.endsWith("-json");
+    const field = flag.replace(/-json$/, "").replaceAll("-", "_");
     if (!json) {
-      args[flag.replaceAll("-", "_")] = value ?? true;
+      args[field] = value ?? true;
       continue;
     }
     let parsed: unknown;
     try {
       parsed = JSON.parse(value ?? "");
     } catch {
-      return undefined;
+      if (!shell) return undefined;
+      args[field] = value ?? true;
+      continue;
     }
     if (flag === "input") {
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined;
       Object.assign(args, parsed);
-    } else args[flag.slice(0, -"-json".length).replaceAll("-", "_")] = parsed;
+    } else args[field] = parsed;
   }
   return args;
 }
 
+/** A crewmate's own shell, as Pi and as Claude's client name it. */
+const SHELL_NAMES = ["bash", "Bash"];
+
 /**
- * A call as the calls it runs: a call of the first mate's command tool reads
- * as the calls its line runs (`seatLineCalls`); a line naming no first mate
- * command, or that is not plain commands, and every other call stay as they
- * were made.
+ * A call as the calls it runs: a call of the command tool, or of a crewmate's
+ * shell, reads as the app calls its line runs (`lineCalls`). Every other call
+ * stays as it was made, and so does a shell line that runs another program,
+ * beside the app calls it also runs.
  */
-function asSeatCalls(call: ProviderToolCall): ProviderToolCall[] {
-  if (!SEAT_COMMAND_TOOL_NAMES.includes(call.name) || typeof call.args.command !== "string")
-    return [call];
-  return seatLineCalls(call.args.command) ?? [call];
+export function asAppCalls(call: ProviderToolCall): ProviderToolCall[] {
+  const shell = SHELL_NAMES.includes(call.name);
+  if (!shell && !SEAT_COMMAND_TOOL_NAMES.includes(call.name)) return [call];
+  if (typeof call.args.command !== "string") return [call];
+  const line = lineCalls(call.args.command, shell);
+  if (!line) return [call];
+  return line.others ? [call, ...line.calls] : line.calls;
 }
 
 /**
- * The tool calls a first mate's command line runs, the one reading of a line
- * every reader here counts from: each command's call, a help read as none,
- * and a line holding another program or JSON that does not parse as none at
- * all, since the command tool then runs nothing of it. Undefined for a line
- * that is not plain commands or names no first mate command.
+ * The app calls a command line runs, the one reading of a line every reader
+ * here counts from: each command's call, a help read as none, and whether the
+ * line also runs another program. The command tool runs nothing of a line
+ * holding another program or JSON that does not parse, so there it is no call
+ * at all. Undefined for a line that is not plain commands or names no app
+ * command.
  */
-function seatLineCalls(line: string): ProviderToolCall[] | undefined {
+function lineCalls(
+  line: string,
+  shell: boolean,
+): { calls: ProviderToolCall[]; others: boolean } | undefined {
   let commands: PlainCommand[];
   try {
     commands = shellCommands(line);
@@ -243,34 +262,41 @@ function seatLineCalls(line: string): ProviderToolCall[] | undefined {
     if (error instanceof NotPlainCommand) return undefined;
     throw error;
   }
-  const seat = commands.flatMap(({ words: [command, verb, ...rest] }) => {
-    const tool = SEAT_TOOL_BY_WORDS.get(`${command} ${verb}`);
+  const app = commands.flatMap(({ words: [command, verb, ...rest] }) => {
+    const tool = TOOL_BY_WORDS.get(`${command} ${verb}`);
     return tool ? [{ tool, rest }] : [];
   });
-  if (seat.length === 0) return undefined;
-  if (seat.length < commands.length) return [];
+  if (app.length === 0) return undefined;
+  const others = app.length < commands.length;
+  if (others && !shell) return { calls: [], others: false };
   const calls: ProviderToolCall[] = [];
-  for (const { tool, rest } of seat) {
+  for (const { tool, rest } of app) {
     const argv = rest.includes("--") ? rest.slice(0, rest.indexOf("--")) : rest;
     if (argv.includes("--help")) continue;
-    const args = seatCommandArgs(argv);
-    if (!args) return [];
+    const args = commandArgs(argv, shell);
+    if (!args) return { calls: [], others: false };
     calls.push({ name: tool, args });
   }
-  return calls;
+  return { calls, others };
 }
 
 /**
  * The tools a request offers the model, by name, whichever dialect carried
  * them: chat completions nest the name under `function`, Anthropic's
- * messages and the Responses API put it on the tool itself.
+ * messages and the Responses API put it on the tool itself, and Pi hands
+ * Codex's newer models their tools as an item of the conversation.
  */
 export function requestToolNames(body: string): string[] {
   if (!body.trimStart().startsWith("{")) return [];
+  type OfferedTool = { name?: string; function?: { name?: string } };
   const request = JSON.parse(body) as {
-    tools?: { name?: string; function?: { name?: string } }[];
+    tools?: OfferedTool[];
+    input?: string | { type?: string; tools?: OfferedTool[] }[];
   };
-  return (request.tools ?? []).flatMap((tool) => {
+  const inConversation = Array.isArray(request.input)
+    ? request.input.flatMap((item) => (item.type === "additional_tools" ? (item.tools ?? []) : []))
+    : [];
+  return [...(request.tools ?? []), ...inConversation].flatMap((tool) => {
     const name = tool.function?.name ?? tool.name;
     return name ? [name] : [];
   });
@@ -301,6 +327,21 @@ export function firstmateToolNames(body: string): string[] {
     ([, tool = "", command]) => (seatCommandWords(tool) === command ? [tool] : []),
   );
   return [...offered, ...listed];
+}
+
+/** A line of the call templates a crewmate's instructions list its commands by, opening with the command and verb. */
+const CREW_COMMAND_LISTED = /^ {2}- `([a-z-]+ [a-z-]+)(?: [^`]*)?`/gm;
+
+/**
+ * The tools a crewmate's request gives it, by each tool's own name: the ones
+ * it offers and the ones its instructions list a command for
+ * (docs/axi-commands.md).
+ */
+export function crewmateToolNames(body: string): string[] {
+  const listed = [...servedInstructions(body).matchAll(CREW_COMMAND_LISTED)].flatMap(
+    ([, words = ""]) => TOOL_BY_WORDS.get(words) ?? [],
+  );
+  return [...requestToolNames(body), ...listed];
 }
 
 /**
@@ -362,6 +403,21 @@ export function latestServedTurn(body: string): ServedTurn | undefined {
       .filter((message) => message.role === "tool")
       .map((message) => message.text),
   };
+}
+
+/**
+ * The served answers a scripted turn's clipped results came from: the first
+ * mate step whose results open with each clipped answer's text.
+ */
+export function wholeAnswers(steps: string[][], clippedAnswers: string[]): string[] {
+  const opening = clippedAnswers.map((answer) => answer.replace(/\.\.\.$/, ""));
+  const whole = steps.findLast(
+    (results) =>
+      results.length === opening.length &&
+      results.every((result, index) => result.startsWith(opening[index] ?? "")),
+  );
+  if (!whole) throw new Error(`No served answers open with ${JSON.stringify(clippedAnswers)}`);
+  return whole;
 }
 
 /**
@@ -611,12 +667,12 @@ function callOpening(name: string): string {
 }
 
 /**
- * Every line a first mate's command tool was called with in `body`: the
+ * Every line the tools named `names` were called with in `body`: the
  * `command` of a call whose arguments ride as JSON text (chat completions,
  * the Responses API) or as an object (Anthropic's messages).
  */
-function seatCommandLines(body: string): string[] {
-  return SEAT_COMMAND_TOOL_NAMES.flatMap((name) => {
+function commandLines(body: string, names: readonly string[]): string[] {
+  return names.flatMap((name) => {
     const call = new RegExp(
       `${callOpening(name)} ?(?:(${JSON_STRING})|\\{ ?"command": ?(${JSON_STRING}))`,
       "g",
@@ -636,21 +692,27 @@ function seatCommandLines(body: string): string[] {
  * not parsed JSON, because some callers pass only a request's tail. Short
  * string fields may sit between the name and the call's arguments: Pi 1.8.0's
  * Responses items carry `"status":"completed"` there. A definition carries
- * `parameters` or `input_schema`, never `arguments` or `input`. A first mate
- * served commands (docs/axi-commands.md, "The first mate's commands") calls a
- * tool by running its command through the command tool, so each such command
- * counts as that tool's call.
+ * `parameters` or `input_schema`, never `arguments` or `input`. An app tool is
+ * called by running its command (docs/axi-commands.md), so each such command
+ * counts as that tool's call, and a shell call that runs nothing else counts
+ * as no call of the shell.
  */
 export function toolCallCount(body: string, name: string): number {
   let count = 0;
   for (const served of [name, `${CLAUDE_SEAT_TOOL_PREFIX}${name}`]) {
     count += body.match(new RegExp(callOpening(served), "g"))?.length ?? 0;
   }
-  if (seatCommandWords(name) === undefined) return count;
-  return seatCommandLines(body).reduce(
-    (sum, line) => sum + (seatLineCalls(line) ?? []).filter((call) => call.name === name).length,
-    count,
-  );
+  if (SHELL_NAMES.includes(name))
+    return (
+      count -
+      commandLines(body, [name]).filter((line) => lineCalls(line, true)?.others === false).length
+    );
+  if (!APP_TOOLS.has(name)) return count;
+  const ran = [
+    ...commandLines(body, SEAT_COMMAND_TOOL_NAMES).map((line) => lineCalls(line, false)),
+    ...commandLines(body, SHELL_NAMES).map((line) => lineCalls(line, true)),
+  ].flatMap((line) => line?.calls ?? []);
+  return count + ran.filter((call) => call.name === name).length;
 }
 
 /** The crew a context holds: whole rows, and after a fold the quiet ones' lines, whose key every task tool takes. */

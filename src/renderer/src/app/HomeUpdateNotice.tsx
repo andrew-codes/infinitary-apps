@@ -173,7 +173,14 @@ export function HomeUpdateIndicator({ mac }: { mac: ViewMac }) {
                   style={{ width: "100%", accentColor: "var(--accent)" }}
                 />
               )}
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  justifyContent: "flex-end",
+                  gap: "var(--space-2)",
+                }}
+              >
                 {view.check && (
                   <Button
                     variant={view.check.beside ? "ghost" : "secondary"}

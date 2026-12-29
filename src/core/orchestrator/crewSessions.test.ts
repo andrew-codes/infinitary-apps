@@ -427,7 +427,10 @@ describe("a crewmate's session, as CrewSessions holds it", () => {
     });
     await tick();
     const rule = () => compactionNow(h.sessionSpecs[0]?.compaction);
-    expect(rule()).toEqual({ maxContextTokens: 300_000, belowPriceStep: true });
+    // Automatic's 300,000, sooner by the tool text a crewmate on commands is spared.
+    expect(rule()).toEqual({ maxContextTokens: expect.any(Number), belowPriceStep: true });
+    expect(rule()?.maxContextTokens).toBeLessThan(300_000);
+    expect(rule()?.maxContextTokens).toBeGreaterThan(250_000);
     point = 500_000;
     expect(rule()).toEqual({ maxContextTokens: 500_000 });
     point = "model";

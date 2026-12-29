@@ -24,7 +24,8 @@ import {
  * subscription whose switch is off, whose meter was not read or shows its
  * shared credits spent, or for a picture Grok cannot make (a PNG or a
  * transparent background); and none reaches an account that is off or that
- * a refusal for its plan marked until its plan changes. Checked here on the
+ * a refusal for its plan marked until its plan changes, nor one whose Use on
+ * leaves the task's project out (docs/subscriptions-tab.md, "Use on"). Checked here on the
  * real `generateImage`, with stand-ins for the picture requests that record
  * which account each reached.
  */
@@ -36,7 +37,7 @@ type Asked = { path: string; background?: "transparent" };
 
 /** The rule, written from the plans' words, never from the code. */
 function mayReach(choice: ImageGenerationChoice, account: ImageAccount, asked: Asked): boolean {
-  if (!account.enabled || account.planRefused) return false;
+  if (!account.enabled || account.leftOut || account.planRefused) return false;
   if (account.row === "codex") {
     const free = account.plan === "free" || account.plan === "free_workspace";
     return choice.codex !== false && !free && (!account.spent || account.onCredits);
@@ -84,6 +85,16 @@ function grokKinds(id: string): ImageAccount[] {
             ...(planRefused ? { planRefused } : {}),
           });
   return kinds;
+}
+
+/** One account of each row that could draw but for its Use on, and one its plan rules out too. */
+function leftOutKinds(id: string): ImageAccount[] {
+  return [
+    { id, ...plus, leftOut: true },
+    { id, ...plus, plan: "free", leftOut: true },
+    { id, ...grok, leftOut: true },
+    { id, ...grok, planRefused: true, leftOut: true },
+  ];
 }
 
 const CHOICES: ImageGenerationChoice[] = [
@@ -152,9 +163,9 @@ function world(
 }
 
 describe("generate_image's accounts", () => {
-  it("sends no request to an account the switches, its plan, a plan refusal, its allowance or the picture asked rules out, in every case up to two Codex or Grok accounts", async () => {
+  it("sends no request to an account the switches, its Use on, its plan, a plan refusal, its allowance or the picture asked rules out, in every case up to two Codex or Grok accounts", async () => {
     const cwd = folder();
-    const kinds = (id: string) => [...codexKinds(id), ...grokKinds(id)];
+    const kinds = (id: string) => [...codexKinds(id), ...grokKinds(id), ...leftOutKinds(id)];
     const sets: ImageAccount[][] = [];
     for (const a of kinds("acct-a")) {
       sets.push([a]);
@@ -188,8 +199,8 @@ describe("generate_image's accounts", () => {
             if (allowed.length === 0) expect(answer.isError).toBe(true);
             cases += 1;
           }
-    // 80 Codex and 16 Grok kinds: 96 single accounts and 96 x 96 ordered pairs.
-    expect(cases).toBe(CHOICES.length * ASKED.length * (96 + 96 * 96) * 2);
+    // 80 Codex, 16 Grok and 4 left-out kinds: 100 single accounts and 100 x 100 ordered pairs.
+    expect(cases).toBe(CHOICES.length * ASKED.length * (100 + 100 * 100) * 2);
     // Five times the fastest measured run (60 s), as docs/test-cohorts.md "Budgets" sizes it.
   }, 300_000);
 
@@ -374,6 +385,27 @@ describe("generate_image's accounts", () => {
         [{ ...codex, enabled: false }],
         "fox.png",
         "no Codex account or Grok subscription is connected and on on this computer",
+      ],
+      [
+        {},
+        [{ ...codex, leftOut: true }],
+        "fox.png",
+        "Use on in Settings > Intelligence leaves this project out of every Codex account here",
+      ],
+      [
+        {},
+        [
+          { ...codex, spent: true },
+          { ...codex, id: "acct-b", leftOut: true },
+        ],
+        "fox.png",
+        "the Codex allowance is spent and Keep going on credits is off",
+      ],
+      [
+        {},
+        [{ ...xai, leftOut: true }],
+        "fox.jpg",
+        "Use on in Settings > Intelligence leaves this project out of every Grok subscription here",
       ],
       [
         {},

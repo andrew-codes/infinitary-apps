@@ -229,11 +229,26 @@ import Testing
         let approve = action("approve", label: "Approve and build", default: true)
         let card = try makeCard(actions: [abandon, critique, approve])
 
-        #expect(PhoneSwipeDecision.isCritique(critique))
-        #expect(!PhoneSwipeDecision.isCritique(approve))
+        #expect(PhoneSwipeDecision.asksSecondRead(critique))
+        #expect(!PhoneSwipeDecision.asksSecondRead(approve))
         #expect(PhoneSwipeDecision.tapDirection(for: critique, on: card) == .downward)
         #expect(PhoneSwipeDecision.tapDirection(for: approve, on: card) == .towardMain)
         #expect(PhoneSwipeDecision.tapDirection(for: abandon, on: card) == .towardOther)
+    }
+
+    /// The ask, an "advise" button on review finding cards "somewhat similar to critique": Advise sits just before the
+    /// finding's default, a tap flies the card down, and no throw presses or lists it.
+    @Test func adviseIsNeverThrownAndItsTapFliesTheCardDown() throws {
+        let leave = action("leave", label: "Leave it")
+        let advise: PhoneJSON = .object(["id": .string("advise"), "label": .string("Advise"), "advise": .bool(true)])
+        let fix = action("fix", label: "Fix it", default: true)
+        let card = try makeCard(actions: [leave, advise, fix])
+
+        #expect(PhoneSwipeDecision.footerOrder(of: card).map { $0["id"].text } == ["leave", "advise", "fix"])
+        #expect(PhoneSwipeDecision.tapDirection(for: advise, on: card) == .downward)
+        #expect(PhoneSwipeDecision.resolve(card, side: .towardMain, state: PhoneSwipeCardState()) == .pressAction(fix))
+        #expect(PhoneSwipeDecision.resolve(card, side: .towardOther, state: PhoneSwipeCardState(showsBack: true))
+            == .pressAction(leave))
     }
 
     @Test func noteCardPressesNoteOnMainAndPutsAsideOnOther() throws {
@@ -487,6 +502,7 @@ import Testing
             case timerCurrent
             case timerStale
             case flush
+            case stripRewritten
             case cardChanged
             case cardClosed
             case connectionLost
@@ -525,7 +541,7 @@ import Testing
                 let effect: PhoneSwipeHold<String>.Effect
                 switch event {
                 case .holdNew:
-                    let v = PhoneSwipeCardVersion(cardID: "c-\(cardNum)", offerID: "o-1", body: "b-1")
+                    let v = PhoneSwipeCardVersion(cardID: "c-\(cardNum)", offerID: "o-1", face: "o-1")
                     cardNum += 1
                     let res = m.hold(version: v, label: "Merge", payload: v.cardID)
                     oldToken = curToken
@@ -541,10 +557,15 @@ import Testing
                     effect = oldToken.map { m.timerFired(token: $0) } ?? .none
                 case .flush:
                     effect = m.flush()
+                case .stripRewritten:
+                    // The same card read again, as after the computer rewrote only its fact strip.
+                    let held = m.current
+                    effect = m.stackChanged(held.map { [$0.version] } ?? [])
+                    #expect(m.current == held, "A strip rewrite must leave the held choice held")
                 case .cardChanged:
                     if let held = m.current {
                         t[held.token]?.invalidated = true
-                        let mutated = PhoneSwipeCardVersion(cardID: held.version.cardID, offerID: "o-2", body: "b-changed")
+                        let mutated = PhoneSwipeCardVersion(cardID: held.version.cardID, offerID: "o-2", face: "o-2")
                         effect = m.stackChanged([mutated])
                     } else {
                         effect = m.stackChanged([])
@@ -578,7 +599,67 @@ import Testing
         }
 
         explore(depth: 0, machine: PhoneSwipeHold<String>(), trackers: [:], lastToken: nil, staleToken: nil, nextCardNum: 1)
-        // 8^5 = 32,768 complete event sequences of length 5 checked exhaustively
-        #expect(sequencesChecked == 32_768)
+        // 9^5 = 59,049 complete event sequences of length 5 checked exhaustively
+        #expect(sequencesChecked == 59_049)
+    }
+
+    /// `Fixtures/PhoneCardStrip.json`: one merge card as the computer's own card service and strip code wrote it, before
+    /// and after a minute's strip rewrite and after its author's revision.
+    private static func stripCard(_ name: String) throws -> PhoneJSON {
+        let url = try #require(Bundle.module.url(forResource: "PhoneCardStrip", withExtension: "json", subdirectory: "Fixtures"))
+        return try PhoneJSON.read(JSONSerialization.jsonObject(with: Data(contentsOf: url)))[name]
+    }
+
+    /// The captain: "the first time i swiped it, it came back by itself after a few seconds. and i had to swipe again".
+    @Test func aHeldChoiceGoesWhenOnlyTheChecksLineWasRewritten() throws {
+        let before = try PhoneCard(Self.stripCard("before")), after = try PhoneCard(Self.stripCard("stripRewritten"))
+        #expect(before.body != after.body)
+        var hold = PhoneSwipeHold<String>()
+        let (token, _) = hold.hold(version: PhoneSwipeCardVersion(before), label: "Merge", payload: "merge")
+        #expect(hold.stackChanged([PhoneSwipeCardVersion(after)]) == .none)
+        guard case .send(let entry) = hold.timerFired(token: token) else {
+            Issue.record("The held choice was not sent")
+            return
+        }
+        #expect(entry.payload == "merge")
+
+        var revised = PhoneSwipeHold<String>()
+        _ = revised.hold(version: PhoneSwipeCardVersion(before), label: "Merge", payload: "merge")
+        guard case .dropped = try revised.stackChanged([PhoneSwipeCardVersion(PhoneCard(Self.stripCard("revised")))]) else {
+            Issue.record("The author's revision must drop the held choice")
+            return
+        }
+    }
+
+    /// Formal verification, bounded check: a held choice is kept exactly when nothing but the checks line changed. Every
+    /// combination of a rewritten strip, a new offer, the author's story joining, and a changed lifecycle, current update
+    /// and buttons, on the recorded card with and without an offer: 2^6 x 2 = 128 cases. Without an offer the offer cannot
+    /// change and the body is the face, so there a rewritten strip is a changed card.
+    @Test func onlyTheChecksLineLeavesACardUnchanged() throws {
+        let before = try Self.stripCard("before"), rewritten = try Self.stripCard("stripRewritten")
+        var cases = 0
+        for hasOffer in [true, false] {
+            func card(_ changed: Int) throws -> PhoneCard {
+                guard case .object(var fields) = before else { throw CocoaError(.coderInvalidValue) }
+                if changed & 1 != 0 { fields["body"] = rewritten["body"] }
+                if !hasOffer { fields["offerId"] = nil } else if changed & 2 != 0 { fields["offerId"] = .string("another-offer") }
+                if changed & 4 != 0 { fields["theirs"] = .object(["story": .string("0f3c")]) }
+                if changed & 8 != 0 { fields["lifecycleId"] = .string("another-lifecycle") }
+                if changed & 16 != 0 { fields["currentUpdateId"] = .string("another-update") }
+                if changed & 32 != 0 { fields["actions"] = .array(Array(before["actions"].list.dropFirst())) }
+                return try PhoneCard(.object(fields))
+            }
+            for changed in 0..<64 {
+                cases += 1
+                var hold = PhoneSwipeHold<String>()
+                let (token, _) = hold.hold(version: PhoneSwipeCardVersion(try card(0)), label: "Merge", payload: "merge")
+                _ = hold.stackChanged([PhoneSwipeCardVersion(try card(changed))])
+                let effect = hold.timerFired(token: token)
+                let kept = hasOffer ? changed & ~1 == 0 : changed & ~2 == 0
+                if case .send = effect { #expect(kept, "sent after change \(changed), offer \(hasOffer)") }
+                else { #expect(!kept, "dropped after change \(changed), offer \(hasOffer)") }
+            }
+        }
+        #expect(cases == 128)
     }
 }

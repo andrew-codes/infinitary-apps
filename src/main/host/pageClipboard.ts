@@ -1,6 +1,6 @@
 import { hostPlatform } from "@core/platform";
-import { clipboard } from "electron";
-import type { PageClipboard } from "./pageProtocol";
+import { clipboard, nativeImage } from "electron";
+import type { ComputerClipboard } from "./pageProtocol";
 
 /**
  * The forms Electron reads and writes back whole. A clipboard listing any
@@ -21,7 +21,7 @@ const HTML_CHARSET_PREFIX = /^<meta charset='utf-8'>/;
 const MAC_HTML_TYPE = "public.html";
 
 /** This computer's own clipboard, as a task's page pastes from it and copies to it. */
-export const systemClipboard: PageClipboard = {
+export const systemClipboard: ComputerClipboard = {
   readText: () => clipboard.readText(),
   keep: () => {
     const formats = clipboard.availableFormats();
@@ -51,6 +51,20 @@ export const systemClipboard: PageClipboard = {
         ...(image.isEmpty() ? {} : { image }),
       });
   },
+  read: () => {
+    const image = clipboard.readImage();
+    return {
+      text: clipboard.readText(),
+      html: clipboard.readHTML(),
+      png: image.isEmpty() ? "" : image.toPNG().toString("base64"),
+    };
+  },
+  write: ({ text, html, png }) =>
+    clipboard.write({
+      ...(text ? { text } : {}),
+      ...(html ? { html } : {}),
+      ...(png ? { image: nativeImage.createFromBuffer(Buffer.from(png, "base64")) } : {}),
+    }),
   clear: () => clipboard.clear(),
   empty: () => clipboard.availableFormats().length === 0,
 };

@@ -16,6 +16,7 @@ import { INFINITARY_ENV_DTS } from "./seed/infinitaryEnv.generated";
 // These literal project-relative paths declare that indirect read to it.
 const inventoryFiles = [
   "src/shared/personal/contracts.ts",
+  "src/shared/personal/computerContracts.ts",
   "src/shared/personal/knowledgeContracts.ts",
   "src/shared/personal/projectBatchContracts.ts",
 ] as const;
@@ -39,6 +40,7 @@ describe("infinitary-env.d.ts", () => {
     expect(INFINITARY_ENV_DTS).toContain('declare module "@infinitary/contracts" {');
     const exported = [
       CONTRACTS_PATH,
+      join(dirname(CONTRACTS_PATH), "computerContracts.ts"),
       join(dirname(CONTRACTS_PATH), "knowledgeContracts.ts"),
       join(dirname(CONTRACTS_PATH), "projectBatchContracts.ts"),
     ].flatMap((path) => [

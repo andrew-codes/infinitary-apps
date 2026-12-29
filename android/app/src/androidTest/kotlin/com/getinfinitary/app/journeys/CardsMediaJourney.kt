@@ -26,17 +26,18 @@ import kotlin.math.min
 
 /**
  * The `cards-media` part (scripts/android-test-plan.ts), what the iPhone's `testCardMediaAndBody` checks: a staged
- * choice is put aside with no question; scrolling a long card leaves the message box where it is; a tapped or held
- * picture opens the picture viewer; a tapped diagram opens with its caption, a double-tap enlarges it, a second fits it
- * again and a swipe down while fitted closes it; a proof log opens in the log reader with its text drawn; the body's
- * Play plays a recording to its end and Play again plays it once more; a clip plays in the strip under the body only on
- * its Listen press, holds on Pause and pauses when the app leaves; a reply turns the card over to its thread on the back,
- * where the first mate's answer joins it, and an answer that lands while the face shows neither moves nor turns the card;
- * out of reach the card's own controls are off, the body's choice is refused and
- * nothing is replayed; a body choice leaves at the tap; a refused put-aside brings the card back with the computer's
- * words; a note's Got it closes it; a picture card that arrived while the phone was away asks for its picture once in
- * reach; the body follows the system's dark theme; the choices sit at the trailing edge with the default last; and a
- * card minimized on the computer waits in Tasks, whose row brings it back on Home and on the computer.
+ * choice is put aside with no question; scrolling a long card leaves the message box where it is, and where reading
+ * steps the box aside a short drag back returns it to that place; a tapped or held picture opens the picture viewer; a
+ * tapped diagram opens with its caption, a double-tap enlarges it, a second fits it again and a swipe down while fitted
+ * closes it; a proof log opens in the log reader with its text drawn; the body's Play plays a recording to its end and
+ * Play again plays it once more; a clip plays in the strip under the body only on its Listen press, holds on Pause and
+ * pauses when the app leaves; a reply turns the card over to its thread on the back, where the first mate's answer
+ * joins it, and an answer that lands while the face shows neither moves nor turns the card; out of reach the card's own
+ * controls are off, the body's choice is refused and nothing is replayed; a body choice leaves at the tap; a refused
+ * put-aside brings the card back with the computer's words; a note's Got it closes it; a picture card that arrived
+ * while the phone was away asks for its picture once in reach; the body follows the system's dark theme; the choices
+ * sit at the trailing edge with the default last; and a card minimized on the computer waits in Tasks, whose row brings
+ * it back on Home and on the computer.
  *
  * Data: the disposable test home's cards fixture (the harbour choice, the chart card with its picture, diagram, demo,
  * clip and log, and the tide note), its late picture card and its hero card. Completion: the computer records the
@@ -87,15 +88,34 @@ class CardsMediaJourney : Journey() {
         assertEquals("Putting a card aside never asks to discard its staged settings\n${dump()}", windows, appWindows())
     }
 
+    /**
+     * INF-1062, as the iPhone's part checks it: scrolling a long card leaves the message box its place and width. The small
+     * phone can show either of two bottom rows here. While "1 new" counts the note, the pager stays under the card
+     * (`BOX_LEAST`) and nothing moves. If the row rested on the note on its way to the chart, the note was read, the pager's
+     * pill stands beside the box, and reading steps both aside until a short drag back
+     * (docs/android/reading-nearly-full-screen.md).
+     */
     private fun keepTheMessageBoxWhileScrolling() {
-        val box = requireVisible(By.res("message-box"), "the message box").visibleBounds
+        val box = messageBoxAtRest("the message box")
+        val besideThePill = exists(By.res("card-pager-pill"))
         assertTrue("The chart card scrolls\n${dump()}", scrollCard(Direction.DOWN))
-        val after = requireVisible(By.res("message-box"), "the message box after the scroll").visibleBounds
+        if (besideThePill) {
+            if (!waitForGone(By.res("message-box"))) throw AssertionError("Beside the pager's pill, reading left the message box in place\n${dump()}")
+            val words = shownColumn()?.visibleBounds ?: throw AssertionError("No card is on the stage\n${dump()}")
+            dragCard(words, words.centerY(), words.centerY() + dp(DRAG_BACK_DP))
+        }
+        val after = messageBoxAtRest("the message box after the scroll")
         assertEquals("Scrolling a card does not move the message box", box.top.toDouble(), after.top.toDouble(), 1.0)
         assertEquals("Scrolling a card does not narrow the message box", box.width().toDouble(), after.width().toDouble(), 1.0)
         picture("card-scrolled")
         toTop()
         requireVisible(By.res("card-aside"), "the minus back at the card's top")
+    }
+
+    /** The box's bounds once it stands still: it slides back in as the bottom row returns. */
+    private fun messageBoxAtRest(why: String): Rect {
+        requireVisible(By.res("message-box"), why)
+        return stableTarget { runCatching { device.findObject(By.res("message-box"))?.visibleBounds }.getOrNull() }
     }
 
     private fun openThePicture() {
@@ -467,20 +487,25 @@ class CardsMediaJourney : Journey() {
         return null
     }
 
-    /**
-     * Scrolls the shown card half its height, true when the words on it moved. The drag runs slowly down the card's own
-     * edge, outside its body: Chromium sets a range input to wherever a touch lands, and a quick drag would fling.
-     */
+    /** Scrolls the shown card half its height, true when the words on it moved. */
     private fun scrollCard(direction: Direction): Boolean {
         val column = shownColumn() ?: return false
         val bounds = column.visibleBounds
         val before = shownWords(column)
-        val x = bounds.left + dp(6)
         val low = bounds.top + bounds.height() * 3 / 4
         val high = bounds.top + bounds.height() / 4
-        if (direction == Direction.DOWN) device.swipe(x, low, x, high, SCROLL_STEPS) else device.swipe(x, high, x, low, SCROLL_STEPS)
-        CardNodes.awaitSettled()
+        if (direction == Direction.DOWN) dragCard(bounds, low, high) else dragCard(bounds, high, low)
         return shownWords(shownColumn() ?: return false) != before
+    }
+
+    /**
+     * Drags the shown card from one height to another, slowly down its own edge, outside its body: Chromium sets a range
+     * input to wherever a touch lands, and a quick drag would fling.
+     */
+    private fun dragCard(card: Rect, from: Int, to: Int) {
+        val x = card.left + dp(6)
+        device.swipe(x, from, x, to, SCROLL_STEPS)
+        CardNodes.awaitSettled()
     }
 
     private fun shownWords(column: UiObject2): List<String> = runCatching {
@@ -597,6 +622,8 @@ class CardsMediaJourney : Journey() {
         const val FLING_STEPS = 8
         const val FLING_STEP_MS = 10L
         const val SCROLL_STEPS = 60
+        /** Clear of the touch slop and the 24 dp that bring the row back, and short of the card's top, which would too. */
+        const val DRAG_BACK_DP = 80
         const val MOST_SCROLLS = 16
         const val INK_GAP = 0.5
 

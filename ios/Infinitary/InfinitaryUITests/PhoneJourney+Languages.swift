@@ -186,10 +186,11 @@ extension PhoneJourney {
         XCTAssertTrue(column, "The Batches card's Change column in \(tag) is \(change); its words read \(cardWords)")
     }
 
-    private func relaunch(_ arguments: [String]) async throws {
+    func relaunch(_ arguments: [String]) async throws {
         app.terminate()
-        // Each language setting is a key and its value; the earlier launch's go before this one's.
-        let keys: Set = ["-AppleLanguages", "-AppleLocale", "-NSSurroundLocalizedStrings", "-NSDoubleLocalizedStrings"]
+        // Each language or text size setting is a key and its value; the earlier launch's go before this one's.
+        let keys: Set = ["-AppleLanguages", "-AppleLocale", "-NSSurroundLocalizedStrings", "-NSDoubleLocalizedStrings",
+                         "-UIPreferredContentSizeCategoryName"]
         var kept: [String] = [], index = 0
         while index < app.launchArguments.count {
             if keys.contains(app.launchArguments[index]) { index += 2; continue }

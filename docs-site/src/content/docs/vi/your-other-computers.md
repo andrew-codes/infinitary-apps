@@ -109,6 +109,38 @@ Trong Cài đặt → **Chung**, bạn có thể đổi **Khởi chạy khi đă
 Để cắt một máy tính khỏi máy tính nơi thuyền phó của bạn sống, mở menu của nó, ba dấu chấm trên hàng của nó, và chọn **Gỡ bỏ**.
 Một máy tính chỉ dùng để điều khiển thuyền phó cần một liên kết mới để quay lại.
 
+## Điều khiển từ trình duyệt web {#control-from-a-web-browser}
+
+Một trình duyệt bạn ghép nối hiển thị cùng cửa sổ như Infinitary, với các thẻ, tác vụ và cuộc trò chuyện của bạn.
+Nó điều khiển thuyền phó của bạn như một máy tính khác.
+
+1. Trên máy tính nơi thuyền phó của bạn sống, mở Cài đặt → **Thiết bị**.
+2. Trong **Trình duyệt**, nhấn **Điều khiển từ trình duyệt web**.
+3. Trên máy tính đó, nhấn **Mở**, hoặc sao chép liên kết vào một bản Chrome, Edge, Firefox hoặc Safari mới ở đó.
+   Trên một thiết bị khác trong mạng Tailscale của bạn, quét mã hoặc mở liên kết thứ hai.
+
+Mỗi liên kết chỉ dùng được một lần, trong mười phút.
+Trình duyệt giữ một khóa không bao giờ rời khỏi nó, nên không cần liên kết nữa.
+
+Để mở nó từ một thiết bị khác, bật **Tailscale tích hợp** trong Cài đặt → **Thiết bị** trên máy tính nơi thuyền phó của bạn sống, hoặc chạy ứng dụng Tailscale trên đó, và bật MagicDNS và HTTPS trong cài đặt DNS của Tailscale.
+Sau đó nhấn **Lấy chứng chỉ**.
+Chứng chỉ của Tailscale đưa tên máy tính đó vào nhật ký chứng chỉ công khai, mà ai cũng đọc được.
+Khi Tailscale tích hợp đang bật, liên kết thứ hai dùng tên riêng của nó, bắt đầu bằng `infinitary-`.
+
+Trên điện thoại, hoặc trong bất kỳ cửa sổ trình duyệt nào hẹp hơn 960 pixel, bạn thấy các màn hình của Infinitary trên iPhone: **Trang chủ**, **Tác vụ**, **Hoạt động** và **Bảng**, với Cài đặt ở trên cùng.
+Vuốt một thẻ để xem thẻ tiếp theo.
+
+Trình duyệt không có đọc chính tả, phím hiện thẻ phía trên ứng dụng khác hay bản cập nhật riêng.
+
+Trình duyệt có thể thông báo cho bạn về thẻ mới và câu trả lời cho phản hồi của bạn, ngay cả khi trang của nó đã đóng.
+Trong trình duyệt đó, mở Cài đặt → **Thiết bị**, nhấn **Bật thông báo** và cho phép khi trình duyệt hỏi.
+Trên điện thoại, nút đó nằm trong Cài đặt → **Điện thoại này** → **Thông báo**.
+Hàng của mỗi trình duyệt cho biết thông báo của nó có đang bật không và lần gần nhất một thông báo hiển thị.
+Không có gì được gửi khi bạn đang dùng một máy tính hoặc trang hiển thị thuyền phó của bạn.
+Trên iPhone hoặc iPad, trước tiên thêm trang vào Màn hình chính từ menu **Chia sẻ** của Safari, rồi ghép nối trang ở đó bằng một liên kết mới từ **Điều khiển từ trình duyệt web**.
+
+Để cắt một trình duyệt, nhấn **Gỡ bỏ** trên hàng của nó; mọi thẻ mục nó đang mở dừng ngay lập tức.
+
 ## Giữ nhiều thuyền phó {#keep-several-first-mates}
 
 Một máy tính có thể giữ nhiều thuyền phó, chẳng hạn thuyền phó của chính nó và một thuyền phó trên máy tính khác, và cửa sổ của nó hiển thị từng thuyền phó một.
@@ -189,13 +221,16 @@ Khi máy tính đó ở ngoài tầm với, các tác vụ của dự án sẽ c
 Một dự án chỉ có trên máy tính nơi thuyền phó của bạn sống cũng có thể chạy trên các máy tính khác của bạn.
 Infinitary gửi cho máy tính đó lịch sử của dự án, và công việc của mỗi tác vụ quay về để hợp nhất vào thư mục của dự án.
 
-Với **Tự động**, các chỉ dẫn cố định của bạn có thể nói máy tính nào nhận công việc, và khi nào, chẳng hạn “chỉ dùng MacBook từ 2 đến 8 giờ sáng” hoặc “đừng dùng khi tôi đang dùng nó”.
-Tự động đối chiếu chúng với giờ địa phương của bạn và việc có ai đang dùng từng máy tính hay không, và một tác vụ sẽ chờ đến khung giờ của một máy tính khi một chỉ dẫn tạm thời không cho công việc mới chạy trên máy đó.
+Khi ứng dụng chọn máy tính cho một tác vụ, các chỉ dẫn cố định của bạn có thể nói máy nào nhận công việc, chẳng hạn “chạy công việc hóa đơn trên iMac” hoặc “đừng dùng khi tôi đang dùng nó”.
+Ứng dụng đọc chúng khi tác vụ bắt đầu, và tác vụ sẽ chờ trong lúc một chỉ dẫn tạm thời không cho công việc mới chạy trên một máy tính.
+Ứng dụng chỉ làm theo chỉ dẫn về việc có người đang dùng máy tính khi một trong các mô hình của chính bạn đưa ra lựa chọn, không phải **Jev** hay một mô hình quyết định khác.
 Máy tính Linux không biết được có ai đang dùng nó hay không.
 Một tác vụ bạn bắt đầu bằng **Bắt đầu ngay** vẫn bắt đầu.
 Cài đặt → **Thiết bị** trích dẫn chỉ dẫn trên hàng của từng máy tính, và **Hoạt động** của tác vụ cho biết nó đã theo chỉ dẫn nào.
-Công việc đang chạy cũng theo các chỉ dẫn đó: khi khung giờ của một máy tính kết thúc, một tác vụ mà Tự động đã bắt đầu trên máy đó sẽ chuyển sang một máy tính mà chỉ dẫn của bạn cho phép khi lượt của nó kết thúc, hoặc tạm dừng tại chỗ cho đến khi có máy được nhận nó, và **Hoạt động** của tác vụ cho biết lý do, trích dẫn chỉ dẫn.
-Một chỉ dẫn có thể nói thay vào đó rằng công việc như vậy chạy xong tại chỗ, chuyển đi hoặc tạm dừng, còn một tác vụ bạn đã đặt lên một máy tính, giữ lại trên máy đó, hoặc đã hủy việc chuyển đi, sẽ ở yên.
+Khung giờ của một máy tính là cài đặt riêng của nó, đã mô tả ở trên; một chỉ dẫn có nêu giờ không đặt khung giờ đó.
+Công việc đang chạy vẫn ở yên khi có người bắt đầu dùng máy tính của nó.
+Khung giờ của máy tính vẫn có thể chuyển hoặc tạm dừng nó, và một lượt chạy nặng đã chờ 30 phút trong hàng vẫn có thể chuyển nó đi.
+Một tác vụ bạn đã đặt lên một máy tính hoặc giữ lại trên máy đó sẽ ở yên, và tác vụ mà bạn đã hủy việc chuyển đi sau khi khung giờ của máy tính kết thúc cũng vậy.
 Khi một chỉ dẫn yêu cầu điều gì đó về các máy tính của bạn mà không gì có thể làm theo, chẳng hạn một máy nhận bao nhiêu tác vụ, thuyền phó của bạn sẽ cho bạn biết.
 
 Một máy tính cũng có thể chạy công việc dưới tên một người dùng khác trên máy tính nơi thuyền phó của bạn sống.
@@ -351,7 +386,8 @@ Khi máy tính nơi thuyền phó của bạn sống ở ngoài tầm với, hã
 
 Khi máy tính đã mất quay lại, nó ngừng chạy thuyền phó của bạn và thay vào đó giữ một bản sao.
 Dưới **Đã nhường quyền**, Cài đặt → **Thiết bị** của máy đó liệt kê những gì nó đã lưu sau bản sao, những thứ chưa bao giờ đến được thuyền phó của bạn.
-Máy giữ hồ sơ đó để riêng, và không có gì mở lại nó.
+Máy đã để riêng hồ sơ đó, và không có gì mở lại nó.
+Để lấy lại dung lượng, hãy xóa nó dưới **Bản sao cũ từ một lần chuyển** trong Cài đặt → **Chung**.
 
 Nếu cả hai máy tính đều nói rằng chúng chạy thuyền phó của bạn, Cài đặt → **Thiết bị** hỏi dưới **Hai thuyền phó**: **Giữ bản này**, hoặc giữ bản kia.
 Trong cửa sổ khác, mỗi nút ghi tên máy tính bạn sẽ giữ.

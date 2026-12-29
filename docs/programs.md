@@ -118,6 +118,10 @@ It is filed when each label names a part of the same repository, and refused in 
 
 It starts at the branch work goes into, as it stands at the start, on this Mac or on a computer that runs work, Mac, Linux or Windows alike.
 Its `blocks` links hold the start until every listed part has closed, and the start then reads each listed part in order (`mergeFromSources`): one closed done with saved work is brought in, one dropped or closed with nothing saved is left out and named so, and one closed on a computer that runs work whose work is not home yet makes the start wait for it with the same saved wait a `branch_from` source takes (`sourceHomeWait`).
+A listed part whose branch is gone while its close is still putting its copy away is read again once that close has finished,
+as a `branch_from` source is (`sourceCommitHere`,
+`src/core/orchestrator/sourceCommit.ts`),
+so it is brought in at its saved commit or left out with nothing saved.
 A listed part still open, which only a removed link allows, refuses the start in words.
 A listed part already dropped when the combining part is filed gets no `blocks` link, since it holds nothing to wait for; one dropped after it was filed keeps its link, and a dropped close never clears a `blocks` link (`docs/task-graph.md`), so it holds the combining part until the first mate removes that wait with `link_tasks`, and the start then leaves it out.
 On this Mac its brief names each part's saved commit; on a computer that runs work the home carries each part's commit there once per part, each into its own `refs/infinitary/sources/<task>-<source>` ref through the existing source-ref order (`PlacedCopies.sourceRef`), so no new order or contract change is needed.
@@ -137,7 +141,14 @@ These are read-only presentations: no task, event, report or relationship is rem
 
 The task record is the journal: each part's `program_part`, each ask's answer on a note of the program's timeline (`programAsk`), and the number of each log and phase line (`programLine`).
 After a quit the script replays from the top, and a call whose digest (`callDigest`: its host function and every argument, with only the label the script wrote, never the default) equals an unconsumed recorded one takes that call's answer instead of running again; only the lines past those the record holds are written again.
-A part that reported its answer before the quit is closed on replay: its result when it declared a result shape, its report when not and it handed its turn to nobody.
+A part whose last report settled it before the quit is closed on replay, by the same sort of that report as in the running app (`ReportSorting.replayProgramPart`, `docs/report-sort.md` row 2b).
+Any other part stays open with its card, and the script waits for it.
+So does one with a message still on its lane, or one an answer or a cut turn reached after its last report: that report is no longer its last word.
+A part the running app sorted and held stays held even when what held it has moved on,
+such as awaited work that has started or a review now open:
+the sort's own record says so (`heldPart`,
+`DecisionStore.heldPartSince`),
+and a report the running app never held is sorted on the facts after the quit.
 Timeline compaction never folds the journal: each ask's answer and the program's start carry `journal: true` in their data, which compaction leaves alone (`TaskEventStore`), and its parts' reports are exempt by kind.
 Log and phase lines fold like any other line, so a long or looping script keeps its timeline under the cap; a replay reads the highest line number the record holds (`programLine.n`, or the highest a `compacted` row keeps in `programLines`), not a count, so a folded line is never written again.
 
@@ -158,6 +169,7 @@ Its branch is only the part its script names by label in the returned object's `
 A script that returns no `branch`, or an empty one (`null` or `""`), leaves nothing to ship and keeps its result, and the `program-ended` wake says so; the host never picks a part for it.
 A thrown error, a result that does not fit, or a non-empty `branch` naming no part that finished done closes the program dropped as failed, with the reason.
 Either way the crewmate whose task waits on it hears it once: its end runs the sweep, which ends that wait as the `dependency-closed` steer naming the program and asking it to read the result with `tasks key` (`deliveryWakes.ts`); the first mate hears nothing then, and hears the crewmate's report as usual.
+When the close, or its drop of a part, took down a question nobody answered, the first mate hears the `program-ended` wake too, which names it.
 Every report wake of the starter names each finished program it started that returned a branch, with the branch part's key and that a shipping task names it in `branch_from` (`startedProgramBranches`), so shipping it rests on a typed fact, not the report's words.
 A program with no waiting crewmate, one filed before this rule or one whose starter is no longer active or is back in the backlog, tells the first mate once (the `program-ended` wake, naming the result and the branch).
 
@@ -165,6 +177,44 @@ Dropping a program with `update_task drop` stops its process, drops its started 
 
 ## Tests
 
-`src/core/program/programScript.test.ts` (what is refused, the digest, and a seeded property test of the premium check on a part's named model), `programRunner.test.ts` (through the forked process: answers, the realm's missing clock, replay after a quit, the bound and its raise, `from: null`, `from` as a list and its refusals, a level or model in the digest and its refusals), `programAsk.test.ts` (parse and the retry), `src/core/orchestrator/reportSort.test.ts` (row 2b), `crewPrograms.test.ts` (a program files its parts, reads their results, finishes and wakes the first mate; the bound wake; a part on a named model routed by R0, refused at premium without the ask, waiting when its model moved to premium before its start or while its session was set up, with Automatic never asked and a reservation it made, or one left from before a quit, ended; a running part's restart, resume and a computer's reopen opening nothing new at premium, recorded as named on the account-less runtime only when the session opened on that model, and waiting when nothing serves it), and `crewmatePrograms.test.ts` (a crewmate starts one: the links, the steer at its end, the bound, raise and stop, the refusals, the runbook switch).
+`src/core/program/programScript.test.ts` (what is refused,
+the digest,
+and a seeded property test of the premium check on a part's named model),
+`programRunner.test.ts` (through the forked process:
+answers,
+the realm's missing clock,
+replay after a quit,
+the bound and its raise,
+`from: null`,
+`from` as a list and its refusals,
+a level or model in the digest and its refusals),
+`programAsk.test.ts` (parse and the retry),
+`src/core/orchestrator/reportSort.test.ts` (row 2b),
+`crewPrograms.test.ts` (a program files its parts,
+reads their results,
+finishes and wakes the first mate;
+the bound wake;
+a part still open at a quit,
+which stays open with its card;
+a part on a named model routed by R0,
+refused at premium without the ask,
+waiting when its model moved to premium before its start or while its session was set up,
+with Automatic never asked and a reservation it made,
+or one left from before a quit,
+ended;
+a running part's restart,
+resume and a computer's reopen opening nothing new at premium,
+recorded as named on the account-less runtime only when the session opened on that model,
+and waiting when nothing serves it),
+`programReplay.bounded.test.ts` (which parts a replay closes,
+for every report,
+hold and later event),
+and `crewmatePrograms.test.ts` (a crewmate starts one:
+the links,
+the steer at its end,
+the bound,
+raise and stop,
+the refusals,
+the runbook switch).
 `tests/e2e/program-run.spec.ts` runs a program in the launched app: the first mate spawns a crewmate nudged to use `start_program`, the crewmate starts the program, its three parts run as child tasks, it closes done with the script's result, and the crewmate reports once its end steers it.
 The replay fixture `oct22-program` (`tests/fixtures/replay/README.md`) holds the first mate answering a loop ask by spawning one crewmate with that nudge, and `tests/replay-captain-session.test.ts` replays it as one crewmate task and no program of the first mate's (`docs/replay-harness.md`).

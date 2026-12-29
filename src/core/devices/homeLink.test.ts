@@ -754,6 +754,122 @@ describe("the device's side of the connection", () => {
     expect(at.asked.filter((entry) => entry.channel === "inf:cards:list")).toHaveLength(1);
   });
 
+  // Issue #879: a connection could go after the first mate had the message, and the window still gave the draft back,
+  // so sending it again said it twice (docs/connection.md, "A message whose answer was lost").
+  describe("a message whose answer was lost with its connection", () => {
+    const MESSAGE = ["Hold the pilot boat."];
+    const said = (at: Awaited<ReturnType<typeof home>>) =>
+      at.asked.filter((entry) => entry.channel === "inf:converse").length;
+
+    /** A window whose home had its message, and whose connection went before the answer came. */
+    async function lostAnswer(
+      at: Awaited<ReturnType<typeof home>>,
+      options: { outcomeWaitMs?: number } = {},
+    ) {
+      let losing = true;
+      const air = follow(await at.join(), {
+        ...options,
+        lose: (frame) => losing && frame.t === "result",
+      });
+      air.link.start();
+      await air.until(() => air.link.state().contact === "in-reach");
+      const sent = air.link.invoke("inf:converse", MESSAGE);
+      sent.catch(() => {});
+      await air.until(() => said(at) === 1);
+      return {
+        air,
+        sent,
+        drop: () => {
+          losing = false;
+          air.sockets.at(-1)?.terminate();
+        },
+      };
+    }
+
+    it("hears on its next connection that it arrived, and is not carried out again", async () => {
+      const at = await home();
+      const { sent, drop } = await lostAnswer(at);
+      drop();
+      await expect(sent).resolves.toEqual({ files: [], images: [] });
+      expect(said(at)).toBe(1);
+    });
+
+    it("still hears it arrived when the home takes longer over it than the view waits to be back", async () => {
+      const at = await home();
+      const waitMs = 1_000;
+      const air = follow(await at.join(), { outcomeWaitMs: waitMs });
+      air.link.start();
+      await air.until(() => air.link.state().contact === "in-reach");
+      const sent = air.link.invoke("inf:task:steer", ["harbour-task", "Hold the pilot boat."]);
+      const steers = () => at.asked.filter((entry) => entry.channel === "inf:task:steer").length;
+      sent.catch(() => {});
+      await air.until(() => steers() === 1);
+      air.sockets.at(-1)?.terminate();
+      await air.until(() => air.wire.sent.some((frame) => frame.t === "outcome"));
+      await new Promise((resolve) => setTimeout(resolve, waitMs + 100));
+      at.answerWork();
+      await expect(sent).resolves.toEqual({ ok: true });
+      expect(steers()).toBe(1);
+    });
+
+    it("is refused once the home says it never arrived, and is not sent by itself", async () => {
+      const at = await home();
+      const air = follow(await at.join());
+      air.link.start();
+      await air.until(() => air.link.state().contact === "in-reach");
+      const socket = air.sockets.at(-1) as WebSocket;
+      // Lost on the way: nothing written from here on reaches the home.
+      socket.send = () => {};
+      const sent = air.link.invoke("inf:converse", MESSAGE);
+      socket.terminate();
+      await expect(sent).rejects.toBeInstanceOf(HomeOutOfReachError);
+      await expect(air.link.invoke("inf:app:healthcheck", [])).resolves.toMatchObject({ ok: true });
+      expect(said(at)).toBe(0);
+    });
+
+    it("is never carried out when it lands late, after the home said it had not arrived", async () => {
+      const at = await home();
+      const grant = await at.join();
+      const once = "5b0f3a52-6a1c-4c39-9d0e-0a3f1c7d8e21";
+      const earlier = await connectClient(grant);
+      const later = await connectClient(grant);
+      later.sendRaw(JSON.stringify({ t: "outcome", id: 900, of: once }));
+      await later.invoke("inf:app:healthcheck", []);
+      earlier.sendRaw(
+        JSON.stringify({ t: "invoke", id: 901, channel: "inf:converse", args: MESSAGE, once }),
+      );
+      await earlier.invoke("inf:app:healthcheck", []);
+      expect(said(at)).toBe(0);
+      await earlier.close();
+      await later.close();
+    });
+
+    it("is refused at once by a home from before, which is asked nothing it does not read", async () => {
+      const at = await home({ changes: [] });
+      const { air, sent, drop } = await lostAnswer(at);
+      drop();
+      await expect(sent).rejects.toBeInstanceOf(HomeOutOfReachError);
+      await air.until(() => air.catchUps.length === 2);
+      expect(air.wire.sent.filter((frame) => "once" in frame || frame.t === "outcome")).toEqual([]);
+    });
+
+    it("is refused when the home started again since, which kept nothing of it", async () => {
+      const at = await home();
+      const { air, sent } = await lostAnswer(at);
+      await at.quit();
+      await at.listen();
+      await expect(sent).rejects.toBeInstanceOf(HomeOutOfReachError);
+      expect(air.wire.sent.filter((frame) => frame.t === "outcome")).toEqual([]);
+    });
+
+    it("is refused after a wait when the home stays out of reach", async () => {
+      const at = await home();
+      const { sent } = await lostAnswer(at, { outcomeWaitMs: 100 });
+      await at.quit();
+      await expect(sent).rejects.toBeInstanceOf(HomeOutOfReachError);
+    });
+  });
+
   it("is told when the home removes it, and stops dialing", async () => {
     const at = await home();
     const grant = await at.join();

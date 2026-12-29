@@ -14,10 +14,8 @@ import { seatTool } from "../axi/appToolWords";
 import { OrderTooLongError } from "../connection/orderFrame";
 import { capWithOverflow, type MessageFile, withPastedFiles } from "../overflow";
 import { NotOpenThere } from "../placed/crewMachines";
-import type { OverAskFacts } from "../placed/overAskNotice";
-import type { SecretAskEnded } from "../secrets/asks";
-import type { SecretBringEnded } from "../secrets/bring";
-import type { SecretUseConsent } from "../secrets/requesters";
+import type { LiveRunFacts } from "../placed/graphicsRunNotice";
+import type { SecretAnswerFacts, SecretUseConsent } from "../secrets/requesters";
 import type { EndedUseReceipt } from "../secrets/requests";
 import { LOCAL_MACHINE_ID, type ModelSession, type SessionEvent } from "../session/session";
 import { withoutOutsideWords } from "../storage/outsideDataScrub";
@@ -29,12 +27,12 @@ import type { CrewCore } from "./crewCore";
 import { handedFold } from "./crewFolds";
 import type {
   HandedInput,
+  InterruptSource,
   SteerDelivery,
   SteerSource,
   TaskRuntime,
   UnreadSteer,
 } from "./crewRuntime";
-import { type InterruptSource, inTaskWords } from "./crewRuntime";
 import { retiredResumeText } from "./crewSessions";
 import { laneOrder } from "./crewTurns";
 import {
@@ -50,6 +48,7 @@ import { crewmateFiles, filesRefusal, pictureHost, pictureSetRefusal } from "./m
 import type { CardAuthorLane } from "./namedTaskWakes";
 import { HANDOVER_UPDATE_REFUSED, handOverFiles, handOverMore } from "./pictureHandover";
 import { markNoticesRead } from "./priorityNotice";
+import { foldersBlock } from "./promptContext";
 import { noteSend } from "./repairConversations";
 import { reviewHandoffOf } from "./reportWakes";
 import { describeStatus } from "./settleService";
@@ -82,9 +81,6 @@ import {
  * reach line a task's own computer coming back announces. Shares the
  * crew's state through `CrewCore`.
  */
-/** A steer the task cannot take now, in `steerRefusal`'s words. */
-class SteerRefused extends Error {}
-
 /** A steer's source once checked: its card reference names a lifecycle. */
 type CheckedSteerSource = Omit<
   NonNullable<Parameters<CrewSteer["steerCrewmate"]>[3]>,
@@ -189,7 +185,7 @@ export class CrewSteer {
     void this.steerInternal(
       taskId,
       { facts: { kind: "secrets-use-ended", receipt, ...(restarted ? { restarted } : {}) }, once },
-      { actor: "supervisor", via: "supervision", decision: null, cardId: null },
+      SUPERVISION,
     ).catch(() => {
       // The durable receipt remains readable; the existing ladder handles an absent conversation.
       console.warn("[crew] Secrets result's steer not delivered.");
@@ -197,21 +193,24 @@ export class CrewSteer {
   }
 
   /**
-   * An ask to keep a secret ended (docs/secrets.md, "Asking to keep a
-   * secret"): its asker hears once, metadata only. A task's crewmate through
-   * its lane, the first mate (no task) as a wake on its next turn.
+   * An ask to keep a secret (docs/secrets.md, "Asking to keep a secret"), a
+   * bring ("Bringing secrets from another tool") or a give ("Handing a kept
+   * secret to a connection") ended: its asker hears once, metadata only. A
+   * task's crewmate through its lane, the first mate (no task) as a wake on
+   * its next turn.
    */
-  secretsAskEnded(taskId: string | null, ended: SecretAskEnded): void {
-    const once = `secrets-ask-ended:${taskId ?? "firstmate"}:${ended.ask}:${this.core.now()}`;
-    const wake = { facts: { kind: "secrets-ask-ended" as const, ended }, once };
+  secretsAnswered(taskId: string | null, facts: SecretAnswerFacts): void {
+    const { ended } = facts;
+    const id = "ask" in ended ? ended.ask : "bring" in ended ? ended.bring : ended.give;
+    const once = `${facts.kind}:${taskId ?? "firstmate"}:${id}:${this.core.now()}`;
     if (!taskId) {
-      this.core.hooks().notifyOp(wake, "agent");
+      this.core.hooks().notifyOp({ facts, once }, "agent");
       return;
     }
     if (this.core.options.inbox.woken(taskId, once)) return;
     this.core.options.tasks.turns.endIdle(taskId);
-    void this.steerInternal(taskId, wake, SUPERVISION).catch(() => {
-      console.warn("[crew] Secrets ask's steer not delivered.");
+    void this.steerInternal(taskId, { facts, once }, SUPERVISION).catch(() => {
+      console.warn("[crew] Secrets answer's steer not delivered.");
     });
   }
 
@@ -226,10 +225,10 @@ export class CrewSteer {
   }
 
   /**
-   * A task's running heavy run is far over its ask (docs/heavy-runs.md, "A run
-   * past its ask"): its crewmate hears once for each level.
+   * A task's running heavy run is far over its ask or fills the graphics chip
+   * (docs/heavy-runs.md, "A run past its ask"): its crewmate hears each name once.
    */
-  async heavyRunOverAsk(taskId: string, wake: TypedWake & { facts: OverAskFacts }): Promise<void> {
+  async heavyRunOverAsk(taskId: string, wake: TypedWake & { facts: LiveRunFacts }): Promise<void> {
     if (wake.once && this.core.options.inbox.woken(taskId, wake.once)) return;
     const moved = await moveWaitingCommands(this.core, taskId);
     await this.steerRun(taskId, moved ? { ...wake, facts: { ...wake.facts, moved } } : wake);
@@ -271,32 +270,15 @@ export class CrewSteer {
   /**
    * The kernel held a task's programs at the crew's memory ceiling or stopped
    * one (docs/helper.md, "Task programs in groups of their own"), or the app
-   * stopped one for opening the microphone (docs/macos-privacy.md): its crewmate
-   * hears once per event, which `CrewMemoryNotices` and `CaptureStopNotices`
-   * record before they steer.
+   * stopped one for opening the microphone or ended one macOS held unseen
+   * (docs/macos-privacy.md): its crewmate hears once per event, which
+   * `CrewMemoryNotices`, `CaptureStopNotices` and `PrivacyWaitNotices` record
+   * before they steer.
    */
   programEvent(taskId: string, wake: TypedWake): void {
     this.core.options.tasks.turns.endIdle(taskId);
     void this.steerInternal(taskId, wake, SUPERVISION).catch(() => {
       console.warn("[crew] A program event's steer not delivered.");
-    });
-  }
-
-  /**
-   * A bring from another tool ended (docs/secrets.md, "Bringing secrets from
-   * another tool"): its task's crewmate hears once, names, references and
-   * outcomes, never a value.
-   */
-  secretsBringEnded(taskId: string, ended: SecretBringEnded): void {
-    const once = `secrets-bring-ended:${taskId}:${ended.bring}:${this.core.now()}`;
-    if (this.core.options.inbox.woken(taskId, once)) return;
-    this.core.options.tasks.turns.endIdle(taskId);
-    void this.steerInternal(
-      taskId,
-      { facts: { kind: "secrets-bring-ended", ended }, once },
-      { actor: "supervisor", via: "supervision", decision: null, cardId: null },
-    ).catch(() => {
-      console.warn("[crew] Secrets bring's steer not delivered.");
     });
   }
 
@@ -710,7 +692,7 @@ export class CrewSteer {
    * typed wake (the ladder's nudge) that renders to the words the crewmate
    * is steered with and the timeline records.
    */
-  steerInternal(
+  async steerInternal(
     taskId: string,
     body: WakeBody,
     given: SteerSource,
@@ -725,39 +707,6 @@ export class CrewSteer {
     held = false,
     onHeld?: (inboxId: number) => void,
     attachedFiles?: readonly MessageFile[],
-  ): Promise<SteerDelivery> {
-    // Rendered in the words the task's conversation names the app's tools in.
-    return inTaskWords(this.core.tasks.get(taskId), () =>
-      this.steerInWords(
-        taskId,
-        body,
-        given,
-        images,
-        attachments,
-        response,
-        behind,
-        held,
-        onHeld,
-        attachedFiles,
-      ),
-    ).catch((caught: unknown) => {
-      // A refusal answers the sender, so it is worded again outside the task's words.
-      if (!(caught instanceof SteerRefused)) throw caught;
-      throw new Error(this.steerRefusal(taskId, given.actor) ?? caught.message);
-    });
-  }
-
-  private async steerInWords(
-    taskId: string,
-    body: WakeBody,
-    given: SteerSource,
-    images: TurnImage[] | undefined,
-    attachments: readonly AttachmentRef[] | undefined,
-    response: ResponsePolicy | undefined,
-    behind: boolean,
-    held: boolean,
-    onHeld: ((inboxId: number) => void) | undefined,
-    attachedFiles: readonly MessageFile[] | undefined,
   ): Promise<SteerDelivery> {
     // Behind a hand-over still crossing, every steer is recorded now and read after it.
     const holds = held || this.handingOver(taskId);
@@ -1154,7 +1103,7 @@ export class CrewSteer {
     if (held) {
       if (!task?.session || task.turn.closing) {
         const refused = this.steerRefusal(taskId, given.actor);
-        if (refused) throw new SteerRefused(refused);
+        if (refused) throw new Error(refused);
       }
       noteSend(this.core, taskId, sender);
       const id = enqueue();
@@ -1244,7 +1193,7 @@ export class CrewSteer {
     }
     const refused = this.steerRefusal(taskId, given.actor);
     const record = this.core.options.tasks.get(taskId);
-    if (refused || !record) throw new SteerRefused(refused);
+    if (refused || !record) throw new Error(refused);
     noteSend(this.core, taskId, sender);
     if (given.actor !== "supervisor" && (this.waitsToStart(record) || this.opensNow(record))) {
       const queued = enqueue();
@@ -1496,8 +1445,13 @@ export class CrewSteer {
     if (session.controlProfile.steer === "followup-queue") return;
     if (this.core.reviewBuilderOf(this.core.options.tasks.get(task.id)) !== undefined) return;
     if (this.core.facts.outOfReach(task.id) || this.core.updates.heldForUpdate(task.id)) return;
-    const text = this.core.sessions.foldToTell(task);
-    if (!text) return;
+    const told = this.core.sessions.foldToTell(task);
+    if (!told) return;
+    // The fold may have dropped the folders a message named, and the rest of
+    // this turn writes in them. The next turn names them again: a request can
+    // begin before a steer is taken, so none here shows this copy was read.
+    const folders = foldersBlock(this.core, task.id, task);
+    const text = folders ? `${told}\n\n${folders}` : told;
     task.fold = handedFold(fold, text, true);
     task.foldSteer = text;
     // Ahead of the steers still queued, so the turn's next request reads it

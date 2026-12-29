@@ -13,6 +13,7 @@
   "batchesControlStopUnconfirmed": "Sloučení dávky {label} už bylo odesláno, takže ji už nelze zastavit.",
   "batchesControlStopUnread": "Aplikace požádala o zavření dávky {label}, ale u hostitele projektu ji nemohla znovu načíst, takže neví, jestli se zavřela. Nové dávky jsou pozastavené a aplikace ji znovu načte při dalším průchodu.",
   "batchesPanelAfter": "po dávce #{number}",
+  "batchesPanelBatchName": "Dávka #{number}",
   "batchesPanelBatchTitle": {
     "plural": "count",
     "one": "Dávka #{number} · {count} změna",
@@ -20,6 +21,7 @@
     "many": "Dávka #{number} · {count} změny",
     "other": "Dávka #{number} · {count} změn"
   },
+  "batchesPanelChangeClashesKey": "Koliduje s úkolem {key}",
   "batchesPanelChangeClashesTrial": "Koliduje v předběžném běhu dávky #{number}",
   "batchesPanelChangeClashesWith": "Koliduje s větví {branch}",
   "batchesPanelChangeFits": "Zapadá",
@@ -27,39 +29,41 @@
   "batchesPanelChangeMoved": "Změněno od schválení",
   "batchesPanelChangeRebuilding": "Znovu se sestavuje",
   "batchesPanelChangeRebuildingAhead": "Znovu se sestavuje – kolidovala s úkolem {key}",
+  "batchesPanelChangeRefused": "Nemůže se přidat: {reason}",
+  "batchesPanelChangeTrying": "Právě se zkouší",
   "batchesPanelChangeUnchecked": "Zatím nezkontrolováno",
   "batchesPanelChangeWaitsBatchCombine": "Čeká, až se dávka #{number} znovu spojí",
   "batchesPanelChangeWaitsBatchRepair": "Čeká na opravu dávky #{number}",
   "batchesPanelChangeWaitsFor": "Čeká na úkol {key}",
   "batchesPanelChangeWaitsRepair": "Čeká na dřívější opravu",
   "batchesPanelChangeWaitsRepairAhead": "Čeká na opravu úkolu {key}",
+  "batchesPanelChangesCount": {
+    "plural": "count",
+    "one": "{count} změna",
+    "few": "{count} změny",
+    "many": "{count} změny",
+    "other": "{count} změn"
+  },
   "batchesPanelChecking": "kontroly běží {duration}",
   "batchesPanelCheckingFix": "kontroly běží s úpravou z úkolu {key} před jejím schválením",
   "batchesPanelCheckingFixFor": "úprava se kontroluje {duration}",
-  "batchesPanelChecksFull": "Kontroly: prošlo {passed}, selhalo {failed}, běží {running}, stav v {time}",
+  "batchesPanelChecks": "Kontroly",
   "batchesPanelChecksUnread": "kontroly zatím nenačteny",
   "batchesPanelClosed": "zavřeno",
   "batchesPanelClosedNumber": "#{number} zavřena",
-  "batchesPanelColumnBatch": "Dávka",
   "batchesPanelColumnChange": "Změna",
   "batchesPanelColumnChanges": "Změny",
   "batchesPanelColumnEnded": "Konec",
   "batchesPanelColumnFormed": "Vznik",
   "batchesPanelColumnHeld": "Počet zadržení",
   "batchesPanelColumnJoins": "Přidá se",
-  "batchesPanelColumnNext": "Další krok",
   "batchesPanelColumnState": "Stav",
   "batchesPanelColumnTook": "Trvání",
-  "batchesPanelColumnWhy": "Proč",
   "batchesPanelCombining": "spojování",
-  "batchesPanelCountFailed": "Selhalo: {count}",
-  "batchesPanelCountPassed": "Prošlo: {count}",
   "batchesPanelCountQueued": "Ve frontě svého CI: {count}",
   "batchesPanelCountQueuedFor": "čeká ve frontě svého CI už {duration}",
-  "batchesPanelCountRunning": "Běží: {count}",
   "batchesPanelEmpty": "V tomto projektu nejsou žádné dávky",
   "batchesPanelEndedTook": "{time} · trvání {took}",
-  "batchesPanelFailedNames": "Neúspěšné kontroly: {names}",
   "batchesPanelFix": "úprava: {keys}",
   "batchesPanelFixRunFailed": "kontroly s úpravou z úkolu {key} selhaly před jejím schválením",
   "batchesPanelFixRunPassed": "kontroly s úpravou z úkolu {key} prošly před jejím schválením",
@@ -104,6 +108,7 @@
     "other": "{count} min"
   },
   "batchesPanelNeedsYou": "čeká na vás {duration}",
+  "batchesPanelNewBatch": "Nová dávka",
   "batchesPanelNewBatchTitle": {
     "plural": "count",
     "one": "Nová dávka · {count} změna",
@@ -138,7 +143,6 @@
   "batchesPanelOpenSettings": "Otevřít v Nastavení",
   "batchesPanelOpenTask": "Otevřít úkol {key}",
   "batchesPanelOpening": "otevírá se",
-  "batchesPanelPassedOnRerun": "Při opakování prošly: {names}",
   "batchesPanelPause": "Pozastavit",
   "batchesPanelPausedFor": "pozastaveno {duration}",
   "batchesPanelPausedHeading": "Nové dávky pozastaveny",
@@ -150,6 +154,13 @@
     "few": "{count} kolidují",
     "many": "{count} koliduje",
     "other": "{count} koliduje"
+  },
+  "batchesPanelPracticeClashesKey": {
+    "plural": "count",
+    "one": "{count} koliduje s úkolem {key}",
+    "few": "{count} kolidují s úkolem {key}",
+    "many": "{count} koliduje s úkolem {key}",
+    "other": "{count} koliduje s úkolem {key}"
   },
   "batchesPanelPracticeClashesWith": {
     "plural": "count",
@@ -182,7 +193,21 @@
     "many": "{count} se znovu sestavuje",
     "other": "{count} se znovu sestavuje"
   },
+  "batchesPanelPracticeRefused": {
+    "plural": "count",
+    "one": "{count} se nemůže přidat",
+    "few": "{count} se nemohou přidat",
+    "many": "{count} se nemůže přidat",
+    "other": "{count} se nemůže přidat"
+  },
   "batchesPanelPracticeTrialNote": "Zkontrolováno v předběžném běhu zadržené dávky #{number}. Změna, která tam koliduje, dostane pokyn k novému sestavení, až když se tento běh stane verzí dávky.",
+  "batchesPanelPracticeTrying": {
+    "plural": "count",
+    "one": "{count} se právě zkouší",
+    "few": "{count} se právě zkoušejí",
+    "many": "{count} se právě zkouší",
+    "other": "{count} se právě zkouší"
+  },
   "batchesPanelPracticeUnchecked": {
     "plural": "count",
     "one": "{count} zatím nezkontrolovaná",
@@ -296,6 +321,8 @@
   "batchesPanelWhoSentBack": "Úkol {key} odebral z dávky změny, které selhaly, a opravuje zbytek.",
   "batchesPanelWhoStalled": "Tuto dávku nic neposouvá dál: úkol {key} se zastavil a neběží žádné kontroly.",
   "batchesPanelWhoUnconfirmed": "Hostitel vašeho projektu sloučení nepotvrdil. Nic se znovu neodeslalo: „Zkusit znovu“ odešle nové sloučení.",
+  "batchesPanelWhyShort": "Zobrazit méně",
+  "batchesPanelWhyWhole": "Zobrazit celý důvod",
   "batchesReadWords": "vaše dávky schválených změn",
   "batchesRetryApprovalEnded": "Dávka {label} se znovu nesestavila, takže nic nebylo pushnuto: schválení úkolu {keys} skončilo, zatímco byla dávka zadržena na {head}. Schvalte {keys} znovu v této verzi, nebo vraťte změnu, jejíž schválení skončilo; verze schválená později čeká ve frontě na další dávku."
 }

@@ -29,7 +29,7 @@ import {
 import { declaredStepOnly } from "./helpers/olderCask";
 import { loadYamlFile } from "./helpers/releaseWorkflows";
 import { scratchDir } from "./helpers/scratchDirs";
-import { baseEnv, standInGh } from "./helpers/standInGh";
+import { baseEnv, type GitHubAnswer, standInGh } from "./helpers/standInGh";
 
 /**
  * The publication half of the signed channel workflow (docs/alpha.md "The
@@ -732,6 +732,52 @@ describe("a release's published assets", () => {
     expect(gh.calls().flat()).not.toContain("--clobber");
   });
 
+  // Alpha run 52354145963: main's workflow files changed while it was cut, and
+  // GitHub then refused the run's own token the tag.
+  it("makes no tag when GitHub refuses it and says how to, then records on the tag once it is there", () => {
+    const gh = standInGh(COMMIT);
+    const tag = `v${VERSION}`;
+    const zip = gh.zip(VERSION, "build");
+    const adopt = () => gh.run("adopt", PRIVATE, tag, zip, { PRERELEASE: "true", LATEST: "false" });
+    const creates = () =>
+      gh.calls().filter(([command, verb]) => command === "release" && verb === "create").length;
+    gh.moveWorkflows(PRIVATE, COMMIT);
+    const refused = adopt();
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("::error title=GitHub refused the release's tag::");
+    expect(refused.stderr).toContain(`make the tag ${tag} on that commit`);
+    expect(refused.outputs).toEqual({});
+    expect(gh.published(PRIVATE, tag)).toBeNull();
+    expect(gh.gh("api", `repos/${PRIVATE}/git/ref/tags/${tag}`, "--jq", ".ref").status).toBe(1);
+
+    // A tag on any other commit is refused before a release goes on it.
+    gh.tag(PRIVATE, tag, OTHER_COMMIT);
+    const elsewhere = adopt();
+    expect(elsewhere.status).toBe(1);
+    expect(elsewhere.stderr).toContain(`tag ${tag} names ${OTHER_COMMIT}`);
+    expect(creates()).toBe(1);
+
+    gh.tag(PRIVATE, tag, COMMIT);
+    const recorded = adopt();
+    expect(recorded.status, recorded.stderr).toBe(0);
+    expect(recorded.outputs.state).toBe("uploaded");
+    expect(gh.published(PRIVATE, tag)?.[NAME]).toBe(`${VERSION} build`);
+    expect(gh.created(PRIVATE, tag)).toEqual(
+      expect.arrayContaining(["--verify-tag", "--prerelease"]),
+    );
+  });
+
+  it("makes no release while GitHub does not say whether the tag is there", () => {
+    const gh = standInGh(COMMIT);
+    gh.refuse([PRIVATE], [{ kind: "taken" }, { kind: "forbidden" }]);
+    const unread = gh.run("adopt", PRIVATE, `v${VERSION}`, gh.zip(VERSION, "build"), {
+      PRERELEASE: "true",
+    });
+    expect(unread.status).toBe(1);
+    expect(unread.stderr).toContain(`did not say whether ${PRIVATE} holds the tag v${VERSION}`);
+    expect(gh.calls().filter(([command]) => command === "release")).toEqual([]);
+  });
+
   // INF-2771: release run 42122748351's upload failed when GitHub answered the
   // record's create with HTTP 500 and made nothing.
   it("reads the release again after GitHub answers its create with a server error, and creates it once more only while missing", () => {
@@ -779,6 +825,151 @@ describe("a release's published assets", () => {
     expect(twice.status).toBe(1);
     expect(creates()).toBe(5);
     expect(gh.published(record, `v${VERSION}`)).toBeNull();
+  });
+
+  // INF-19644: alpha run 52026433086 failed because the account behind both tap
+  // keys had spent its hourly limit, which reset six minutes later.
+  it("waits until the reset GitHub names when the hourly limit is spent, then creates the release", () => {
+    const gh = standInGh(COMMIT);
+    const zip = gh.zip(VERSION, "build");
+    gh.refuse([PUBLIC], [{ kind: "taken" }, { kind: "hourly", seconds: 360 }]);
+    const alpha = gh.run("match", PUBLIC, `infinitary-alpha-v${VERSION}`, zip, {
+      TARGET: "main",
+      PRERELEASE: "true",
+      LATEST: "false",
+    });
+    expect(alpha.status, alpha.stderr).toBe(0);
+    expect(alpha.stderr).toContain(
+      `(https://api.github.com/repos/${PUBLIC}/releases)\ngh-patience: waiting 361s for GitHub, then asking again`,
+    );
+    // Asked once while the limit was spent, never again before it reset.
+    expect(gh.refusals()).toEqual([{ kind: "hourly", after: 0 }]);
+    expect(gh.waited()).toBe(361);
+    expect(gh.published(PUBLIC, `infinitary-alpha-v${VERSION}`)?.[NAME]).toBe(`${VERSION} build`);
+  });
+
+  it("waits as long as a burst's limit names, and a minute, then twice as long each time, when it names nothing", () => {
+    const wait = (burst: GitHubAnswer) => {
+      const gh = standInGh(COMMIT);
+      gh.refuse([PUBLIC], [burst]);
+      const result = gh.run("match", PUBLIC, "infinitary-v0.1.29", gh.zip("0.1.29", "build"), {
+        TARGET: "main",
+        PRERELEASE: "true",
+      });
+      expect(result.status, result.stderr).toBe(0);
+      return gh.refusals().map(({ after }) => after);
+    };
+    expect(wait({ kind: "burst", seconds: 90, named: true })).toEqual([0]);
+    expect(wait({ kind: "burst", seconds: 400 })).toEqual([0, 60, 180]);
+  });
+
+  // The shared tap's badge is another product's: a listing GitHub refused, read
+  // as "no full release", would hand it to this stable.
+  it("never reads a refused listing as a tap with no latest release", () => {
+    const stable = (answers: GitHubAnswer[]) => {
+      const gh = standInGh(COMMIT);
+      gh.seed(PUBLIC, "other-tool-v2.0.0", COMMIT, {});
+      gh.refuse([PUBLIC], answers);
+      const result = gh.run("match", PUBLIC, "infinitary-v0.1.29", gh.zip("0.1.29", "build"), {
+        TARGET: "main",
+        PRERELEASE: "false",
+        LATEST: "false",
+      });
+      return { gh, result };
+    };
+    const waited = stable([{ kind: "taken" }, { kind: "hourly", seconds: 360 }]);
+    expect(waited.result.status, waited.result.stderr).toBe(0);
+    expect(waited.gh.latest(PUBLIC)).toBe("other-tool-v2.0.0");
+    const refused = stable([{ kind: "taken" }, { kind: "forbidden" }]);
+    expect(refused.result.status).toBe(1);
+    expect(refused.result.stderr).toContain(`could not read ${PUBLIC}'s releases`);
+    expect(refused.gh.published(PUBLIC, "infinitary-v0.1.29")).toBeNull();
+  });
+
+  it("asks again when the read of a release meets a server error, which does not say it is missing", () => {
+    const gh = standInGh(COMMIT);
+    const tag = `infinitary-alpha-v${VERSION}`;
+    gh.seed(PUBLIC, tag, COMMIT, { [NAME]: `${VERSION} build` });
+    gh.refuse([PUBLIC], [{ kind: "server error" }, { kind: "server error" }]);
+    const retry = gh.run("match", PUBLIC, tag, gh.zip(VERSION, "build"), { PRERELEASE: "true" });
+    expect(retry.status, retry.stderr).toBe(0);
+    expect(retry.outputs.state).toBe("identical");
+    expect(gh.refusals().map(({ after }) => after)).toEqual([0, 30]);
+  });
+
+  /**
+   * INF-19644's rule, for every order of answers: a spent limit is waited out
+   * while the job's time allows, any other refusal ends the run at once, and
+   * only GitHub's own word that the release is missing makes one. Every order
+   * of up to BOUND answers meets the script's first requests, on a tap that
+   * holds the release and on one that does not; every later request is taken.
+   */
+  it("carries on past every spent limit, stops at every other refusal, and never makes a release GitHub did not call missing", async () => {
+    const BOUND = 2;
+    const MAY_WAIT = 1_000;
+    const kinds: GitHubAnswer[] = [
+      { kind: "taken" },
+      { kind: "hourly", seconds: 360 },
+      { kind: "burst", seconds: 90, named: true },
+      { kind: "burst", seconds: 100 },
+      { kind: "forbidden" },
+      // Resets only after the job's time for waiting is over.
+      { kind: "hourly", seconds: 3_000 },
+    ];
+    const orders = Array.from({ length: BOUND }).reduce<GitHubAnswer[][]>(
+      (shorter) => shorter.flatMap((order) => kinds.map((kind) => [...order, kind])),
+      [[]],
+    );
+    const cases = orders.flatMap((order) => [true, false].map((held) => ({ order, held })));
+    expect(cases).toHaveLength(72);
+    const tag = `infinitary-alpha-v${VERSION}`;
+    const check = async ({ order, held }: (typeof cases)[number]) => {
+      const gh = standInGh(COMMIT);
+      if (held) gh.seed(PUBLIC, tag, COMMIT, {});
+      gh.refuse([PUBLIC], order);
+      const ends = order.findIndex(
+        ({ kind, seconds }) => kind === "forbidden" || seconds === 3_000,
+      );
+      const result = await gh.runBeside("match", PUBLIC, tag, gh.zip(VERSION, "build"), {
+        TARGET: "main",
+        PRERELEASE: "true",
+        LATEST: "false",
+        RELEASE_WAIT_UNTIL: String(Math.floor(Date.now() / 1000) + MAY_WAIT),
+      });
+      const label = `${held ? "held" : "missing"}: ${JSON.stringify(order)}\n${result.stderr}`;
+      expect(result.status, label).toBe(ends < 0 ? 0 : 1);
+      const creates = gh.calls().filter(([, verb]) => verb === "create").length;
+      if (held) expect(creates, label).toBe(0);
+      // A first read GitHub refused for good says nothing, so nothing is made after it.
+      if (ends === 0) expect(creates, label).toBe(0);
+      if (ends < 0) expect(gh.published(PUBLIC, tag)?.[NAME], label).toBe(`${VERSION} build`);
+      const passed = order.slice(0, ends < 0 ? undefined : ends);
+      const spent = passed.reduce((sum, { seconds = 0 }) => sum + seconds, 0);
+      expect(gh.waited(), label).toBeGreaterThanOrEqual(spent);
+      expect(gh.waited(), label).toBeLessThanOrEqual(MAY_WAIT);
+      // An hourly limit refuses at one moment, then is not asked again before its
+      // reset; a refusal that is not a limit is never asked again. A moment can
+      // hold two requests: gh calls a refused upload "release not found", so the
+      // read that says why is refused too.
+      const met = order.slice(0, ends < 0 ? undefined : ends + 1);
+      for (const once of ["hourly", "forbidden"] as const) {
+        const refused = gh.refusals().filter(({ kind }) => kind === once);
+        const moments = new Set(refused.map(({ after }) => after));
+        expect(moments.size, label).toBe(met.filter(({ kind }) => kind === once).length);
+      }
+      // The refusal that ends a run ends it at once.
+      if (ends >= 0) expect(gh.refusals().at(-1)?.after, label).toBe(gh.waited());
+    };
+    const left = [...cases];
+    // A failed case waits for the runs beside it: the cleanup after this test
+    // takes the stand-ins away, and a script still running would then find the
+    // machine's own gh and sleep.
+    const lanes = await Promise.allSettled(
+      Array.from({ length: 8 }, async () => {
+        for (let next = left.pop(); next; next = left.pop()) await check(next);
+      }),
+    );
+    for (const lane of lanes) if (lane.status === "rejected") throw lane.reason;
   });
 
   it("refuses a record whose tag names another commit, and a sidecar that disagrees", () => {
@@ -869,6 +1060,51 @@ function cloudflareUpload(): string {
   if (!command) throw new Error("release.yml's upload step has no Cloudflare upload");
   return command;
 }
+
+// A stable promoted from an alpha 50 commits behind main: that source's own
+// copies of the release scripts knew nothing of a tag already there.
+it("records a release from an older source with the workflow's own script, on the tag already there", () => {
+  const dir = scratchDir("infinitary-older-record-");
+  const workspace = olderSourceWorkspace(dir, "upload");
+  writeFileSync(join(workspace, "packaging/alpha-notice.txt"), NOTICE);
+  const repository = releaseSource.repository;
+  const gh = standInGh(COMMIT);
+  gh.moveWorkflows(repository, COMMIT);
+  gh.tag(repository, "v0.8.23", COMMIT);
+  const zip = gh.zip("0.8.23", "build");
+  const sha = sha256Of("0.8.23 build");
+  const output = join(dir, "output");
+  const recorded = spawnSync(
+    "bash",
+    ["--noprofile", "--norc", "-e", "-c", declaredRun("upload", "private")],
+    {
+      cwd: workspace,
+      encoding: "utf8",
+      env: {
+        ...baseEnv(dir),
+        PATH: `${gh.bin}:${process.env.PATH}`,
+        RUNNER_TEMP: dir,
+        GITHUB_OUTPUT: output,
+        GITHUB_REPOSITORY: repository,
+        ARTIFACT: zip,
+        ARTIFACT_SHA256: sha,
+        TITLE: "infinitary 0.8.23",
+        TARGET: COMMIT,
+        SOURCE_COMMIT: COMMIT,
+        TAG_NAME: "v0.8.23",
+        ZIP_NAME: "Infinitary-0.8.23-universal.zip",
+        CHANNEL: "stable",
+        PROMOTED_FROM: "0.8.23-alpha.289",
+        HIGHLIGHTS: "lead-change",
+        SECOND_LOOKS: "",
+        WINDOWS_NAME: "Infinitary-0.8.23-windows-x64-setup.exe",
+      },
+    },
+  );
+  expect(recorded.status, recorded.stderr).toBe(0);
+  expect(readFileSync(output, "utf8")).toContain(`sha256=${sha}\nstate=uploaded\n`);
+  expect(gh.published(repository, "v0.8.23")).toHaveProperty("Infinitary-0.8.23-universal.zip");
+});
 
 // INF-640: replacement feeds publish without Homebrew; exact artifacts precede one atomic commit.
 describe("the Homebrew-free feed publication", () => {

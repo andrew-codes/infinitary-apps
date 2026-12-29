@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "panel-first-ask-at-load",
+      "kind": "fix",
+      "area": "other",
+      "title": "A panel's first read as it loads reaches its connection",
+      "body": "A panel whose background work read through a connection the moment it started, such as right after Infinitary opened or after an edit, could be told it names no connection and show nothing until its next run. That first read now waits for the panel to finish loading and gets its answer, and so does a first query of your Infinitary data.",
+      "noPicture": "No view changes; a panel's first read as it loads now returns its numbers instead of a refusal.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -1,0 +1,21 @@
+{
+  "entries": [
+    {
+      "id": "model-picker-find-field-solid",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Models no longer show through the find field in a level's model picker",
+      "body": "In Settings, Models, the find field at the top of a level's model picker now covers the models you scroll past beneath it. Before, the top of a model's name showed in a gap above the field, and in the see-through window on a Mac the names also showed faintly around it.",
+      "picture": {
+        "dark": "model-picker-find-field-solid-dark.webp",
+        "light": "model-picker-find-field-solid-light.webp",
+        "alt": "Settings, Models: the High level's model picker scrolled down, its find field at the very top of the list with no model showing above it."
+      },
+      "noDocsSite": "The docs site's Settings page names the models your crew uses but shows no picture of the model picker; only the find field's fill changes.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

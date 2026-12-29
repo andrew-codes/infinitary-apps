@@ -41,6 +41,21 @@
   min-width: 0;
 }
 
+.fm-wrapped-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.fm-wrapped-failed p {
+  margin: 0;
+}
+
+.fm-wrapped-failed p + p {
+  margin-top: var(--space-1);
+}
+
 .fm-wrapped-picture {
   position: relative;
   width: 100%;
@@ -172,7 +187,7 @@
   font-size: var(--text-sm);
   color: var(--fg-1);
   background: var(--bg-2);
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--field-line, var(--line-1));
   border-radius: var(--radius-m);
   padding: var(--space-1) var(--space-2);
 }

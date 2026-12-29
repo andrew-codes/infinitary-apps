@@ -13,13 +13,16 @@ import { parseArgs } from "node:util";
 import type * as ListingCheck from "../../src/core/plugins/listingCheck.ts";
 import type * as PluginSource from "../../src/core/plugins/pluginSource.ts";
 import type * as Listings from "../../src/shared/listings.ts";
+import type { ItemFacts } from "./inside.mjs";
 import type * as Rules from "./rules.mjs";
 import { LISTING_REPORT } from "../intake-labels.mjs";
 import { openModuleRunner, REPO_ROOT } from "../moduleRunner.ts";
 import { fileAt, gitHub } from "./github.mjs";
+import { itemFacts, previewRefusals } from "./inside.mjs";
 import {
   changedListing,
   changeRefusals,
+  isListingId,
   LISTING_BYTES_CAP,
   listingPath,
   quoted,
@@ -27,6 +30,7 @@ import {
   readFiles,
   reportedId,
   reportedVersion,
+  reportsPicture,
 } from "./rules.mjs";
 
 type Picture = Rules.Picture;
@@ -47,10 +51,18 @@ export type Checked =
   | { action: "refused"; head: string; author: number; why: string[] }
   /** A take-back: it lists nothing new, so it needs no review. */
   | { action: "takeback"; head: string; author: number; input: { listing: Listings.Listing; files: [] } }
+  /** A maintainer's or the hourly start's: what a listed version holds, read again with no review. */
+  | { action: "details"; item: ItemFacts }
+  /** A maintainer's: the item stays listed and its pictures do not. */
+  | { action: "pictures-down"; id: string }
   | {
       action: "review";
       head: string;
       author: number;
+      /** A listing pull request's alone: what its new version holds. */
+      item?: ItemFacts;
+      /** A report about the listed picture, which harmless files do not answer. */
+      picture?: boolean;
       input: {
         listing: Listings.Listing;
         files: { path: string; text: string }[];
@@ -143,7 +155,10 @@ export async function checkPull({ gh, number, tools }: { gh: GitHub; number: num
   const files = await tools.fetchFiles(source);
   const readable = readFiles(files);
   if ("why" in readable) return refused(readable.why);
-  return { action: "review", head, author, input: { listing, ...readable } };
+  const previews = listing.kind === "panel" ? previewRefusals(files) : [];
+  if (previews.length > 0) return refused(...previews);
+  const item = itemFacts({ id, kind: listing.kind, commit: listed.commit, files });
+  return { action: "review", head, author, item, input: { listing, ...readable } };
 }
 
 /** A report form's issue: the listed files again, with the report's words as data. */
@@ -178,8 +193,21 @@ export async function checkReport({ gh, number, tools }: { gh: GitHub; number: n
     action: "review",
     head: version.commit,
     author,
+    picture: reportsPicture(issue.body),
     input: { listing, ...readable, report: String(issue.body ?? "").slice(0, 10_000) },
   };
+}
+
+/** What a listed item's newest version holds, for one no listing pull request's run has read. */
+export async function checkListed({ gh, id, tools }: { gh: GitHub; id: string; tools: AppTools }): Promise<Checked> {
+  const file = isListingId(id) ? await fileAt(gh, listingPath(id), REGISTRY_BRANCH) : null;
+  if (!file) return { action: "done", why: "no such listing" };
+  const parsed = read(tools, file.text);
+  if ("why" in parsed) throw new Error(`${listingPath(id)} on the registry branch is not a listing`);
+  const { listing } = parsed;
+  const listed = newest(listing);
+  const files = await tools.fetchFiles(sourceOf(listing, listed));
+  return { action: "details", item: itemFacts({ id, kind: listing.kind, commit: listed.commit, files }) };
 }
 
 /** The app's own fetch, check and schema, loaded from this checkout. */
@@ -215,10 +243,12 @@ export async function appTools(runner: Awaited<ReturnType<typeof openModuleRunne
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { pull: { type: "string" }, report: { type: "string" }, out: { type: "string" } } });
+  const word = { type: "string" } as const;
+  const { values } = parseArgs({ options: { pull: word, report: word, details: word, "pictures-down": word, out: word } });
   const number = Number(values.pull || values.report);
-  if (!Number.isInteger(number) || number <= 0 || !values.out) {
-    console.error("Usage: check.ts --pull N|--report N --out DIR");
+  const down = values["pictures-down"];
+  if (!(values.details || down || (Number.isInteger(number) && number > 0)) || !values.out) {
+    console.error("Usage: check.ts --pull N|--report N|--details ID|--pictures-down ID --out DIR");
     process.exit(2);
   }
   const gh = gitHub({ repository: process.env.GITHUB_REPOSITORY, token: process.env.GITHUB_TOKEN });
@@ -226,7 +256,9 @@ async function main() {
   let checked: Checked;
   try {
     const tools = await appTools(runner);
-    checked = await (values.pull ? checkPull : checkReport)({ gh, number, tools });
+    if (down) checked = { action: "pictures-down", id: down };
+    else if (values.details) checked = await checkListed({ gh, id: values.details, tools });
+    else checked = await (values.pull ? checkPull : checkReport)({ gh, number, tools });
   } finally {
     await runner.close();
   }

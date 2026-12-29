@@ -154,14 +154,12 @@ async function answerAsShown(app: LaunchedApp, taskKey: string, references: numb
   };
 }
 
-/** Each build reads the shipped switch, as it would installed: the empty setting replaces the hermetic start's `none`. */
 async function launch(userDataDir: string, version: string, mockProvider: MockProviderServer) {
   return launchApp({
     packaged: true,
     version,
     userDataDir,
     reuseMockProvider: mockProvider,
-    env: { INFINITARY_APP_TOOL_COMMANDS: "" },
   });
 }
 
@@ -175,7 +173,7 @@ test("stable and alpha share Knowledge reads, tools, citations and purge", async
     const alpha = await launch(userDataDir, ALPHA, mockProvider);
     try {
       const requests = await say(alpha, KNOWLEDGE_FACT_PROMPT_MARKER);
-      // An alpha's first mate holds its tools as commands (docs/axi-commands.md, "The switch").
+      // The first mate holds its tools as commands (docs/axi-commands.md, "Served as commands").
       expect(firstmateToolNames(requests[0] ?? "")).toEqual(
         expect.arrayContaining(["knowledge", "record_knowledge"]),
       );

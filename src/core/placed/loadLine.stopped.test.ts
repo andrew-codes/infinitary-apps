@@ -100,6 +100,7 @@ describe("a heavy-run line whose holds could not be kept (#1536)", () => {
 
     chmodSync(folder, 0o700);
     firstRunEnds(made);
+    await made.written();
     expect(made.reading().stopped).toBeUndefined();
     const second = await made.forTask("second").claim({ pid: pid(1), demand });
     expect(second.state).toBe("running");
@@ -162,6 +163,7 @@ describe("a heavy-run line whose holds could not be kept (#1536)", () => {
     chmodSync(folder, 0o500);
     restores.push(() => chmodSync(folder, 0o700));
     firstRunEnds(work.line);
+    await work.line.written();
 
     const home = new ComputerLoads({
       local: { snapshot: () => ({ runs: [] }), reconsider: () => {}, taskIds: () => [] },

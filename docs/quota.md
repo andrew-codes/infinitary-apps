@@ -393,7 +393,17 @@ One function builds that shape on every computer (`ownAccountFacts`): the home r
 Only the home picks, on this Mac and for every computer, so a computer that runs work keeps nothing of the pick.
 
 - An account serves when it is on, signed in, needs no new sign-in and nothing withholds it: on a computer that runs work, a missing or outdated client its row names, or a standing refusal or lost sign-in, withholds it as the vault withholds its own.
-- The Prefer for crew work pin wins while it serves and its allowance is not spent.
+- The Prefer for crew work pin wins while it serves and its allowance is not spent, with one exception for crew work (`healthierThanPin` in `src/core/routing/accountPolicy.ts`).
+  A pin with 10% or less left (the near-floor band) gives way to the provider's other crew accounts while one of them is in the room or conserve band,
+  so the provider is ranked on that account and keeps the work.
+  It never gives way to the first mate's account, an account whose allowance is unknown or one on credits; with no such account it wins as before.
+  Decision-model picks and providers with one active account keep the pin.
+  Activity says the switch once as it starts,
+  naming both accounts and,
+  off this Mac,
+  the computer (`PreferredSwitches`):
+  the saved `preferred-switches` setting keeps it standing across a restart until a crew pick reads the account above 10% for the model that started it,
+  or finds another account preferred.
 - Otherwise the allowance band, then spend priority, then headroom rank the rest, an account whose allowance is spent passed over; accounts whose allowance is unknown or tied take turns, the least recently picked first.
   The home keeps when it last picked each account, its own by its id and a computer that runs work's by its key (`SelectionMarks`, `<accountId>@<deviceId>`); an account's first read after a restart takes its newest pick from the home's decision record (`DecisionStore.lastAccountPick`), so equal accounts keep taking turns across a restart on every computer.
 - The work already running on each account counts against its reading on every computer (`PlacedWorkScores`): a task on a computer that runs work charges that computer's reading of its account, never the home's.
@@ -456,13 +466,22 @@ A reset is an absolute date and time in the captain’s local zone, with a short
 ## Keep going on credits
 
 INF-4104 piece 2.
-A Claude or Codex account carries a switch, off by default, that lets it keep serving on its provider's credits once its allowance is spent (`CREDITS_SWITCH_PROVIDERS` in `src/shared/quota.ts`; Copilot is left out, since GitHub does not say when a budget stops a request).
+A Claude,
+Codex or OpenCode Go account carries a switch,
+off by default,
+that lets it keep serving on its provider's credits once its allowance is spent (`CREDITS_SWITCH_PROVIDERS` in `src/shared/quota.ts`;
+Copilot is left out,
+since GitHub does not say when a budget stops a request).
 The switch is saved on the account's registry row (`AccountRecord.keepGoingOnCredits`, additive: an older row has none, which is off) by `AccountVault.setKeepGoingOnCredits`, which refuses another provider's account.
 It is the `account-keep-going` catalog line (`inf:accounts:keep-going`), at the own-words tier: the first mate turns it on only on the captain's typed words, and the run-out card's button is the captain's own click.
 The row's menu offers it, and the provider's own limit is the only cap: Infinitary sets none.
 
 - **One predicate.**
-  `answersOnCredits` (`src/shared/quota.ts`) is true for a row whose switch is on, whose provider is one of the two, and whose credits are not `off` or `spent`; an unknown fact still answers, and the provider's refusal is what stops it.
+  `answersOnCredits` (`src/shared/quota.ts`) is true for a row whose switch is on,
+  whose provider is one of the three,
+  and whose credits are not `off` or `spent`;
+  an unknown fact still answers,
+  and the provider's refusal is what stops it.
   The home lays the switch over every quota row (`stampSwitch` in `src/core/quota/creditsSwitch.ts`, through the fetcher's overlay and `QuotaService`'s `stamp`, the saved snapshot read at start included), so every reader sees it on the row it already reads.
   It lays none on an account the provider refused ("A real refusal still holds" below), so the refusal moves work to another account rather than waiting on it.
   `effectiveFromProvider` marks a spent scope of such a row `onCredits`, the catalog marks its spent models the same way (`markCredits`, for a fixture's catalog too), and `allowanceSpent` (`src/shared/quotaSignals.ts`) is the one exhaustion test: a spent allowance that is `onCredits` is not spent.
@@ -484,8 +503,58 @@ The row's menu offers it, and the provider's own limit is the only cap: Infinita
 - **A real refusal still holds.**
   A spent allowance the provider refused stands until its reset, switch on or not (`no_headroom` on the account, "The cut-off on the account" above): the row carries no switch while it stands, and the switch serves again once the hold ends.
   A later reading whose credits read `available` after `spent` or `off` ends that hold early (`AccountVault.noteCreditsAvailable`), and so does turning the switch on while the credits read `available`.
+  OpenCode Go's hold ends on the captain's press instead ("OpenCode Go's balance" below).
 - **Feed lines.**
   `CreditsWatch` reads each snapshot against the one before it and says one line when an account that keeps going starts spending credits, and one when its credits run out; a restart says nothing again.
+- **The reset's day.**
+  The crew card's title and the spending line name a reset later than today by its local day and time,
+  such as "Jan 14,
+  4pm" (`clockDay`),
+  and the first mate's pause sentence names the date of one more than six days away (`formatResetDate`),
+  since a weekday alone names two days.
+
+### OpenCode Go's balance
+
+An OpenCode Go account goes on with the person's OpenCode balance while Use balance is on for it at opencode.ai.
+OpenCode's usage reading never says whether it is on or what the balance is,
+so the account's credits are learned from OpenCode's answers alone (`learnsCredits` in `src/shared/quota.ts`,
+`AccountVault.learnedCredits`).
+
+- **What a refusal says.**
+  `spentRefusalOf` (`src/shared/authFailure.ts`) reads the machine error type in the JSON body Pi keeps,
+  never the words or the status alone:
+  `GoUsageLimitError` is credits `off`,
+  and `CreditsError` and `BudgetLimitError` are `spent`.
+  Each is a `no_headroom` cut-off that carries it as `creditsState`; another type, or one OpenCode renames, stays an ordinary failed turn.
+  A Google-style request gets the type as the `reason` of an `opencode.ai` ErrorInfo.
+  A `BudgetLimitError` can cover only some models, and still holds the whole account.
+  Pi would send a turn's request again after a 429,
+  so `endSpentRetries` (`src/core/pi/spentRetry.ts`) ends that retry in every kind of session: OpenCode's first refusal stops the work.
+- **The hold.**
+  It runs to the latest reset among the meters the latest reading shows spent (`latestSpentOf`),
+  or the limiting window's while no meter reads spent yet;
+  a later reading that finds another meter spent moves it (`ownAllowance`).
+  With no reading that names a reset there is nothing to hold against, and the refusal is an ordinary failed turn.
+- **The way back.**
+  Turning the switch on, or Recheck allowance (Settings' Refresh is the same) while it is on, ends the hold, and the next request is the try (`OwnAllowance.recheckCredits`).
+  Nothing tries by itself: opening Settings and the timed readings leave the hold.
+  A learned `off` or `spent` never dims the menu item, since only another try can change it, and it reads as unknown again once the hold ends.
+- **The offers.**
+  Both run-out cards offer the switch while the state is unknown, saying that OpenCode does not say, and neither offers it while a refusal is held (`creditsOfferOf`).
+- **The spending line.**
+  It waits for a request OpenCode charged for and served after a reading that showed the allowance spent (`servedPaidRuntime`,
+  `OwnAllowance.noteServedPaid`),
+  since the switch alone does not show that the balance pays;
+  a free model's reply says nothing.
+- **A computer that runs work.**
+  It learns, holds and tries on its own store.
+  The home sends it the switch for an OpenCode Go account, and the Recheck, only when it lists `opencode-go-credits`; an older one's item is dim with the update sentence and gets no offer.
+
+`src/core/accounts/openCodeGoCredits.bounded.test.ts` checks every order of up to three events,
+from an account with the switch off and from one refused with it on,
+against the rule that a spent account whose switch is off,
+or whose refusal is held,
+gets no new work.
 
 ## Saved resets
 

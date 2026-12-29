@@ -183,5 +183,8 @@ La carte disparaît de toutes les fenêtres dès que Secrets s’ouvre.
   Vérifiez que les deux ordinateurs sont sur le même réseau privé, et que le port 47623 est autorisé, comme à l’étape 3.
 - **Infinitary s’est arrêté et vous ne savez pas pourquoi.**
   `infinitary status` indique pourquoi il s’est arrêté la dernière fois, et le journal nommé par `infinitary start-at-boot` dit le reste.
+- **Une tâche attend macOS sur un Mac devant lequel personne ne se trouve.**
+  macOS pose sa question sur l’écran de ce Mac, et la tâche la nomme.
+  Consultez [macOS pose une question sur des fichiers ou des dossiers](/fr/troubleshooting/#macos-asks-about-files-or-folders).
 
 Voir aussi [Vos autres ordinateurs](/fr/your-other-computers/) et [Dépannage](/fr/troubleshooting/).

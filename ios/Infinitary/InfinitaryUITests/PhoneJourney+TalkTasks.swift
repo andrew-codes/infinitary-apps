@@ -165,6 +165,7 @@ extension PhoneJourney {
         XCTAssertTrue(app.buttons["tag-chip-all"].waitForPresence(timeout: 10))
         XCTAssertTrue(app.buttons["tag-chip-all"].isSelected, "Closing the search let go of feature")
         XCTAssertFalse(tagChip("feature").isSelected, "Closing the search let go of feature")
+        try await earlierWorkByItsWords(search)
         // The words open every group again, so the row is there to open whatever Backlog's fold was.
         focusForPhoneTyping(search, in: app)
         search.typeText("harbour")
@@ -174,6 +175,25 @@ extension PhoneJourney {
         XCTAssertTrue(tags.waitForPresence(timeout: 10), "The record shows a Tags row")
         XCTAssertEqual(tags.label, "feature")
         picture("task-record-tags")
+    }
+
+    /// INF-8383's plan, part 2: a word only a dropped task's report holds finds that task under Earlier, and its row says
+    /// where the word matched. Leaves the search open and empty, as it found it.
+    private func earlierWorkByItsWords(_ search: XCUIElement) async throws {
+        let seeded = try await home("earlier-report-fixture")
+        let word = try XCTUnwrap(seeded["word"] as? String)
+        let row = app.buttons["task-\(try XCTUnwrap(seeded["id"] as? String))"]
+        focusForPhoneTyping(search, in: app)
+        search.typeText(word)
+        XCTAssertTrue(row.waitForPresence(timeout: 20), "The report's word finds its dropped task\n\(app.debugDescription)")
+        XCTAssertTrue(row.label.contains(try XCTUnwrap(seeded["title"] as? String)), row.label)
+        let place = try XCTUnwrap(row.label.range(of: "In a report: "), "The row says where the word matched: \(row.label)")
+        XCTAssertTrue(row.label[place.upperBound...].contains(word), "The snippet holds the word: \(row.label)")
+        try await appearances("task-search-earlier", showing: row)
+        tapOnPhone(app.buttons["close-task-search"])
+        XCTAssertTrue(search.waitForAbsence(timeout: 10), app.debugDescription)
+        pullDownOnPhone(app.scrollViews["tasks-list"])
+        XCTAssertTrue(search.waitForPresence(timeout: 10), app.debugDescription)
     }
 
     /// INF-6075: a task row's long press, held three seconds. UIKit opens the row's menu only when its long-press timer

@@ -7,8 +7,9 @@ import type { TaskService } from "../tasks/taskService";
 
 /**
  * What a first mate's line without a body names beside its words (INF-17128). A write with a body
- * on someone else's card hands over only its related tasks (INF-17157): `CardThreads.contribute`
- * reads the rest.
+ * on someone else's card hands over its related tasks (INF-17157) and, when it names no
+ * expected_revision and so lands as a line, its task_id (INF-18081): `CardThreads.contribute` reads
+ * the rest.
  */
 export type LineNames = Pick<
   ReplyAlone,

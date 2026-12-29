@@ -91,6 +91,9 @@ class JoinAndReadJourney : Journey() {
         settingsReveal(By.res("settings-version"), "About holds the version")
         settingsReveal(By.res("privacy-policy"), "About holds the privacy policy")
         tap(By.res("settings-back"))
+        // While a page is open the system Back returns to the list, so a press before the list shows is spent there and
+        // Settings stays open.
+        settingsReveal(By.res("settings-about"), "Back from About shows the This phone side")
         back()
         assertTrue("Settings closes", waitForGone(By.res("settings-sheet")))
         assertTrue("Home is the lit tab", waitFor(By.res(if (isWide()) "message-box" else "tab-home")) != null)

@@ -1,0 +1,32 @@
+---
+// The parts of the line on a change no stable holds (docs-site/not-in-stable.ts),
+// each title and version kept in its own language and direction.
+import { SOURCE_LANGUAGE } from "../../languages.ts";
+import { CHANNELS_PAGE, type LinePart } from "../../not-in-stable.ts";
+
+type Props = { parts: LinePart[]; prefix: string };
+const { parts, prefix } = Astro.props;
+---
+
+{
+  parts.map(({ kind, text }) =>
+    kind === "title" ? (
+      <bdi lang={SOURCE_LANGUAGE}>{text}</bdi>
+    ) : kind === "version" ? (
+      <bdi dir="ltr" class="version">{text}</bdi>
+    ) : kind === "link" ? (
+      <a href={`/${prefix}${CHANNELS_PAGE}`}>{text}</a>
+    ) : (
+      text
+    ),
+  )
+}
+
+<style>
+  .version {
+    white-space: nowrap;
+  }
+  a {
+    color: var(--sl-color-text-accent);
+  }
+</style>

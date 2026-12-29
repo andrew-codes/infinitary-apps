@@ -424,7 +424,7 @@ export const HANDLE_ASKS: LookupAsk[] = [
     say: "Bring up the phone card about keeping a press through a redraw.",
     lookup: {
       fits: [
-        { card: "tabs", tell: "tabs" },
+        { card: "tabs", tell: "tab" },
         { card: "sideSwitch", tell: "switch" },
       ],
     },

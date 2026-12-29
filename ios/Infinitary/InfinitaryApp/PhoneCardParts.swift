@@ -62,6 +62,19 @@ extension View {
     func phoneCardSurface(bottomInset: CGFloat = 0) -> some View { modifier(PhoneCardSurface(bottomInset: bottomInset)) }
 }
 
+/// INF-16705: someone else's pull request, named by its author as the Mac's head names it, leads the head's first line,
+/// since the bar's key and controls leave it little width; a long handle shortens in the middle, so it keeps "pull request".
+struct PhoneTheirsChip: View {
+    let theirs: PhoneTheirs
+
+    var body: some View {
+        Text(theirs.label).font(PhoneFont.micro).foregroundStyle(PhoneTheme.secondary).lineLimit(1).truncationMode(.middle)
+            .padding(.horizontal, 6).padding(.vertical, 2).overlay { Capsule().strokeBorder(PhoneTheme.line) }
+            .accessibilityElement(children: .ignore).accessibilityLabel(theirs.label).accessibilityHint(theirs.rest)
+            .accessibilityIdentifier("card-theirs")
+    }
+}
+
 /// INF-1524 piece 3, the captain's C: a merge card's risk as one row of seven dots, one per dimension in the Mac's
 /// order and in its level's color. A tap opens a sheet naming each dimension, its level's words and the crewmate's why.
 struct PhoneRiskDots: View {
@@ -281,8 +294,14 @@ struct PhoneBrowserRow: View {
         Text(PhoneMessages.phoneCardBrowser()).textCase(.uppercase).font(PhoneFont.micro).tracking(PhoneFont.labelTracking).fixedSize()
     }
 
+    private var said: Text {
+        guard let site else { return Text(words) }
+        let row = PhoneWords.row([site, words])
+        return Text(row[0]).font(PhoneFont.mono).foregroundStyle(PhoneTheme.text) + Text(row[1])
+    }
+
     private var line: some View {
-        Text("\(Text(site ?? "").font(PhoneFont.mono).foregroundStyle(PhoneTheme.text))\(site == nil ? "" : " · ")\(words)")
+        said
             .font(PhoneFont.caption)
             .fixedSize(horizontal: false, vertical: true)
             // The ideal width is the room, not the words' own, so the button stays put when the words land or change.
@@ -503,6 +522,7 @@ private struct ThreadFoot: Equatable {
 private struct PhoneThreadMessage: View {
     let message: PhoneJSON
     let onNote: ((PhoneJSON) async -> CardWebHost.NoteReveal)?
+    @Environment(\.phoneSentSession) private var session
     @State private var settingsOpen = false
 
     private var who: String { message["who"].text ?? "host" }
@@ -527,7 +547,7 @@ private struct PhoneThreadMessage: View {
             let files = who == "captain" ? PhoneSentFile.list(message["files"]) : []
             let words = PhoneSentLine.words(message)
             if !words.isEmpty || (message["notes"].list.isEmpty && sent == nil && files.isEmpty) {
-                Text(Self.linkedWords(words)).textSelection(.enabled)
+                Text(Self.linkedWords(words, sites: session?.privateSites ?? [])).textSelection(.enabled)
                     .foregroundStyle(who == "host" ? PhoneTheme.secondary : PhoneTheme.text)
             }
             if !message["notes"].list.isEmpty { PhoneThreadNotes(notes: message["notes"].list, onReveal: onNote) }
@@ -546,7 +566,8 @@ private struct PhoneThreadMessage: View {
                 DisclosureGroup(PhoneCardWords.settingsCount(rows.count), isExpanded: $settingsOpen) {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                            Text("\(Text(row.key).foregroundStyle(PhoneTheme.secondary))  \(row.value)").font(PhoneFont.mono)
+                            let said = PhoneWords.row([row.key, row.value], between: "  ")
+                            (Text(said[0]).foregroundStyle(PhoneTheme.secondary) + Text(said[1])).font(PhoneFont.mono)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.font(PhoneFont.mono).tint(PhoneTheme.secondary).accessibilityIdentifier("thread-settings")
@@ -557,9 +578,10 @@ private struct PhoneThreadMessage: View {
     }
 
     /// INF-7045's plan, part 2: the reply's words with each address the safe opener takes a link, split where the Mac
-    /// splits them (`PhoneLinkedWords`); a tap opens it in the phone's default browser, as a body's link does.
-    static func linkedWords(_ text: String) -> AttributedString {
-        PhoneLinkedWords.parts(text).reduce(into: AttributedString()) { words, part in
+    /// splits them (`PhoneLinkedWords`); a tap opens it in the phone's default browser, as a body's link does. `sites`
+    /// is the computer's Private sites list, so plain http to a name it covers opens as on the Mac.
+    static func linkedWords(_ text: String, sites: [String] = []) -> AttributedString {
+        PhoneLinkedWords.parts(text, sites: sites).reduce(into: AttributedString()) { words, part in
             switch part {
             case .text(let value):
                 words += AttributedString(value)

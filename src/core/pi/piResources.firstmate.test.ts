@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { inSeatCommands } from "../axi/appToolWords";
 import { REVIEW_FIX_RULES, renderRigorSection } from "../orchestrator/intentBrief";
 import { renderWake } from "../orchestrator/wakes";
 import { SEQUENCES_SEED } from "../personal/sequencesSkill";
@@ -17,7 +18,6 @@ import { createCrewTools, SHAPE_GROUP_DESCRIPTION } from "./crewTools";
 import {
   buildCrewmateSystemPrompt,
   buildFirstmateSystemPrompt,
-  crewmateBackendNote,
   FIRSTMATE_PROMPT_CORE,
 } from "./piResources";
 
@@ -166,6 +166,15 @@ describe("FIRSTMATE_PROMPT_CORE (contract v1)", () => {
       buildCrewmateSystemPrompt("claude"),
     ]) {
       expect(prompt).not.toMatch(/\b(?:he|his|him|himself)\b/i);
+    }
+  });
+
+  it("tells every persona once to say they for a person whose pronouns are not stated (INF-18915, outside report #2349)", () => {
+    const approved =
+      "Say they for any person, the captain included, whose pronouns are not stated, in cards, replies, reports and messages to other agents; use the stated ones otherwise, and never guess them from a name.";
+    for (const backend of ["pi", "claude", "antigravity"] as const) {
+      expect(buildFirstmateSystemPrompt(backend).split(approved)).toHaveLength(2);
+      expect(buildCrewmateSystemPrompt(backend).split(approved)).toHaveLength(2);
     }
   });
 
@@ -564,21 +573,23 @@ describe("buildFirstmateSystemPrompt (contract v3.6, v4.2, v4.41)", () => {
     // B): a thread has two ends and both agents stand at one of them.
     // The handoff follows them for the same reason (v4.41): both ends of a
     // plan-to-build handoff act on it.
+    // Each names the app's tools by the commands that run them (INF-15538's plan).
     expect(buildFirstmateSystemPrompt()).toBe(
-      `${FIRSTMATE_PROMPT_CORE}\n\n${FLEET_WORK}\n\n${FIRSTMATE_CARD_AUTHORING}\n\n${CARD_REPLY}\n\n${FIRSTMATE_HANDOFF}`,
+      inSeatCommands(
+        `${FIRSTMATE_PROMPT_CORE}\n\n${FLEET_WORK}\n\n${FIRSTMATE_CARD_AUTHORING}\n\n${CARD_REPLY}\n\n${FIRSTMATE_HANDOFF}`,
+      ),
     );
     expect(buildFirstmateSystemPrompt()).not.toContain("STYLE (");
   });
 
-  it("tells the first mate on Claude how its tools' short names map, with the crewmates' sentence, and no other seat (INF-3718)", () => {
-    // On Claude every app tool exists only as its full name, while the
-    // prompt names each by its short one; Claude crewmates' short-name
-    // calls fell once their note said how the two match.
+  it("tells the first mate on Claude the full names of its two tools, and no other seat (INF-3718)", () => {
+    // On Claude a tool exists only as its full name, while the prompt names it by its short one.
     const claude = buildFirstmateSystemPrompt("claude");
     const sentence = claude.slice(buildFirstmateSystemPrompt("pi").length).trim();
     expect(claude.startsWith(buildFirstmateSystemPrompt("pi"))).toBe(true);
-    expect(sentence).toContain(`${CLAUDE_SEAT_TOOL_PREFIX}<name>`);
-    expect(crewmateBackendNote("claude").endsWith(sentence)).toBe(true);
+    expect(sentence).toBe(
+      "Call app_command as mcp__infinitary__app_command and read_more as mcp__infinitary__read_more; you have no other tool.",
+    );
     expect(buildFirstmateSystemPrompt("pi")).not.toContain(CLAUDE_SEAT_TOOL_PREFIX);
     expect(buildFirstmateSystemPrompt()).toBe(buildFirstmateSystemPrompt("pi"));
   });

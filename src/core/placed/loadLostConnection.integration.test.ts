@@ -1,15 +1,20 @@
-import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import type { ResourceObservation } from "@shared/resources";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { bundleAxiProcess } from "../../../tests/helpers/axiProcessBundle";
+import {
+  AXI_BIN,
+  answering,
+  DECLARED,
+  type LoadRunProcess,
+  startLoadRun,
+} from "../../../tests/helpers/loadWrapperAnswers";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { AXI_ADDRESS_ENV, AxiChannel, type TaskShell } from "../axi/channel";
-import { hostEnv } from "../hostEnv";
 import { forkChildProcess } from "../sql/forkChildProcess";
 import { LoadLine, type LoadReceipt } from "./loadLine";
 
@@ -21,7 +26,6 @@ import { LoadLine, type LoadReceipt } from "./loadLine";
 // its declared processors stop counting against the line once its real use is measured.
 vi.setConfig({ testTimeout: 40_000 });
 
-const bin = resolve(__dirname, "../../../resources/axi-bin");
 const undo: (() => void)[] = [];
 let entry: string;
 beforeAll(async () => {
@@ -30,32 +34,6 @@ beforeAll(async () => {
 afterEach(() => {
   for (const step of undo.splice(0).reverse()) step();
 });
-
-type Run = { output: () => string; errors: () => string; ended: Promise<number | null> };
-function run(program: string, argv: string[], env: NodeJS.ProcessEnv): Run {
-  const child = spawn(program, argv, {
-    cwd: scratchDir("load-lost-cwd-"),
-    env: hostEnv({ INFINITARY_LOAD_HOLD: "", ...env }),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  undo.push(() => {
-    if (child.exitCode === null) child.kill("SIGTERM");
-  });
-  let output = "";
-  let errors = "";
-  child.stdout.on("data", (chunk) => {
-    output += chunk;
-  });
-  child.stderr.on("data", (chunk) => {
-    errors += chunk;
-  });
-  return {
-    output: () => output,
-    errors: () => errors,
-    ended: once(child, "close").then(([code]) => code as number | null),
-  };
-}
-const declared = ["run", "--processors", "4", "--memory-mib", "4096", "--"];
 
 // The ordinary-use Mac reading recorded by SCR-380 (loadLine.integration.test.ts).
 const reading: ResourceObservation = {
@@ -111,17 +89,17 @@ it("keeps a waiting run through a lost connection, and ends one whose key went m
   line.observe({ ...reading, memory: { ...reading.memory, memoryPressure: "warning" } }, null);
   const channel = await AxiChannel.open({
     spawner: forkChildProcess(entry),
-    binDir: bin,
+    binDir: AXI_BIN,
     version: "9.9.9-test",
     keysDir: join(dir, "keys"),
   });
   undo.push(() => channel.close());
   const way = await road(channel.address);
-  const start = (task: string): Run => {
+  const start = (task: string): LoadRunProcess => {
     const shell: TaskShell = channel.grant(task, { load: line.forTask(task) });
-    return run(
-      join(bin, "infinitary-load-axi"),
-      [...declared, process.execPath, "-e", `console.log("${task} ran")`],
+    return startLoadRun(
+      join(AXI_BIN, "infinitary-load-axi"),
+      [...DECLARED, process.execPath, "-e", `console.log("${task} ran")`],
       { ...shell.env, [AXI_ADDRESS_ENV]: way.address },
     );
   };
@@ -166,14 +144,14 @@ it("ends a started run's processor charge although its first receipt was lost", 
   line.observe(reading, null);
   const channel = await AxiChannel.open({
     spawner: forkChildProcess(entry),
-    binDir: bin,
+    binDir: AXI_BIN,
     version: "9.9.9-test",
     keysDir: join(dir, "keys"),
   });
   undo.push(() => channel.close());
   const way = await road(channel.address);
   const receipts: Record<string, LoadReceipt[]> = { short: [], kept: [], later: [] };
-  const start = (task: string, processors: string, address: string): Run => {
+  const start = (task: string, processors: string, address: string): LoadRunProcess => {
     const load = line.forTask(task);
     const shell = channel.grant(task, {
       load: {
@@ -186,8 +164,8 @@ it("ends a started run's processor charge although its first receipt was lost", 
       },
     });
     const program = `console.log("${task} ran"); setInterval(() => { if (require("node:fs").existsSync(process.argv[1])) process.exit(7) }, 50)`;
-    return run(
-      join(bin, "infinitary-load-axi"),
+    return startLoadRun(
+      join(AXI_BIN, "infinitary-load-axi"),
       ["run", "--processors", processors, "--memory-mib", "256", "--"].concat([
         process.execPath,
         "-e",
@@ -240,94 +218,6 @@ it("ends a started run's processor charge although its first receipt was lost", 
   expect(await kept.ended).toBe(7);
   expect(await later.ended).toBe(7);
 });
-
-/**
- * What the app and launcher answer a claim, one letter each: a wait, a lost connection, a
- * timeout, a refused key and a start.
- */
-const ANSWERS = {
-  W: "state: waiting\nahead: 1\nreason: room\nretrySeconds: 2",
-  L: "error: infinitary-load-axi could not reach Infinitary: curl: (7) Failed to connect\ncode: CLAIM_UNREACHED",
-  T: "error: The load request timed out; the same operation can ask again.\ncode: CLAIM_UNAVAILABLE",
-  K: "error: This shell's key names no task this app is running\ncode: NO_CHANNEL",
-  R: "state: running\nhold: stand-in",
-} as const;
-
-/**
- * What they answer a receipt: a lost connection, a timeout, an answer the app cut short with its
- * cadence, a refused key and a saved launch.
- */
-const RECEIPT_ANSWERS = {
-  L: "error: infinitary-load-axi could not reach Infinitary: curl: (56) Connection reset by peer\ncode: RECEIPT_UNREACHED",
-  T: "error: The load request timed out; the same operation can ask again.\ncode: RECEIPT_UNAVAILABLE",
-  U: "error: The command stopped before it answered.\ncode: RECEIPT_UNAVAILABLE\nretrySeconds: 2",
-  K: ANSWERS.K,
-  S: "state: verified",
-} as const;
-
-/**
- * Fixture: the real wrapper and native supervisor behind a launcher that gives the answers a
- * case lists, and a `sleep` that skips only the two-second cadence between claims.
- */
-function answering(operation: "claim" | "receipt" = "claim"): (answers: string) => Promise<{
-  code: number | null;
-  ran: string;
-  unasked: string;
-  errors: string;
-  asked: string[];
-}> {
-  const dir = scratchDir("load-lost-answers-");
-  const packaged = join(dir, "resources/axi-bin");
-  mkdirSync(packaged, { recursive: true });
-  mkdirSync(join(dir, "resources/load-bin"));
-  cpSync(join(bin, "infinitary-load-run"), join(packaged, "infinitary-load-run"));
-  cpSync(
-    resolve(bin, "../../vendor/load-bin/infinitary-load-supervisor"),
-    join(dir, "resources/load-bin/infinitary-load-supervisor"),
-  );
-  const cases = Object.entries(operation === "claim" ? ANSWERS : RECEIPT_ANSWERS)
-    .map(([letter, words]) => {
-      const code = "WRS".includes(letter) ? 0 : 1;
-      return `${letter}) printf '%s\\n' '${words.replaceAll("'", `'"'"'`)}'; exit ${code} ;;`;
-    })
-    .join("\n");
-  writeFileSync(
-    join(packaged, "infinitary-load-axi"),
-    `#!/bin/sh
-[ "$1" = ${operation} ] || exit 0
-printf '%s\\n' "$*" >> "$STAND_IN_ANSWERS.asked"
-IFS= read -r left < "$STAND_IN_ANSWERS"
-printf '%s\\n' "\${left#?}" > "$STAND_IN_ANSWERS"
-case \${left%"\${left#?}"} in
-${cases}
-esac
-`,
-    { mode: 0o755 },
-  );
-  // Bash reads this file as it starts, the wrapper's own children included. A stand-in on the
-  // search path would never be found: hostEnv sets PATH over any a caller names.
-  const cadence = join(dir, "cadence");
-  writeFileSync(cadence, 'sleep() { [ "$1" = 2 ] || command sleep "$1"; }\n');
-  let count = 0;
-  return async (answers) => {
-    count += 1;
-    const file = join(dir, `answers-${count}`);
-    writeFileSync(file, `${answers}\n`);
-    // The receipt worker as the supervisor starts it; this process stands for its living program.
-    const argv =
-      operation === "claim"
-        ? [...declared, "/bin/echo", "ran"]
-        : ["_receipt", "stand-in", String(process.ppid), String(process.pid)];
-    const wrapper = run("/bin/bash", [join(packaged, "infinitary-load-run"), ...argv], {
-      STAND_IN_ANSWERS: file,
-      BASH_ENV: cadence,
-    });
-    const code = await wrapper.ended;
-    const unasked = readFileSync(file, "utf8").trim();
-    const asked = readFileSync(`${file}.asked`, "utf8").trim().split("\n");
-    return { code, ran: wrapper.output(), unasked, errors: wrapper.errors(), asked };
-  };
-}
 
 describe("a waiting run's claims, in every order of answers", () => {
   // Formal verification, bounded: a run in line starts its program once and only on an answer

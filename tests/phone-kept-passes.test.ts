@@ -163,7 +163,7 @@ describe("a request after a failed one", () => {
     ]);
     expect(jobs).toHaveLength(1);
     expect(names(kept)).toContain("iphone rest");
-    expect(names(kept)).toContain("duo fold");
+    expect(names(kept)).toContain("ipad rest");
   });
 
   it("runs every pass when the edits since reach every part, and none when they reach none and all passed", () => {

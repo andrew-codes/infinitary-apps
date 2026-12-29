@@ -58,6 +58,7 @@ const CREW_COMMANDS = [
   "infinitary-load-axi",
   "infinitary-panel-axi",
   "infinitary-secrets-axi",
+  "infinitary-share-axi",
   "infinitary-stops-axi",
   "infinitary-task-axi",
 ] as const;
@@ -466,6 +467,14 @@ export async function verifyPowerShellTaskCommands(options: {
       diagnostics: async () => ({ text: "ok" }),
       similar: async () => ({ text: "none" }),
       draft: async () => ({ text: "drafted" }),
+    },
+    share: {
+      items: async () => ({ data: { items: [] } }),
+      check: async () => ({ text: "ok" }),
+      draft: async () => ({ text: "drafted" }),
+      withdraw: async () => ({ text: "drafted" }),
+      status: async () => ({ text: "none" }),
+      finish: async () => ({ text: "none" }),
     },
   });
   const env = withTaskShell(hostEnv(), grant);

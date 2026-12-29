@@ -44,12 +44,12 @@ it("serves a working copy's instruction file and skills as they stand at each re
   expect(loader.getAgentsFiles()).toEqual({ agentsFiles: [] });
   await loader.reload();
   expect(loader.getAgentsFiles()).toEqual({
-    agentsFiles: [{ path: join(cwd, "CLAUDE.md"), content: "Count rivets alone.\n" }],
+    agentsFiles: [{ path: "CLAUDE.md", content: "Count rivets alone.\n" }],
   });
   expect(loader.getSkills().skills.map((skill) => skill.name)).toEqual(["rivets"]);
   writeFileSync(join(cwd, "AGENTS.md"), "﻿Count rivets in pairs.\n");
   await loader.reload();
   expect(loader.getAgentsFiles()).toEqual({
-    agentsFiles: [{ path: join(cwd, "AGENTS.md"), content: "Count rivets in pairs.\n" }],
+    agentsFiles: [{ path: "AGENTS.md", content: "Count rivets in pairs.\n" }],
   });
 });

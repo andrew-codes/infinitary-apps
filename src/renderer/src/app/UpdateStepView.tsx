@@ -225,6 +225,8 @@ export function UpdateStepButtons({
       data-update-buttons=""
       style={{
         display: "flex",
+        // French, German and Russian labels are wider together than the 340px notice.
+        flexWrap: "wrap",
         justifyContent: "flex-end",
         alignItems: "center",
         gap: "var(--space-2)",

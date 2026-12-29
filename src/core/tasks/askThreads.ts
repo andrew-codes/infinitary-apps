@@ -300,7 +300,10 @@ export class AskThreads {
       ].filter((id) => !projection.originEvents.has(id));
       for (const [id, events] of this.writer.events.originEventsOf(inherited))
         projection.originEvents.set(id, events);
-      this.writer.store.primeHostRaised(inherited);
+      // Asked only of a task that holds an origin (`ownOrigin` in taskOrigin.ts).
+      this.writer.store.primeHostRaised(
+        inherited.filter((id) => projection.originEvents.get(id)?.length),
+      );
       const records = ids.flatMap((id) => this.writer.store.coverageFields(id) ?? []);
       const unwalked = records.filter((record) => !projection.workAfter.has(record.id));
       const walked = unwalked.map((record) => record.id);

@@ -5,7 +5,7 @@ import { outsideDataDeletedNote } from "@shared/savedOutsideData";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { encodeClaudeProjectDir, locateClaudeTranscriptAsync } from "../claude/claudeTranscript";
-import { ClaudeFiles, rewrite } from "./outsideDataFiles";
+import { ClaudeFiles, dueAmong, dueRule, rewrite } from "./outsideDataFiles";
 
 const SESSION = "b0cd136b-1ae0-4fc3-b4e1-3c8a17807411";
 
@@ -174,5 +174,37 @@ describe("the memory a pass takes", () => {
 
     expect(replaced).toBe(1);
     expect(most - before).toBeLessThan(16_000_000);
+  });
+});
+
+// docs/task-retention.md: a saved answer that names a file saved from outside
+// takes the file with it. Anyone can write the words a pass looks for that
+// name in, on the thread the whole app uses, so a run of slashes that a look
+// back from each one takes tens of seconds over comes back within this
+// cohort's time.
+describe("the saved files that words from outside name", () => {
+  it("are found in one pass, however long a run of slashes their sender wrote", async () => {
+    const read = Date.UTC(2026, 8, 20, 16, 5);
+    const plain = "0f3c9a51d27be846-invoice-2214.pdf";
+    const windows = "7be8460f3c9a51d2-offers.csv";
+    const answer = fencedAnswer(
+      [
+        "/".repeat(200_000),
+        `/crewmates/task-1/temp/handover/${plain}`,
+        `C:\\crewmates\\task-1\\temp\\handover\\${windows}`,
+      ].join("\n"),
+      { label: "google-data", value: "6b1f0c9e2a4d7385", at: read },
+    );
+    const file = join(scratchDir("fm-named-files-"), "2026-09-20T16-05-00-000Z_01a09ddd.jsonl");
+    const message = { role: "toolResult", toolCallId: "call-1", content: answer };
+    writeFileSync(file, `${JSON.stringify({ type: "message", message })}\n`);
+    const rule = dueRule([
+      { label: "google-data", until: read, note: outsideDataDeletedNote("Google content") },
+    ]);
+
+    const { due, named } = await dueAmong([file], rule, []);
+
+    expect(due).toHaveLength(1);
+    expect(named).toEqual([plain, windows]);
   });
 });

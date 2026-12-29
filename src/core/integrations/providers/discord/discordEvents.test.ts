@@ -28,11 +28,11 @@ import {
 /**
  * Discord's four events (the approved plan for a built-in Discord
  * integration, part 2; docs/integrations.md, "Discord's events"): a
- * message in a channel or thread, a thread or forum post opened, a mention
- * of the person or the bot, and the person's direct message to the bot,
- * which Automation rules, task holds and plan parts wait on. These drive a
- * rule through the real Scheduler, the integrations service and the
- * Discord binding against the stand-in Discord
+ * message in a channel, a thread or a forum's posts, a thread or forum post
+ * opened, a mention of the person or the bot, and the person's direct
+ * message to the bot, which Automation rules, task holds and plan parts wait
+ * on. These drive a rule through the real Scheduler, the integrations
+ * service and the Discord binding against the stand-in Discord
  * (`tests/helpers/discordStandIn.ts`), which answers in the shapes and
  * orders Discord's API reference gives for each request.
  */
@@ -159,10 +159,13 @@ async function discordLooks() {
   const discord = await serveDiscord();
   let now = Date.parse("2026-12-24T18:00:00Z");
   const clock = () => now;
+  /** What happens in Discord between a look's requests, before the one named. */
+  let between: ((path: string) => void) | undefined;
   const start = () => {
     const looks = discordEventLooks(clock);
     const reach: DiscordReach = {
       send: (_row, call) => {
+        between?.(call.path);
         const url = new URL(call.path, `${discord.url}/api/v10/`);
         for (const [field, value] of Object.entries(call.query ?? {}))
           for (const one of typeof value === "string" ? [value] : (value ?? []))
@@ -196,6 +199,9 @@ async function discordLooks() {
       now += minutes * 60_000;
     },
     look: (...asked: Parameters<typeof look>) => look(...asked),
+    between: (happens: typeof between) => {
+      between = happens;
+    },
     restart: () => {
       look = start();
     },
@@ -335,6 +341,234 @@ describe("a message posted in a channel or thread", () => {
       const looked = await h.look(event, "{", event === "mentioned" ? {} : { channel: S.general });
       expect([looked.items, looked.resynced]).toEqual([[], true]);
     }
+  });
+});
+
+/**
+ * The ask: one rule hears a whole forum, every message in its posts, a new
+ * post's first message included, once each, and catches up after the app was
+ * off (docs/integrations.md, "Discord's events").
+ */
+describe("a message posted in a forum's posts", () => {
+  const IDEAS_WORDS = `#ideas (${S.ideas}) in the server "Harbor Crew" (${S.server.id})`;
+  const IDEAS = { channel: S.ideas };
+  const items = (looked: { items: { id: string }[] }) => looked.items.map((item) => item.id);
+
+  it("is told once by post, forum, author, time and link, a new post's first message included, without its words", async () => {
+    const h = await discordEvents();
+    const open = (seconds: number, channel: string, by: string, name: string) =>
+      h.discord.openThread({ channel, by, name, words: WORDS, at: h.at() + seconds * 1000 });
+    const old = open(-3600, S.ideas, JO, "Dark theme");
+    h.rule("message_posted", { channel: `https://discord.com/channels/${S.server.id}/${S.ideas}` });
+    await h.tick(2);
+    expect(h.served()).toBe("");
+    const answer = h.post(10, { channel: old, by: SAM });
+    h.post(11, { channel: old, by: BOT });
+    const post = open(12, S.ideas, JO, "Bigger\ntext");
+    const more = h.post(13, { channel: post, by: DEPLOYS });
+    const crash = open(14, S.crashes, JO, "Closes on export");
+    h.post(15, { channel: crash, by: SAM });
+    h.post(16, { channel: S.general, by: SAM });
+    await h.tick(2);
+    const told = h.served();
+    for (const [id, name, thread, who] of [
+      [answer, "Dark theme", old, `Sam Rivera (${SAM})`],
+      [post, "Bigger text", post, `Jo Park (${JO})`],
+      [more, "Bigger text", post, `Deploys (${DEPLOYS.webhook}, a webhook)`],
+    ] as const)
+      expect(told).toContain(
+        `A message in the thread "${name}" (${thread}) of ${IDEAS_WORDS} by ${who} at ${iso(id)}: https://discord.com/channels/${S.server.id}/${thread}/${id}`,
+      );
+    expect(told.match(/A message in /g)).toHaveLength(3);
+    expect(told).not.toContain(WORDS);
+    await h.tick(20);
+    expect(h.served()).toBe(told);
+  });
+
+  it("is caught up across a restart, posts beyond one look's pages and a long post included, each told once", async () => {
+    const h = await discordEvents();
+    let { cursor } = await h.look("message_posted", null, IDEAS);
+    const open = (n: number) =>
+      h.discord.openThread({
+        channel: S.ideas,
+        by: JO,
+        name: `Post ${n}`,
+        words: WORDS,
+        at: h.at() + n * 60_000,
+      });
+    const long = open(1);
+    const expected = [long];
+    for (let n = 0; n < 1130; n += 1)
+      expected.push(h.post(120 + n, { channel: long, by: n % 2 ? SAM : JO }));
+    for (let n = 30; n < 90; n += 1) {
+      const id = open(n);
+      expected.push(id);
+      if (n % 3 === 0) h.discord.archiveThread(id, h.at() + n * 60_000 + 30_000);
+    }
+    await h.tick(100);
+    const told: string[][] = [];
+    for (let look = 0; look < 4; look += 1) {
+      await h.restart();
+      const looked = await h.look("message_posted", cursor, IDEAS);
+      expect(looked.resynced).toBeUndefined();
+      cursor = looked.cursor;
+      told.push(items(looked));
+    }
+    expect(told.flat().toSorted()).toEqual(expected.toSorted());
+    expect(told[0]?.length).toBeLessThan(expected.length);
+    expect(told.at(-1)).toEqual([]);
+  });
+
+  it("tells nothing written before its first look, however far back, and starts again, saying so, when too much was archived since", async () => {
+    const h = await discordEvents();
+    const archived = (count: number, from: number) =>
+      Array.from({ length: count }, (_, n) => {
+        const at = from + n * 1000;
+        const id = h.discord.openThread({ channel: S.ideas, by: JO, name: "P", words: WORDS, at });
+        h.discord.archiveThread(id, at + 500);
+        return id;
+      });
+    archived(150, h.at() - 86_400_000);
+    const first = await h.look("message_posted", null, IDEAS);
+    expect([first.items, first.resynced]).toEqual([[], undefined]);
+    const next = await h.look("message_posted", first.cursor, IDEAS);
+    expect(next.items).toEqual([]);
+    archived(1100, h.at());
+    await h.tick(30);
+    const again = await h.look("message_posted", next.cursor, IDEAS);
+    expect([again.items, again.resynced]).toEqual([[], true]);
+    const unread = await h.look("message_posted", "not a place", IDEAS);
+    expect([unread.items, unread.resynced]).toEqual([[], true]);
+  });
+
+  it("is told by the next look when Discord's list gives it late, after a newer one elsewhere was told", async () => {
+    const h = await discordLooks();
+    const [quiet, busy] = ["Quiet", "Busy"].map((name) =>
+      h.discord.openThread({ channel: S.ideas, by: JO, name, words: WORDS, at: h.at() - 60_000 }),
+    ) as [string, string];
+    const { cursor } = await h.look("message_posted", null, IDEAS);
+    h.discord.listsBehind(quiet, true);
+    const late = h.discord.post({ channel: quiet, by: SAM, words: WORDS, at: h.at() + 1000 });
+    const newer = h.discord.post({ channel: busy, by: SAM, words: WORDS, at: h.at() + 60_000 });
+    h.pass(2);
+    const first = await h.look("message_posted", cursor, IDEAS);
+    expect(items(first)).toEqual([newer]);
+    h.discord.listsBehind(quiet, false);
+    h.pass(2);
+    expect(items(await h.look("message_posted", first.cursor, IDEAS))).toEqual([late]);
+    await h.discord.close();
+  });
+
+  it("is not told twice when a look starts again while Discord's list is behind what was told", async () => {
+    const h = await discordLooks();
+    const old = Array.from({ length: 1010 }, (_, n) =>
+      h.discord.openThread({
+        channel: S.ideas,
+        by: JO,
+        name: "Old",
+        words: WORDS,
+        at: h.at() - 86_400_000 + n,
+      }),
+    );
+    const post = h.discord.openThread({
+      channel: S.ideas,
+      by: JO,
+      name: "P",
+      words: WORDS,
+      at: h.at() - 1000,
+    });
+    const { cursor } = await h.look("message_posted", null, IDEAS);
+    // Old posts close over three minutes: no message is in them, but a look must list them.
+    for (const [n, id] of old.slice(0, 950).entries())
+      h.discord.archiveThread(id, h.at() + n * 200);
+    const listed = h.discord.post({ channel: post, by: SAM, words: WORDS, at: h.at() + 195_000 });
+    h.discord.listsBehind(post, true);
+    const after = h.discord.post({ channel: post, by: SAM, words: WORDS, at: h.at() + 196_000 });
+    h.pass(4);
+    const told = await h.look("message_posted", cursor, IDEAS);
+    expect(items(told)).toEqual([listed, after]);
+    for (const [n, id] of old.slice(950).entries()) h.discord.archiveThread(id, h.at() + 1000 + n);
+    h.pass(1);
+    const again = await h.look("message_posted", told.cursor, IDEAS);
+    expect([again.items, again.resynced]).toEqual([[], true]);
+    h.discord.listsBehind(post, false);
+    h.pass(1);
+    const last = await h.look("message_posted", again.cursor, IDEAS);
+    expect([last.items, last.resynced]).toEqual([[], undefined]);
+    await h.discord.close();
+  });
+
+  it("is told when its post is reopened between a look's requests, long after it was written", async () => {
+    const h = await discordLooks();
+    const { cursor } = await h.look("message_posted", null, IDEAS);
+    const missed = h.discord.openThread({
+      channel: S.ideas,
+      by: JO,
+      name: "P",
+      words: WORDS,
+      at: h.at() + 1000,
+    });
+    h.discord.archiveThread(missed, h.at() + 2000);
+    h.pass(60);
+    const recent = h.discord.openThread({
+      channel: S.ideas,
+      by: JO,
+      name: "Q",
+      words: WORDS,
+      at: h.at() - 1000,
+    });
+    h.between((path) => {
+      if (path.endsWith("threads/archived/public")) h.discord.reopenThread(missed, h.at());
+    });
+    const told = await h.look("message_posted", cursor, IDEAS);
+    const later = await h.look("message_posted", told.cursor, IDEAS);
+    expect([...items(told), ...items(later)]).toEqual([missed, recent]);
+    await h.discord.close();
+  });
+
+  it("in a post Discord refuses waits for the next look while the others are told; all refused fails the look", async () => {
+    const h = await discordLooks();
+    const { cursor } = await h.look("message_posted", null, IDEAS);
+    const [one, two] = ["One", "Two"].map((name, n) =>
+      h.discord.openThread({
+        channel: S.ideas,
+        by: JO,
+        name,
+        words: WORDS,
+        at: h.at() + (n + 1) * 1000,
+      }),
+    );
+    h.pass(30);
+    h.discord.allow(`${one}/messages`, 0);
+    const first = await h.look("message_posted", cursor, IDEAS);
+    expect(items(first)).toEqual([two]);
+    // Held back, nothing else is new: Discord's refusal is the look's answer.
+    await expect(h.look("message_posted", first.cursor, IDEAS)).rejects.toThrow(
+      /asked this bot to wait/,
+    );
+    h.discord.allow(`${one}/messages`, 1000);
+    h.pass(5);
+    expect(items(await h.look("message_posted", first.cursor, IDEAS))).toEqual([one]);
+    await h.discord.close();
+  });
+
+  it("names Read Message History when Discord lists nothing for want of it, and keeps its place", async () => {
+    const h = await discordEvents();
+    const { cursor } = await h.look("message_posted", null, IDEAS);
+    h.discord.readsHistory(false);
+    const missed = h.discord.openThread({
+      channel: S.ideas,
+      by: JO,
+      name: "P",
+      words: WORDS,
+      at: h.at() + 1000,
+    });
+    for (const at of [null, cursor])
+      await expect(h.look("message_posted", at, IDEAS)).rejects.toThrow(
+        /messages in #ideas .* needs the Read Message History permission/,
+      );
+    h.discord.readsHistory(true);
+    expect(items(await h.look("message_posted", cursor, IDEAS))).toEqual([missed]);
   });
 });
 
@@ -550,16 +784,13 @@ describe("your direct message to the bot", () => {
 });
 
 describe("a look Discord refuses", () => {
-  it("fails at the first look in Discord's words for a channel the bot cannot read, and says what a forum or a thread needs", async () => {
+  it("fails at the first look in Discord's words for a channel the bot cannot read, and says what a thread needs", async () => {
     const h = await discordEvents();
     await expect(h.look("message_posted", null, { channel: S.staff })).rejects.toThrow(
       "Discord refused it (403, 50001: Missing Access). This needs the bot's View Channels and Read Message History permissions there",
     );
     await expect(h.look("thread_opened", null, { channel: S.staff })).rejects.toThrow(
       /403, 50001: Missing Access/,
-    );
-    await expect(h.look("message_posted", null, { channel: S.ideas })).rejects.toThrow(
-      /#ideas .* is a forum, .*thread_opened/,
     );
     const thread = h.discord.openThread({ channel: S.general, by: JO, name: "T", at: h.at() });
     await expect(h.look("thread_opened", null, { channel: thread })).rejects.toThrow(
@@ -821,6 +1052,120 @@ describe("each message and thread by someone else after a rule starts listening 
       told.mentioned?.push(...last.items.map((item) => item.id));
       for (const event of EVENTS)
         expect(told[event]?.toSorted(), `case ${n}, ${event}`).toEqual(expected[event]?.toSorted());
+      await h.discord.close();
+    }
+  });
+});
+
+/**
+ * The rule, from the ask that one rule hear a whole forum: each message
+ * someone other than the bot writes in any of a forum's posts after the rule
+ * starts listening is told exactly once, and none written elsewhere or by
+ * the bot is told. Each case is one server with two forums, looked at 1 to 4
+ * minutes apart, or 11 to 90 when the computer slept, with the app sometimes
+ * closed and opened between looks. Between looks, and between the requests
+ * of one look, two people, a webhook and the bot open posts and write in new,
+ * old and archived ones, posts are archived and reopened, and some newest
+ * messages are deleted unread; at some looks Discord refuses one post's
+ * messages. A look's cursor carries to the next, as the Scheduler keeps it.
+ *
+ * The rule leaves out what was written before a look that finds more archived
+ * since its place than ten pages hold: it starts again from now and says so
+ * (`resynced`). These runs never archive that much; "starts again, saying so"
+ * above holds it.
+ *
+ * It holds under two conditions, without which a message can be missed
+ * (docs/integrations.md, "Discord's events"): Discord's lag and the look's
+ * reading of its lists take less than ten minutes together, and no post is
+ * both reopened and archived during that reading. These runs do not hold the
+ * second back, so another seed may reach it.
+ *
+ * The orders themselves are checked by a spec check outside the repository;
+ * the orders it failed on are replayed above on this code: a list behind what
+ * was told, a message listed late, a post reopened between a look's lists.
+ */
+describe("each message by someone else in a forum's posts after a rule starts listening is told exactly once", () => {
+  const SEED = 20760;
+  const CASES = 150;
+
+  it(`holds in ${CASES} generated runs (seed ${SEED})`, async () => {
+    const next = seededRandom(SEED);
+    const upTo = (most: number) => Math.floor(next() * most);
+    for (let n = 0; n < CASES; n += 1) {
+      const h = await discordLooks();
+      const only = next() < 0.3 ? JO : undefined;
+      const filter = { channel: S.ideas, ...(only ? { from: only } : {}) };
+      const posts: { id: string; forum: string }[] = [];
+      const expected = new Set<string>();
+      const told: string[] = [];
+      let listening = false;
+      const heard = (id: string, forum: string, by: unknown) => {
+        if (listening && forum === S.ideas && by !== BOT && (!only || by === only))
+          expected.add(id);
+      };
+      const happen = (at: number) => {
+        const by = pickFrom(next, [SAM, JO, BOT, DEPLOYS] as const);
+        const kind = pickFrom(next, ["post", "message", "message", "message", "archive", "reopen"]);
+        const post = posts.length ? pickFrom(next, posts) : undefined;
+        if (kind === "post" || !post) {
+          const forum = next() < 0.75 ? S.ideas : S.crashes;
+          const id = h.discord.openThread({ channel: forum, by, name: "A post", words: WORDS, at });
+          posts.push({ id, forum });
+          heard(id, forum, by);
+        } else if (kind === "archive") h.discord.archiveThread(post.id, at);
+        else if (kind === "reopen") h.discord.reopenThread(post.id, at);
+        else heard(h.discord.post({ channel: post.id, by, words: WORDS, at }), post.forum, by);
+      };
+      /** Someone deletes the newest message before any look read it. */
+      const remove = () => {
+        const newest = h.discord.messages.at(-1);
+        if (!newest || told.includes(newest.id)) return;
+        h.discord.messages.pop();
+        expected.delete(newest.id);
+      };
+      for (let before = upTo(5); before > 0; before -= 1)
+        happen(h.at() - 3_600_000 + upTo(3_500_000));
+      let cursor: string | null = null;
+      const look = async () => {
+        const looked = await h.look("message_posted", cursor, filter).catch((error: Error) => {
+          expect(error.message).toMatch(/asked this bot to wait/);
+          return undefined;
+        });
+        if (!looked) return;
+        expect(looked.resynced, `case ${n}`).toBeUndefined();
+        for (const item of looked.items) expect(item.summary).not.toContain(WORDS);
+        cursor = looked.cursor;
+        told.push(...looked.items.map((item) => item.id));
+      };
+      await look();
+      listening = true;
+      for (let round = 1 + upTo(6); round > 0; round -= 1) {
+        const from = h.at();
+        h.pass(next() < 0.3 ? 11 + upTo(80) : 1 + upTo(4));
+        const moments = Array.from(
+          { length: upTo(8) },
+          () => from + 1000 + upTo(h.at() - from - 1000),
+        ).toSorted((a, b) => a - b);
+        for (const at of moments) happen(at);
+        if (next() < 0.2) remove();
+        const refused = posts.length && next() < 0.2 ? pickFrom(next, posts).id : undefined;
+        if (refused) h.discord.allow(`${refused}/messages`, 0);
+        let during = h.at();
+        h.between(() => {
+          if (next() >= 0.15) return;
+          during += 1;
+          happen(during);
+        });
+        if (next() < 0.3) h.restart();
+        await look();
+        h.between(undefined);
+        if (refused) h.discord.allow(`${refused}/messages`, 1_000_000);
+      }
+      for (let drain = 0; drain < 2; drain += 1) {
+        h.pass(10);
+        await look();
+      }
+      expect(told.toSorted(), `case ${n}`).toEqual([...expected].toSorted());
       await h.discord.close();
     }
   });

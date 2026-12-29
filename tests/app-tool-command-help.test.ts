@@ -36,8 +36,19 @@ const COMMAND_KEY_RULES: Record<string, { verb: string; says: string }[]> = {
       verb: "emit",
       says: "settle discard drops the worktree unmerged; confirm true only when the body already says there are unmerged commits or uncommitted edits",
     },
+    // Card contract 4.22: without it a crewmate declares a second send for what the body asks.
+    {
+      verb: "emit",
+      says: "A footer button is the one send and carries every named field in the body",
+    },
   ],
   "infinitary-change-axi": [
+    // INF-2142's approved plan: a story is read by strangers, so its author reads it as one first.
+    { verb: "prepare", says: "write for a stranger" },
+    {
+      verb: "prepare",
+      says: "publishable true declares you read it whole once as that stranger and it holds nothing personal or local",
+    },
     {
       verb: "check",
       says: "Judge readiness, flakes, settlement and when to stop from your delivery guidance, not a host count.",

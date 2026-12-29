@@ -1,5 +1,4 @@
 import { antigravityMissingText } from "@shared/antigravity";
-import { HERE } from "@shared/deviceNames";
 import * as m from "@shared/i18n/messages.generated";
 
 /**
@@ -15,13 +14,16 @@ export const ANTIGRAVITY_WORDS = {
     return antigravityMissingText();
   },
   get old() {
-    return m.accountsAntigravityTooOld({ here: HERE.this, version: AGY_OLDEST_SERVED.join(".") });
+    return m.accountsAntigravityTooOld({
+      here: m.placeThisComputer(),
+      version: AGY_OLDEST_SERVED.join("."),
+    });
   },
   get noTools() {
-    return m.accountsAntigravityNoTools({ here: HERE.this });
+    return m.accountsAntigravityNoTools({ here: m.placeThisComputer() });
   },
   get signedOut() {
-    return m.accountsAntigravitySignedOut({ here: HERE.this });
+    return m.accountsAntigravitySignedOut({ here: m.placeThisComputer() });
   },
   get spent() {
     return m.accountsAntigravitySpent();
@@ -36,7 +38,7 @@ export const ANTIGRAVITY_WORDS = {
     return m.accountsAntigravityNoOneShot();
   },
   get repositorySkillsOff() {
-    return m.accountsAntigravityRepositorySkillsOff({ here: HERE.this });
+    return m.accountsAntigravityRepositorySkillsOff({ here: m.placeThisComputer() });
   },
   get stopped() {
     return m.accountsAntigravityStopped();
@@ -48,6 +50,6 @@ export const ANTIGRAVITY_WORDS = {
     return m.accountsAntigravityToolsOverBudget({ tools: tools.join(", ") });
   },
   toolCut(tool: string) {
-    return m.accountsAntigravityToolCut({ here: HERE.this, tool });
+    return m.accountsAntigravityToolCut({ here: m.placeThisComputer(), tool });
   },
 };

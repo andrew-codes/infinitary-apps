@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { removePastRefusals } from "../removePastRefusals";
 import type { AppDatabase } from "../storage/db";
 import {
   type ConceptBody,
@@ -202,12 +203,31 @@ export class KnowledgeService {
 
   /**
    * Remove the whole collection (the alpha purge): every entry, revision,
-   * piece of evidence and declared use, and the database's own sidecars.
+   * piece of evidence and declared use, and the database's own sidecars. A
+   * file that refuses removal leaves the rest to go; the answer is the
+   * refusals.
    */
-  purge(): void {
+  async purge(): Promise<unknown[]> {
     this.close();
-    if (this.deps.dir) rmSync(this.deps.dir, { recursive: true, force: true });
+    const refusals = this.deps.dir ? await this.removeFiles(this.deps.dir) : [];
     this.changed();
+    return refusals;
+  }
+
+  private async removeFiles(dir: string): Promise<unknown[]> {
+    try {
+      // In the turn that closed the collection, so nothing opens it before its files go.
+      rmSync(dir, { recursive: true, force: true });
+      return [];
+    } catch {
+      // `rmSync` stops at a refusal or says only that the folder is not empty.
+      // Until the rest has gone nothing may open the collection: a write
+      // answered as saved would go with it.
+      this.failure = new KnowledgeUnavailableError("unreadable");
+      const refusals = await removePastRefusals(dir);
+      this.close();
+      return refusals;
+    }
   }
 
   /**

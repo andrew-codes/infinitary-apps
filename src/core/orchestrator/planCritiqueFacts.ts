@@ -29,13 +29,8 @@ export function critiqueFacts(
   pressWords: string | undefined,
   startWords?: string,
 ): { facts: PlanCritiqueFacts; files: MessageFile[] } {
-  const pictures = cardPictureFiles(card.body, options.paths.crewmatesDir);
-  const page = `<h1>${escapeHtml(card.title)}</h1>\n${pictures.body}`;
-  const kept = keptCard(card.id, page);
-  const thread = cards
-    .thread(card.id)
-    .messages.filter((message) => message.text.trim())
-    .map((message) => `- ${message.who}: ${message.text.trim().replace(/\s+/g, " ")}`);
+  const { served, files } = handedCard(options, card, PLAN_CARD_FILE);
+  const thread = threadLines(cards, card.id);
   const userWords = planner.intent?.userWords ?? "";
   const started = startWords?.trim();
   return {
@@ -47,17 +42,40 @@ export function critiqueFacts(
       ...(started && started !== userWords.trim() ? { startWords: started } : {}),
       ...(pressWords?.trim() ? { pressWords: pressWords.trim() } : {}),
       thread,
-      card: kept ? { file: PLAN_CARD_FILE } : { body: page },
+      card: served,
       plannerReport: planner.outcome ?? "",
     },
-    files: kept ? [kept] : [],
+    files,
   };
 }
 
-function keptCard(cardId: string, page: string): MessageFile | undefined {
+/** A card's thread so far as a brief lists it, oldest first, one line each. */
+export function threadLines(cards: Pick<CardService, "thread">, cardId: string): string[] {
+  return cards
+    .thread(cardId)
+    .messages.filter((message) => message.text.trim())
+    .map((message) => `- ${message.who}: ${message.text.trim().replace(/\s+/g, " ")}`);
+}
+
+/**
+ * A card as the captain sees it for another model to read: kept whole as a
+ * file its start hands over under `name`, or its body when it cannot be kept.
+ */
+export function handedCard(
+  options: Pick<CrewSupervisorOptions, "paths">,
+  card: Pick<Card, "id" | "title" | "body">,
+  name: string,
+): { served: { file: string } | { body: string }; files: MessageFile[] } {
+  const pictures = cardPictureFiles(card.body, options.paths.crewmatesDir);
+  const page = `<h1>${escapeHtml(card.title)}</h1>\n${pictures.body}`;
+  const kept = keptCard(card.id, page, name);
+  return kept ? { served: { file: name }, files: [kept] } : { served: { body: page }, files: [] };
+}
+
+function keptCard(cardId: string, page: string, name: string): MessageFile | undefined {
   const sha256 = createHash("sha256").update(page).digest("hex");
   const path = overflowFilePath(
-    "plan-card",
+    name.replace(/\.html$/, ""),
     `${cardId.replace(/[^A-Za-z0-9_-]/g, "-")}-${sha256.slice(0, 12)}`,
   );
   try {
@@ -67,7 +85,7 @@ function keptCard(cardId: string, page: string): MessageFile | undefined {
     // A card that cannot be kept rides in the brief whole.
     return undefined;
   }
-  return { kind: "text", name: PLAN_CARD_FILE, path, bytes: Buffer.byteLength(page), sha256 };
+  return { kind: "text", name, path, bytes: Buffer.byteLength(page), sha256 };
 }
 
 function escapeHtml(text: string): string {

@@ -3,8 +3,14 @@ import type { ProgramOutcome } from "@shared/leftoverPrograms";
 import { RESOURCE_READ_TIMEOUT_MS } from "@shared/resourceReadTimeout";
 import { cutText } from "@shared/textCut";
 import { hostPlatform } from "../platform";
-import { procOpenFiles, procPids, readLsof } from "./openFiles";
-import { descendsFrom, type ProcessReading, readProcesses } from "./processResources";
+import { procOpenFiles, procPids, procWrittenFiles, readLsof } from "./openFiles";
+import {
+  descendsFrom,
+  type ProcessReading,
+  readProcesses,
+  readProcessPass,
+} from "./processResources";
+import { isRuntime, mayBeShared } from "./sharedRuntimes";
 import { programName, readWindowsPlaces } from "./windowsProcesses";
 import { prefixesOf, under } from "./workingFolders";
 
@@ -18,12 +24,29 @@ import { prefixesOf, under } from "./workingFolders";
  */
 
 /** One program holding a folder: its number, its birth as the system lists it, and its name. */
-export type FolderHolder = { pid: number; started: string; name: string };
+export type FolderHolder = {
+  pid: number;
+  started: string;
+  name: string;
+  /** A virtual machine or container runtime other work may share (`mayBeShared`): no close ends it. */
+  shared?: true;
+};
 
-/** Why no holder list came back: a system the app cannot read them on, or a failed read. */
+/** A holder as its files name it, before the process table gives its birth. */
+type NamedHolder = { name: string; shared: boolean };
+
+/**
+ * Why no holder list came back: a system the app cannot read them on, or a
+ * failed read, with which reading failed and why (`lsof timed out at its
+ * 20000 ms limit`).
+ */
 export type HoldersReading =
   | { status: "checked"; holders: FolderHolder[] }
-  | { status: "unsupported" | "unreadable" };
+  | { status: "unsupported" }
+  | { status: "unreadable"; why: string };
+
+/** A reading's result, or which reading failed and why. */
+type Read<T> = T | { failed: string };
 
 /** The grace period between the end request and the kill. */
 export const HOLDER_GRACE_MS = 5000;
@@ -35,49 +58,77 @@ const BIRTH_PRECISION_MS = 1000;
 
 /**
  * The open files of this user's programs as lsof lists them on a Mac
- * (`-F pcn`: process, command, name), kept only for names under the
- * folders. The working folder is one of the names.
+ * (`-F pcatn`: process, command, access, type, name), kept only for names
+ * under the folders. The working folder is one of the names. A file or disk
+ * open for writing (`w`, or `u` for both) tells whose machine a runtime is.
  */
 export function holdersFromLsof(
   text: string,
   prefixes: readonly string[],
   excluded: readonly string[] = [],
-): Map<number, string> {
-  const holders = new Map<number, string>();
+): Map<number, NamedHolder> {
+  const holders = new Map<number, NamedHolder>();
   let pid = 0;
   let name = "";
+  let access = "";
+  let type = "";
+  let holds = false;
+  let writes = { inside: false, outside: false };
+  const settle = () => {
+    if (pid > 0 && holds) holders.set(pid, { name, shared: mayBeShared(name, writes) });
+  };
   for (const line of text.split("\n")) {
     const field = line[0];
     const value = line.slice(1);
     if (field === "p") {
+      settle();
       pid = Number(value);
       name = "";
+      holds = false;
+      writes = { inside: false, outside: false };
     } else if (field === "c") name = value;
-    else if (field === "n" && pid > 0 && under(value, prefixes) && !under(value, excluded))
-      holders.set(pid, name);
+    else if (field === "f") {
+      access = "";
+      type = "";
+    } else if (field === "a") access = value;
+    else if (field === "t") type = value;
+    else if (field === "n") {
+      const inside = under(value, prefixes);
+      if (inside && !under(value, excluded)) holds = true;
+      if ((access === "w" || access === "u") && (type === "REG" || type === "BLK"))
+        writes[inside ? "inside" : "outside"] = true;
+    }
   }
+  settle();
   return holders;
 }
 
 async function lsofHolders(
   prefixes: readonly string[],
   excluded: readonly string[],
-): Promise<Map<number, string> | null> {
-  const listed = await readLsof(["-F", "pcn"], {
+): Promise<Read<Map<number, NamedHolder>>> {
+  // i18n-exempt: a reading's cause, printed only by this repository's test runs
+  let why = "lsof failed";
+  const listed = await readLsof(["-F", "pcfatn"], {
     timeoutMs: RESOURCE_READ_TIMEOUT_MS * 4,
     maxBuffer: 256 * 1024 * 1024,
+    failed: (cause) => {
+      // i18n-exempt: a reading's cause, printed only by this repository's test runs
+      why = `lsof ${cause}`;
+    },
   });
-  return listed === null ? null : holdersFromLsof(listed, prefixes, excluded);
+  return listed === null ? { failed: why } : holdersFromLsof(listed, prefixes, excluded);
 }
 
 /** Each of this user's programs' working folder and open files, read from /proc on Linux. */
 async function procHolders(
   prefixes: readonly string[],
   excluded: readonly string[],
-): Promise<Map<number, string> | null> {
+): Promise<Read<Map<number, NamedHolder>>> {
   const pids = await procPids();
-  if (!pids) return null;
-  const holders = new Map<number, string>();
+  // i18n-exempt: a reading's cause, printed only by this repository's test runs
+  if (!pids) return { failed: "/proc could not be listed" };
+  const holders = new Map<number, NamedHolder>();
   for (const pid of pids) {
     const names: string[] = [];
     const cwd = await readlink(`/proc/${pid}/cwd`).catch(() => undefined);
@@ -85,8 +136,11 @@ async function procHolders(
     names.push(...(await procOpenFiles(pid)));
     const held = names.map((name) => name.replace(/ \(deleted\)$/, ""));
     if (!held.some((name) => under(name, prefixes) && !under(name, excluded))) continue;
-    const comm = await readFile(`/proc/${pid}/comm`, "utf8").catch(() => "");
-    holders.set(pid, comm.trim());
+    const name = (await readFile(`/proc/${pid}/comm`, "utf8").catch(() => "")).trim();
+    const written = isRuntime(name) ? await procWrittenFiles(pid) : [];
+    const inside = written.filter((file) => under(file, prefixes)).length;
+    const writes = { inside: inside > 0, outside: inside < written.length };
+    holders.set(pid, { name, shared: mayBeShared(name, writes) });
   }
   return holders;
 }
@@ -94,20 +148,27 @@ async function procHolders(
 /**
  * Each of this account's programs that works in one of the folders or runs
  * a program file from one, on Windows, which keeps such a folder from being
- * removed. A file a program holds open there without either is not read.
+ * removed. A file a program holds open there without either is not read, so
+ * only a program file kept in the folders shows a runtime to be the task's own.
  */
 function windowsHolders(
   pids: readonly number[],
   prefixes: readonly string[],
   excluded: readonly string[],
-): Map<number, string> | null {
+): Read<Map<number, NamedHolder>> {
   const places = readWindowsPlaces(pids, { image: true });
-  if (!places) return null;
-  const holders = new Map<number, string>();
+  // i18n-exempt: a reading's cause, printed only by this repository's test runs
+  if (!places) return { failed: "the programs' folders could not be read" };
+  const holders = new Map<number, NamedHolder>();
   for (const [pid, { folder, image }] of places) {
     const held = [folder, image].filter((name): name is string => name !== undefined);
     if (held.some((name) => under(name, prefixes) && !under(name, excluded)))
-      holders.set(pid, image ? programName(image) : "");
+      holders.set(pid, {
+        name: image ? programName(image) : "",
+        shared:
+          image !== undefined &&
+          mayBeShared(programName(image), { inside: under(image, prefixes), outside: false }),
+      });
   }
   return holders;
 }
@@ -145,7 +206,9 @@ export type HolderOptions = {
 
 /**
  * The programs holding any of the folders that belong to no live task: not
- * the app or anything it started, and not a group another task declared.
+ * the app or anything it started, and not a group another task declared. A
+ * machine other work may share is listed and marked, since the folder is in
+ * use while it holds it; the caller that ends holders leaves it alone.
  */
 export async function findFolderHolders(
   folders: readonly string[],
@@ -158,27 +221,28 @@ export async function findFolderHolders(
   if (prefixes.length === 0) return { status: "checked", holders: [] };
   const excluded = await prefixesOf(options.excludeFolders ?? []);
   // Windows names a holder from the table it lists, so it reads the table first.
-  const listed = platform === "win32" ? await readProcesses() : undefined;
-  if (listed === null) return { status: "unreadable" };
+  const listed = platform === "win32" ? await readProcessPass() : undefined;
+  if (listed && !listed.rows) return unreadable(listed);
   const named =
     platform === "darwin"
       ? await lsofHolders(prefixes, excluded)
       : platform === "win32"
         ? windowsHolders(
-            (listed ?? []).map((row) => row.pid),
+            (listed?.rows ?? []).map((row) => row.pid),
             prefixes,
             excluded,
           )
         : await procHolders(prefixes, excluded);
-  if (!named) return { status: "unreadable" };
+  if (!(named instanceof Map)) return { status: "unreadable", why: named.failed };
   if (named.size === 0) return { status: "checked", holders: [] };
-  const rows = listed ?? (await readProcesses());
-  if (!rows) return { status: "unreadable" };
+  const pass = listed ?? (await readProcessPass());
+  const rows = pass.rows;
+  if (!rows) return unreadable(pass);
   const family = ownFamily(rows, options.appPid ?? process.pid, options.protectDescendants ?? true);
   const holders: FolderHolder[] = [];
   for (const row of rows) {
-    const name = named.get(row.pid);
-    if (name === undefined || row.exited || row.pid <= 1) continue;
+    const holder = named.get(row.pid);
+    if (holder === undefined || row.exited || row.pid <= 1) continue;
     if (family.has(row.pid) || options.ownedElsewhere?.(row)) continue;
     if (
       options.startedAt !== undefined &&
@@ -186,9 +250,19 @@ export async function findFolderHolders(
       row.bornMs + BIRTH_PRECISION_MS < options.startedAt
     )
       continue;
-    holders.push({ pid: row.pid, started: row.started, name: cutText(name, 64) });
+    holders.push({
+      pid: row.pid,
+      started: row.started,
+      name: cutText(holder.name, 64),
+      ...(holder.shared ? { shared: true } : {}),
+    });
   }
   return { status: "checked", holders };
+}
+
+function unreadable(pass: { failed?: string }): HoldersReading {
+  // i18n-exempt: a reading's cause, printed only by this repository's test runs
+  return { status: "unreadable", why: pass.failed ?? "the process table could not be read" };
 }
 
 /** The program's birth now, or undefined once it is gone or a zombie. */

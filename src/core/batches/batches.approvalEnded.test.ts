@@ -128,12 +128,75 @@ describe("a held batch whose member's approval ended", () => {
     expect(home.heard.repairRefused).toEqual([refusal]);
 
     expect(await home.batches.declareFix(REPO, FIX.taskId, FIX.head)).toBeUndefined();
-    expect(await home.batches.markRepair(REPO, FIX.taskId)).toBeUndefined();
+    expect(home.batches.markRepair(REPO, FIX.taskId)).toBeUndefined();
     await home.pass();
     expect(home.heard.repairRefused).toEqual([
       refusal,
       { ...refusal, repairOnly: true, repair: FIX.taskId },
     ]);
+  });
+
+  // Intent: the same rule for a repair filed while a pass runs (INF-19750), with a Pause the same
+  // pass carries out: the press leaves the waiting filing in place, so the repair still hears it.
+  it("tells a repair filed while a pass runs once, a Pause carried out meanwhile", async () => {
+    const home = await heldBatch();
+    home.approvals.delete(EXPORT.taskId);
+    await home.pass();
+    await home.duringPass(() => {
+      expect(home.batches.markRepair(REPO, FIX.taskId)).toBeUndefined();
+      void home.batches.control(REPO, { control: "pause" });
+    });
+    await home.pass();
+
+    expect(home.record().paused).toBeDefined();
+    expect(home.heard.repairRefused.filter((told) => told.repairOnly)).toEqual([
+      {
+        kind: "member",
+        taskId: EXPORT.taskId,
+        head: EXPORT.head,
+        reason: "its approval ended while the batch was held",
+        repairOnly: true,
+        repair: FIX.taskId,
+      },
+    ]);
+  });
+
+  // Intent: the same rule for the answers that follow: the batch's repair heard the refusal as it
+  // was recorded, so its rerun that passed and its send-back of another change do not repeat it.
+  it("does not tell the batch's repair again when it answers the hold", async () => {
+    const home = await heldBatch();
+    const held = home.open();
+    expect(home.batches.markRepair(REPO, FIX.taskId)).toBeUndefined();
+    home.approvals.delete(EXPORT.taskId);
+    await home.pass();
+    const heard = [
+      {
+        kind: "member",
+        taskId: EXPORT.taskId,
+        head: EXPORT.head,
+        reason: "its approval ended while the batch was held",
+      },
+    ];
+    expect(home.heard.repairRefused).toEqual(heard);
+
+    expect(
+      await home.batches.declarePassed(REPO, held.head, undefined, FIX.taskId),
+    ).toBeUndefined();
+    expect(home.heard.repairRefused).toEqual(heard);
+
+    expect(
+      await home.batches.answer(
+        REPO,
+        {
+          action: "send-back",
+          head: held.head,
+          changes: [{ taskId: PARSER.taskId, reason: "its date test fails" }],
+        },
+        undefined,
+        FIX.taskId,
+      ),
+    ).toBeUndefined();
+    expect(home.heard.repairRefused).toEqual(heard);
   });
 
   // Intent: outside request #1514, as INF-13559 reproduced it: a held batch that closes once its

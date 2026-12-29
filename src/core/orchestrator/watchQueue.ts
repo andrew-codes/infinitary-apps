@@ -31,6 +31,16 @@ export function queueAfter(
 }
 
 /**
+ * Whether a watch the host refused for its rate limit keeps waiting: past its
+ * own bound too, since the refusal says nothing about the run and the next
+ * read that answers ends the watch with what it finds. Only the day every
+ * watch may stand ends one the host still refuses.
+ */
+export function waitsOutRefusal(since: number, now: number): boolean {
+  return now - since < WATCH_LIMIT_MS;
+}
+
+/**
  * Whether a watch ends as timed out at this read: always once 24 hours
  * passed since it began; never while its run waits in its CI's queue behind
  * another run of the project; otherwise once its bound passed, not counting

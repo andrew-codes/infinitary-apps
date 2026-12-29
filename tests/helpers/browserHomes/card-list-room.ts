@@ -31,7 +31,11 @@ export default function seed(userDataDir: string, { waiting, aside, firstmate }:
       { id: "no", label: "Not now" },
     ];
     for (const [index, title] of waiting.entries()) {
-      const task = seedTask(tasks, { id: `room-task-${index + 1}`, title, status: "idle" });
+      const task = seedTask(tasks, {
+        id: `room-task-${index + 1}`,
+        title: `Work behind card ${index + 1}`,
+        status: "idle",
+      });
       cards.upsert({
         id: waitingId(index),
         author: "crewmate",
@@ -46,7 +50,11 @@ export default function seed(userDataDir: string, { waiting, aside, firstmate }:
       });
     }
     for (const [index, title] of aside.entries()) {
-      const task = seedTask(tasks, { id: `room-aside-task-${index + 1}`, title, status: "idle" });
+      const task = seedTask(tasks, {
+        id: `room-aside-task-${index + 1}`,
+        title: `Work behind aside ${index + 1}`,
+        status: "idle",
+      });
       cards.upsert({
         id: `room-aside-${index + 1}`,
         author: "crewmate",
@@ -61,7 +69,11 @@ export default function seed(userDataDir: string, { waiting, aside, firstmate }:
         createdAt: 5_000 + index,
       });
     }
-    const about = seedTask(tasks, { id: "room-firstmate-task", title: firstmate, status: "idle" });
+    const about = seedTask(tasks, {
+      id: "room-firstmate-task",
+      title: "Work behind the font",
+      status: "idle",
+    });
     cards.upsert({
       id: "room-firstmate",
       author: "firstmate",

@@ -58,12 +58,7 @@ export const actions = { read: (_input, context) => read(context) };
 export const background = {
   read: {
     everyMs: 3_600_000,
-    run: async (context) => {
-      // A call in the same moment the server loads comes before the app records
-      // the panel and is refused for that alone (INF-18128); one round trip first.
-      await context.db.get("atStart");
-      await context.db.set("atStart", await read(context));
-    },
+    run: async (context) => context.db.set("atStart", await read(context)),
   },
 };
 `,

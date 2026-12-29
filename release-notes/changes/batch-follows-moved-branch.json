@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "batch-follows-moved-branch",
+      "kind": "fix",
+      "area": "projects",
+      "title": "A batch no longer takes along another task's approved work under a moved change",
+      "body": "When a crewmate moved its approved change onto another task's approved version, the next batch could take that task's work along with it, or leave the change out as clashing. The change now goes in with only its own work, or waits in line until the other task's change has merged or goes in ahead of it.",
+      "noPicture": "This changes which approved work a batch carries, not how any view looks.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

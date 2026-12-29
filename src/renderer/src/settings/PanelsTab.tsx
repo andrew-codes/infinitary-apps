@@ -1,4 +1,5 @@
 import { appPanelTitleWords } from "@shared/appPanelWords";
+import * as m from "@shared/i18n/messages.generated";
 import { chordLabel } from "@shared/keyboard";
 import { arrangePanels, RAIL_SLOTS, resetChangesLayout } from "@shared/panelArrangement";
 import { offForFocus } from "@shared/panelProjects";
@@ -7,7 +8,7 @@ import { isPanelHidden } from "@shared/preferences";
 import type React from "react";
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useProjectFocus } from "../app/projectFocus";
-import { Button, focusWithRing, KeyCap, MicroLabel, Switch } from "../design";
+import { Button, focusWithRing, KeyCap, MicroLabel, RowMenu, Switch } from "../design";
 import { thisDesktop } from "../design/core/desktop";
 import type { SidePanelContribution } from "../plugins/contributions";
 import { knownArrangedPanels, pluginHost, useContributions } from "../plugins/host";
@@ -28,7 +29,9 @@ import { createRemoveFlow, removablePanel, useRemoveFlow } from "../plugins/pane
 import { RemoveQuestion } from "../plugins/RemoveQuestion";
 import { railFolds } from "../plugins/railFolds";
 import { railStore, useRailLayout } from "../plugins/railStore";
-import { RowKeptLine, RowRemoveButton } from "./PanelRowRemove";
+import { AddedPanelGroup } from "./AddedPanelGroup";
+import { CommunityDoor } from "./CommunityDoor";
+import { RowKeptLine } from "./PanelRowRemove";
 import { ProjectPanelGroup } from "./ProjectPanelRows";
 import { ProjectsPicker, ProjectsTag, usePickerProjects } from "./ProjectsPicker";
 import {
@@ -42,7 +45,11 @@ import {
   rowStep,
   stateWords,
 } from "./panelsWords";
+import { ShareSaid, useShare } from "./ShareItem";
 import { ROW_GAP, SECTION_GAP } from "./settingRows";
+
+/** Where a line under a row starts, at its title: the row's padding, its grip and their gap. */
+const UNDER_ROW_START = "calc(var(--space-6) + var(--space-2))";
 
 /**
  * Settings → Panels (INF-2344; design skill
@@ -50,9 +57,9 @@ import { ROW_GAP, SECTION_GAP } from "./settingRows";
  * list, each rail's top and bottom groups in order, every panel in them,
  * hidden ones included, and the app's own panels still waiting on their
  * gate. A row moves by dragging or with ⌥ and an arrow, Space shows or
- * hides it, Enter opens or collapses it, P or a row's Projects button opens
+ * hides it, Enter opens or collapses it, P or Projects in a row's ⋯ menu opens
  * the projects picker under it (./ProjectsPicker.tsx); Reset to defaults puts every panel
- * back where it asks to be; ⌫ or a row's Remove button asks to remove one
+ * back where it asks to be; ⌫ or Remove in that menu asks to remove one
  * of the captain's own or added panels in the row. Every change is the rails' own (`railStore`), so
  * the rails and this list never disagree.
  */
@@ -134,11 +141,46 @@ function listTargets(panelId: string): PanelDropTarget[] {
   });
 }
 
+function rowOf(id: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-panels-row="${CSS.escape(id)}"]`);
+}
+
 function focusRow(id: string): void {
   requestAnimationFrame(() => {
-    const row = document.querySelector<HTMLElement>(`[data-panels-row="${CSS.escape(id)}"]`);
+    const row = rowOf(id);
     if (row) focusWithRing(row);
   });
+}
+
+/**
+ * React hands a row the events of its open menu too, though the menu is drawn
+ * on the page's body: an arrow there would move the row focus, and Enter
+ * would collapse the panel instead of picking.
+ */
+function fromOpenMenu(event: React.SyntheticEvent<HTMLLIElement>): boolean {
+  return !event.currentTarget.contains(event.target as Node);
+}
+
+/**
+ * The row leaves its ⋯ the press, or one that slides a little would drag the
+ * row and never open the menu. It skips the event rather than stopping it:
+ * another row's open menu closes on hearing it.
+ */
+function onMenuButton(event: React.SyntheticEvent<HTMLLIElement>): HTMLElement | null {
+  return (event.target as Element).closest<HTMLElement>('[aria-haspopup="menu"]');
+}
+
+/**
+ * Enter and Space on the ⋯ open its menu. While that is open every key is
+ * the menu's: focus is still on the ⋯ until the menu is drawn, and an arrow
+ * the row also took then would pull focus out of the menu a frame later.
+ */
+function menuButtonKey(event: React.KeyboardEvent<HTMLLIElement>): boolean {
+  const button = onMenuButton(event);
+  if (!button) return false;
+  return (
+    event.key === "Enter" || event.key === " " || button.getAttribute("aria-expanded") === "true"
+  );
 }
 
 export function PanelsTab() {
@@ -161,6 +203,9 @@ export function PanelsTab() {
   // The row whose projects picker is open under it.
   const [picking, setPicking] = useState<string | null>(null);
   const pickerProjects = usePickerProjects();
+  const sharing = useShare();
+  /** A panel built in the captain's own workspace, the only folders a share reads; one added from a folder may name no maker either. */
+  const mine = (id: string) => sharing.offered && byId.get(id)?.removal?.source === "yours";
   const { focus, projectNames } = useProjectFocus();
 
   const byId = new Map(registered.map((panel) => [panel.id, panel]));
@@ -178,7 +223,7 @@ export function PanelsTab() {
   const current = focused !== null && order.includes(focused) ? focused : (order[0] ?? null);
 
   const atDefaults = !resetChangesLayout(layout, known);
-  const anyRemovable = registered.some((panel) => panel.removal !== undefined);
+  const anyMine = registered.some((panel) => mine(panel.id));
 
   const previousQuestion = useRef(question);
   // Before the frame the window's lost-focus guard acts in.
@@ -192,7 +237,7 @@ export function PanelsTab() {
     // Removing goes to idle only once the core removed the panel.
     const ids = was.kind === "removing" ? from.next : [from.id];
     for (const id of ids) {
-      const row = document.querySelector<HTMLElement>(`[data-panels-row="${CSS.escape(id)}"]`);
+      const row = rowOf(id);
       if (row) {
         setFocused(id);
         focusWithRing(row);
@@ -233,7 +278,10 @@ export function PanelsTab() {
     });
   };
 
+  const togglePicker = (id: string) => setPicking((open) => (open === id ? null : id));
+
   const onRowKey = (event: React.KeyboardEvent<HTMLLIElement>, id: string) => {
+    if (fromOpenMenu(event) || menuButtonKey(event)) return;
     if (asked === id) {
       // The question's own buttons keep their keys; Escape puts the row back.
       if (event.key !== "Escape") return;
@@ -267,7 +315,12 @@ export function PanelsTab() {
     }
     if (event.key.toLowerCase() === "p" && !event.shiftKey) {
       event.preventDefault();
-      setPicking((open) => (open === id ? null : id));
+      togglePicker(id);
+      return;
+    }
+    if (event.key.toLowerCase() === "s" && !event.shiftKey && mine(id)) {
+      event.preventDefault();
+      if (!sharing.busy) void sharing.share({ kind: "panel", id });
       return;
     }
     const next = rowStep(event.key, order, id);
@@ -279,7 +332,7 @@ export function PanelsTab() {
 
   const onRowPress = (event: React.PointerEvent<HTMLLIElement>, id: string) => {
     // A row asking about its removal does not drag.
-    if (asked === id) return;
+    if (asked === id || fromOpenMenu(event) || onMenuButton(event)) return;
     pressPanel(event.nativeEvent, {
       panelId: id,
       handle: event.currentTarget,
@@ -370,6 +423,8 @@ export function PanelsTab() {
                       const panel = byId.get(id);
                       const removable = panel ? removablePanel(panel) : null;
                       const keptLine = kept?.id === id ? kept.kind : null;
+                      const item = { kind: "panel" as const, id };
+                      const shared = sharing.line(item);
                       const row = (
                         <li
                           key={id}
@@ -377,7 +432,7 @@ export function PanelsTab() {
                           data-panels-state={state}
                           tabIndex={id === current ? 0 : -1}
                           aria-label={`${title}, ${words}`}
-                          aria-keyshortcuts={`${PANEL_MOVE_KEYS} Space Enter P${removable ? ` ${PANEL_REMOVE_KEYS}` : ""}`}
+                          aria-keyshortcuts={`${PANEL_MOVE_KEYS} Space Enter P${mine(id) ? " S" : ""}${removable ? ` ${PANEL_REMOVE_KEYS}` : ""}`}
                           data-panels-asking={asked === id ? "" : undefined}
                           onFocus={() => setFocused(id)}
                           onBlur={(event) => {
@@ -466,18 +521,6 @@ export function PanelsTab() {
                                 </span>
                               )}
                               <ProjectsTag saved={projects} names={pickerProjects.names} />
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                tabIndex={-1}
-                                data-panels-projects={id}
-                                aria-expanded={picking === id}
-                                aria-label={PANELS_WORDS.projectsOf(title)}
-                                onPointerDown={(event) => event.stopPropagation()}
-                                onClick={() => setPicking((open) => (open === id ? null : id))}
-                              >
-                                {PANELS_WORDS.projects}
-                              </Button>
                               <Switch
                                 tabIndex={-1}
                                 checked={!hidden}
@@ -486,28 +529,74 @@ export function PanelsTab() {
                                   show ? railStore.show(id) : railStore.hide(id)
                                 }
                               />
-                              {removable ? (
-                                <RowRemoveButton title={title} onPress={() => askToRemove(id)} />
-                              ) : (
-                                // Keeps every row's switch in one column beside a removable row's button.
-                                anyRemovable && (
-                                  <span aria-hidden="true" style={{ width: 24, flexShrink: 0 }} />
-                                )
-                              )}
+                              <RowMenu
+                                label={PANELS_WORDS.actions(title)}
+                                size={24}
+                                triggerTabIndex={-1}
+                                restoreFocus={() => rowOf(id)}
+                                items={[
+                                  {
+                                    id: "projects",
+                                    label: PANELS_WORDS.projects,
+                                    keys: chordLabel({ key: "p" }, keys),
+                                    keyShortcuts: "P",
+                                    onSelect: () => togglePicker(id),
+                                  },
+                                  ...(mine(id)
+                                    ? [
+                                        {
+                                          id: "share",
+                                          label: m.listingShareButton(),
+                                          keys: chordLabel({ key: "s" }, keys),
+                                          keyShortcuts: "S",
+                                          disabled: sharing.busy,
+                                          onSelect: () => void sharing.share(item),
+                                        },
+                                      ]
+                                    : []),
+                                  ...(removable
+                                    ? [
+                                        { separator: true as const },
+                                        {
+                                          id: "remove",
+                                          label: m.panelRemoveConfirm(),
+                                          tone: "danger" as const,
+                                          keys: chordLabel({ key: "Backspace" }, keys),
+                                          keyShortcuts: PANEL_REMOVE_KEYS,
+                                          onSelect: () => askToRemove(id),
+                                        },
+                                      ]
+                                    : []),
+                                ]}
+                              />
                             </>
                           )}
                         </li>
                       );
-                      if (picking !== id) return [row];
+                      const rows = [row];
+                      if (shared)
+                        rows.push(
+                          <li
+                            key={`${id}:share`}
+                            data-panels-share={id}
+                            style={{
+                              paddingBlock: "0 var(--space-2)",
+                              paddingInlineStart: UNDER_ROW_START,
+                              paddingInlineEnd: "var(--space-3)",
+                            }}
+                          >
+                            <ShareSaid line={shared} />
+                          </li>,
+                        );
+                      if (picking !== id) return rows;
                       return [
-                        row,
+                        ...rows,
                         <li
                           key={`${id}:projects`}
                           data-panels-picker={id}
                           style={{
                             paddingBlock: "var(--space-2) var(--space-3)",
-                            // The title's start: the row's padding, its grip and their gap.
-                            paddingInlineStart: "calc(var(--space-6) + var(--space-2))",
+                            paddingInlineStart: UNDER_ROW_START,
                             paddingInlineEnd: "var(--space-3)",
                             background: "var(--bg-2)",
                           }}
@@ -560,10 +649,18 @@ export function PanelsTab() {
         <span>{PANELS_WORDS.keys.openOrCollapse}</span>
         <KeyCap>{chordLabel({ key: "p" }, keys)}</KeyCap>
         <span>{PANELS_WORDS.keys.projects}</span>
+        {anyMine && (
+          <>
+            <KeyCap>{chordLabel({ key: "s" }, keys)}</KeyCap>
+            <span>{PANELS_WORDS.keys.share}</span>
+          </>
+        )}
         <KeyCap>{chordLabel({ key: "Backspace" }, keys)}</KeyCap>
         <span>{PANELS_WORDS.keys.remove}</span>
       </p>
+      <AddedPanelGroup />
       <ProjectPanelGroup />
+      <CommunityDoor to="community-panels" />
       <div style={{ marginTop: SECTION_GAP }}>
         <Button
           variant={resetArmed ? "danger" : "ghost"}

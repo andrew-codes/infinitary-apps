@@ -92,6 +92,14 @@ on:
         required: false
         type: string
         default: ''
+      # Only release.yml's call takes it, for an alpha (docs/alpha.md,
+      # "Failed alpha checks"): a batch's, an outside pull request's and a
+      # stable's Windows-only tests fail on a test's first failure.
+      confirm_tests:
+        description: Confirm a failed Windows-only test file, three rounds, in the tests job, which goes on with its list when they pass
+        required: false
+        type: boolean
+        default: false
     outputs:
       sums:
         description: >-
@@ -373,6 +381,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
         if: ${{ !steps.reuse.outputs.run }}
         timeout-minutes: 20
+        env:
+          INFINITARY_PHONE_FILES: skip
       # The update check's test versions read their releases from the clean
       # machine's own feed; nothing this run builds then is published.
       - name: Point the test versions at the clean machine's feed
@@ -588,7 +598,9 @@ jobs:
   tests:
     name: ${{ format('{0} · Run the Windows-only tests', (inputs.trigger || 'Manual request')) }}
     runs-on: ${{ inputs.hosted && 'windows-2025' || vars.WINDOWS_RUNNER || 'windows-2025' }}
-    timeout-minutes: 30
+    # The whole list took 20.5 minutes in an alpha cut, and three rounds of
+    # its slowest file add five.
+    timeout-minutes: ${{ inputs.confirm_tests && 45 || 30 }}
     # The batch's and the cut's stop's group for this job, as the build's.
     concurrency:
       group: ${{ format('batch-stop-{0}-{1}-windows-tests', github.run_id, github.run_attempt) }}
@@ -637,13 +649,21 @@ jobs:
       # it runs and why it runs here. The list is the workflow's own version's,
       # not the checked-out source's, so a release from an older commit reads
       # it too. Each runs alone, in the order of the file names, and the first
-      # failure ends the step.
-      - name: Run each Windows-only test
+      # failure ends the step. With confirm_tests, a file that failed runs
+      # three more rounds here first, as verify.yml's lanes confirm theirs:
+      # the list goes on when every round passes, and the first failed round
+      # ends the step. The rounds are run here rather than by
+      # scripts/batch-confirm.ts, which cannot start pnpm on Windows.
+      - id: tests
+        name: Run each Windows-only test
         if: ${{ !inputs.tests }}
+        env:
+          CONFIRM: ${{ inputs.confirm_tests }}
         run: |
           shopt -s nullglob
           entries=(.release-tooling/.github/windows-tests/*.yml)
           if [ ${#entries[@]} -eq 0 ]; then echo "::error::no entries in .github/windows-tests/"; exit 1; fi
+          confirmed=
           for entry in "${entries[@]}"; do
             name=$(sed -n 's/^name: //p' "$entry" | tr -d '\r')
             file=$(sed -n 's/^test: //p' "$entry" | tr -d '\r')
@@ -652,8 +672,29 @@ jobs:
             failed=0
             pnpm exec vitest run "$file" || failed=1
             echo "::endgroup::"
-            if [ "$failed" = 1 ]; then echo "::error::$name failed ($file)"; exit 1; fi
+            if [ "$failed" = 0 ]; then continue; fi
+            if [ "$CONFIRM" != true ]; then echo "::error::$name failed ($file)"; exit 1; fi
+            for round in 1 2 3; do
+              echo "Confirm round $round of 3: $file"
+              if ! pnpm exec vitest run "$file"; then
+                echo "Failed in round $round of 3."
+                echo "::error::$name failed again ($file)"
+                exit 1
+              fi
+            done
+            echo "::warning title=Passed on its confirm::$file failed once and passed three more rounds on the same version."
+            printf '### Passed on its confirm\n\n%s failed once and passed three more rounds on the same version.\n' "$file" >> "$GITHUB_STEP_SUMMARY"
+            confirmed="${confirmed:+$confirmed }$file"
+            echo "confirmed=$confirmed" >> "$GITHUB_OUTPUT"
           done
+      # The run's jobs list only step names, so this step is how a cut finds
+      # that a file here needed its confirm (scripts/cut-second-look.mjs,
+      # WINDOWS_CONFIRM_STEP), though a later file then failed the job.
+      - name: Name the Windows-only tests that passed on their confirm
+        if: ${{ always() && steps.tests.outputs.confirmed != '' }}
+        env:
+          CONFIRMED: ${{ steps.tests.outputs.confirmed }}
+        run: 'echo "Passed on their confirm: $CONFIRMED"'
       # A pushed branch's check names the Windows-only tests its change
       # reaches (scripts/unit-repeats.ts --windows), each run alone as the
       # step above runs its entries, and every one runs though another failed.
@@ -670,11 +711,48 @@ jobs:
           done
           exit "$failed"
 
+  wait-for-batch:
+    name: ${{ format('{0} · Wait for Windows 11 places (Linux)', (inputs.trigger || 'Manual request')) }}
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && github.workflow == 'windows' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - id: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        continue-on-error: true
+        with: &wait-checkout
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/windows-batch-priority.mjs
+            scripts/batch-pull.mjs
+      - name: Wait until GitHub takes the job's token
+        if: ${{ !cancelled() && steps.checkout.outcome == 'failure' }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: *wait-for-token
+      - name: Check out again once GitHub takes the token
+        if: ${{ !cancelled() && steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: *wait-checkout
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        with:
+          script: |
+            const { pathToFileURL } = require('node:url');
+            const { waitForBatchWindows } = await import(pathToFileURL(`${process.env.GITHUB_WORKSPACE}/scripts/windows-batch-priority.mjs`).href);
+            await waitForBatchWindows({ github, context, core });
+
   check:
     name: ${{ format('{0} · {1} (fresh Windows 11{2})', (inputs.trigger || 'Manual request'), (matrix.journey == 'card-overlay-windows' && 'Show the card overlay over a game' || 'Install and run the Windows app'), (needs.build.outputs.round_count != '1' && format('; round {0} of {1}', matrix.round, needs.build.outputs.round_count) || '')) }}
-    needs: build
+    needs: [build, wait-for-batch]
+    # A skipped or failed wait must not suppress a check on a good installer.
     # The PC's clean machine never takes a hosted run's installer.
-    if: ${{ !inputs.hosted && !inputs.update_check }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && !inputs.hosted && !inputs.update_check }}
     # One virtual machine per journey and round, side by side on the one
     # installer, so the installed app's journey and the card overlay's run at
     # once on the PC's two Windows 11 places rather than one after the other;
@@ -695,7 +773,7 @@ jobs:
     # label GitHub hands a new runner a job of its own choosing, whichever
     # job the service started it for.
     runs-on: ${{ vars.WINDOWS_CLEAN_RUNNER || (inputs.queue == 'release' && 'shell-pc-win11-release') || (inputs.queue == 'batch' && 'shell-pc-win11-batch') || fromJSON(vars.MAC_QUEUES || '{}')[format('windows_11_{0}', inputs.priority)] || 'shell-pc-win11' }}
-    # The installer journey's 45 minutes, or the card overlay's 20 after its
+    # The installer journey's 62 minutes, or the card overlay's 20 after its
     # own install, with room.
     timeout-minutes: 80
     # Reads the installer from the run that keeps it, which for a request
@@ -930,7 +1008,7 @@ jobs:
 
   update:
     name: ${{ format('{0} · Update the Windows app on {1} (fresh Windows 11{2})', (inputs.trigger || 'Manual request'), matrix.channel, (strategy.job-total > 2 && format('; round {0}', matrix.round) || '')) }}
-    needs: build
+    needs: [build, wait-for-batch]
     # On request only (docs/windows.md, "The update check"): each channel's
     # older test version installed on its own fresh Windows 11 machine,
     # updated by the app itself from the machine's own feed. Each round is a
@@ -938,7 +1016,7 @@ jobs:
     # jobs run one at a time, in order, and a failed round cancels every round
     # after it, none of which has started; one round runs both channels side
     # by side, each to its end.
-    if: ${{ !inputs.hosted && inputs.update_check }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && !inputs.hosted && inputs.update_check }}
     # Reads the test installers from the run that keeps them, which may be
     # an earlier one (scripts/windows-update-builds.ts).
     permissions:

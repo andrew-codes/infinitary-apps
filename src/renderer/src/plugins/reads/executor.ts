@@ -70,6 +70,9 @@ export class ReadSubscriptionError extends Error {
 
 type AnyEntry = ReadEntry<never, z.ZodType>;
 
+/** Whether what was heard may move this value; asked of nothing while none is held. */
+type Moves = (held: unknown) => boolean;
+
 /**
  * One running read; `join` adds a reader and returns what removes it. A
  * reader of an entry that `narrows` says whether it asks for less.
@@ -179,13 +182,20 @@ export class ReadExecutor {
     // Counts every value delivered. A read that started before a pushed
     // value landed resolves to an older snapshot than the subscriber
     // already holds, so its result is dropped rather than delivered late.
+    let delivered = 0;
+    // Counts every value handed over, a held one repainted included.
     let epoch = 0;
+    // What was heard while a read is under way and moves nothing held: the
+    // answer may name what the held value did not, from before that was
+    // heard, so each is asked again of the answer.
+    let passedOver: Moves[] = [];
     // The value the subscriber holds, for a delta push to fold onto.
     let current: unknown;
     let hasValue = false;
     // The last answer did not fit the value held, so the next read names none.
     let heldUnfit = false;
     const deliver = (value: unknown) => {
+      delivered += 1;
       epoch += 1;
       current = value;
       hasValue = true;
@@ -207,7 +217,8 @@ export class ReadExecutor {
       const forResync = resynced;
       resynced = false;
       inFlightLesser = narrows !== undefined && wholeReaders.size === 0;
-      const started = epoch;
+      passedOver = [];
+      const started = delivered;
       const held = entry.held && hasValue && !heldUnfit ? entry.held.of(current) : undefined;
       heldUnfit = false;
       const input = readArgs();
@@ -224,9 +235,9 @@ export class ReadExecutor {
       result
         .then((value) => {
           if (disposed) return;
-          if (started !== epoch) {
-            // A push or a repaint landed first; a value a failed read still owes, what a
-            // resync missed, or a reader still waiting for the whole value, is read again.
+          if (started !== delivered) {
+            // A push landed first; a value a failed read still owes, what a resync
+            // missed, or a reader still waiting for the whole value, is read again.
             if (forResync) resynced = true;
             if (failed || forResync || wantsWhole()) dirty = true;
             return;
@@ -245,6 +256,7 @@ export class ReadExecutor {
           // Readers told their read failed are told it was read, though nothing moved.
           if (hasValue && !failed && sameValue?.(current, next)) return;
           deliver(next);
+          if (passedOver.some((moves) => moves(next))) dirty = true;
         })
         .catch((caught: unknown) => {
           if (!disposed) {
@@ -259,6 +271,7 @@ export class ReadExecutor {
         })
         .finally(() => {
           inFlight = false;
+          passedOver = [];
           if (dirty && !disposed) {
             dirty = false;
             schedule();
@@ -274,6 +287,10 @@ export class ReadExecutor {
       welcome = undefined;
       schedule();
     };
+    const heard = (moves: Moves) => {
+      if (moves(hasValue ? current : undefined)) refresh();
+      else if (inFlight) passedOver.push(moves);
+    };
     const wantsWhole = () =>
       narrows !== undefined && wholeReaders.size > 0 && hasValue && narrows.lesser(current);
 
@@ -288,8 +305,9 @@ export class ReadExecutor {
           // every reader empty until a push arrived (INF-2526).
           if (disposed || !hasValue) return;
           // Repaint held raw data in the same local hide/restore transition.
-          // Neither seq nor the delta base changes, and late reads cannot
-          // overwrite a newer local projection. Nothing is read again: a
+          // Neither seq nor the delta base changes, and a read still on its
+          // way lands presented for the stack as it is then. Nothing is read
+          // again: a
           // change the core derives from the stack reaches the read through
           // its own declared pushes, and a re-read here would rebuild the
           // whole board once per subscriber on every card change.
@@ -301,19 +319,18 @@ export class ReadExecutor {
     }
     if (invalidate.events) {
       const accepts = invalidate.events;
-      detach.push(
-        this.api.onEvent((event) => {
-          if (accepts(event, args, hasValue ? current : undefined)) refresh();
-        }),
-      );
+      detach.push(this.api.onEvent((event) => heard((held) => accepts(event, args, held))));
     }
     for (const channel of invalidate.pushes ?? []) {
       detach.push(this.api.onPush(channel, refresh));
     }
     for (const { channel, moves } of invalidate.pushesWhen ?? []) {
+      let last: unknown;
       detach.push(
         this.api.onPush(channel, (payload) => {
-          if (moves(payload, args as never, hasValue ? current : undefined)) refresh();
+          const before = last;
+          last = payload;
+          heard((held) => moves(payload, args as never, held, before));
         }),
       );
     }

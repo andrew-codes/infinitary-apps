@@ -206,7 +206,7 @@ describe("what ends the check watch of a pushed branch with no pull request", ()
   it("names the pushed branch, never a pull request, when it is gone or cannot be read", async () => {
     const github = HOSTS.GitHub as Host;
     expect((await watched(github, github.missing, github.missing)).words).toEqual([
-      `The pushed branch ${BRANCH} is no longer where the project lives, so the app stopped watching its checks. Read it with check_change and carry on.`,
+      `The pushed branch ${BRANCH} is no longer where the project lives, so the app stopped watching its checks. Read it with infinitary-change-axi check and carry on.`,
     ]);
     const [refused] = (await watched(github, { status: 401, body: { message: "Bad credentials" } }))
       .words;

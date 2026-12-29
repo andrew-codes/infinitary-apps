@@ -1,8 +1,8 @@
-import { crewmateEvidenceNote } from "../../../src/core/pi/piResources";
 import type { LiveValidationInput } from "../../../src/shared/liveValidation";
 import type { ScriptedCall } from "../../helpers/scriptedCalls";
 import type { Scenario } from "../mockProvider";
 import { sinceLastUser } from "../providerRequest";
+import { evidenceFolder } from "./evidenceFolder";
 
 /**
  * INF-11899 part F: a Careful plan names what observes each scenario, and a
@@ -22,11 +22,6 @@ export const RECEIPT_LEAD = "The first run's receipt:";
 export const SCREEN = "screen-check";
 export const DEVICE = "device-input";
 export const SCREEN_EVIDENCE = "The screen's response";
-const [evidenceLead = "", evidenceTail = ""] = crewmateEvidenceNote("\u0000").split("\u0000");
-const pattern = (words: string) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const EVIDENCE = new RegExp(
-  `${pattern(evidenceLead)}(\\/[^\\n"\\\\]+?)${pattern(evidenceTail.slice(0, 15))}`,
-);
 
 function steps(head: string, evidence: string): ScriptedCall[] {
   const record = (text: string, validation: LiveValidationInput): ScriptedCall => ({
@@ -160,10 +155,8 @@ export const plannedGap: Scenario =
     if (!turn.results.length)
       return { calls: [{ name: "bash", args: { command: "git rev-parse HEAD" } }] };
     const head = turn.results[0]?.match(/[0-9a-f]{40}/)?.[0];
-    const evidence = JSON.stringify(body).match(EVIDENCE)?.[1];
-    if (!head || !evidence)
-      throw new Error("The scripted crewmate needs its commit and its evidence folder.");
-    const all = steps(head, evidence);
+    if (!head) throw new Error("The scripted crewmate needs its working copy's commit.");
+    const all = steps(head, evidenceFolder(body));
     const next = all[turn.results.length - 1];
     if (next) return { calls: [next] };
     // turn.results[0] answers the head read, so step i's answer is i + 1.
@@ -277,10 +270,8 @@ export const plannedGapFail: Scenario =
     if (!turn.results.length)
       return { calls: [{ name: "bash", args: { command: "git rev-parse HEAD" } }] };
     const head = turn.results[0]?.match(/[0-9a-f]{40}/)?.[0];
-    const evidence = JSON.stringify(body).match(EVIDENCE)?.[1];
-    if (!head || !evidence)
-      throw new Error("The scripted crewmate needs its commit and its evidence folder.");
-    const next = failSteps(head, evidence)[turn.results.length - 1];
+    if (!head) throw new Error("The scripted crewmate needs its working copy's commit.");
+    const next = failSteps(head, evidenceFolder(body))[turn.results.length - 1];
     if (next) return { calls: [next] };
     return { text: "The device check failed; the gap question still waits." };
   };

@@ -1,7 +1,7 @@
 diff --git a/dist/api/bedrock-converse-stream.js b/dist/api/bedrock-converse-stream.js
-index 9834c67..fa749ec 100644
+index 9834c6797d1362f0d1fb36bfd1f7c78cc446f757..fa749ec3bd2633f21f0c687f6d31fbbea17df241 100644
 --- a/dist/api/bedrock-converse-stream.js
-+++ b/dist/api/bedrock-converse-stream.js
++++ b/dist/api/bedrock-converse-stream.js	
 @@ -51,9 +51,11 @@ export const stream = (model, context, options = {}) => {
          // over ambient AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY. The SDK default
          // chain already prefers a configured profile over env keys, but only when
@@ -172,10 +172,146 @@ index 9834c67..fa749ec 100644
      };
      if (!options?.reasoning) {
          return stream(model, context, { ...base, reasoning: undefined });
+diff --git a/dist/api/openai-codex-responses.d.ts b/dist/api/openai-codex-responses.d.ts
+index 704476da084be53d6aa194a5f774fa3ad47f5e9a..63d77337468453534f480c1c39837578753606f9 100644
+--- a/dist/api/openai-codex-responses.d.ts
++++ b/dist/api/openai-codex-responses.d.ts	
+@@ -9,6 +9,8 @@ export interface OpenAICodexResponsesOptions extends StreamOptions {
+ }
+ export declare const stream: StreamFunction<"openai-codex-responses", OpenAICodexResponsesOptions>;
+ export declare const streamSimple: StreamFunction<"openai-codex-responses", SimpleStreamOptions>;
++/** Whether two request inputs are the same JSON, compared without writing either out. */
++export declare function responseInputsEqual(a: unknown[] | undefined, b: unknown[] | undefined): boolean;
+ export interface OpenAICodexWebSocketDebugStats {
+     requests: number;
+     connectionsCreated: number;
+diff --git a/dist/api/openai-codex-responses.js b/dist/api/openai-codex-responses.js
+index 0f4e1a03accdd250f79d1221e54e90b4dd18e995..6584f48f943ed141f7b41f913f99663a33aaac7d 100644
+--- a/dist/api/openai-codex-responses.js
++++ b/dist/api/openai-codex-responses.js	
+@@ -12,7 +12,7 @@ import { getDeclaredTools, normalizeContext, resolveTranscript } from "../utils/
+ import { uuidv7 } from "../utils/uuid.js";
+ import { createGrammarToolInputProperties } from "./constrained-sampling.js";
+ import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.js";
+-import { convertResponsesMessages, prepareResponsesPrompt, processResponsesStream } from "./openai-responses-shared.js";
++import { SAVED_PICTURE, convertResponsesMessages, prepareResponsesPrompt, processResponsesStream } from "./openai-responses-shared.js";
+ import { buildBaseOptions } from "./simple-options.js";
+ // ============================================================================
+ // Configuration
+@@ -189,7 +189,6 @@ export const stream = (model, context, options) => {
+             const identityHeaders = { originator: "pi", ...getIdentityHeaders(model, options?.identity) };
+             const sseHeaders = buildSSEHeaders(identityHeaders, model.headers, options?.headers, accountId, apiKey, codexSessionId);
+             const websocketHeaders = buildWebSocketHeaders(identityHeaders, model.headers, options?.headers, accountId, apiKey, websocketRequestId);
+-            const bodyJson = JSON.stringify(body);
+             const httpTimeoutMs = normalizeTimeoutMs(options?.timeoutMs);
+             const websocketConnectTimeoutMs = normalizeTimeoutMs(options?.websocketConnectTimeoutMs);
+             const transport = options?.transport || "auto";
+@@ -244,7 +243,7 @@ export const stream = (model, context, options) => {
+                             ...(websocketStarted ? {} : { fallbackTransport: "sse" }),
+                             eventsEmitted: websocketStarted,
+                             phase: websocketStarted ? "after_message_stream_start" : "before_message_stream_start",
+-                            requestBytes: new TextEncoder().encode(bodyJson).byteLength,
++                            requestBytes: jsonByteLength(body),
+                         }));
+                         recordWebSocketFailure(cacheSessionId, error);
+                         if (websocketStarted) {
+@@ -258,11 +257,16 @@ export const stream = (model, context, options) => {
+             // Compress the request body once for the SSE path. The Codex backend
+             // decodes Content-Encoding: zstd; the WebSocket transport above sends the
+             // uncompressed JSON frame, matching the official Codex client.
+-            const compressedBody = compressRequestBodyZstd(bodyJson);
+-            if (compressedBody) {
+-                sseHeaders.set("content-encoding", "zstd");
++            // Only what is sent outlives this block: the text of a conversation with pictures is hundreds of megabytes.
++            let sseBody;
++            {
++                const bodyJson = requestText(body);
++                const compressedBody = compressRequestBodyZstd(bodyJson);
++                if (compressedBody) {
++                    sseHeaders.set("content-encoding", "zstd");
++                }
++                sseBody = compressedBody ?? bodyJson;
+             }
+-            const sseBody = compressedBody ?? bodyJson;
+             // Fetch with retry logic for rate limits and transient errors
+             let response;
+             let lastError;
+@@ -1127,8 +1131,60 @@ function requestBodyWithoutInput(body) {
+     const { input: _input, previous_response_id: _previousResponseId, max_output_tokens: _maxOutputTokens, ...rest } = body;
+     return rest;
+ }
+-function responseInputsEqual(a, b) {
+-    return JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
++/**
++ * A request as the one text it is sent as. The engine's longest string holds about 160 made pictures; a conversation
++ * past it is worded as the overflow it is (`isContextOverflow`), so it is summarized and sent again.
++ */
++function requestText(request) {
++    try {
++        return JSON.stringify(request);
++    }
++    catch (error) {
++        if (!(error instanceof RangeError))
++            throw error;
++        throw new CodexApiError("The conversation exceeds the context window: its text is longer than one request can hold.", { code: "context_length_exceeded" });
++    }
++}
++/** The bytes of a body's JSON, one input item at a time, so a long conversation is never written out whole for it. */
++function jsonByteLength(body) {
++    const input = body.input ?? [];
++    let bytes = Buffer.byteLength(JSON.stringify({ ...body, input: [] })) + Math.max(0, input.length - 1);
++    for (const item of input)
++        bytes += Buffer.byteLength(JSON.stringify(item));
++    return bytes;
++}
++/**
++ * Whether two inputs are the same JSON, compared part by part: writing both sides out costs a conversation with
++ * pictures several times its size. A picture left in its session file is known by its name, unread.
++ */
++export function responseInputsEqual(a, b) {
++    return sameJson(a ?? [], b ?? []);
++}
++/** What JSON leaves out of an object, and writes as null in a list. */
++function isOmitted(value) {
++    return value === undefined || typeof value === "function" || typeof value === "symbol";
++}
++function sameJson(a, b) {
++    if (a === b)
++        return true;
++    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
++        return typeof a !== "string" && typeof b !== "string" && JSON.stringify(a) === JSON.stringify(b);
++    }
++    if (typeof a.toJSON === "function" || typeof b.toJSON === "function")
++        return JSON.stringify(a) === JSON.stringify(b);
++    if (Array.isArray(a) || Array.isArray(b)) {
++        return (Array.isArray(a) &&
++            Array.isArray(b) &&
++            a.length === b.length &&
++            a.every((item, index) => sameJson(isOmitted(item) ? null : item, isOmitted(b[index]) ? null : b[index])));
++    }
++    const samePicture = a[SAVED_PICTURE] !== undefined && a[SAVED_PICTURE] === b[SAVED_PICTURE];
++    const unread = (value, key) => key === "image_url" && value[SAVED_PICTURE] !== undefined;
++    const written = (value) => Object.keys(value).filter((key) => unread(value, key) || !isOmitted(value[key]));
++    const keys = written(a);
++    const others = written(b);
++    return (keys.length === others.length &&
++        keys.every((key, index) => key === others[index] && ((samePicture && key === "image_url") || sameJson(a[key], b[key]))));
+ }
+ function requestBodiesMatchExceptInput(a, b) {
+     return JSON.stringify(requestBodyWithoutInput(a)) === JSON.stringify(requestBodyWithoutInput(b));
+@@ -1206,7 +1262,7 @@ async function processWebSocketStream(url, body, headers, output, stream, model,
+         }
+     }
+     try {
+-        socket.send(JSON.stringify({ type: "response.create", ...requestBody }));
++        socket.send(requestText({ type: "response.create", ...requestBody }));
+         await processResponsesStream(startWebSocketOutputOnFirstEvent(mapCodexEvents(parseWebSocket(socket, options?.signal, idleTimeoutMs), output, model, options?.onProviderStreamEvent), onStart), output, stream, model, {
+             serviceTier: options?.serviceTier,
+             grammarToolInputProperties,
 diff --git a/dist/api/openai-completions-reasoning.d.ts b/dist/api/openai-completions-reasoning.d.ts
-index f3a8b0a..3bc1529 100644
+index f3a8b0a33c4847b3f5da51236eae1433a2e70078..3bc1529bb8535c41ca08f8d741ec11d9ef467458 100644
 --- a/dist/api/openai-completions-reasoning.d.ts
-+++ b/dist/api/openai-completions-reasoning.d.ts
++++ b/dist/api/openai-completions-reasoning.d.ts	
 @@ -29,6 +29,8 @@ export type OpenAIReasoningDetail = OpenAIReasoningSummaryDetail | OpenAIEncrypt
   * - `details`: a JSON array of OpenRouter `reasoning_details`, replayed as is.
   * - `opaque`: a JSON object `{ field?, reasoning_opaque }` with GitHub Copilot's opaque reasoning state, replayed
@@ -214,9 +350,9 @@ index f3a8b0a..3bc1529 100644
  export declare function decodeThinkingSignature(signature: string | undefined): CompletionsThinkingSignature | undefined;
  /** Encodes replay data for `thinkingSignature`, in the format `decodeThinkingSignature` reads. */
 diff --git a/dist/api/openai-completions-reasoning.js b/dist/api/openai-completions-reasoning.js
-index 9892987..b946650 100644
+index 9892987cfbb88b6a7a94d3d13ee2bb372cee8d49..b94665033c205a7a7c8065e8dc645d824610a239 100644
 --- a/dist/api/openai-completions-reasoning.js
-+++ b/dist/api/openai-completions-reasoning.js
++++ b/dist/api/openai-completions-reasoning.js	
 @@ -26,6 +26,8 @@ export function encodeThinkingSignature(signature) {
              return JSON.stringify(signature.details);
          case "opaque":
@@ -285,9 +421,9 @@ index 9892987..b946650 100644
      try {
          return JSON.parse(text);
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
-index add2925..886e727 100644
+index add29251fd9bef7ff0b15d151328905548f24f40..886e72769bd346386e1fa71551a454f7082d3ec2 100644
 --- a/dist/api/openai-completions.js
-+++ b/dist/api/openai-completions.js
++++ b/dist/api/openai-completions.js	
 @@ -15,7 +15,7 @@ import { getSystemMessageText, renderSystemMessageUpdate } from "../utils/text.j
  import { getDeclaredTools, resolveTranscript, resolveTranscriptTools, } from "../utils/transcript.js";
  import { appendGrammarToolInputJsonDelta, closeGrammarToolInputJson, createGrammarToolInputProperties, getGrammarToolInput, getJsonSchemaToolParameters, resolveGrammarConstrainedSampling, resolveJsonSchemaStrictSampling, } from "./constrained-sampling.js";
@@ -366,3 +502,59 @@ index add2925..886e727 100644
  function convertTools(tools, compat) {
      return tools.map((tool) => {
          const grammar = resolveGrammarConstrainedSampling(tool, compat.supportsOpenAIGrammarTools);
+diff --git a/dist/api/openai-responses-shared.js b/dist/api/openai-responses-shared.js
+index 7b58756cfedf129d62d479dc894492b45824ca10..e0a3024d770aa05cc32da3d5601c3f1a65c1afe9 100644
+--- a/dist/api/openai-responses-shared.js
++++ b/dist/api/openai-responses-shared.js	
+@@ -35,6 +35,25 @@ function parseTextSignature(signature) {
+     }
+     return { id: signature };
+ }
++/**
++ * Marks a picture the app left in its session file, whose `data` reads it back, and the input part made from one. Its
++ * value names the bytes: two pictures of one name are the same picture.
++ */
++export const SAVED_PICTURE = Symbol.for("infinitary.savedPicture");
++/** A picture's input part. One left in its session file is read when the part is written out, never kept by it. */
++function inputImage(image) {
++    const part = { type: "input_image", detail: "auto" };
++    const saved = image[SAVED_PICTURE];
++    if (saved === undefined) {
++        part.image_url = `data:${image.mimeType};base64,${image.data}`;
++        return part;
++    }
++    Object.defineProperty(part, "image_url", {
++        enumerable: true,
++        get: () => `data:${image.mimeType};base64,${image.data}`,
++    });
++    return Object.defineProperty(part, SAVED_PICTURE, { value: `${image.mimeType};${saved}` });
++}
+ function convertToolResultOutput(model, content) {
+     const textResult = content
+         .filter((c) => c.type === "text")
+@@ -50,11 +69,7 @@ function convertToolResultOutput(model, content) {
+         output.push({ type: "input_text", text: sanitizeSurrogates(textResult) });
+     }
+     for (const image of images) {
+-        output.push({
+-            type: "input_image",
+-            detail: "auto",
+-            image_url: `data:${image.mimeType};base64,${image.data}`,
+-        });
++        output.push(inputImage(image));
+     }
+     return output;
+ }
+@@ -228,11 +243,7 @@ function renderResponsesTranscript(model, context, allowedToolCallProviders, opt
+                             text: sanitizeSurrogates(item.text),
+                         };
+                     }
+-                    return {
+-                        type: "input_image",
+-                        detail: "auto",
+-                        image_url: `data:${item.mimeType};base64,${item.data}`,
+-                    };
++                    return inputImage(item);
+                 });
+                 if (content.length === 0)
+                     continue;

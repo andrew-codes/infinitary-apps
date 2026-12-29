@@ -1,6 +1,8 @@
 {
   "activityMadeAPicture": "صنع صورة",
+  "activityMadeAVideo": "صنع مقطع فيديو",
   "activityMadePicture": "صنع صورة: {path}",
+  "activityMadeVideo": "صنع مقطع فيديو: {path}",
   "activityPanelLinesLabel": "أسطر النشاط",
   "activitySearchedWebWith": "بحث في الويب باستخدام {source} عن \"{query}\""
 }

@@ -112,7 +112,7 @@ function SignInList({
                       font: "inherit",
                       color: "var(--fg-1)",
                       background: "var(--bg-2)",
-                      border: "1px solid var(--line-2)",
+                      border: "1px solid var(--field-line, var(--line-2))",
                       borderRadius: "var(--radius-s)",
                       padding: "var(--space-1) var(--space-2)",
                     }}
@@ -218,7 +218,7 @@ export function WebsiteSignInsSectionView({
       removing?.site === site && removing.deviceId === deviceId;
   const any = view.signIns.length > 0 || computers.some((one) => one.signIns.length > 0);
   const label = SECRETS_WORDS.signedInSites;
-  const heading = (name: string) => (
+  const heading = (words: string) => (
     <div
       style={{
         fontSize: "var(--text-xs)",
@@ -226,7 +226,7 @@ export function WebsiteSignInsSectionView({
         margin: "var(--space-3) 0 var(--space-2)",
       }}
     >
-      {m.settingsWebsiteSignInsOn({ computer: name })}
+      {words}
     </div>
   );
   return (
@@ -242,7 +242,13 @@ export function WebsiteSignInsSectionView({
       >
         {m.settingsWebsiteSignInsStorage()}
       </div>
-      {computers.length > 0 && heading(thisComputer)}
+      {computers.length > 0 &&
+        heading(
+          // This computer takes its own heading: a language bends it where it leaves a name alone.
+          firstMateName
+            ? m.settingsWebsiteSignInsOn({ computer: firstMateName })
+            : m.settingsWebsiteSignInsOnHere(),
+        )}
       <SignInList
         label={label}
         signIns={view.signIns}
@@ -263,7 +269,7 @@ export function WebsiteSignInsSectionView({
       )}
       {computers.map((computer) => (
         <div key={computer.deviceId} data-website-sign-ins-computer={computer.deviceId}>
-          {heading(computer.name)}
+          {heading(m.settingsWebsiteSignInsOn({ computer: computer.name }))}
           <SignInList
             label={m.settingsWebsiteSignInsOn({ computer: computer.name })}
             signIns={computer.signIns}

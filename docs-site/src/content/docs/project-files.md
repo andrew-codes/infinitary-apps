@@ -152,7 +152,7 @@ Before you merge a change to the folder, its merge card says what merging does, 
 ## What stays in Settings
 
 A file can never turn an automation on, approve work, or widen what anyone may do.
-Tags, **Where changes go**, **Ask before merging**, **Decision cards**, the cost limit, secrets, and the computer a project runs on stay in Settings.
+Tags, **Where changes go**, **Ask before merging**, **Show a note when work merges on its own**, **Decision cards**, the cost limit, secrets, the computer a project runs on, and **Runs in** stay in Settings.
 A file that names one of these is not used, and the project's page names the setting it tried to set.
 
 ## When a file has a problem

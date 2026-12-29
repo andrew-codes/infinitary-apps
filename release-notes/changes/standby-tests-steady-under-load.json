@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "standby-tests-steady-under-load",
+      "reason": "Test-only: the standby copy's listing, watch and pack tests no longer fail by chance on a busy computer. Nothing in the app changes."
+    }
+  ]
+}

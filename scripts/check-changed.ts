@@ -214,10 +214,10 @@ export function runStep(
  * has: on the two-processor Linux runner the kernel ended the largest test
  * beside the test that runs this command.
  */
-export async function sideBySide<Result>(
-  steps: readonly Step[],
+export async function sideBySide<Input, Result>(
+  steps: readonly Input[],
   atOnce: number,
-  start: (step: Step) => Promise<Result>,
+  start: (step: Input) => Promise<Result>,
 ): Promise<Result[]> {
   const results: Result[] = [];
   const waiting = [...steps.entries()];

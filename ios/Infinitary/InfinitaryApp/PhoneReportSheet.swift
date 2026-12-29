@@ -209,9 +209,10 @@ struct PhoneReportSheet: View {
 }
 
 /// What Report reaches from the keyboard: the shown card when a model wrote it, and the first mate's last reply.
-struct PhoneReportActions {
-    let card: (@MainActor () -> Void)?
-    let reply: (@MainActor () -> Void)?
+struct PhoneReportActions: Equatable {
+    let card: Bool
+    let reply: Bool
+    let home: PhoneHomeMenus
 }
 
 extension FocusedValues {
@@ -225,8 +226,8 @@ struct PhoneReportCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
-            Button(PhoneMessages.phoneReportCard()) { report?.card?() }.disabled(report?.card == nil)
-            Button(PhoneMessages.phoneReportReply()) { report?.reply?() }.disabled(report?.reply == nil)
+            Button(PhoneMessages.phoneReportCard()) { report?.home.reportCard() }.disabled(report?.card != true)
+            Button(PhoneMessages.phoneReportReply()) { report?.home.reportReply() }.disabled(report?.reply != true)
         }
     }
 }

@@ -128,10 +128,10 @@ describe("the When choice's Slack events", () => {
 const DISCORD_EVENTS = [
   {
     name: "message_posted",
-    label: "A message is posted in a channel or thread",
+    label: "A message is posted in a channel, thread or forum",
     every: 2,
     filters: [
-      { name: "channel", label: "Channel or thread (its ID or a link to it)" },
+      { name: "channel", label: "Channel, thread or forum (its ID or a link to it)" },
       { name: "from", label: "From (a member's ID or mention, empty for anyone)" },
     ],
   },
@@ -170,9 +170,9 @@ describe("the When choice's Discord events", () => {
       ).toEqual([
         [
           `${id}/message_posted`,
-          "Eine Nachricht wird in einem Kanal oder Thread gepostet in Discord",
+          "Eine Nachricht wird in einem Kanal, Thread oder Forum gepostet in Discord",
           [
-            "Kanal oder Thread (die ID oder ein Link dorthin)",
+            "Kanal, Thread oder Forum (die ID oder ein Link dorthin)",
             "Von (die ID eines Mitglieds oder eine Erwähnung, leer für alle)",
           ],
         ],

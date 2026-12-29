@@ -183,5 +183,8 @@ Thẻ biến mất khỏi mọi cửa sổ ngay khi Bí mật mở được.
   Kiểm tra rằng cả hai máy tính ở trên cùng một mạng riêng, và cổng 47623 đã được cho vào, như ở bước 3.
 - **Infinitary đã dừng và bạn không biết tại sao.**
   `infinitary status` cho biết lý do lần dừng gần nhất, và nhật ký mà `infinitary start-at-boot` đã nêu tên cho biết phần còn lại.
+- **Một tác vụ chờ macOS trên máy Mac không có ai ngồi trước.**
+  macOS hỏi trên màn hình của chính máy Mac đó, và tác vụ nêu câu hỏi.
+  Xem [macOS hỏi về tệp hoặc thư mục](/vi/troubleshooting/#macos-asks-about-files-or-folders).
 
 Xem thêm [Các máy tính khác của bạn](/vi/your-other-computers/) và [Khắc phục sự cố](/vi/troubleshooting/).

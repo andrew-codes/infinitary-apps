@@ -438,29 +438,61 @@
   background: var(--bg-2);
   border-radius: 50%;
 }
-.fm-task-facts .plan-dots .short {
+.fm-task-facts .plan-dots .dot > :is(.short, .end) {
   grid-row: 3;
-  width: max-content;
-  max-width: calc(100% - 4px);
+}
+.fm-task-facts .plan-dots :is(.short, .end::after) {
   font-size: var(--text-xs);
   line-height: 15px;
-  color: var(--fg-3);
   white-space: nowrap;
   overflow: hidden;
+}
+.fm-task-facts .plan-dots .short {
+  width: max-content;
+  max-width: calc(100% - 4px);
+  color: var(--fg-3);
   text-overflow: ellipsis;
   text-align: center;
 }
 .fm-task-facts .plan-dots[data-stagger] .short {
   max-width: calc(200% - 6px);
 }
-.fm-task-facts .plan-dots[data-stagger] .dot:nth-child(odd) .short {
+.fm-task-facts .plan-dots[data-stagger] .dot:nth-child(odd) > :is(.short, .end) {
   grid-row: 1;
 }
-.fm-task-facts .plan-dots[data-stagger] .dot:first-child .short {
+/* A staggered line's first and last labels begin and end with the line, half a
+   slot off their dots, so each ends its room 6px before the words beside it in
+   its row (INF-17316). The five slots from the line's end have that label's dot
+   in their middle, so its words, drawn unseen there, leave the end label the
+   room in fact left beside them. */
+.fm-task-facts .plan-dots .end {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+  column-gap: 6px;
+  width: 500%;
+}
+.fm-task-facts .plan-dots .end::after {
+  content: attr(data-beside);
+  grid-area: 1 / 2;
+  max-width: calc(40cqi - 6px);
+  visibility: hidden;
+}
+.fm-task-facts .plan-dots .end[data-beside-current]::after {
+  font-weight: var(--weight-medium);
+}
+.fm-task-facts .plan-dots[data-stagger] .end .short {
+  grid-area: 1 / 1;
+  max-width: min(100%, 40cqi - 6px);
+}
+.fm-task-facts .plan-dots .dot:first-child :is(.end, .end .short) {
   justify-self: start;
 }
-.fm-task-facts .plan-dots[data-stagger] .dot:last-child .short {
+.fm-task-facts .plan-dots .dot:last-child :is(.end, .end .short) {
   justify-self: end;
+}
+.fm-task-facts .plan-dots[data-stagger] .dot:last-child .end .short {
+  grid-column: 3;
 }
 .fm-task-facts .plan-dots .dot[data-plan-item="done"] .short {
   color: var(--fg-2);
@@ -680,14 +712,14 @@
   flex: none;
   width: 52px;
   height: 6px;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corners, 1));
   background: var(--bg-3);
 }
 .fm-task-facts .why-bar-fill {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corners, 1));
 }
 .fm-task-facts .why-bar-fill[data-band="room"] {
   background: var(--ok);

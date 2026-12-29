@@ -5,8 +5,15 @@
     "plural": "count",
     "other": "{count} tác vụ trong {project} hiện xây dựng cục bộ, không tạo pull request."
   },
+  "projectsFolderCopyStranded": "Bản sao làm việc tại {copy} thuộc về một thư mục dự án không còn ở {folder}, nên được giữ nguyên. Nếu thư mục đã được di chuyển, hãy nhập vị trí mới trong Cài đặt → Dự án.",
+  "projectsFolderFollowed": {
+    "plural": "count",
+    "other": "{project} hiện dùng thư mục đã di chuyển. {count} tác vụ đang mở đi cùng."
+  },
   "projectsFolderHoldsSignIns": "{path} chứa thông tin đăng nhập hoặc khóa riêng của ứng dụng, vốn không bao giờ được sao chép: hãy chỉ ra một thư mục không chứa chúng.",
   "projectsFolderIsFile": "{path} là một tệp, không phải thư mục: hãy chỉ ra thư mục của dự án.",
+  "projectsFolderLacksWork": "Thư mục này không chứa công việc của {tasks}, nên không có gì thay đổi. Hãy chọn thư mục đã được di chuyển, không phải một bản sao khác của dự án.",
+  "projectsFolderMoveFirst": "Hãy di chuyển thư mục của dự án trước; đổi thư mục ở đây không bao giờ di chuyển tệp.",
   "projectsFolderNotBundled": "Không thể đóng gói {path}: {reason}.",
   "projectsForgeAccountUpdate": "Cần cập nhật {name} trước khi máy này có thể làm việc trên một dự án dùng một trong nhiều tài khoản trên máy chủ mã nguồn của dự án.",
   "projectsHost": "máy chủ dự án",

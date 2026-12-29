@@ -386,6 +386,25 @@ export class SignInCustody {
     return keptOf(record) ? this.heldFor(host, record)?.token : record.token;
   }
 
+  keepsInSecrets(): boolean {
+    return this.values?.kind === "secret";
+  }
+
+  /** Forgets what was read of a sign-in's kept value, whose entry holds a new one now. */
+  async reread(host: string): Promise<void> {
+    const forget = () => {
+      const record = this.reach.usable(host);
+      if (record) this.unopenable.delete(keptKey(record));
+      this.held.delete(host);
+    };
+    forget();
+    // A read already running may hand back the earlier value.
+    const running = this.reading.get(host);
+    if (!running) return;
+    await running.catch(() => undefined);
+    forget();
+  }
+
   private heldFor(host: string, record: ForgeSignInRecord): Held | undefined {
     const held = this.held.get(host);
     return held && held.from === keptKey(record) ? held : undefined;
@@ -395,17 +414,20 @@ export class SignInCustody {
    * A new sign-in, kept where this computer keeps them: its token never
    * reaches the file when the custody takes it. One the custody cannot take
    * now is written whole, as before, and moves on the next tick. The
-   * sign-in it replaces has its kept value forgotten.
+   * sign-in it replaces has its kept value forgotten. `copy` names the
+   * Secrets entry that already holds the value, as a given key's does.
    */
-  async keepNew(host: string, record: ForgeSignInRecord): Promise<void> {
+  async keepNew(host: string, record: ForgeSignInRecord, copy?: string): Promise<void> {
     const before = this.reach.usable(host);
     const id = randomUUID();
     const values = this.values;
-    const stored = values
-      ? await values
-          .keep(record.refreshToken ?? record.token, this.labelOf(host, record), undefined)
-          .catch(() => undefined)
-      : undefined;
+    const stored = copy
+      ? { secret: copy }
+      : values
+        ? await values
+            .keep(record.refreshToken ?? record.token, this.labelOf(host, record), undefined)
+            .catch(() => undefined)
+        : undefined;
     if (!stored) {
       this.held.delete(host);
       this.reach.options.store.replace(host, record);
@@ -580,7 +602,7 @@ export class SignInCustody {
   }
 
   /** The Secrets entry's name: the host's and the account's, kept with the entry. */
-  private labelOf(host: string, record: Pick<ForgeSignInRecord, "login">): string {
+  labelOf(host: string, record: Pick<ForgeSignInRecord, "login">): string {
     return m.integrationsForgeSignInKeyLabel({
       name: this.reach.provider(host)?.name ?? host,
       account: record.login ?? host,

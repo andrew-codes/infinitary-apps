@@ -608,3 +608,51 @@ describe("CardNotifier and Infinitary's own notes (#656)", () => {
     expect(replies).toBeGreaterThan(0);
   }, 60_000);
 });
+
+// A question stays marked ended when its task closes first, in place of the
+// task's closing note, which told a person who was away.
+describe("CardNotifier and an ended card", () => {
+  const ended = (id: string, patch: Partial<NonNullable<Card["ended"]>> = {}): Card =>
+    card({
+      id,
+      seen: true,
+      ended: {
+        by: "host",
+        at: 2,
+        line: "INF-12 was dropped before you answered, so nothing here was done.",
+        ...patch,
+      },
+    });
+
+  it("notifies once for one standing in for its task's closing note, whenever its mark arrives", () => {
+    const { instance, show } = notifier();
+    instance.observe([card({ id: "charts" })]);
+    instance.observe([ended("charts")]);
+    expect(show).not.toHaveBeenCalled();
+    instance.observe([ended("charts", { note: true })]);
+    instance.observe([ended("charts", { note: true })]);
+    expect(show.mock.calls.map(([notice]) => notice)).toEqual([
+      {
+        kind: "card",
+        cardId: "charts",
+        title: "Ended",
+        body: "A note\nINF-12 was dropped before you answered, so nothing here was done.",
+      },
+    ]);
+  });
+
+  it("stays quiet for one found at start, and for one that ended in front of them", () => {
+    const found = notifier();
+    found.instance.observe([ended("charts", { note: true })]);
+    found.instance.observe([ended("charts", { note: true })]);
+    expect(found.show).not.toHaveBeenCalled();
+    let focused = true;
+    const show = vi.fn();
+    const instance = new CardNotifier({ enabled: () => true, focused: () => focused, show });
+    instance.observe([]);
+    instance.observe([ended("charts", { note: true })]);
+    focused = false;
+    instance.observe([ended("charts", { note: true })]);
+    expect(show).not.toHaveBeenCalled();
+  });
+});

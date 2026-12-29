@@ -68,6 +68,7 @@ function homeSide(
   const images = new HomeImages({
     choice: () => ({ codex: switchOn, grok: switchOn }),
     signIns: (machineId) => (machineId === deviceId ? there : null),
+    allows: () => true,
     workComputers: () => [deviceId],
     sessions: {},
     bindAccount: async () => {

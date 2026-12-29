@@ -55,7 +55,7 @@ extension PhoneJourney {
         tapOnPhone(timelineTab)
         let timeline = app.descendants(matching: .any).matching(identifier: "task-timeline").firstMatch
         XCTAssertTrue(timeline.waitForPresence(timeout: 10), app.debugDescription)
-        let lanes = ["working", "checks", "review", "waiting-on-you", "waiting-in-line", "merging", "nothing-recorded"]
+        let lanes = ["working", "checks", "review", "waiting-on-you", "waiting-on-work", "waiting-for-start", "waiting-in-line", "merging", "nothing-recorded"]
             .map { app.buttons["task-time-lane-\($0)"] }.filter(\.exists)
         XCTAssertFalse(lanes.isEmpty, app.debugDescription)
         XCTAssertEqual(lanes.map(\.frame.minY), lanes.map(\.frame.minY).sorted(), "The lanes run in the Mac's order")

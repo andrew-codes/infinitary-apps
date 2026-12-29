@@ -65,7 +65,8 @@ Sieben sind anfangs aus, bis du sie einschaltest: **Gebündelte Pull Requests**,
   Jede Antwort und jedes Schließen wartet auf deinen Klick, sofern du es nicht erlaubt hast.
   Er legt auch fest, was ein Crewmitglied, das ein Issue liest, vorschlagen darf und welche Optionen dir seine Karte gibt, etwa **Pull Request willkommen** bei einer Idee: Nichts wird abgelegt, und das Crewmitglied bittet darum, auf die Art des Projekts zu antworten, dass ein Pull Request willkommen ist.
   Siehe [Ein Schritt, der auf Arbeit wartet](/de/tasks-and-crewmates/#a-step-that-waits-on-work).
-- **Herzschlag**: Wenn Arbeit zu warten beginnt und nichts sie zur Sprache bringt, oder nach langer Ruhe, sieht dein erster Offizier die wartende Arbeit durch, bringt sie voran oder fragt dich einmal.
+- **Herzschlag**: Wenn begonnene Arbeit 2 Stunden lang nicht wirklich vorankommt, oder nach langer Ruhe, sieht dein erster Offizier nach, was sie aufhält, bringt sie voran oder fragt dich einmal.
+  Er sieht jedes Mal wieder nach, wenn sich diese Wartezeit verdoppelt, und spricht Arbeit, die du aufgeschoben hast, nie an, solange sich daran nichts geändert hat.
   Er bringt eine Automatisierung mit, die du in Einstellungen → **Automatisierung** pausieren kannst; schaltest du den Leitfaden aus, verschwindet sie.
 - **Selbstverbesserung**: Rückblicke darauf, wie deine Arbeit lief, die Änderungen an deinem Setup vorschlagen, jeder auf einer Karte, auf der du für jeden Befund wählst, was passiert.
   Er bringt einen wöchentlichen Crew-Rückblick am Montagmorgen mit und eine Planungskarte, auf der dein erster Offizier jedem deiner Code-Projekte einen Entwicklungs-Rückblick, einen Architektur-Rückblick und eine Backlog-Pflege anbietet, jeden an seinem eigenen Wochentag.
@@ -81,6 +82,8 @@ Sieben sind anfangs aus, bis du sie einschaltest: **Gebündelte Pull Requests**,
   Siehe [Von kunchenguid/firstmate umziehen](/de/from-firstmate/).
 - **Feedback**: Tippe `/feedback` und ein paar Worte in ein beliebiges Nachrichtenfeld, und ein Crewmitglied entwirft ein Issue für den Macher von Infinitary, das du liest und selbst veröffentlichst.
   Es enthält Fakten über die App und dein System, nie deine Namen, Pfade oder Projekte.
+- **Teilen**: Drück **Teilen** bei einem Panel oder Leitfaden, den du gemacht hast, oder bitte deinen ersten Offizier darum, und ein Crewmitglied bereitet ihn vor, damit alle ihn hinzufügen können.
+  Eine Karte zeigt jede Datei und den Eintrag so, wie sie öffentlich werden, und nichts wird gesendet, bevor du **Öffentlich teilen** drückst.
 - **Erweiterte Architektur**: zeichnet die Teile eines Projekts und ihre Verbindungen und zeigt, was eine Änderung auf dieser Karte verschiebt.
   Sie ist ein Experiment.
 - **Formale Verifikation**: Wenn eine Änderung eine Regel schafft oder ändert, die in jedem Fall gelten muss, etwa wer was darf oder in welcher Reihenfolge Dinge geschehen dürfen, prüft ein Crewmitglied diese Regel am echten Code deines Projekts, mit der stärksten Methode, die passt: einem Beweis, einer Prüfung jeder Reihenfolge von Ereignissen oder jedes Falls bis zu einer Grenze, sonst über viele erzeugte Fälle, und seine Merge-Karte nennt die Regel, wie sie geprüft wurde und was ungeprüft blieb.
@@ -144,6 +147,7 @@ Bitte deinen ersten Offizier, einen Leitfaden von einer Webadresse oder aus eine
 
 Du kannst auch um einen aus der öffentlichen Liste geteilter Leitfäden bitten, etwa „Such einen Leitfaden für Standup-Notizen.“
 Dein erster Offizier bietet an, was er findet, und die Karte nennt dann das GitHub-Konto des Autors und die gelistete Version.
+Einstellungen → **Community** zeigt dieselbe Liste, mit **Hinzufügen** neben jedem Eintrag.
 
 Nichts wird hinzugefügt, bevor du die Karte beantwortest, die den Namen des Leitfadens im Titel trägt, etwa „Release-Notes hinzufügen?“.
 Die Karte nennt, woher der Leitfaden kommt, wer ihn erstellt hat, worauf er zugreift und welchen mitgelieferten Leitfaden er ausschaltet.
@@ -152,9 +156,9 @@ Die Karte nennt, woher der Leitfaden kommt, wer ihn erstellt hat, worauf er zugr
 - **Nicht hinzufügen** lehnt ihn ab und löscht, was geholt wurde.
 
 Eine Karte, die du beiseitelegst, hält das Angebot bereit.
-Ein Update eines hinzugefügten Leitfadens fragt dich auf derselben Art Karte erneut.
+Ein Update eines hinzugefügten Leitfadens fragt dich erneut, und [Aktualisieren oder entfernen, was du hinzugefügt hast](/de/panels/#update-or-remove-what-you-added) sagt, wie du davon erfährst.
 
-Um einen hinzugefügten Leitfaden zu entfernen, bitte deinen ersten Offizier, ihn mit seinem Namen zu entfernen.
+Um einen hinzugefügten Leitfaden zu entfernen, drück **Entfernen** in seiner Zeile in **Einstellungen**, **Leitfäden**, oder bitte deinen ersten Offizier, ihn mit seinem Namen zu entfernen.
 Ein mitgelieferter Leitfaden, den er ausgeschaltet hat, bleibt aus, bis du ihn wieder einschaltest.
 
 Nur ein mitgelieferter oder ein eigener Leitfaden bringt Automatisierungen mit, deshalb zeigt ein hinzugefügter Leitfaden oder ein Leitfaden aus einem Projekt, der welche enthält, den Grund, hat keinen Schalter und leitet niemanden an.

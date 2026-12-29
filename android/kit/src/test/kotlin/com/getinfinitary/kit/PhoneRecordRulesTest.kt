@@ -103,13 +103,20 @@ class PhoneRecordRulesTest {
 
         val row = recorded["cases"].list.first { it["name"].text == "working, its time read" }["row"]!!
         val time = PhoneTask.read(row).timeRead!!
-        val sent = row["time"]["lanes"].list
+        val sent = row["splitTime"]["lanes"].list
         assertEquals(sent.map { it["lane"].text }, time.lanes.map { it.lane.raw })
         assertEquals(sent.map { it["totalMs"].numeric }, time.lanes.map { it.totalMs })
         val working = time.lanes.first { it.lane == PhoneTaskTime.Lane.working }
         assertEquals("a 40-minute turn fills 40 of the whole's 90 minutes", listOf(40.0 / 90), working.spans.map { time.place(it).second })
         assertEquals(Triple("", "1h 30m", " from created to now, still open"), time.wholeWords)
         assertEquals("Working, 40m", PhoneTaskTime.laneRead(working))
+
+        // Why it waited before its start (outside request #1840): a computer on an older app sends that wait in one lane.
+        val waits = setOf(PhoneTaskTime.Lane.waitingOnWork, PhoneTaskTime.Lane.waitingForStart, PhoneTaskTime.Lane.waitingInLine)
+        fun before(time: PhoneTaskTime) = time.lanes.filter { it.lane in waits }.map { PhoneTaskTime.laneRead(it) }
+        assertEquals(listOf("Waiting on other work, 5m", "Waiting for Start, 8m", "Waiting in line, 12m"), before(time))
+        val older = recorded["cases"].list.first { it["name"].text == "working, its time read from an older computer" }["row"]!!
+        assertEquals(listOf("Waiting in line, 20m"), before(PhoneTask.read(older).timeRead!!))
     }
 
     /**
@@ -138,12 +145,12 @@ class PhoneRecordRulesTest {
     @Test fun aTimeThePhoneCannotReadLeavesOutOnlyTheTab() {
         val row = recorded["cases"].list.first { it["name"].text == "working, its time read" }["row"] as JsonObject
         fun task(patch: Map<String, Any?>): PhoneTask = PhoneTask.read(JsonObject(row + (json(patch) as JsonObject)))
-        val unreadable = task(mapOf("time" to mapOf("from" to "yesterday")))
+        val unreadable = task(mapOf("time" to mapOf("from" to "yesterday"), "splitTime" to mapOf("from" to "yesterday")))
         assertNull(unreadable.timeRead)
         assertEquals(listOf("info", "cards", "activity", "crewmate"), PhoneRecord.tabs(unreadable, files = 0).map { it.id })
-        val time = row["time"] as JsonObject
+        val time = row["splitTime"] as JsonObject
         val lanes = time["lanes"].list + json(mapOf("lane" to "a-lane-from-a-newer-app", "spans" to emptyList<Any>(), "totalMs" to 0))
-        val newer = task(mapOf("time" to JsonObject(time + ("lanes" to JsonArray(lanes))))).timeRead!!
+        val newer = task(mapOf("splitTime" to JsonObject(time + ("lanes" to JsonArray(lanes))))).timeRead!!
         assertEquals(PhoneTaskTime.Lane.entries.toList(), newer.lanes.map { it.lane })
     }
 
@@ -218,5 +225,24 @@ class PhoneRecordRulesTest {
         val answering = task(mapOf("updatedAt" to JsonPrimitive(updated + 60_000), "activity" to "running"))
         assertNotEquals(PhoneRecord.browserLineRead(taken), PhoneRecord.browserLineRead(answering))
         assertEquals(PhoneRecord.browserLineRead(taken), PhoneRecord.browserLineRead(task(mapOf("updatedAt" to JsonPrimitive(updated + 60_000)))))
+    }
+
+    /**
+     * INF-17646's plan, part followup-priority: nobody asks the first mate to judge a normal filing, so its record does
+     * not say they have yet to, as the Mac's does not (`RecordAttention`).
+     */
+    @Test fun aFilingTheFirstMateOwesNoReadingSaysNothingOfTheirVerdict() {
+        val row = recorded["cases"].list.first { it["name"].text == "a filing not yet started" }["row"] as JsonObject
+        fun task(patch: Map<String, Any?>): PhoneTask = PhoneTask.read(JsonObject(row + (json(patch) as JsonObject)))
+        assertNull(PhoneRecord.filingVerdict(task(mapOf("crewFiling" to mapOf("state" to "yours")))))
+        val pending = PhoneMessages.phoneRecordFirstMatePending()
+        assertEquals(pending, PhoneRecord.filingVerdict(task(mapOf("crewFiling" to mapOf("state" to "unread")))))
+        // A filing carries no state once it starts, is stopped or is queued, and nobody owes it a reading then.
+        assertNull(PhoneRecord.filingVerdict(task(mapOf("status" to "active"))))
+        val judged = task(mapOf(
+            "crewFiling" to mapOf("state" to "yours", "verdict" to "Worth a look"),
+            "filing" to mapOf("why" to "The reef moved.", "originKey" to "INF-2990", "verdict" to "Worth a look"),
+        ))
+        assertEquals(PhoneMessages.phoneRecordFirstMateVerdict(verdict = "Worth a look"), PhoneRecord.filingVerdict(judged))
     }
 }

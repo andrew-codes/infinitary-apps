@@ -20,11 +20,14 @@ import org.junit.runner.RunWith
  * as-is, or add a comment along with it. then i can queue multiple things before a final send", and "when i only
  * annotated a range of text, it should be only the range of text that gets highlighted"; INF-3746's "keeping the focused
  * text input in viewport not scrolled away"; INF-4353, Annotate on a card the pager moved to; and "after the "point at"
- * annotation selects an element, we should deactivate annotation".
+ * annotation selects an element, we should deactivate annotation"; and INF-19245's "selecting some text in a card and then
+ * press annotate no longer works - doesn't do anything", on words in a boxed row; and INF-19379, a cancelled note's
+ * words left selected.
  *
- * Data: a first mate card whose body holds two paragraphs and a list, behind a card shown ahead of it. Completion: the
- * pager moves to the notes card, and words long-pressed there open the note editor from the selection's Annotate; Point
- * at, then a tap on the first paragraph, opens the note editor under it inside the card, which stays whole in view above
+ * Data: a first mate card whose body holds two paragraphs, a list, a boxed row and a fold, behind a card shown ahead of
+ * it. Completion: the pager moves to the notes card, and words long-pressed there open the note editor from the
+ * selection's Annotate, and after its Cancel a long press beside those words opens it again; words long-pressed in the
+ * boxed row and in the fold's title each open it naming them; Point at, then a tap on the first paragraph, opens the note editor under it inside the card, which stays whole in view above
  * the keyboard and queues one note with a comment, and Point at is off once it picked; words long-pressed in the second
  * paragraph open it again and it queues as-is; on its side the editor's comment stays in view too; the field counts two
  * notes not sent; one send empties the field's queue, turns the card to its back and gives the computer one captain line
@@ -53,6 +56,20 @@ class CardsNotesJourney : Journey() {
         picture("0-annotate-after-paging")
         tap(By.res("note-cancel"))
         assertTrue("Cancel leaves the note editor up\n${dump()}", waitForGone(By.res("note-editor")))
+        // INF-19379: Cancel leaves none of the note's words selected, so a long press beside them opens its menu at once.
+        annotate(words, across = 0.2f)
+        requireVisible(By.res("note-editor"), "Annotate beside a cancelled note's words opens the note editor")
+        tap(By.res("note-cancel"))
+        assertTrue("Cancel leaves the note editor up\n${dump()}", waitForGone(By.res("note-editor")))
+
+        for ((outside, name) in listOf(fixture.getString("row") to "0a-annotate-a-boxed-row", fixture.getString("fold") to "0b-annotate-a-fold-title")) {
+            annotate(outside)
+            val named = requireVisible(By.res("note-excerpt"), "the words the note names in \"$outside\"").text.orEmpty()
+            assertTrue("The editor names \"$named\", not words of \"$outside\"", named.isNotEmpty() && outside.contains(named))
+            picture(name)
+            tap(By.res("note-cancel"))
+            assertTrue("Cancel leaves the note editor up\n${dump()}", waitForGone(By.res("note-editor")))
+        }
 
         CardNodes.reveal(device) { CardNodes.bounds(instrumentation, "point-at") }
         tap(By.res("point-at"))
@@ -168,11 +185,15 @@ class CardsNotesJourney : Journey() {
         picture("5-note-revealed-on-the-face")
     }
 
-    /** Long-presses words in the body, so the page selects them, and chooses Annotate from the selection's menu. */
-    private fun annotate(words: String) {
+    /**
+     * Long-presses words in the body, so the page selects them, and chooses Annotate from the selection's menu; [across]
+     * is how far across their bounds the press lands.
+     */
+    private fun annotate(words: String, across: Float = 0.5f) {
         val bounds = CardNodes.reveal(device) { textBounds(words) } ?: run { fail("The card never shows \"$words\"\n${CardNodes.tree(instrumentation)}"); error("unreachable") }
-        waitForPoint(bounds.centerX(), bounds.centerY())
-        device.swipe(bounds.centerX(), bounds.centerY(), bounds.centerX(), bounds.centerY(), LONG_PRESS_STEPS)
+        val x = bounds.left + (bounds.width() * across).toInt()
+        waitForPoint(x, bounds.centerY())
+        device.swipe(x, bounds.centerY(), x, bounds.centerY(), LONG_PRESS_STEPS)
         repeat(MORE_MENUS) {
             waitFor(By.text("Annotate"), 2_000)?.let { it.tapWhenStill(); return }
             val more = waitFor(By.desc("More options"), 1_000) ?: return@repeat

@@ -53,15 +53,23 @@ export const QUIET_WHILE_RESTING: ReadonlySet<WakeFacts["kind"]> = new Set<WakeF
 /**
  * Whether a row with `facts` asks nothing of the builder of `record`, whose
  * kept merge rests: checks still running at a version an approval covers, a
- * refused merge still waiting on a resting wait, a passed run, a cancelled
- * rebuild, and the listed notices. A red or manual check, a timed-out watch
- * where no check started, or an unknown outcome is work.
+ * read of them that failed at such a version, a refused merge still waiting
+ * on a resting wait, a passed run, a cancelled rebuild, and the listed
+ * notices. A red or manual check, a timed-out watch where no check started,
+ * a read that failed for want of a sign-in, or an unknown outcome is work.
+ *
+ * A failed read, such as a network failure, ends the watch but not the kept
+ * merge, whose own reads go on and merge once the checks pass; a later read
+ * that finds a red check is its own notice, which opens a repair. A failed
+ * read that leaves the kept merge no longer resting (`keptMergeRestsNow`)
+ * reaches the builder as before.
  */
 export function quietWhileResting(facts: WakeFacts | undefined, record: TaskRecord): boolean {
   if (!facts || !QUIET_WHILE_RESTING.has(facts.kind)) return false;
   switch (facts.kind) {
     case "checks-settled": {
       if (!coveringApproval(record, facts.head ?? record.delivery?.headSha)) return false;
+      if (facts.outcome === "unreadable") return facts.signIn !== true;
       const checks = facts.checks ?? [];
       const clean = checks.every(
         (check) => check.manual !== true && !isRedCheckState(check.state as ForgeCheckState),
@@ -116,7 +124,9 @@ export function restingEndedLine(): { text: string; said: Said } {
 function restingNews(facts: WakeFacts | undefined): SaidPart {
   switch (facts?.kind) {
     case "checks-settled":
-      return saidPart("keptRestingNewsChecks");
+      return saidPart(
+        facts.outcome === "unreadable" ? "keptRestingNewsChecksUnread" : "keptRestingNewsChecks",
+      );
     case "merge-continued":
       return saidPart("keptRestingNewsMergeRefused");
     case "batch-trial-not-started":

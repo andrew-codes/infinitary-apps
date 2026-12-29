@@ -30,7 +30,13 @@ const maintainer = { login: "kunchenguid", id: 3233006, type: "User" };
 const contributor = { login: "octo-contributor", id: 98765432, type: "User" };
 const someoneElse = { login: "passer-by", id: 12121212, type: "User" };
 
-type Comment = { id: number; user: typeof bot; body: string; html_url: string };
+type Comment = {
+  id: number;
+  user: typeof bot;
+  body: string;
+  html_url: string;
+  updated_at: string;
+};
 
 /** A pull request in GitHub's shape: from a fork unless it names this project's own branch. */
 function pullRequest({
@@ -83,6 +89,13 @@ function gitHub({
   const comments = new Map<number, Comment[]>([[recordIssue.number, []]]);
   const statuses: { sha: string; state: string; context: string; description: string }[] = [];
   let searches = 0;
+  // CLA.md's own last commit on main, 10c0e43d9e.
+  let agreementChanged = "2026-11-21T23:48:04Z";
+  let clock = Date.parse("2026-12-07T03:25:46Z");
+  const tick = () => {
+    clock += 60_000;
+    return new Date(clock).toISOString();
+  };
   let next = 7055781193;
   const add = (issue: number, user: typeof bot, body: string) => {
     const comment = {
@@ -90,6 +103,7 @@ function gitHub({
       user,
       body,
       html_url: `https://github.com/infinitary-labs/infinitary-apps/issues/${issue}#issuecomment-${next}`,
+      updated_at: tick(),
     };
     comments.set(issue, [...(comments.get(issue) ?? []), comment]);
     return comment;
@@ -119,6 +133,9 @@ function gitHub({
         getCollaboratorPermissionLevel: async ({ username }: { username: string }) => ({
           data: { permission: permissions.get(username) ?? "read" },
         }),
+        listCommits: async () => ({
+          data: [{ commit: { committer: { date: agreementChanged } } }],
+        }),
         createCommitStatus: async (status: (typeof statuses)[number]) => {
           statuses.push(status);
           return { data: status };
@@ -135,6 +152,10 @@ function gitHub({
     commentsOn: (issue: number) => comments.get(issue) ?? [],
     add,
     searches: () => searches,
+    /** The project merges a change to CLA.md now, after every comment so far. */
+    changeAgreement: () => {
+      agreementChanged = tick();
+    },
   };
 }
 
@@ -216,6 +237,90 @@ describe("the contributor agreement check", () => {
     expect(api.statuses.at(-1)).toMatchObject({ sha: pull.head.sha, state: "success" });
   });
 
+  // #2603: on pull request 724 the acceptance's run waited behind the
+  // opening's, and GitHub dropped it when a newer run arrived.
+  it.each([
+    ["a push", (pull: ReturnType<typeof pullRequest>) => opened(pull, pull.user, "synchronize")],
+    [
+      "someone else's comment",
+      (pull: ReturnType<typeof pullRequest>, api: ReturnType<typeof gitHub>) =>
+        replied(pull, api.add(pull.number, someoneElse, "Nice fix!")),
+    ],
+  ])("records an acceptance whose own run was dropped for %s", async (_, newer) => {
+    const pull = pullRequest();
+    const api = gitHub({ pulls: [pull] });
+    await check({ ...api, core, agreement, now, context: opened(pull) });
+    const dropped = api.add(pull.number, contributor, SENTENCE);
+    expect(await check({ ...api, core, agreement, now, context: newer(pull, api) })).toBe(
+      "accepted now",
+    );
+    expect(api.entries()).toHaveLength(1);
+    expect(api.entries()[0]?.body).toContain(dropped.html_url);
+    expect(api.statuses.at(-1)).toMatchObject({ sha: pull.head.sha, state: "success" });
+  });
+
+  // #2603: every acceptance is kept and never written twice, for every order
+  // of up to five events and every point at which the running check ends.
+  it("writes one entry exactly when the author accepted, whichever waiting runs GitHub drops", async () => {
+    const events = ["acceptance", "author's words", "someone else's sentence", "push"] as const;
+    const steps = [...events, "run ends"] as const;
+    let orders = 0;
+    let droppedAcceptances = 0;
+    const play = async (order: (typeof steps)[number][]) => {
+      const pull = pullRequest();
+      const api = gitHub({ pulls: [pull] });
+      type Run = {
+        context: ReturnType<typeof opened> | ReturnType<typeof replied>;
+        accepts: boolean;
+      };
+      // GitHub's group: one running, one waiting, and a newer run replaces the waiting one.
+      let running: Run | null = { context: opened(pull), accepts: false };
+      let waiting: Run | null = null;
+      const end = async () => {
+        if (running) await check({ ...api, core, agreement, now, context: running.context });
+        running = waiting;
+        waiting = null;
+      };
+      for (const step of order) {
+        if (step === "run ends") {
+          await end();
+          continue;
+        }
+        const context =
+          step === "push"
+            ? opened(pull, pull.user, "synchronize")
+            : replied(
+                pull,
+                step === "acceptance"
+                  ? api.add(pull.number, contributor, SENTENCE)
+                  : step === "author's words"
+                    ? api.add(pull.number, contributor, "Rebased on main.")
+                    : api.add(pull.number, someoneElse, SENTENCE),
+              );
+        const run = { context, accepts: step === "acceptance" };
+        if (!running) running = run;
+        else {
+          if ((waiting as Run | null)?.accepts) droppedAcceptances++;
+          waiting = run;
+        }
+      }
+      await end();
+      await end();
+      const accepted = order.includes("acceptance");
+      expect(api.entries(), order.join(", ")).toHaveLength(accepted ? 1 : 0);
+      expect(api.statuses.at(-1)?.state, order.join(", ")).toBe(accepted ? "success" : "failure");
+      orders++;
+    };
+    const every = async (order: (typeof steps)[number][]) => {
+      await play(order);
+      if (order.length < 5) for (const step of steps) await every([...order, step]);
+    };
+    await every([]);
+    // 1 + 5 + 25 + 125 + 625 + 3125 orders.
+    expect(orders).toBe(3906);
+    expect(droppedAcceptances).toBeGreaterThan(0);
+  });
+
   it("changes nothing for anyone else's reply, or the author's other words", async () => {
     const pull = pullRequest();
     const api = gitHub({ pulls: [pull] });
@@ -252,6 +357,27 @@ describe("the contributor agreement check", () => {
     expect(await check({ ...api, core, agreement: next, now, context: opened(later) })).toBe(
       "asked",
     );
+  });
+
+  // CONTRIBUTING.md: "a new version of the agreement asks again".
+  it("never takes a reply to an older version for the new one, recorded or not", async () => {
+    const next = agreement.replace(`Version ${version}`, `Version ${version + 1}`);
+    for (const recorded of [true, false]) {
+      const pull = pullRequest();
+      const api = gitHub({ pulls: [pull] });
+      if (recorded) await accepts(api, pull);
+      else api.add(pull.number, contributor, SENTENCE);
+      const before = api.entries().length;
+      api.changeAgreement();
+      const push = opened(pull, pull.user, "synchronize");
+      expect(await check({ ...api, core, agreement: next, now, context: push })).toBe("asked");
+      expect(api.entries()).toHaveLength(before);
+      const again = api.add(pull.number, contributor, SENTENCE);
+      expect(await check({ ...api, core, agreement: next, now, context: push })).toBe(
+        "accepted now",
+      );
+      expect(api.entries().at(-1)?.body).toContain(again.html_url);
+    }
   });
 
   it("reads only the bot's entries, so a forged one adds no one", async () => {

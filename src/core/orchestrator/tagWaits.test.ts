@@ -72,6 +72,18 @@ describe("a tag wait (INF-7716 Part 1)", () => {
     expect(await h.look()).toHaveLength(1);
   });
 
+  it("fires for work whose close saved a short merge commit id", async () => {
+    const h = shop();
+    h.merge("fix", "Fix the negative reading", undefined, "short");
+    h.wait({ tasks: "fix", tag: "^v[0-9]" });
+    expect(await h.look()).toEqual([]);
+
+    h.tag("v0.8.20-alpha.213");
+    const fired = await h.look();
+    expect(fired).toHaveLength(1);
+    expect(fired[0]).toContain("reached tag v0.8.20-alpha.213 in shop");
+  });
+
   // Plan tests: "a phone-v0.24.0 tag does not fire a ^v[0-9] wait".
   it("leaves a tag of another kind out, and with no expression takes the first tag of any kind", async () => {
     const h = shop();

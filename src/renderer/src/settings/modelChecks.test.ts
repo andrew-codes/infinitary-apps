@@ -1,5 +1,6 @@
 import { ANTIGRAVITY_PROVIDER_ID } from "@shared/antigravity";
 import { setComputerLocale } from "@shared/i18n/current";
+import * as m from "@shared/i18n/messages.generated";
 import type { ModelCheck } from "@shared/modelCheck";
 import {
   BEDROCK_PROVIDER_ID,
@@ -8,7 +9,13 @@ import {
   GROK_PROVIDER_ID,
 } from "@shared/providers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CHECK_LINE_SHOWN_MS, checkModels, offersModelCheck, useModelChecks } from "./modelChecks";
+import {
+  CHECK_LINE_SHOWN_MS,
+  checkModels,
+  computerModelCheck,
+  offersModelCheck,
+  useModelChecks,
+} from "./modelChecks";
 
 /**
  * INF-8664's approved plan, part 3: "Check for new models in each account
@@ -31,6 +38,24 @@ describe("which rows offer Check for new models", () => {
     expect(offersModelCheck({ providerId: BEDROCK_PROVIDER_ID, enabled: true })).toBe(false);
     expect(offersModelCheck({ providerId: CUSTOM_PROVIDER_ID, enabled: true })).toBe(false);
     expect(offersModelCheck({ providerId: CLAUDE_PROVIDER_ID, enabled: false })).toBe(false);
+  });
+
+  // The approved plan's check on other computers: an older computer says to
+  // update Infinitary there, and one that is not connected answers failed,
+  // so its row still offers the check though the home knows no version of it.
+  it("offers it on a computer that takes it or is away, and dims it on one in reach that predates it", () => {
+    const account = { providerId: CLAUDE_PROVIDER_ID, enabled: true };
+    const mbp = { who: "MacBook Pro" };
+    expect(computerModelCheck({ ...mbp, reach: "in-reach", modelCheck: true }, account)).toEqual({
+      on: true,
+    });
+    expect(computerModelCheck({ ...mbp, reach: "in-reach" }, account)).toEqual({
+      off: m.viewModelCheckUpdateThere({ mac: "MacBook Pro" }),
+    });
+    expect(computerModelCheck({ ...mbp, reach: "out-of-reach" }, account)).toEqual({ on: true });
+    expect(
+      computerModelCheck({ ...mbp, reach: "out-of-reach" }, { ...account, enabled: false }),
+    ).toBeNull();
   });
 });
 

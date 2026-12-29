@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { addedItemSchema } from "./addedItems";
 import { cardSectionAskSchema, cardSectionDeclarationSchema } from "./cardSections";
 import { fileNameMatcher, fileNamePatternSchema } from "./fileNamePatterns";
 import { RUNBOOK_WAKES } from "./pullComments";
@@ -269,6 +270,11 @@ export const runbookViewSchema = z.strictObject({
    */
   policyLocked: z.literal(true).optional(),
   /**
+   * An added runbook's author, source and version, and what the public list
+   * last said of it (docs/personal-panels.md, "Updates and withdrawals").
+   */
+  added: addedItemSchema.optional(),
+  /**
    * The name of the runbook the policy keeps on in this built-in's place
    * (`runbooks`, docs/managed-policy.md): the built-in is kept off, and its
    * row says which runbook replaces it, with no switch.
@@ -316,6 +322,13 @@ export function runbookPanelId(
  */
 export function runbookPanelSlice(runbookId: string, folder: string): string {
   return `${runbookId}:${folder}`;
+}
+
+/** The moment the first mate reads a runbook's guide, as its guide index says it. */
+export function guideMoment(
+  manifest: Pick<RunbookManifest, "firstmateWhen" | "description">,
+): string {
+  return manifest.firstmateWhen ?? manifest.description;
 }
 
 export function crewSectionsOf(manifest: Pick<RunbookManifest, "crew">): RunbookSection[] {

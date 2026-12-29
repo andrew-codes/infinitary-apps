@@ -529,3 +529,53 @@ describe("INF-16179: an exact write's clearance and yes carry across changes tha
     for (const [name, count] of Object.entries(reached)) expect(count, name).toBeGreaterThan(0);
   });
 });
+
+describe("INF-18704: a write's path is read as the gateway sends it", () => {
+  const model: Model = { head: 0, own: 0, other: 0, runs: 0, writes: [], codeAt: [null, null] };
+  const planned = () => plan(undefined, model, 0, 0);
+  const slashless = (id: string) => {
+    const asked = createEnvironment(HEADS[0]!, id);
+    return {
+      ...asked,
+      forgeWrite: { ...asked.forgeWrite, path: asked.forgeWrite.path.slice(1) },
+    };
+  };
+
+  it("keeps a write asked without its leading slash as the path that is sent", () => {
+    const state = recordValidation(
+      planned(),
+      { kind: "request", request: slashless("effect-env-create-1") },
+      context(model),
+    );
+    const kept = state.permissions[0]?.request;
+    expect(kept?.kind === "effect" && kept.forgeWrite?.path).toBe(
+      createEnvironment(HEADS[0]!).forgeWrite.path,
+    );
+    // The same request sent again under its id is the same request, not a changed one.
+    const again = recordValidation(
+      state,
+      { kind: "request", request: slashless("effect-env-create-1") },
+      context(model),
+    );
+    expect(again.permissions).toEqual(state.permissions);
+  });
+
+  it("matches a write recorded before paths were kept as sent", () => {
+    const state = planned();
+    const older = recordValidation(
+      state,
+      { kind: "request", request: createEnvironment(HEADS[0]!) },
+      context(model),
+    );
+    const request = older.permissions[0]!.request;
+    if (request.kind !== "effect" || !request.forgeWrite) throw new Error("an effect");
+    request.forgeWrite.path = request.forgeWrite.path.slice(1);
+    expect(() =>
+      recordValidation(
+        older,
+        { kind: "request", request: createEnvironment(HEADS[0]!, "effect-env-create-2") },
+        context(model),
+      ),
+    ).toThrow("effect-env-create-1 already asks about this same write");
+  });
+});

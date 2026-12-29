@@ -30,6 +30,7 @@ import * as appArchive from "./appArchive";
 import { checkLine } from "./hostTrust";
 import { placeLocalityChallenge } from "./locality";
 import { RemoteLoginRefusedError, sendCopy } from "./remoteLogin";
+import { shellWord } from "./shellWord";
 import { runSsh } from "./ssh";
 
 /**
@@ -388,15 +389,15 @@ describe.runIf(SSH_SERVER_AVAILABLE)("adding a Mac by its address over Remote Lo
       settings,
       [
         "Host build-box",
-        `  ProxyCommand /usr/bin/ssh -F ${settings} -W 127.0.0.1:%p bastion`,
+        `  ProxyCommand /usr/bin/ssh -F ${shellWord(settings)} -W 127.0.0.1:%p bastion`,
         "Host build-hop",
         "  HostName 127.0.0.1",
         "  ProxyJump bastion",
         "Host bastion",
         "  HostName 127.0.0.1",
         `  Port ${bastion.port}`,
-        `  IdentityFile ${join(bastionDir, "good")}`,
-        `  UserKnownHostsFile ${bastion.knownHostsFile}`,
+        `  IdentityFile "${join(bastionDir, "good")}"`,
+        `  UserKnownHostsFile "${bastion.knownHostsFile}"`,
         readFileSync(settings, "utf8"),
       ].join("\n"),
     );

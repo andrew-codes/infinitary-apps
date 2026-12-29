@@ -16,11 +16,32 @@ export const TASK_TIME_LANES = [
   "checks",
   "review",
   "waiting-on-you",
+  "waiting-on-work",
+  "waiting-for-start",
   "waiting-in-line",
   "merging",
   "nothing-recorded",
 ] as const;
 export type TaskTimeLane = (typeof TASK_TIME_LANES)[number];
+
+/** The lanes only the split clock has: views from before it refuse a clock that names one. */
+type SplitLane = "waiting-on-work" | "waiting-for-start";
+
+/**
+ * The lanes of the clock from before its time ahead of a start was split,
+ * where all of it reads Waiting in line. A task's detail still carries that
+ * clock beside the split one (`TaskDetail.time`, `TaskDetail.splitTime`).
+ */
+export const UNSPLIT_TIME_LANES = [
+  "working",
+  "checks",
+  "review",
+  "waiting-on-you",
+  "waiting-in-line",
+  "merging",
+  "nothing-recorded",
+] as const satisfies readonly Exclude<TaskTimeLane, SplitLane>[];
+export type UnsplitTimeLane = (typeof UNSPLIT_TIME_LANES)[number];
 
 /** Every lane a record can fill; Nothing recorded is only what none of them covers. */
 export type RecordedLane = Exclude<TaskTimeLane, "nothing-recorded">;
@@ -37,8 +58,14 @@ export const TASK_TIME_RECORDS = [
   "review-task",
   /** A card with choices, from when it went up to the choice. */
   "card-choice",
-  /** From filing to the first crewmate start. */
+  /** Before the first crewmate start, with nothing else on record holding it. */
   "waiting-to-start",
+  /** Before the first crewmate start, while other work, a tag of it or its own open parts hold it. */
+  "held-by-work",
+  /** Before the first crewmate start, on request and not yet asked for. */
+  "start-on-request",
+  /** A step only the person can do, from its card's first showing, a put-off included. */
+  "step-card",
   /** A turn stopped by a plan's limit, until its reset. */
   "plan-limit",
   /** A declared heavy run waiting in its computer's line for room, live or kept once it ended. */
@@ -59,6 +86,9 @@ export const RECORD_LANE: Readonly<Record<TaskTimeRecord, RecordedLane>> = {
   "review-task": "review",
   "card-choice": "waiting-on-you",
   "waiting-to-start": "waiting-in-line",
+  "held-by-work": "waiting-on-work",
+  "start-on-request": "waiting-for-start",
+  "step-card": "waiting-on-you",
   "plan-limit": "waiting-in-line",
   "heavy-run-wait": "waiting-in-line",
   "merge-approval": "merging",
@@ -73,26 +103,41 @@ export const taskTimeSpanSchema = z.strictObject({
 });
 export type TaskTimeSpan = z.infer<typeof taskTimeSpanSchema>;
 
-export const taskTimeLaneSchema = z.strictObject({
-  lane: z.enum(TASK_TIME_LANES),
+const laneShape = {
   /** Its spans, oldest first, each overlap within the lane joined into one. */
   spans: z.array(taskTimeSpanSchema),
   /** The sum of its spans, in milliseconds. */
   totalMs: z.number().nonnegative(),
-});
-export type TaskTimeLaneRead = z.infer<typeof taskTimeLaneSchema>;
+};
 
-export const taskTimeSchema = z.strictObject({
+const wholeShape = {
   /** When the task was created. */
   from: z.number(),
   /** When it closed, or when the read was taken while it is open. */
   to: z.number(),
   /** Whether `to` is now: the task is still open. */
   open: z.boolean(),
+};
+
+export const taskTimeLaneSchema = z.strictObject({
+  lane: z.enum(TASK_TIME_LANES),
+  ...laneShape,
+});
+export type TaskTimeLaneRead = z.infer<typeof taskTimeLaneSchema>;
+
+export const taskTimeSchema = z.strictObject({
+  ...wholeShape,
   /** Every lane, in `TASK_TIME_LANES` order, empty ones included. */
   lanes: z.array(taskTimeLaneSchema),
 });
 export type TaskTime = z.infer<typeof taskTimeSchema>;
+
+export const unsplitTimeSchema = z.strictObject({
+  ...wholeShape,
+  /** Every lane, in `UNSPLIT_TIME_LANES` order, empty ones included. */
+  lanes: z.array(z.strictObject({ lane: z.enum(UNSPLIT_TIME_LANES), ...laneShape })),
+});
+export type UnsplitTime = z.infer<typeof unsplitTimeSchema>;
 
 /** Spans joined where they overlap or touch, oldest first, empty ones dropped. */
 export function joinSpans(spans: readonly TaskTimeSpan[]): TaskTimeSpan[] {
@@ -108,6 +153,23 @@ export function joinSpans(spans: readonly TaskTimeSpan[]): TaskTimeSpan[] {
 
 const totalOf = (spans: readonly TaskTimeSpan[]) =>
   spans.reduce((sum, span) => sum + (span.to - span.from), 0);
+
+/** The stretches of `[from, to)` that none of `spans` covers, oldest first. */
+export function uncovered(
+  from: number,
+  to: number,
+  spans: readonly TaskTimeSpan[],
+): TaskTimeSpan[] {
+  const left: TaskTimeSpan[] = [];
+  let at = from;
+  for (const span of joinSpans(spans)) {
+    if (span.from >= to) break;
+    if (span.from > at) left.push({ from: at, to: span.from });
+    at = Math.max(at, span.to);
+  }
+  if (to > at) left.push({ from: at, to });
+  return left;
+}
 
 /**
  * A task's time from its records: each record's span cut to the whole and
@@ -133,15 +195,7 @@ export function taskTimeOf(input: {
     spans.push({ from: start, to: end });
     byLane.set(lane, spans);
   }
-  const covered = joinSpans([...byLane.values()].flat());
-  const nothing: TaskTimeSpan[] = [];
-  let at = from;
-  for (const span of covered) {
-    if (span.from > at) nothing.push({ from: at, to: span.from });
-    at = Math.max(at, span.to);
-  }
-  if (to > at) nothing.push({ from: at, to });
-  byLane.set("nothing-recorded", nothing);
+  byLane.set("nothing-recorded", uncovered(from, to, [...byLane.values()].flat()));
   return {
     from,
     to,

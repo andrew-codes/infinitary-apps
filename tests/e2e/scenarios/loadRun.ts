@@ -1,4 +1,3 @@
-import type { Page } from "@playwright/test";
 import { LOAD_COMMAND } from "../../../src/shared/load";
 import type { ScriptedCall } from "../../helpers/scriptedCalls";
 import type { Scenario } from "../mockProvider";
@@ -21,17 +20,6 @@ export const loadRun: Scenario =
       return undefined;
     return { calls: [loadRunCall()] };
   };
-
-/**
- * Turns the first mate's computer's System resource scheduler on, as its switch in
- * Settings, Devices does: off by default, its line admits every run at once and none
- * waits (docs/heavy-runs.md, "When the scheduler is off").
- */
-export async function homeSchedulerOn(page: Page): Promise<void> {
-  const answer = await page.evaluate(() => window.infinitary.devices.setScheduler(null, true));
-  if (!answer.ok)
-    throw new Error(`The home's scheduler did not turn on: ${JSON.stringify(answer)}`);
-}
 
 /** The crewmate's declared run of `LOAD_RUN_DEMAND`, in the background, as a bash call. */
 export function loadRunCall(): ScriptedCall {

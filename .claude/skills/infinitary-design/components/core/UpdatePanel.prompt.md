@@ -7,6 +7,7 @@
 A 340 px popover in `--bg-2` with a `--line-1` border, `--radius-m` and `--shadow-2`, right-aligned under its button, 14 by 16 px inside with 10 px between its parts; it grows from its button as every popover does (readme, "Motion").
 From the top: the channel as a micro label, "Version 0.1.31 is available" at `--text-base` weight 500 in `--fg-1`, and "You have 0.1.30" at `--text-sm --fg-2` beneath it.
 Where the app installs its own updates, one `--text-sm --fg-3` line says what Install does, then any status line, then the buttons at the panel's foot: Check for updates as a ghost button and Install (or Update and restart) as the primary, both small.
+Where a language's two labels are wider together than the panel, as in French or German, they stand on two lines, each at the panel's end edge.
 The offered version in the line is a link, `--accent` and underlined, that opens that version's release page; it takes the place of a View release button, so Check for updates fits beside the next step, since a newer version may be out.
 While that check reads, the line and the primary hold still and only the ghost button says "Checking…"; a failed check keeps the line's version and says "Updates could not be checked.
 Version 0.1.31 is still available."

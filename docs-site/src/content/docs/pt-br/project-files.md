@@ -152,7 +152,7 @@ Antes de você mesclar uma mudança na pasta, o cartão de mesclagem diz o que a
 ## O que fica em Ajustes {#what-stays-in-settings}
 
 Um arquivo nunca pode ativar uma automação, aprovar trabalho ou ampliar o que alguém pode fazer.
-Etiquetas, **Para onde vão as alterações**, **Perguntar antes de mesclar**, **Cartões de decisão**, o limite de custo, os segredos e o computador em que um projeto roda ficam em Ajustes.
+Etiquetas, **Para onde vão as alterações**, **Perguntar antes de mesclar**, **Mostrar uma nota quando o trabalho é mesclado por conta própria**, **Cartões de decisão**, o limite de custo, os segredos, o computador em que um projeto roda e **Roda dentro de** ficam em Ajustes.
 Um arquivo que nomeia um desses não é usado, e a página do projeto mostra o ajuste que ele tentou definir.
 
 ## Quando um arquivo tem um problema {#when-a-file-has-a-problem}

@@ -28,6 +28,12 @@ Từ lúc đó, các chương trình chạy bằng tài khoản của bạn có 
 Hãy mã hóa ổ đĩa để bảo vệ chúng nếu máy tính bị lấy cắp.
 systemd 250–255: Các thành viên khác của nhóm tss cũng có thể mở chúng.
 
+Ví dụ: trên Ubuntu 24.04, thẻ sau khi khởi động lại có thể đề xuất lệnh `sudo usermod -aG tss` kèm theo tên tài khoản của bạn.
+Lệnh này cấp cho tài khoản của bạn quyền truy cập toàn bộ TPM.
+Chọn **Chạy qua SSH** trên máy tính điều khiển thuyền phó hoặc chọn **Sao chép dòng lệnh**, tự chạy lệnh rồi chọn **Tôi đã tự chạy**.
+Sau khi lệnh thành công, hãy khởi động lại máy tính Linux và mở khóa chuỗi khóa một lần để TPM có thể mở Bí mật trong những lần khởi động lại sau.
+Nếu thẻ hiển thị tên các gói còn thiếu thay cho lệnh, hãy cài các gói đó trước.
+
 Các bí mật ở lại trên máy tính nơi thuyền phó của bạn đang ở.
 Trên một máy tính điều khiển thuyền phó của bạn từ nơi khác, **Cài đặt**, rồi **Bí mật** hiển thị cùng các bí mật đó.
 Tại đó, bạn có thể thêm, thay thế và quên một bí mật, kết thúc quyền truy cập, xem hoặc hủy một yêu cầu đang chờ, và xuất hoặc xóa **Lịch sử dùng**.
@@ -92,6 +98,8 @@ Thẻ cho biết chính xác cái gì sẽ nhận được bí mật:
 
 - **Bí mật**: từng bí mật, và tên mà chương trình nhận nó.
 - **Chạy**: lệnh chính xác.
+- **Chạy trong**: container riêng của tác vụ, khi các lệnh của tác vụ [chạy trong container](/vi/projects/#working-copies).
+  Chương trình khởi động ở đó, và trong lúc nó chạy, bí mật không được che khỏi các chương trình khác trong container ấy.
 - **Lý do của thủy thủ**: lý do của thủy thủ, bằng lời của chính nó.
 
 **Mọi thứ đã được kiểm tra** liệt kê những gì Infinitary đã kiểm tra về chương trình, và những gì nó không thể kiểm tra.
@@ -133,6 +141,30 @@ Một lần chạy xin trong lúc thẻ đang hiện sẽ được thêm vào th
 Một yêu cầu Infinitary tự đưa ra cho chính nó, không phải cho một thủy thủ, vẫn có thẻ riêng.
 Một điện thoại, máy Mac hoặc PC Windows duyệt thay cho máy tính nơi thuyền phó của bạn sống cho phép mọi lần chạy được đánh dấu chỉ với một lần bấm và một lần xác nhận ở đó, chẳng hạn Face ID, Touch ID hoặc Windows Hello, cho lần này hoặc cho từng tác vụ.
 Thiết bị có Infinitary cũ hơn cho phép một lần chạy được đánh dấu mỗi lần bấm.
+
+### Khi một kết nối cần bí mật {#when-a-connection-needs-one}
+
+Một máy chủ MCP chạy chương trình có thể cần một khóa bạn đã giữ trong Bí mật.
+Hãy nhờ thuyền phó cấp khóa đó: Infinitary hiện một thẻ nêu bí mật, kết nối, chương trình của nó và biến mà khóa được đưa vào.
+**Cho phép** yêu cầu bạn xác nhận một lần, rồi kết nối nhận khóa mỗi lần khởi chạy, không hỏi thêm.
+Những gì bạn đã đặt Luôn cho phép ở đó vẫn giữ nguyên, và bạn có thể thêm máy chủ mới bằng cùng một lần nhấn.
+Nếu chương trình không khởi chạy được với khóa đó, không có gì thay đổi.
+Kết nối giữ bản sao riêng: **Thay thế** cũng cập nhật bản sao ở đó, còn **Quên** để nó lại đó cho đến khi bạn gỡ kết nối.
+
+### Khi một dịch vụ khác cần bí mật {#when-another-service-needs-one}
+
+Thuyền phó cũng có thể cấp một bí mật đã giữ cho mọi mục khác trong Cài đặt cần khóa, nên bạn không bao giờ phải dán khóa vào đó:
+
+- một dịch vụ **Tìm kiếm trên web**, Gemini trong **Giọng nói trực tiếp**, một mô hình quyết định và **Báo cáo sử dụng**
+- bot Discord, ứng dụng khách Google của riêng bạn và ứng dụng của riêng bạn cho một máy chủ MCP
+- một máy chủ mã nguồn, như GitLab, và một API tùy chỉnh
+
+Thẻ nêu bí mật, nơi nhận và từng địa chỉ mà khóa được gửi đến.
+**Cho phép** yêu cầu bạn xác nhận một lần; sau đó Infinitary thử khóa ở đó và chỉ giữ bản sao nếu nó hoạt động.
+Bản sao được dùng mà không hỏi thêm cho đến khi bạn gỡ nó trong Cài đặt.
+Google và máy chủ MCP vẫn yêu cầu bạn đăng nhập trong trình duyệt sau đó.
+**Thay thế** cũng cập nhật bản sao ở đó, còn **Quên** để nó lại đó và cho biết ở đâu.
+Bạn vẫn có thể tự nhập khóa trong Cài đặt.
 
 ## Quyết định đã lưu {#saved-decisions}
 

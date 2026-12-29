@@ -300,6 +300,25 @@ describe("appToolAnswers AXI output shaping", () => {
     ]);
   });
 
+  it("shapes a search that finds one task as a list, not as that task's overview", () => {
+    // The plan (INF-8383): a search's row adds `match`. Read as an overview, the
+    // answer lost how many tasks the search found.
+    const match = { in: "report" as const, ref: "7", snippet: "wrote parquet files" };
+    const { decoded } = renderAndDecode(
+      "infinitary-task-axi",
+      "tasks",
+      "tasks",
+      { text: "parquet" },
+      renderTasksList({
+        rows: [makeTaskRow({ key: "INF-1", status: "open", title: "First", match })],
+        total: 12,
+      }),
+    );
+    expect(decoded.shown).toBe(1);
+    expect(decoded.total).toBe(12);
+    expect(decoded.tasks).toEqual([{ key: "INF-1", status: "open", title: "First", match }]);
+  });
+
   it("shapes tasks --field pages from renderTasksFieldPage and --projects from renderProjectsResult", () => {
     const row = makeTaskRow({
       reports: [{ event_id: 1, text: "Verified" }],

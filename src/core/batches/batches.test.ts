@@ -547,6 +547,8 @@ describe("a batch of one", () => {
     expect(home.place(PARSER)).toEqual({
       state: "failed",
       checks: ["unit-tests"],
+      notRun: [],
+      firstFailed: "unit-tests",
       number: 31,
       url: "https://github.com/acme/meter/pull/31",
     });
@@ -1134,6 +1136,47 @@ describe("a story revised at the approved version", () => {
     });
     expect(pull.body).toContain(`- ${RETITLED.title}\n- ${EXPORT.title}`);
     expect(home.place(PARSER)).toMatchObject({ state: "waiting", place: "batch", number: 31 });
+  });
+
+  // Intent: the outside request (#1080) and the captain's approved plan for it (INF-19800):
+  // a new title alone rebuilt the batch with an identical commit and ran every check again.
+  // The story as it stands after a title edit names the commit's subject apart from the title.
+  it.each(["open", "held"])(
+    "keeps an %s batch's version when only a story's title changed, and shows the new title on its pull request",
+    async (state) => {
+      const home = await batchOfTwo();
+      if (state === "held") {
+        home.host.report([failed("unit-tests")]);
+        await home.pass();
+      }
+      const pull = home.host.pulls.get(31) as StandInPull;
+      const before = home.open();
+      const revised = await home.batches.revise(REPO, {
+        ...asItWas(PARSER),
+        title: RETITLED.title,
+        squashSubject: PARSER.title,
+      });
+      await home.pass();
+      expect(revised).toEqual({});
+      expect(home.heard.pushes).toHaveLength(1);
+      expect(pull.head).toBe(before.head);
+      expect(home.open().hold).toEqual(before.hold);
+      expect(pull.body).toContain(`- ${RETITLED.title}\n- ${EXPORT.title}`);
+    },
+  );
+
+  it.each([
+    ["subject", { squashSubject: "fix(parser): keep a date's time zone" }],
+    ["body", { body: RETITLED.body }],
+  ])("combines the batch again for a new commit %s under the same title", async (_part, words) => {
+    const home = await batchOfTwo();
+    const version = home.open().head;
+    const revised = await home.batches.revise(REPO, { ...asItWas(PARSER), ...words });
+    await home.pass();
+    expect(revised).toEqual({ restartsChecks: true });
+    expect(home.open().head).not.toBe(version);
+    expect(home.open().members[0]).toMatchObject({ title: PARSER.title, ...words });
+    expect(home.heard.pushes).toHaveLength(2);
   });
 
   it("keeps a batch of one's pull request open under the story's new title, never closing and opening another", async () => {

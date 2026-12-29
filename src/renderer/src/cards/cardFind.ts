@@ -292,7 +292,7 @@ export function bringIntoView(element: Element, top: number, bottom: number): vo
  * after a section in it opens. The frame's height is rounded up to a whole
  * pixel, so a pixel more is allowed.
  */
-function holds(frame: HTMLIFrameElement, box: { top: number; height: number }): boolean {
+export function holds(frame: HTMLIFrameElement, box: { top: number; height: number }): boolean {
   return box.top + box.height <= frame.clientHeight + 1;
 }
 

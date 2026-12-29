@@ -80,6 +80,7 @@ function home(over: Partial<HomeImagesOptions> & Readings = {}): HomeImages {
       const there = computers().find((computer) => computer.deviceId === machineId)?.signIns;
       return there ? { accounts: there.accounts, allowance: there.quota } : null;
     },
+    allows: () => true,
     workComputers: () => computers().map((computer) => computer.deviceId),
     sessions: {},
     bindAccount: async () => {
@@ -94,29 +95,36 @@ function home(over: Partial<HomeImagesOptions> & Readings = {}): HomeImages {
 
 describe("where generate_image is served", () => {
   it("is served here while a Codex account here is on, its plan not Free, and the switch on", () => {
-    expect(home({ accounts: () => [CODEX_ACCOUNT] }).served(LOCAL_MACHINE_ID)).toBe(true);
+    expect(home({ accounts: () => [CODEX_ACCOUNT] }).served(LOCAL_MACHINE_ID, "task-1")).toBe(true);
     expect(
       home({
         accounts: () => [CODEX_ACCOUNT],
         quota: () => planReading("acct-codex", "plus"),
-      }).served(LOCAL_MACHINE_ID),
+      }).served(LOCAL_MACHINE_ID, "task-1"),
     ).toBe(true);
     expect(
       home({
         accounts: () => [CODEX_ACCOUNT],
         quota: () => planReading("acct-codex", "free"),
-      }).served(LOCAL_MACHINE_ID),
+      }).served(LOCAL_MACHINE_ID, "task-1"),
     ).toBe(false);
     expect(
-      home({ accounts: () => [{ ...CODEX_ACCOUNT, enabled: false }] }).served(LOCAL_MACHINE_ID),
+      home({ accounts: () => [{ ...CODEX_ACCOUNT, enabled: false }] }).served(
+        LOCAL_MACHINE_ID,
+        "task-1",
+      ),
     ).toBe(false);
     expect(
       home({ accounts: () => [CODEX_ACCOUNT], choice: () => ({ codex: false }) }).served(
         LOCAL_MACHINE_ID,
+        "task-1",
       ),
     ).toBe(false);
     expect(
-      home({ accounts: () => [{ ...CODEX_ACCOUNT, providerId: "xai" }] }).served(LOCAL_MACHINE_ID),
+      home({ accounts: () => [{ ...CODEX_ACCOUNT, providerId: "xai" }] }).served(
+        LOCAL_MACHINE_ID,
+        "task-1",
+      ),
     ).toBe(false);
   });
 
@@ -130,13 +138,13 @@ describe("where generate_image is served", () => {
         },
       ],
     });
-    expect(there.served(MINI)).toBe(true);
-    expect(there.served(LOCAL_MACHINE_ID)).toBe(false);
+    expect(there.served(MINI, "task-1")).toBe(true);
+    expect(there.served(LOCAL_MACHINE_ID, "task-1")).toBe(false);
     const homeOnly = home({
       accounts: () => [CODEX_ACCOUNT],
       computers: () => [{ deviceId: MINI, signIns: null }],
     });
-    expect(homeOnly.served(MINI)).toBe(false);
+    expect(homeOnly.served(MINI, "task-1")).toBe(false);
   });
 
   it("shows the Settings row while any computer has a Codex account that may make pictures, with its switch", () => {
@@ -161,24 +169,31 @@ describe("where generate_image is served", () => {
 
 describe("where Grok pictures are served", () => {
   it("serves a Grok subscription that is on with its switch on, never a Grok API key", () => {
-    expect(home({ accounts: () => [GROK_ACCOUNT] }).served(LOCAL_MACHINE_ID)).toBe(true);
+    expect(home({ accounts: () => [GROK_ACCOUNT] }).served(LOCAL_MACHINE_ID, "task-1")).toBe(true);
     expect(
       home({ accounts: () => [GROK_ACCOUNT], choice: () => ({ grok: false }) }).served(
         LOCAL_MACHINE_ID,
+        "task-1",
       ),
     ).toBe(false);
     expect(
-      home({ accounts: () => [{ ...GROK_ACCOUNT, enabled: false }] }).served(LOCAL_MACHINE_ID),
+      home({ accounts: () => [{ ...GROK_ACCOUNT, enabled: false }] }).served(
+        LOCAL_MACHINE_ID,
+        "task-1",
+      ),
     ).toBe(false);
     expect(
-      home({ accounts: () => [{ ...GROK_ACCOUNT, kind: "api_key" }] }).served(LOCAL_MACHINE_ID),
+      home({ accounts: () => [{ ...GROK_ACCOUNT, kind: "api_key" }] }).served(
+        LOCAL_MACHINE_ID,
+        "task-1",
+      ),
     ).toBe(false);
   });
 
   it("serves a computer only the rows it is asked for", () => {
     const grokOnly = home({ accounts: () => [GROK_ACCOUNT] });
-    expect(grokOnly.served(LOCAL_MACHINE_ID, ["codex"])).toBe(false);
-    expect(grokOnly.served(LOCAL_MACHINE_ID, ["codex", "grok"])).toBe(true);
+    expect(grokOnly.served(LOCAL_MACHINE_ID, "task-1", ["codex"])).toBe(false);
+    expect(grokOnly.served(LOCAL_MACHINE_ID, "task-1", ["codex", "grok"])).toBe(true);
   });
 
   it("shows the Grok row after Codex while a Grok subscription may make pictures", () => {

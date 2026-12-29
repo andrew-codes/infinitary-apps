@@ -762,14 +762,22 @@ describe("Google as an integration", () => {
       fencedListReminder(GOOGLE_DATA_FENCE),
     ]);
 
-    // A refusal is the app's and Google's own words, so it stays as it is.
+    // INF-18841: Google's own words in a refusal can repeat what it holds, so they are marked and
+    // go as an answer's do; the app's words beside them stay outside the marks, as advice.
     const refused = await integrations
       .forTask("task-1")
       .call("Google", "read_message", { id: "18c0ffee00000000" }, undefined, CALL_REASON);
-    expect(refused).toEqual({
-      text: "Gmail refused: Requested entity was not found.",
-      refused: "refused",
+    expect(refused.refused).toBe("refused");
+    const [said, ...more] = fencedSpans(refused.text);
+    expect(more).toEqual([]);
+    expect(said).toMatchObject({
+      label: GOOGLE_DATA_FENCE,
+      at: clock.now,
+      closed: true,
+      words: "Requested entity was not found.",
     });
+    expect(refused.text.slice(0, said?.start)).toBe("Gmail refused: ");
+    expect(refused.text.slice(said?.end)).toBe(`\n${fencedListReminder(GOOGLE_DATA_FENCE)}`);
   });
 
   it("calls a send unknown when Gmail took it and then dropped the connection or failed, and never sends it again", async () => {

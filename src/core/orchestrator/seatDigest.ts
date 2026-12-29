@@ -38,6 +38,8 @@ export type SeatDigestTurn = {
   /** Its closing words, capped. */
   said?: string;
   failed?: boolean;
+  /** The captain interrupted it. */
+  interrupted?: boolean;
 };
 
 /** A digest turn on the record: which seat's session served it, and when. */
@@ -53,6 +55,7 @@ const seatDigestTurnSchema = z.object({
   tools: z.array(z.string()),
   said: z.string().optional(),
   failed: z.boolean().optional(),
+  interrupted: z.boolean().optional(),
 });
 
 export const seatDigestEntrySchema = seatDigestTurnSchema.extend({
@@ -77,6 +80,7 @@ export function digestEntry(input: {
   tools: readonly string[];
   said?: string;
   failed: boolean;
+  interrupted?: boolean;
 }): SeatDigestEntry {
   const asked = excerpt((input.asked ?? []).join(" / "));
   const said = excerpt(input.said ?? "");
@@ -88,6 +92,7 @@ export function digestEntry(input: {
     tools: [...new Set(input.tools)].slice(0, SEAT_DIGEST_TOOLS),
     ...(said ? { said } : {}),
     ...(input.failed ? { failed: true } : {}),
+    ...(input.interrupted ? { interrupted: true } : {}),
   };
 }
 

@@ -181,10 +181,12 @@ class PhoneHomeCardScreensTest : PhoneScreenFixture() {
         until { session.cards.value.none { it.id == "c-chart" } }
         compose.onNodeWithText("The buoy count is in").assertIsDisplayed()
 
-        computer.frame("t" to "result", "id" to act["id"].whole, "ok" to false, "error" to "The chart is already published")
+        // The desktop refuses a choice inside its answer (`inf:cards:act` in src/core/dispatcher.ts), in these words.
+        val words = "This action changed or still waits for other work. Read its current card before confirming."
+        computer.frame("t" to "result", "id" to act["id"].whole, "ok" to true, "value" to mapOf("refusal" to words))
         until { session.cards.value.any { it.id == "c-chart" } }
         compose.onNodeWithTag("change-notice").assertIsDisplayed()
-        compose.onNodeWithText("The chart is already published").assertIsDisplayed()
+        compose.onNodeWithText(words).assertIsDisplayed()
         picture("home-refused")
     }
 

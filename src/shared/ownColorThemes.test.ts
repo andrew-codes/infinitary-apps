@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ACTIONS } from "./actions";
 import { shippedTokens, themeOf } from "./colorThemes";
-import { checkOwnTheme, type OwnThemeAsk } from "./ownColorThemes";
+import { checkOwnTheme, type OwnThemeAsk, workedOwnThemes } from "./ownColorThemes";
 import { NO_OWN_LIST, type OwnList } from "./ownList";
 import type { Appearance } from "./preferences";
 
@@ -112,8 +112,73 @@ describe("checking a person's own theme", () => {
       /Give background and accent, or like a built-in theme\./,
     );
     expect(refusal({ name: "Sol", like: "solarized", colors: {} })).toMatch(
-      /No built-in theme solarized\. Built-in: rose-pine,/,
+      /No built-in theme solarized\. Built-in: dark, light, rose-pine,/,
     );
+  });
+});
+
+// The approved plan for a theme's look: "square corners, no glow, whiter card text" is one save
+// beside the colors of the theme worn, here the app's own Dark.
+const SQUARE: OwnThemeAsk = {
+  name: "Square",
+  like: "dark",
+  colors: {},
+  look: { corners: 0, glow: 0, quietText: "text" },
+};
+
+describe("a look beside a theme's colors", () => {
+  it("starts from Dark's own colors and sets only the values asked", () => {
+    const checked = checkOwnTheme(SQUARE);
+    if ("refusal" in checked) throw new Error(checked.refusal);
+    const dark = shippedTokens("dark");
+    expect(checked.theme.colors).toEqual({
+      background: dark["--bg-0"],
+      text: dark["--fg-1"],
+      accent: dark["--accent"],
+      hot: dark["--hot"],
+      danger: dark["--danger"],
+      captain: dark["--captain"],
+    });
+    expect(checked.theme.look).toEqual({ corners: 0, glow: 0, quietText: "text" });
+    expect(checked.worked.look).toMatchObject({
+      "--corners": "0",
+      "--corners-pill": "0px",
+      "--halo": "0",
+      "--fg-2": checked.worked.tokens["--fg-1"],
+      "--accent-glow": expect.stringMatching(/, 0\)$/),
+    });
+    expect(checked.worked.look).not.toHaveProperty("--bar-width");
+    expect(checked.worked.look).not.toHaveProperty("--line-1");
+  });
+
+  it("names a dim quiet text and bar it moved, and the outline it drew once lines went", () => {
+    const checked = checkOwnTheme({
+      ...SQUARE,
+      look: { lines: 0, quietText: "#30343f", scrollBar: { width: 8, color: "#20242f" } },
+    });
+    if ("refusal" in checked) throw new Error(checked.refusal);
+    expect(checked.worked.moved).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^quiet text #30343f → #[0-9a-f]{6} to reach 4\.5:1$/),
+        expect.stringMatching(/^scroll bar #20242f → #[0-9a-f]{6} to reach 3:1$/),
+        expect.stringMatching(
+          /^field outlines and the focus ring drawn in #[0-9a-f]{6} to reach 3:1$/,
+        ),
+      ]),
+    );
+    expect(checked.worked.look["--bar-width"]).toBe("8px");
+  });
+
+  it("saves no look for one that sets nothing, and hands the phone the look apart from the colors", () => {
+    const plain = checkOwnTheme({ ...TERMINAL, look: { scrollBar: {} } });
+    const square = checkOwnTheme(SQUARE);
+    if ("refusal" in plain || "refusal" in square) throw new Error("refused");
+    expect(plain.theme).not.toHaveProperty("look");
+    const [phonePlain, phoneSquare] = workedOwnThemes([plain.theme, square.theme]);
+    expect(phonePlain).not.toHaveProperty("look");
+    expect(phoneSquare?.look?.["--corners"]).toBe("0");
+    expect(phoneSquare?.tokens).not.toHaveProperty("--corners");
+    expect(phoneSquare?.tokens["--fg-2"]).not.toBe(phoneSquare?.tokens["--fg-1"]);
   });
 });
 

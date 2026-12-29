@@ -54,7 +54,10 @@ describe("a contributor review's update declared from a computer that runs work"
     const host = join(scratch, "host.git");
     // Named, so its clone checks out main where git's default branch is still master.
     execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=main", host]);
-    git(home, "remote", "add", "origin", host);
+    // The checkout names the project's own address, which this computer's git reads from `host`.
+    const address = "https://github.com/x/y.git";
+    git(home, "remote", "add", "origin", address);
+    git(home, "config", `url.${host}.insteadOf`, address);
     git(home, "push", "--quiet", "origin", "main");
     const there = join(scratch, "working-copy");
     execFileSync("git", ["clone", "--quiet", host, there]);

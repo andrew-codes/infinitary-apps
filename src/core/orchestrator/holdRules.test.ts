@@ -12,6 +12,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { endTurn, fakeCrewTimersEachTest } from "../../../tests/helpers/crewHarness";
 import { freshDatabase } from "../../../tests/helpers/database";
+import { firstmateUpdateTask } from "../../../tests/helpers/firstmateUpdateTask";
 import {
   idleLadderHarness,
   idleWakes,
@@ -21,15 +22,11 @@ import {
 import { tmpUserData } from "../../../tests/helpers/migrations";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { IntegrationSettingsStore, IntegrationsService, standInIntegration } from "../integrations";
-import { createTaskTools } from "../pi/taskTools";
-import { piToolsOf } from "../pi/toolSpec";
 import { openDatabase, RELEASE_WAITS_TO_TAGS_VERSION } from "../storage/db";
 import { ScheduleStore } from "../storage/scheduleStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
-import type { CrewSupervisor } from "./crewSupervisor";
-import { type FirstmateTaskToolsHost, firstmateTaskTools } from "./firstmateTaskTools";
 import { Scheduler } from "./scheduler";
 import {
   integrationEvents,
@@ -40,21 +37,6 @@ import {
 } from "./taskEvents";
 
 fakeCrewTimersEachTest();
-
-function firstmateUpdateTask(harness: { supervisor: CrewSupervisor; tasks: TaskService }) {
-  const delegate = firstmateTaskTools({
-    options: { supervisor: harness.supervisor, tasks: harness.tasks },
-    turn: { replyFacts: {}, origin: "captain-turn" },
-    asks: { attach: () => {} },
-    noteDelivery: () => {},
-  } as unknown as FirstmateTaskToolsHost);
-  const tool = piToolsOf(createTaskTools(delegate)).find(
-    (entry) => entry.name === "update_task",
-  ) as unknown as {
-    execute(id: string, params: unknown): Promise<{ content: { text: string }[] }>;
-  };
-  return async (params: unknown) => (await tool.execute("hold", params)).content[0]?.text;
-}
 
 describe("a hold an event ends sooner (INF-5145 part 2)", () => {
   const { clock, hostClock, stopped } = idleLadderHarness();

@@ -15,7 +15,8 @@ import org.junit.runner.RunWith
  * computer refusing every sighting (`refuse-seen`), three presses show each of the other three once, and then "N new"
  * goes away rather than going round; once the computer takes sightings again and the phone is back in its reach, the
  * phone sends the refused sightings again and the computer holds all four cards seen; with a first card whose body
- * draws slowly, pressed past before it draws, "N new" shows the other three, comes back to it once and goes away.
+ * waits for a typeface the home holds until a press has left it, "N new" shows the other three, comes back to it once
+ * and goes away.
  */
 @RunWith(AndroidJUnit4::class)
 class CardsNewJourney : CardLayoutJourney() {
@@ -52,8 +53,11 @@ class CardsNewJourney : CardLayoutJourney() {
 
         // The captain's pick on the review: a card passed before its body drew was never read, so once N new has shown
         // every new card it comes back to that one, then goes away.
+        home("hold-card-action", body = """{"channel":"inf:cards:typeface"}""")
         val passed = newCards(round = 3, slowFirst = true)
-        pressNew(passed, listOf("3 new", "2 new", "1 new"))
+        pressNew(passed.take(2), listOf("3 new"))
+        home("release-card-action")
+        pressNew(passed.drop(1), listOf("2 new", "1 new"))
         if (passed[0] in seenTitles()) fail("The slow first card was marked seen though the press left it before it drew\n${dump()}")
         pressNew(listOf(passed[3], passed[0]), listOf(null))
         requireAbsent(By.res("card-new"), "N new stayed after coming back to the card it passed")

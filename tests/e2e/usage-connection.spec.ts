@@ -20,6 +20,7 @@ import {
   startMockProvider,
 } from "./mockProvider";
 import { promptInput } from "./prompt";
+import { asAppCalls } from "./providerRequest";
 import { reportLine, taskKey } from "./rails";
 import { launchSecrets, type SecretsJourneyGlobal } from "./secretsHarness";
 import { settingRow, settingsSection } from "./settings";
@@ -31,6 +32,11 @@ type Arrived = { path: string; headers: IncomingHttpHeaders; body: any };
 
 const TOKEN = "glc_invented-grafana-cloud-token";
 const TURN_WORDS = "tally the idle meter";
+/** The answer card a turn shows, however the exported call names the tool that carried its command. */
+const ANSWER_CARD = {
+  name: "emit_card",
+  args: expect.objectContaining({ title: MOCK_ANSWER_TITLE }),
+};
 
 /**
  * INF-6587's approved plan, piece 3 (docs/usage-report.md, "The person's
@@ -357,10 +363,10 @@ test("prompts and replies reach the person's tool once they turn them on, in eit
             part.content.includes("check the staging key [redacted api key]"),
         ),
       ).toBe(true);
-      const call = partsOf(spoken?.["gen_ai.output.messages"]).find(
-        (part) => part.type === "tool_call" && part.name === "emit_card",
+      const calls = partsOf(spoken?.["gen_ai.output.messages"]).flatMap((part) =>
+        part.type === "tool_call" ? asAppCalls({ name: part.name, args: part.arguments }) : [],
       );
-      expect(call?.arguments).toMatchObject({ title: MOCK_ANSWER_TITLE });
+      expect(calls).toContainEqual(ANSWER_CARD);
       expect(JSON.stringify(arrived)).not.toContain(KEY);
       const crewed = spansNamed(arrived, "invoke_agent crewmate").find(
         (span) => span["gen_ai.input.messages"],
@@ -402,10 +408,10 @@ test("prompts and replies reach the person's tool once they turn them on, in eit
           event.prompt?.includes("summarize the release"),
         ),
       ).toBe(true);
-      const tool = eventsNamed(later, "claude_code.tool_result").find(
-        (event) => event.tool_name === "emit_card",
+      const ran = eventsNamed(later, "claude_code.tool_result").flatMap((event) =>
+        asAppCalls({ name: event.tool_name ?? "", args: JSON.parse(event.tool_input ?? "{}") }),
       );
-      expect(JSON.parse(tool?.tool_input ?? "{}")).toMatchObject({ title: MOCK_ANSWER_TITLE });
+      expect(ran).toContainEqual(ANSWER_CARD);
       expect(JSON.stringify(later)).not.toContain("check the staging key");
     });
   } finally {
@@ -457,10 +463,10 @@ test("a turn on Claude's own client carries its prompts and replies too", async 
         (part) => part.type === "text" && part.content.includes("why does the meter idle?"),
       ),
     ).toBe(true);
-    const call = partsOf(spoken?.["gen_ai.output.messages"]).find(
-      (part) => part.type === "tool_call" && part.name === "emit_card",
+    const calls = partsOf(spoken?.["gen_ai.output.messages"]).flatMap((part) =>
+      part.type === "tool_call" ? asAppCalls({ name: part.name, args: part.arguments }) : [],
     );
-    expect(call?.arguments).toMatchObject({ title: MOCK_ANSWER_TITLE });
+    expect(calls).toContainEqual(ANSWER_CARD);
   } finally {
     try {
       await launched?.close();

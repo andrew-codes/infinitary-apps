@@ -14,27 +14,91 @@ import { pathFold } from "./workingFolders";
  * machine's, and its name is that machine's name. A runtime that keeps one
  * machine for every user of it, such as Docker Desktop's, has no entry, so its
  * machine is tied only by a task's folder.
+ *
+ * Every match of `parent` ends at a `/` and holds one of `marks`. A machine
+ * can hold 130,000 files open, and running each pattern over every one held
+ * the main thread for 400 ms, so a file holding no mark is passed over
+ * without the patterns, and a folder's files are read as one.
  */
-export type MachineFolder = { kind: string; parent: RegExp };
+export type MachineFolder = { kind: string; parent: RegExp; marks: readonly string[] };
 
 export const MACHINE_FOLDERS: readonly MachineFolder[] = [
-  { kind: "apple-container", parent: /\/com\.apple\.container\/containers\/([^/]+)\// },
-  { kind: "tart", parent: /\/\.tart\/vms\/([^/]+)\// },
-  { kind: "lima", parent: /\/(?:\.lima|\.colima\/_lima)\/([^/]+)\// },
-  { kind: "utm", parent: /\/([^/]+)\.utm\// },
-  { kind: "ios-simulator", parent: /\/com\.apple\.CoreSimulator\.SimDevice\.([0-9A-Fa-f-]{36})\// },
-  { kind: "android-avd", parent: /\/([^/]+)\.avd\// },
+  {
+    kind: "apple-container",
+    parent: /\/com\.apple\.container\/containers\/([^/]+)\//,
+    marks: ["/com.apple.container/containers/"],
+  },
+  { kind: "tart", parent: /\/\.tart\/vms\/([^/]+)\//, marks: ["/.tart/vms/"] },
+  {
+    kind: "lima",
+    parent: /\/(?:\.lima|\.colima\/_lima)\/([^/]+)\//,
+    marks: ["/.lima/", "/.colima/_lima/"],
+  },
+  { kind: "utm", parent: /\/([^/]+)\.utm\//, marks: [".utm/"] },
+  {
+    kind: "ios-simulator",
+    parent: /\/com\.apple\.CoreSimulator\.SimDevice\.([0-9A-Fa-f-]{36})\//,
+    marks: ["/com.apple.CoreSimulator.SimDevice."],
+  },
+  { kind: "android-avd", parent: /\/([^/]+)\.avd\//, marks: [".avd/"] },
 ];
+
+const markPatterns = new WeakMap<readonly MachineFolder[], RegExp>();
+
+/**
+ * One pattern finding any of `places`' marks. One search for all of them
+ * costs a tenth of searching for each mark in turn.
+ */
+function markPattern(places: readonly MachineFolder[]): RegExp {
+  let pattern = markPatterns.get(places);
+  if (!pattern) {
+    const marks = places.flatMap((place) => place.marks);
+    pattern = marks.length
+      ? new RegExp(marks.map((mark) => mark.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")).join("|"))
+      : /(?!)/;
+    markPatterns.set(places, pattern);
+  }
+  return pattern;
+}
+
+/** The machine one runtime's folder names in `file`, if any. */
+function machineName(file: string, { parent }: MachineFolder): string | undefined {
+  const name = parent.exec(file)?.[1];
+  return name && name !== "." && name !== ".." ? name : undefined;
+}
 
 /** The machines whose own folders hold `file`, by runtime and name. */
 export function machineNames(
   file: string,
   places: readonly MachineFolder[] = MACHINE_FOLDERS,
 ): string[] {
-  return places.flatMap(({ parent }) => {
-    const name = parent.exec(file)?.[1];
-    return name && name !== "." && name !== ".." ? [name] : [];
+  if (!markPattern(places).test(file)) return [];
+  return places.flatMap((place) => {
+    const name = machineName(file, place);
+    return name ? [name] : [];
   });
+}
+
+/**
+ * The machines whose own folders hold any of `files`. Every `parent` match
+ * ends at a `/`, so the files of one folder name the same machines, and the
+ * patterns run once for each folder holding a mark, however many files it has.
+ */
+export function heldMachineNames(
+  files: readonly string[],
+  places: readonly MachineFolder[] = MACHINE_FOLDERS,
+): Set<string> {
+  const marked = markPattern(places);
+  const names = new Set<string>();
+  const read = new Set<string>();
+  for (const file of files) {
+    if (!marked.test(file)) continue;
+    const folder = file.slice(0, file.lastIndexOf("/") + 1);
+    if (read.has(folder)) continue;
+    read.add(folder);
+    for (const name of machineNames(folder, places)) names.add(name);
+  }
+  return names;
 }
 
 /** One open task here and what can tie a machine to it. */
@@ -79,11 +143,16 @@ const WORD_CHARACTER = /[a-z0-9]/;
 
 /**
  * Each task folder, folded as `under` compares it, and the tasks it is a folder
- * of. Built once a reading, so a machine's open files are looked up by their
- * parent folders instead of each one being tested against every task's folders,
- * which cost thousands of open files times every open task's folders a reading.
+ * of, with every length those folders have, shortest first. Built once a
+ * reading, so each open file is looked up only at the lengths a task folder
+ * has, instead of being tested against every task's folders or cut at every
+ * separator; either cost about 3 microseconds a file, 400 ms at 130,000 files.
  */
-export type FolderIndex = { separator: string; tasks: ReadonlyMap<string, readonly TaskTies[]> };
+export type FolderIndex = {
+  separator: string;
+  tasks: ReadonlyMap<string, readonly TaskTies[]>;
+  lengths: readonly number[];
+};
 
 export function folderIndex(tasks: readonly TaskTies[], separator: string = sep): FolderIndex {
   const fold = pathFold(separator);
@@ -95,30 +164,39 @@ export function folderIndex(tasks: readonly TaskTies[], separator: string = sep)
       if (!holders) index.set(at, [task]);
       else if (!holders.includes(task)) holders.push(task);
     }
-  return { separator, tasks: index };
+  const lengths = [...new Set([...index.keys()].map((folder) => folder.length))].sort(
+    (a, b) => a - b,
+  );
+  return { separator, tasks: index, lengths };
 }
 
 /**
- * The tasks one of whose folders holds one of `files`: the file itself or any
- * text before one of its separators, the cases where `under` finds a folder
- * equal to the file or the file starting with the folder and a separator.
+ * The tasks one of whose folders holds one of `files`: the file itself or the
+ * text before a separator in it, the cases where `under` finds a folder equal
+ * to the file or the file starting with the folder and a separator.
  */
 export function tasksHoldingFiles(files: readonly string[], index: FolderIndex): Set<TaskTies> {
   const held = new Set<TaskTies>();
   if (index.tasks.size === 0) return held;
-  const fold = pathFold(index.separator);
-  const add = (folder: string) => {
-    for (const task of index.tasks.get(folder) ?? []) held.add(task);
-  };
+  const { separator, lengths } = index;
+  const fold = pathFold(separator);
+  // The folder last looked up at each length: the next file most often lies in
+  // the same one, and comparing with it is cheaper than cutting and hashing it.
+  // The comparison is `lastIndexOf(folder, 0) === 0`, which measured five times
+  // faster than `startsWith(folder)` over lsof's paths in Node 24.
+  const last: (string | undefined)[] = lengths.map(() => undefined);
   for (const file of files) {
     const folded = fold(file);
-    add(folded);
-    for (
-      let at = folded.indexOf(index.separator);
-      at >= 0;
-      at = folded.indexOf(index.separator, at + 1)
-    )
-      add(folded.slice(0, at));
+    for (let at = 0; at < lengths.length; at++) {
+      const length = lengths[at] as number;
+      if (length > folded.length) break;
+      if (length < folded.length && !folded.startsWith(separator, length)) continue;
+      const before = last[at];
+      if (before !== undefined && folded.lastIndexOf(before, 0) === 0) continue;
+      const folder = folded.slice(0, length);
+      last[at] = folder;
+      for (const task of index.tasks.get(folder) ?? []) held.add(task);
+    }
   }
   return held;
 }
@@ -144,7 +222,7 @@ export function tieMachine(
   places: readonly MachineFolder[] = MACHINE_FOLDERS,
   folders: FolderIndex = folderIndex(tasks),
 ): MachineTie {
-  const names = [...new Set(files.flatMap((file) => machineNames(file, places)))];
+  const names = [...heldMachineNames(files, places)];
   // Its task folder: a disk, a shared folder or any file it holds lies in one.
   const held = tasksHoldingFiles(files, folders);
   const taskIds = [
@@ -162,11 +240,14 @@ export function machineIdentity(
   files: readonly string[],
   places: readonly MachineFolder[] = MACHINE_FOLDERS,
 ): { kind: string; name?: string } {
-  for (const file of files)
-    for (const { kind, parent } of places) {
-      const name = parent.exec(file)?.[1];
-      if (name && name !== "." && name !== "..") return { kind, name };
+  const marked = markPattern(places);
+  for (const file of files) {
+    if (!marked.test(file)) continue;
+    for (const place of places) {
+      const name = machineName(file, place);
+      if (name) return { kind: place.kind, name };
     }
+  }
   return { kind: "machine" };
 }
 

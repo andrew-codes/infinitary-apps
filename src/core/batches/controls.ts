@@ -12,10 +12,11 @@ import type { RepoView } from "@shared/repos";
 import { ForgeError } from "../forge";
 import { fetchFailure, hostSaid } from "../workspace/fetchFailure";
 import { gitFailure } from "../workspace/git";
-import { asked, carriedOut, START_TRIES_MS } from "./asks";
+import { asked, carriedOut, START_TRIES_MS, withoutFailure } from "./asks";
 import type { BatchesOptions } from "./batches";
 import { carried, pausedAt, reopened, resumed } from "./line";
 import type { BatchMerges } from "./merge";
+import type { BatchTurns } from "./turns";
 import { BATCH_WORDS } from "./words";
 
 /** What the controls reach of `Batches`, the owner of each project's record and its turns. */
@@ -28,8 +29,8 @@ export type BatchControlsOwner = {
   save: (repoId: string, record: BatchRecord) => BatchRecord;
   /** Whether a turn at the project's record runs or waits now. */
   busy: (repoId: string) => boolean;
-  /** A person's write turn at the record, ahead of waiting passes and never dropped. */
-  write: <T>(repoId: string, run: () => Promise<T>) => Promise<T>;
+  /** A person's write goes ahead of waiting passes and is never dropped. */
+  turns: Pick<BatchTurns, "take" | "job">;
   pass: (repoId: string) => Promise<void>;
   turnFailed: (repoId: string, caught: unknown) => void;
   label: (repo: RepoView, open: OpenBatch) => string;
@@ -57,8 +58,8 @@ export class BatchControls {
 
   /**
    * The captain's control of a project's batches (docs/forge.md, "Batch controls"), from the
-   * Batches panel or the first mate (`wake`). Start now forms the next batch from the whole
-   * line, whatever the gap or a pause, and the gap counts from it. Pause holds new batches
+   * Batches panel or the first mate (`wake`). Start now forms the next batch from the
+   * changes in line that fit, whatever the gap or a pause, and the gap counts from it. Pause holds new batches
    * past the gap until Resume or Start now; Resume lets the next pass form one once the gap
    * passed. These three are saved and answered at once (`ask`). Stop closes the open batch's
    * pull request at the version it names, reads it back, deletes its branch and puts its
@@ -80,7 +81,8 @@ export class BatchControls {
   private async stop(repoId: string, head: string): Promise<Said | undefined> {
     let settled: string[] = [];
     let stopped: { repo: RepoView; open: OpenBatch } | undefined;
-    const refused = await this.owner.write(repoId, async (): Promise<Said | undefined> => {
+    const { turns } = this.owner;
+    const refused = await turns.take(repoId, "write", async (): Promise<Said | undefined> => {
       const repo = this.owner.options.repos.get(repoId);
       const record = this.owner.record(repoId);
       if (!repo) return BATCH_WORDS.controlNotBatched(repoId);
@@ -139,11 +141,13 @@ export class BatchControls {
         return BATCH_WORDS.startEmpty(repo.name);
     }
     this.owner.options.repos.recordBatchAsks(repoId, asked(repo.batchAsks, ask));
+    const { turns } = this.owner;
     // Outside the ask's own request, whose limit would end the work it has already answered for.
     void this.outsideAsks(() =>
-      this.owner
-        .write(repoId, () => this.carry(repoId))
-        .catch((caught: unknown) => this.owner.turnFailed(repoId, caught)),
+      (ask.control === "start-now"
+        ? turns.job(repoId, () => this.carry(repoId))
+        : turns.take(repoId, "write", () => this.carry(repoId, false))
+      ).catch((caught: unknown) => this.owner.turnFailed(repoId, caught)),
     );
     return undefined;
   }
@@ -157,14 +161,16 @@ export class BatchControls {
    * Carry out every saved ask, oldest first, inside a turn at the project's record. Each leaves
    * the saved list only after what it asked for is on the record, so one cut short by the app
    * closing is carried out again, which changes nothing twice. A Start now whose push was cut
-   * throws and stays, and the asks behind it with it.
+   * throws and stays, and the asks behind it with it. A start combines, so only a turn that can
+   * start over carries one (`starts`): the pass that runs or waits as it is pressed, or a job.
    */
-  async carry(repoId: string): Promise<void> {
+  async carry(repoId: string, starts = true): Promise<void> {
     for (;;) {
       const repo = this.owner.options.repos.get(repoId);
       const ask = repo?.batchAsks?.waiting[0];
       if (!repo || !ask) return;
       if (ask.control === "start-now") {
+        if (!starts) return;
         await this.carryStart(repo, ask);
         continue;
       }
@@ -178,6 +184,22 @@ export class BatchControls {
       if (record.line.length) this.owner.options.settle(record.line.map((change) => change.taskId));
       if (ask.control === "resume") void this.owner.pass(repoId);
     }
+  }
+
+  /**
+   * A batch is open on the record: it answers a start that failed before it, and the Start now it
+   * came from, whose turn can still start over while it follows that batch. Carried out again
+   * there, the start would undo a Stop pressed meanwhile. One that waits to lift a pause still
+   * waits.
+   */
+  opened(repoId: string, { paused }: BatchRecord): void {
+    const { repos } = this.owner.options;
+    const asks = repos.get(repoId)?.batchAsks;
+    if (!asks) return;
+    const [first, ...behind] = asks.waiting;
+    const waiting = first?.control === "start-now" && !paused ? behind : asks.waiting;
+    if (asks.failed || waiting !== asks.waiting)
+      repos.recordBatchAsks(repoId, { ...withoutFailure(asks), waiting });
   }
 
   /** Form the batch a saved Start now asked for; one already open, as from an earlier try, answers it. */
@@ -208,9 +230,12 @@ export class BatchControls {
         failed = whyFailed(caught);
       } else this.owner.turnFailed(repo.id, caught);
     }
+    const [first] = this.owner.options.repos.get(repo.id)?.batchAsks?.waiting ?? [];
+    // The batch it formed answered it as it opened (`opened`): what waits now was asked since.
+    if (first?.control !== "start-now" || first.at !== ask.at) return;
     const at = this.owner.options.now();
     // A second press while this one ran joined it, and may have added the first mate's mark.
-    const wake = this.owner.options.repos.get(repo.id)?.batchAsks?.waiting[0]?.wake;
+    const { wake } = first;
     this.askDone(repo.id, failed ? { at, ...failed } : undefined);
     if (!failed) return;
     this.owner.options.note(BATCH_WORDS.startFailed(repo.name, failed.said ?? failed.reason));

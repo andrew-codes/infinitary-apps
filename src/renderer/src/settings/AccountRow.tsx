@@ -1,9 +1,15 @@
 import { ACCOUNT_LABEL_MAX, type AccountView, standingCutOff } from "@shared/accounts";
 import type { AccountBudget } from "@shared/budget";
+import { isCustomApiProvider } from "@shared/customApi";
 import { hereAs } from "@shared/deviceNames";
 import * as m from "@shared/i18n/messages.generated";
 import { CLAUDE_PROVIDER_ID, isOneActiveProvider } from "@shared/providers";
-import { allowanceProviderOf, type QuotaProviderView, savedResetsNow } from "@shared/quota";
+import {
+  allowanceProviderOf,
+  learnsCredits,
+  type QuotaProviderView,
+  savedResetsNow,
+} from "@shared/quota";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { SpendLine } from "../accounts/AccountSpend";
@@ -66,7 +72,11 @@ export function keepGoingItem(
   updateOff?: string,
 ): RowMenuItem {
   const provider = allowanceProviderOf(account.providerId);
-  const off = !account.keepGoingOnCredits && quotaRow?.credits?.state === "off";
+  // A learned state is one refusal's word, which only another try can change.
+  const off =
+    !account.keepGoingOnCredits &&
+    quotaRow?.credits?.state === "off" &&
+    !(provider && learnsCredits(provider));
   return {
     id: "keep-going",
     label: m.settingsSubscriptionsMenuKeepGoing(),
@@ -265,6 +275,7 @@ export function AccountRow({
   onShowModels,
   onResetSlots,
   onCheckModels,
+  checkModelsOff,
   modelCheck,
   useOn,
   onAnswerUseOn,
@@ -323,6 +334,8 @@ export function AccountRow({
    * row offers none.
    */
   onCheckModels?: () => void;
+  /** Why Check for new models is dim: its computer cannot take the check yet. */
+  checkModelsOff?: string;
   /** How this account's last Check for new models stands, told under the row. */
   modelCheck?: ModelCheckLine;
   /** Its Use on item and projects picker (docs/subscriptions-tab.md, "Use on"); absent where the row offers none. */
@@ -443,7 +456,8 @@ export function AccountRow({
         ? {
             id: "check-models",
             label: m.settingsSubscriptionsMenuCheckModels(),
-            detail: m.settingsSubscriptionsMenuCheckModelsDetail(),
+            detail: checkModelsOff ?? m.settingsSubscriptionsMenuCheckModelsDetail(),
+            ...(checkModelsOff ? { disabled: true } : {}),
             onSelect: onCheckModels,
           }
         : null,
@@ -477,6 +491,7 @@ export function AccountRow({
       <div
         className="fm-subs-row"
         data-account-row={account.id}
+        data-custom-api-row={isCustomApiProvider(account.providerId) ? "" : undefined}
         data-row-kind={view.kind}
         data-hold={standingCutOff(account, Date.now())?.class}
         data-paused={account.enabled ? undefined : "true"}

@@ -175,9 +175,14 @@ export function sweepWindowsCopies(
  * through Windows' own process service (`Win32_Process.Create`), hidden, as
  * the app's own update hands its installer over. Its text rides this
  * launcher's environment, encoded, never the launcher's command. Answers
- * once Windows started it, or false when it did not.
+ * once Windows started it, or false when it did not, or when the launcher
+ * gave no answer in time: a run that ends to be started again waits here.
  */
-export function startOutsideTask(powerShell: string, script: string): Promise<boolean> {
+export function startOutsideTask(
+  powerShell: string,
+  script: string,
+  limitMs = OUTSIDE_TASK_LIMIT_MS,
+): Promise<boolean> {
   return new Promise((done) => {
     let child: ReturnType<typeof spawn>;
     try {
@@ -193,10 +198,20 @@ export function startOutsideTask(powerShell: string, script: string): Promise<bo
       done(false);
       return;
     }
-    child.once("error", () => done(false));
-    child.once("exit", (code) => done(code === 0));
+    const answer = (started: boolean) => {
+      clearTimeout(limit);
+      done(started);
+    };
+    const limit = setTimeout(() => {
+      child.kill();
+      answer(false);
+    }, limitMs);
+    child.once("error", () => answer(false));
+    child.once("exit", (code) => answer(code === 0));
   });
 }
+
+const OUTSIDE_TASK_LIMIT_MS = 30_000;
 
 // i18n-exempt: a PowerShell script Windows runs, never shown to a person
 const START_OUTSIDE_TASK = [

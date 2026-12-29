@@ -23,7 +23,7 @@ Quando o Google Chrome ou o Microsoft Edge está instalado nesse computador, o n
 O Google recusa o login em um navegador embutido em um app, então entrar no Google no navegador de uma tarefa precisa do Google Chrome nesse computador; sem ele, a linha abaixo do campo de endereço diz isso.
 Em um computador que sua organização gerencia, o administrador pode exigir o Chrome ou o Edge: então cada navegador começa com um perfil novo sob a política de navegador da organização e, se nenhum puder ser usado, o navegador não abre, e o tripulante e a aba Navegador dizem por quê.
 A janela dele continua minimizada, e as imagens que o tripulante tira da página nunca a trazem para a sua tela.
-Ela pode aparecer por um instante quando um site abre uma segunda página, e no Linux também quando o navegador abre.
+Ela pode aparecer por um instante quando um site abre uma segunda página; no Linux, o Chrome e o Edge funcionam sem janela, então nada aparece.
 Nada que uma página peça se abre sozinho no seu próprio navegador ou em outro app.
 Um login que tenta chegar a um app do seu computador, como um autenticador, é recusado enquanto o tripulante conduz.
 Enquanto você tem o controle, a linha acima da página pergunta a você antes, ou diz que a página tentou abrir outro app.
@@ -36,6 +36,7 @@ O navegador de um tripulante pode abrir:
 
 Enquanto o tripulante conduz, o navegador recusa uma página que peça sua câmera, seu microfone, sua área de transferência ou notificações.
 Um site que pede uma chave de acesso fica sabendo que não há nenhuma, então oferece outro caminho, como uma senha ou um código.
+No Linux isso vale também enquanto você tem o controle, então um site em que você entra com uma chave de segurança precisa do outro caminho dele ali.
 Quando uma página precisa de um login, um código ou um pagamento, o tripulante pede a você ([veja abaixo](#when-a-page-needs-you)).
 
 O navegador para quando o tripulante o fecha, quando você aperta **Parar o navegador**, quando a tarefa dele é encerrada, depois de 30 minutos sem uso enquanto ninguém acompanha, ou quando o Infinitary é fechado.
@@ -177,6 +178,7 @@ A lista fica em **Sites privados**, em Ajustes → **Integrações**, e vale em 
 
 Um site da lista abre por https ou http, a partir de qualquer página, como em um navegador comum.
 Ele nunca alcança um programa que escuta apenas dentro do próprio computador.
+Um link para um site da lista em um cartão ou na conversa dele também abre no seu navegador padrão, por https ou http ([Links em um cartão](/pt-br/cards-and-decisions/#links-in-a-card)).
 
 ## Compras e reservas são decisão sua {#purchases-and-bookings-are-yours}
 

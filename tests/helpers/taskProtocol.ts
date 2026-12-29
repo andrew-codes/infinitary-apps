@@ -1,6 +1,7 @@
 import type { Card } from "@shared/cards";
 import type { FmEvent } from "@shared/events";
 import type { CorePushChannel, PushPayload } from "@shared/ipc";
+import type { KeptPutOff } from "@shared/putOff";
 import type { TaskBoard, TaskBoardDelta } from "@shared/tasks";
 import { type Mock, vi } from "vitest";
 import { modelReasonOf } from "../../src/core/routing/modelReason";
@@ -47,6 +48,8 @@ export type TaskProtocolFixture = {
   activity: ActivityStore;
   protocol: TaskProtocol;
   cards: Card[];
+  /** Cards put off and still kept, each on the task its put-off names. */
+  putOffs: { card: Card; putOff: KeptPutOff }[];
   snapshot: Mock<() => Card[]>;
   events: FmEvent[];
   changes: TaskChange[];
@@ -81,6 +84,8 @@ export function taskProtocolFixture(
     timeline?: boolean;
     /** Whether the board follows a language change, as the home's does (`followLanguage`). */
     followLanguage?: boolean;
+    /** Writes the rows an earlier run of the app left, so none has had a `task_changed` in this one. */
+    earlierRun?: (tasks: TaskService) => void;
   } = {},
 ): TaskProtocolFixture {
   const db = openInMemoryDatabase();
@@ -101,6 +106,7 @@ export function taskProtocolFixture(
   });
   const activity = new ActivityStore(db, () => now);
   const cards: Card[] = [];
+  const putOffs: { card: Card; putOff: KeptPutOff }[] = [];
   const snapshot = vi.fn(() => cards);
   const events: FmEvent[] = [];
   const pushes: { channel: CorePushChannel; payload: unknown }[] = [];
@@ -116,7 +122,7 @@ export function taskProtocolFixture(
           ? { name: "nimbus-api", delivery: "direct-pr" as const, autonomy: true }
           : undefined,
     },
-    cards: { listOpen: () => cards, snapshot },
+    cards: { listOpen: () => cards, listPutOff: () => putOffs, snapshot },
     tiers: (taskIds: readonly string[]) => servedSlots(new DecisionStore(db), taskIds),
     modelReason: (record: import("../../src/core/storage/taskRecords").TaskRecord) =>
       modelReasonOf(record, {
@@ -135,6 +141,7 @@ export function taskProtocolFixture(
     ...(options.timeline ? { timeline: new TaskTimeline({ tasks }) } : {}),
     ...(options.followLanguage ? { followLanguage: true } : {}),
   };
+  options.earlierRun?.(tasks);
   const protocol = new TaskProtocol({
     ...protocolOptions,
     broadcastEvent: (event) => events.push(event),
@@ -172,6 +179,7 @@ export function taskProtocolFixture(
     activity,
     protocol,
     cards,
+    putOffs,
     snapshot,
     events,
     changes,

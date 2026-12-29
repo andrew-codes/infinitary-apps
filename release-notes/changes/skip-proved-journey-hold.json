@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "skip-proved-journey-hold",
+      "reason": "Internal: a pushed branch's check no longer waits for a machine to hold a change whose journeys the same run already passed. Nothing in the app changes."
+    }
+  ]
+}

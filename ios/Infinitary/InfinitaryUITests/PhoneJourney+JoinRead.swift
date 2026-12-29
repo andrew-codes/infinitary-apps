@@ -514,7 +514,7 @@ extension PhoneJourney {
 }
 
 /// A screenshot's pixels in sRGB, the space the themes' colors are written in.
-private struct SRGBRaster {
+struct SRGBRaster {
     let width: Int, height: Int, bytes: [UInt8]
 
     init?(_ image: CGImage) {
@@ -529,6 +529,12 @@ private struct SRGBRaster {
         }
         guard drawn else { return nil }
         (self.width, self.height, self.bytes) = (width, height, bytes)
+    }
+
+    /// The red, green and blue at a pixel, each 0 to 255, held to the picture's edges.
+    func color(x: Int, y: Int) -> [Int] {
+        let at = (min(max(y, 0), height - 1) * width + min(max(x, 0), width - 1)) * 4
+        return (0..<3).map { Int(bytes[at + $0]) }
     }
 
     /// Pixels inside `frame` (in pixels, the whole picture for nil) within one step per channel of `color`, the rounding a

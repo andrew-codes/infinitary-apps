@@ -25,6 +25,16 @@ export const HERE = {
 } as const;
 
 /**
+ * This computer in the language the process speaks, for a catalog message's
+ * blank: `this` mid-sentence in the form each language words its lines
+ * around (`placeThisComputer`, German's dative included), `This` leading a
+ * sentence as its subject. Read when said, so it follows a language change.
+ */
+export function hereWords(): { this: string; This: string } {
+  return { this: m.placeThisComputer(), This: m.placeThisComputerLead() };
+}
+
+/**
  * How each catalog language writes this computer, so a sentence the
  * catalog worded in any of them names a computer by `hereAs` (docs/i18n.md,
  * "This computer by its name"). A bare form becomes the name; a pair gives

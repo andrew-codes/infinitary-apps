@@ -1,4 +1,5 @@
 import { BATCH_SENT_BACK_WORDS } from "../../../src/core/orchestrator/deliveryWakes";
+import type { BatchRecord } from "../../../src/shared/batches";
 import type { ScriptedCall } from "../../helpers/scriptedCalls";
 import { type Scenario, type ScenarioAnswer, SPAWN_PROMPT_MARKER } from "../mockProvider";
 import { contextRepos, sinceLastUser } from "../providerRequest";
@@ -51,6 +52,9 @@ export const ownBatchRepaired = (change: string) => `${change}, repaired after i
  */
 export const OWN_BATCH_LONG_STORIES: readonly string[] = ["axis", "grid"];
 
+/** The changes that write another change's file, so the two clash in a batch. */
+const OWN_BATCH_FILES: Readonly<Record<string, string>> = { tint: "legend" };
+
 /** How a long story's change was checked: ten rounds of readings, each near the most a line holds. */
 function longVerification(change: string): string[] {
   return Array.from({ length: 10 }, (_, round) => {
@@ -60,6 +64,22 @@ function longVerification(change: string): string[] {
     return lines.join(" ");
   });
 }
+
+/**
+ * The waiting changes that fit the waiting batch, by title, as the record's last check
+ * read them. A batch that forms leaves a change not tried yet in line for the one after it
+ * (docs/forge.md, "Batches of your own"), so a journey that expects several in the next batch
+ * waits for this before the open batch's checks pass.
+ */
+export const ownBatchFitted = (batch: BatchRecord | undefined): string[] =>
+  (batch?.line ?? [])
+    .filter((change) =>
+      batch?.checked?.entries.some(
+        (entry) =>
+          entry.taskId === change.taskId && entry.head === change.head && entry.state === "fits",
+      ),
+    )
+    .map((change) => change.title);
 
 /** Sends the change's branch where the project lives, before its story is confirmed. */
 const PUSH = "git push --quiet origin HEAD";
@@ -103,13 +123,14 @@ function ownBatchMove(body: string, firstmate: boolean): ScenarioAnswer | undefi
   }
   const change = new RegExp(`${OWN_BATCH_MARKER} ([a-z]+)`).exec(user)?.[1] ?? "change";
   const title = ownBatchTitle(change);
+  const file = `${OWN_BATCH_FILES[change] ?? change}.txt`;
   const sentBack = mergeShellTurn(body, BATCH_SENT_BACK_WORDS.opening);
   if (sentBack.user)
     return sentBack.pending ? { text: "" } : repairMove(change, body, sentBack.results);
   const steps: ScriptedCall[] = [
     mergeShellCall(
       body,
-      `printf '${change}\\n' > ${change}.txt && git add ${change}.txt && git commit -m "${title}" && ${PUSH} && git rev-parse main HEAD`,
+      `printf '${change}\\n' > ${file} && git add ${file} && git commit -m "${title}" && ${PUSH} && git rev-parse main HEAD`,
     ),
     prepareMockStory(title, results[0], {
       ...MOCK_GITHUB_STORY,

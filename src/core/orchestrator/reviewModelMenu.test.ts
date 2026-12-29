@@ -91,12 +91,16 @@ async function planned() {
   };
   const critiques = () =>
     h.tasks.graph.children(taskId).filter((child) => isPlanCritique(child.shape));
+  const starts = vi.spyOn(h.supervisor.intake, "commissionCritique");
   const press = async (reviewModel: ReviewModelPick) => {
     h.supervisor.cardActions.act(cardId(), PLAN_CRITIQUE_ACTION, "chrome", {
       answers: [],
       reviewModel,
     });
     for (let round = 0; round < 20; round += 1) await tick();
+    // A critique's start copies the plan card into its hand-over folder on the real disk, which the
+    // fake clock never waits for: a case that ended first had its removed folder made again.
+    await Promise.all(starts.mock.results.map((start) => start.value));
   };
   return { ...h, taskId, shown, cardId, critiques, press, decided, reviewerPick };
 }

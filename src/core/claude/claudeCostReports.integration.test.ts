@@ -1,3 +1,6 @@
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+import { Worker } from "node:worker_threads";
 import { describe, expect, it, vi } from "vitest";
 import type { ClaudeCallCost } from "./claudeCallUsage";
 import {
@@ -52,6 +55,36 @@ function post(endpoint: string, body: unknown) {
     body: JSON.stringify(body),
   });
 }
+
+// Runs in its own thread, so it keeps sending while the receiver's thread is blocked.
+const KEPT_CONNECTION_CLIENT = `
+const { Agent, request } = require("node:http");
+const { parentPort, workerData } = require("node:worker_threads");
+const { endpoint, bodies, blocked, sent } = workerData;
+const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+function send(body, onSent) {
+  const req = request(endpoint, {
+    method: "POST",
+    agent,
+    headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
+  }, (res) => {
+    // Claude's client ignores this hint; Node's agent would drop the connection on it.
+    delete res.headers["keep-alive"];
+    res.resume();
+    res.on("end", () => parentPort.postMessage({ status: res.statusCode, reused: req.reusedSocket }));
+  });
+  req.on("error", (error) => parentPort.postMessage({ lost: error.code, reused: req.reusedSocket }));
+  req.end(body, onSent);
+}
+agent.once("free", () => {
+  Atomics.wait(blocked, 0, 0);
+  send(bodies[1], () => {
+    Atomics.store(sent, 0, 1);
+    Atomics.notify(sent, 0);
+  });
+});
+send(bodies[0]);
+`;
 
 describe("the approved private same-computer cost receiver", () => {
   it("isolates attachments, projects only usage fields and keeps the client's batching default", async () => {
@@ -176,4 +209,58 @@ describe("the approved private same-computer cost receiver", () => {
       subscription.close();
     }
   });
+
+  // Outside report #1831: a batch sent during a main-thread stall was reset unread, and
+  // Claude's client never resends after a reset.
+  it("prices and passes on a batch sent on a kept connection while its thread is blocked", async () => {
+    const reports = new ClaudeCostReports();
+    const seen: ClaudeCallCost[] = [];
+    const sent: string[] = [];
+    const subscription = await reports.subscribe("session", (cost) => seen.push(cost), {
+      signals: { logs: { protocol: "http/json" } },
+      clientEnv: {},
+      send: async (_signal, body) => {
+        sent.push(body.toString("utf8"));
+        return { status: 200, body: Buffer.from("{}"), contentType: "application/json" };
+      },
+    });
+    const bodies = ["req_before", "req_during"].map((id) =>
+      JSON.stringify(batch("session", { request_id: id })),
+    );
+    const blocked = new Int32Array(new SharedArrayBuffer(4));
+    const written = new Int32Array(new SharedArrayBuffer(4));
+    const client = new Worker(KEPT_CONNECTION_CLIENT, {
+      eval: true,
+      workerData: {
+        endpoint: subscription.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT,
+        bodies,
+        blocked,
+        sent: written,
+      },
+    });
+    try {
+      expect(await once(client, "message")).toEqual([{ status: 200, reused: false }]);
+      const answeredAt = performance.now();
+      await delay(5_000);
+      // Node's default closes an idle connection 6 s after its answer (5 s plus a 1 s buffer).
+      // Blocked from setImmediate, the loop runs that timer before it reads the socket; blocked
+      // from a timer callback it reads first, and this test would pass on the default.
+      await new Promise<void>((resolve) =>
+        setImmediate(() => {
+          Atomics.store(blocked, 0, 1);
+          Atomics.notify(blocked, 0);
+          Atomics.wait(written, 0, 0, 5_000);
+          const rest = answeredAt + 6_500 - performance.now();
+          if (rest > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, rest);
+          resolve();
+        }),
+      );
+      expect(await once(client, "message")).toEqual([{ status: 200, reused: true }]);
+      expect(seen.map((cost) => cost.requestId)).toEqual(["req_before", "req_during"]);
+      expect(sent).toEqual(bodies);
+    } finally {
+      await client.terminate();
+      subscription.close();
+    }
+  }, 20_000);
 });

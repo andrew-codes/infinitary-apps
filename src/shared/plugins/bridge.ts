@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CardSectionKind } from "../cardSectionName";
 import {
   CARD_MAX_ANSWERS,
   CARD_WRITTEN_MAX,
@@ -15,6 +16,7 @@ import { KNOWLEDGE_ID_EXACT } from "../knowledge";
 import { FRAME_LINK_HREF_MAX } from "../linkify";
 import type { OnScreenKind } from "../privateDetails";
 import { TASK_KEY_EXACT } from "../taskKeys";
+import { type CapturePermissions, captureAskSchema } from "./capture";
 import { mediatedFetchRequestSchema } from "./fetch";
 import type { ReadTransfer } from "./readTransfer";
 
@@ -52,7 +54,7 @@ export const FRAME_PICTURE_SRC_MAX = 16 * 1024 * 1024;
 export const FRAME_FIND_TEXT_MAX = 16 * 1024 * 1024;
 /** A picture's alt in an `image` message. */
 export const FRAME_PICTURE_ALT_MAX = 4_096;
-/** A picture's `where` in an `image` message: a column's header or a heading, never a passage. */
+/** A picture's `where` in an `image` message: an option's number and words, a column's header or a heading, never a passage. */
 export const FRAME_PICTURE_WHERE_MAX = 60;
 /**
  * How much state one part of a body hands over when it opens full screen
@@ -270,6 +272,12 @@ export const frameRequestSchema = z.discriminatedUnion("verb", [
   // A card's own data file by the address its body names
   // (docs/card-authoring.md, "Data by reference"): the host answers its text.
   z.object({ verb: z.literal("data"), src: z.string().min(1).max(FRAME_DATA_SRC_MAX) }),
+  // A card's own binary file by the address its body names
+  // (docs/card-authoring.md, "Code and binary files by reference"): the host
+  // answers its bytes as an ArrayBuffer.
+  z.object({ verb: z.literal("bytes"), src: z.string().min(1).max(FRAME_DATA_SRC_MAX) }),
+  // The card's own code called the web's camera or microphone (./frameCaptureScript.ts).
+  z.object({ verb: z.literal("capture"), ask: captureAskSchema }),
 ]);
 export type FrameRequest = z.infer<typeof frameRequestSchema>;
 
@@ -492,6 +500,21 @@ export const frameMessageSchema = z.discriminatedUnion("type", [
     top: z.number().finite().nonnegative().max(1_000_000).optional(),
     height: z.number().finite().nonnegative().max(1_000_000).optional(),
   }),
+  /**
+   * Where the section of the host's `find-section` of that number sits, its
+   * folds open, and its words as offsets into the last `find-text`; nothing
+   * when the page draws no such section (docs/live-voice/sections.md).
+   */
+  z.object({
+    fm: fmMarker,
+    type: z.literal("section-found"),
+    document: z.string(),
+    seq: correlationId,
+    top: z.number().finite().nonnegative().max(1_000_000).optional(),
+    height: z.number().finite().nonnegative().max(1_000_000).optional(),
+    start: z.number().int().nonnegative().optional(),
+    end: z.number().int().nonnegative().optional(),
+  }),
   z.object({
     fm: fmMarker,
     type: z.literal("ready"),
@@ -509,6 +532,10 @@ export const frameMessageSchema = z.discriminatedUnion("type", [
     live: z.boolean().optional(),
     /** A held page's drawing: its scripts and animations wait for `activate`. */
     held: z.boolean().optional(),
+    /** The width a card's facts take on one line; absent for facts that need lines of their own. */
+    line: z.number().finite().nonnegative().optional(),
+    /** The page scrolls a list of its own (`data-inf-scrolls`), whose bar is the one to see. */
+    scrolls: z.boolean().optional(),
   }),
   z.object({
     fm: fmMarker,
@@ -798,12 +825,32 @@ export type HostMessage =
       mark: number;
       spans: [number, number][];
       current: number;
+      /** The next key pressed in the page clears it: a section's match, which no find field closes. */
+      once?: true;
+    }
+  /**
+   * Open the section named the way `cardSections` reads a body, `key` its
+   * `sectionKey`, with every fold holding it, and say where it sits
+   * (`section-found`). `read` is the `find-read` whose words the section's
+   * are counted in, 0 for none.
+   */
+  | {
+      fm: typeof FRAME_BRIDGE_VERSION;
+      type: "find-section";
+      document: string;
+      seq: number;
+      read: number;
+      kind: CardSectionKind;
+      key: string;
+      nth: number;
+      of: number;
     }
   /**
    * The document may report its drawing. `latePictures`: the host's pictures can arrive long after the body,
    * so the drawing waits only for the fonts its layout asked for, never for the page's load (INF-1562).
-   * `rebuildAccessibility`: the host's engine can keep stale parts of the body's accessibility tree, so the document
-   * has it rebuilt once, as it first reports its drawing (docs/android.md, "Home").
+   * `rebuildAccessibility`: the host's engine can keep stale parts of the document's accessibility tree, so the document
+   * has it rebuilt as it first reports its drawing, and again each time an empty element is given its first content
+   * (docs/android/words-drawn-after-an-empty-read.md).
    */
   | {
       fm: typeof FRAME_BRIDGE_VERSION;
@@ -892,6 +939,7 @@ export type HostMessage =
    * `expand`: the host opens a part full screen when the part asks (`inf.expand`).
    * `sound`: the host plays a sound clip in the card's strip, so the bridge draws its Listen button.
    * `addresses`: the document is a card's body, whose addresses written as words the bridge links (INF-7045).
+   * `capture`: the host answers the web's camera and microphone calls (docs/live-prototype-security.md, "Camera and microphone").
    */
   | {
       fm: typeof FRAME_BRIDGE_VERSION;
@@ -901,6 +949,18 @@ export type HostMessage =
       expand?: true;
       sound?: true;
       addresses?: true;
+      capture?: true;
+    }
+  /**
+   * What the document may use of the camera and microphone changed, or the
+   * computer's devices did (./frameCaptureScript.ts).
+   */
+  | {
+      fm: typeof FRAME_BRIDGE_VERSION;
+      type: "capture";
+      document: string;
+      permissions?: CapturePermissions;
+      devicesChanged?: true;
     }
   /** A part that opened full screen is back: its state as the full-screen copy left it, as JSON. */
   | { fm: typeof FRAME_BRIDGE_VERSION; type: "expanded"; index: number; state: string }
@@ -919,6 +979,12 @@ export type HostMessage =
    */
   | { fm: typeof FRAME_BRIDGE_VERSION; type: "question-key"; key: QuestionKey; shift: boolean }
   | { fm: typeof FRAME_BRIDGE_VERSION; type: "tasks"; keys: string[] }
+  /**
+   * The captain's Private sites list as the window heard it from the home (docs/task-browser.md,
+   * "Private sites"), for a card's body whose `keys` said `addresses`: plain http to a name it covers
+   * links as an address the safe opener takes (src/shared/linkify.ts). Sent again on every change.
+   */
+  | { fm: typeof FRAME_BRIDGE_VERSION; type: "sites"; sites: string[] }
   /** The linked key a rest elsewhere in the window lights (INF-237), or null: the bridge marks `data-inf-lit` on each split key with it (`[data-inf-key]`) and on each lone link an author wrote to it. */
   | { fm: typeof FRAME_BRIDGE_VERSION; type: "lit"; key: string | null }
   /** The knowledge entries the body names that the window reads, with each reference's words. */

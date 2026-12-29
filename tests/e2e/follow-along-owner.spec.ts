@@ -3,7 +3,7 @@ import { userInfo } from "node:os";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { joinHome } from "../../src/core/helper/join";
-import { RUN_MARKER, RunMarkerSchema } from "../../src/main/runCommand";
+import { RUN_MARKER, RunMarkerSchema, stopRunningCommand } from "../../src/main/runCommand";
 import { runLabelOf } from "../../src/shared/codeNames";
 import { scratchDir } from "../helpers/scratchDirs";
 import { endCommands, run, runEnv } from "./commandRun";
@@ -165,8 +165,9 @@ test("a window follows along beside the command its agent started, and never sto
       await untilWelcomed(page);
       const owned = commandPid(userDataDir);
       expect(standIn.runs(LABEL)).toEqual([owned]);
-      // The command the window started ends cleanly, as Stop ends it, so its agent starts no other.
-      expect(await standIn.signal(LABEL, "SIGTERM", owned)).toBe("sent");
+      // The app's own Stop ends the command the window started, so its agent starts no other: a bare
+      // signal is another program's, which the run comes back from.
+      expect(stopRunningCommand(userDataDir)).toBe(true);
       await expect.poll(() => alive(owned), { timeout: 30_000 }).toBe(false);
       const byHand = run(await runEnv(userDataDir));
       await byHand.started();
@@ -212,7 +213,8 @@ test("a window follows along beside the command its agent started, and never sto
       air = undefined;
       expect(alive(owned)).toBe(true);
       const deviceId = await addedByAddress(join(userDataDir, "work"));
-      air = await launchApp({ userDataDir, homeDir, env });
+      // Following along starts the window over, which can come while the launch picks its keys.
+      air = await launchApp({ userDataDir, homeDir, env, startsOver: true });
       const { page } = air;
       // The window's own first launch asks the shell every few seconds; nothing was done here.
       await expect.poll(() => roleOf(page), { timeout: 60_000 }).toBe("view");

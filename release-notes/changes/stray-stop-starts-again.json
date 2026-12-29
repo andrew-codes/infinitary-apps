@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "stray-stop-starts-again",
+      "kind": "fix",
+      "title": "Infinitary comes back after another program stops it",
+      "body": "On a Mac or Linux, a command that stops everything on a port could stop Infinitary too, and it stayed stopped until you opened its window. Infinitary now starts again by itself after a stop nobody asked for, and tells your first mate which work it cut. If it is stopped three times within an hour, it stays stopped and the window says why. Stop in Settings → General still stops it for good.",
+      "area": "firstmate",
+      "noPicture": "What changes is that the app comes back by itself; the notice shows only when it is stopped again and again.",
+      "noDocsSite": "The docs site does not describe how the first mate's background program stops or starts.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

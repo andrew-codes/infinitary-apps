@@ -14,7 +14,7 @@ import {
   FSEVENTSD_RESTART_OP,
 } from "@shared/hostOps";
 import * as m from "@shared/i18n/messages.generated";
-import { type SaidPart, said, saidLine, saidPart } from "@shared/i18n/said";
+import { type Said, type SaidPart, said, saidLine, saidPart } from "@shared/i18n/said";
 import { slotSchema } from "@shared/modelSlots";
 import { TASK_CARD_VIA } from "@shared/provenance";
 import {
@@ -38,7 +38,7 @@ import {
 } from "@shared/taskQueue";
 import { type CrewStop, isUnstartedWork } from "@shared/tasks";
 import { TERMINAL_STEP_OP } from "@shared/terminalStep";
-import { seatTool, seatWords } from "../axi/appToolWords";
+import { inSeatCommands, seatTool } from "../axi/appToolWords";
 import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import { FIRSTMATE_TASK_CLOSE_WORDS } from "../tasks/firstmateTasks";
@@ -88,7 +88,7 @@ function startWaitRefusal(
     return `${waits} It waits in the backlog, so nothing starts it by itself: when that work closes done you are told, and ${seatTool("update_task")} start_now with reason naming that close starts it. When only part of that work gives what it needs, split that part into its own task; remove a wait with ${seatTool("link_tasks")} remove only when it names the wrong task. Dropping a blocker never clears its wait.`;
   }
   if (dead.length === 0) {
-    return `${waits} It starts when that work closes, or on batched pull requests when the work it builds on is approved to merge, unless its needs_merge names that work. When only part of that work gives what it needs, split that part into its own task or fold this task into it; remove a wait with ${seatTool("link_tasks")} remove only when it names the wrong task. Dropping a blocker never clears its wait. ${seatWords(softHoldWords("start-waits", "firstmate"))}`;
+    return `${waits} It starts when that work closes, or on batched pull requests when the work it builds on is approved to merge, unless its needs_merge names that work. When only part of that work gives what it needs, split that part into its own task or fold this task into it; remove a wait with ${seatTool("link_tasks")} remove only when it names the wrong task. Dropping a blocker never clears its wait. ${inSeatCommands(softHoldWords("start-waits", "firstmate"))}`;
   }
   const key = record.key || record.id;
   const edges = dead.map((blocker) => `blocks ${blocker.key || blocker.id} -> ${key}`).join(", ");
@@ -638,16 +638,16 @@ export class HostOps {
    * press passes every soft hold, so only the real limits refuse it; a
    * refusal is text for the record's inline line.
    */
-  async closeDoneFromRecord(taskId: string): Promise<{ ok: boolean; text: string }> {
+  async closeDoneFromRecord(taskId: string): Promise<{ ok: boolean; text: string; said?: Said }> {
     const record = this.core.options.tasks.get(taskId);
     const key = record?.key || taskId;
-    if (!record) return { ok: false, text: closeDoneMissingRefusal(key) };
+    if (!record) return { ok: false, ...closeDoneMissingRefusal(key) };
     if (record.status === "done" || record.status === "dropped")
-      return { ok: false, text: closeDoneClosedRefusal(key) };
+      return { ok: false, ...closeDoneClosedRefusal(key) };
     if (record.kind !== "work" || record.status !== "active")
-      return { ok: false, text: closeDoneNotStartedRefusal(key) };
+      return { ok: false, ...closeDoneNotStartedRefusal(key) };
     const done = await this.core.settling.done.close(taskId, { fromRecord: true });
-    return { ok: done.ok, text: done.text };
+    return { ok: done.ok, text: done.text, ...(done.said ? { said: done.said } : {}) };
   }
 
   /**
@@ -958,7 +958,7 @@ export class HostOps {
       return audience === "captain"
         ? m.taskStartWithFirstmate({ task: handle })
         : // i18n-exempt: served to the first mate's start tools, never shown to a person
-          `${handle} is assigned to you and was handed to you already; no crewmate starts on it. ${seatWords(FIRSTMATE_TASK_CLOSE_WORDS)}`;
+          `${handle} is assigned to you and was handed to you already; no crewmate starts on it. ${inSeatCommands(FIRSTMATE_TASK_CLOSE_WORDS)}`;
     if (this.startsUnsaved(record)) return undefined;
     if (record.status !== "open" || record.kind !== "work") {
       return `Cannot start ${handle} now: it is ${describeStatus(record)}, not queued work.${record.status === "dropped" ? (audience === "tool" ? ` On the captain’s request, use ${seatTool("update_task")} start_again to create a replacement.` : " Use Start again on its record to create a replacement.") : ""}`;
@@ -975,10 +975,6 @@ export class HostOps {
       return startWaitRefusal(record, handle, blockers, audience, false, chainHead(graph, record));
     if (holds.some((hold) => hold.reason === "tag")) return tagWaitRefusal(handle, audience);
     return undefined;
-  }
-
-  private automaticReadsHours(): { automaticReadsHours?: true } {
-    return this.core.options.automaticReadsHours?.() ? { automaticReadsHours: true } : {};
   }
 
   private tellFirstmate(
@@ -1005,7 +1001,6 @@ export class HostOps {
             : {}),
           ...(from ? { from } : {}),
           ...(panel ? { panel } : {}),
-          ...this.automaticReadsHours(),
         },
       },
       "agent",
@@ -1052,7 +1047,6 @@ export class HostOps {
           task: { id: record.id, key: record.key || record.id, title: record.title },
           at: this.core.now(),
           waits,
-          ...this.automaticReadsHours(),
         },
       },
       "agent",
@@ -1252,13 +1246,26 @@ export class HostOps {
   /**
    * After a quit, the wake rows on the Firstmate's lane are the saved copy of
    * each pending Start: the task shows Starting again, and a Start whose row
-   * is gone begins as it is. Run on the shared tick.
+   * is gone begins as it is. So does one asked just before the first mate
+   * could no longer answer, whose row no turn has: it would otherwise wait
+   * for the pause to end. Run on the shared tick.
    */
   resumePendingStarts(): void {
     this.restoreSavedStarts();
+    const { inbox, tasks } = this.core.options;
+    const cannot = this.core.hooks().firstmateCannotAnswer?.();
     for (const [taskId, pending] of [...this.pendingStarts]) {
-      if (this.core.options.inbox.get(pending.rowId)) continue;
-      this.startPendingAsIs(taskId, saidPart("recordNoteCrewWhyFirstmateRequestLost"));
+      const row = inbox.get(pending.rowId);
+      if (!row) {
+        this.startPendingAsIs(taskId, saidPart("recordNoteCrewWhyFirstmateRequestLost"));
+        continue;
+      }
+      if (!cannot || row.deliveredAt !== null) continue;
+      const record = tasks.get(taskId);
+      // A saved plan's build never starts whole, as `askFirstmateFirst` says.
+      if (record && !pending.ready && this.unfiledPlanOf(record)) continue;
+      inbox.ack([pending.rowId]);
+      this.startPendingAsIs(taskId, cannot);
     }
   }
 

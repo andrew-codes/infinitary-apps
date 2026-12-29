@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appPathsFor, crewmateCardPicturesDir } from "../../src/core/paths";
 import { verifyCardImages } from "../../src/core/pi/cardImages";
@@ -9,6 +9,9 @@ import { scratchDir } from "../helpers/scratchDirs";
  * @journey-area src/core/pi/changePresentation.ts
  * @journey-area src/core/pi/cardImages.ts
  * @journey-area src/core/orchestrator/cardService.ts
+ * @journey-area src/core/orchestrator/cardBroadcast.ts
+ * @journey-area src/core/orchestrator/cardStageView.ts
+ * @journey-area src/core/orchestrator/cardThreadLines.ts
  * @journey-area src/core/orchestrator/cardEmit.ts
  * @journey-area src/core/orchestrator/cardEvidence.ts
  */
@@ -35,4 +38,23 @@ export async function keepCardData(
   writeFileSync(join(worktree, file), data);
   const dir = seedCardMediaDirectory(userDataDir, taskId);
   return (await verifyCardImages(body, { worktree, dir, taskId })).body;
+}
+
+/**
+ * Takes a task's kept code libraries away from the computer that holds them,
+ * and gives back what puts them there again: a home that cannot hand one over
+ * to a window on another computer (docs/view.md).
+ */
+export function withholdCardLibraries(userDataDir: string): () => void {
+  const tasks = join(userDataDir, "crewmates");
+  const kept = readdirSync(tasks)
+    .map((task) => crewmateCardPicturesDir(appPathsFor(userDataDir), task))
+    .filter((dir) => existsSync(dir))
+    .flatMap((dir) => readdirSync(dir).map((name) => join(dir, name)))
+    .filter((file) => file.endsWith(".js"));
+  if (kept.length === 0) throw new Error("no card library is kept there");
+  for (const file of kept) renameSync(file, `${file}.away`);
+  return () => {
+    for (const file of kept) renameSync(`${file}.away`, file);
+  };
 }

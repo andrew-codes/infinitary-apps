@@ -182,7 +182,7 @@ export const builtinBindings: PluginBindings = {
           .then((result) => result.shown)
           .catch(() => false),
     },
-    // Links alone, so any first mate's computer can show them; one too old to read the star leaves the ask.
+    // Its links open from any window; a first mate too old to read the star leaves the ask, and one too old for the lists says so.
     community: { Component: CommunityTab, onAView: true, onAnOlderFirstMate: true },
     observe: {
       frame: observeTemplate,

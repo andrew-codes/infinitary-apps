@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "id": "other-computer-sign-in-address",
+      "kind": "fix",
+      "area": "subscriptions",
+      "title": "Signing in for another computer shows the address to open",
+      "body": "When you add an account such as Claude or Codex to another of your computers, the step now shows the full sign-in address, with Copy address. If no browser opens, it says so instead of staying silent, so you can open the address in any browser.",
+      "picture": {
+        "dark": "other-computer-sign-in-address-dark.webp",
+        "light": "other-computer-sign-in-address-light.webp",
+        "alt": "Settings, Intelligence, on another computer's tab, Mac mini: the Sign in to Claude step with a red No browser opened line, the full sign-in address in a box, and Copy address beside Open the link"
+      },
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

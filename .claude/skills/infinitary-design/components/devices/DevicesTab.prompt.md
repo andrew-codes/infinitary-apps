@@ -214,11 +214,11 @@ A private network's address, such as Tailscale's, is not the local network, and 
 A computer whose command named an address this computer no longer has takes "Bringing a computer back" instead: the old address is the first thing to mend.
 
 **A Mac that has not finished setting up** (the captain's ask on INF-4835: "Set it up again by itself, and say why when it still cannot").
-A Mac that joined with its window also runs its work in the background, and its window sets that work up again by itself at every connection to its home, the first of each launch included and never before a welcome.
+A Mac that joined with its window also runs its work in the background, and its window sets that work up again by itself at every connection to its home, the first of each launch included, and as its home refuses it for Can control being off, never before one of the two.
 While its window is connected and its work cannot start, its row adds one strip naming why, such as "Its work cannot start: Infinitary on iMac is not allowed to run in the background.
 On a Mac, turn it on there in System Settings › General › Login Items.", with a small secondary "Fix it".
 Fix it asks that Mac's window to check its work again now; nothing else changes on the row until the window says what it found.
-The reasons are another first mate's work there, this first mate's work under another entry on the list, an earlier removal there not finished, the app opened from a disk image or its download folder, the background refused, no background to use, and a run that has not reached this computer.
+The reasons are another first mate's work there, this first mate's work under another entry on the list, an earlier removal there not finished, the app opened from a disk image or its download folder, the background refused, no background to use, a start Windows holds back ("Windows on WINPC has not started its work.", then Fix it or a restart there), a Windows PC's start that brought no run in time, whose cause this computer cannot tell ("The work on WINPC has not started yet.", with the same way on), and a run that has not reached this computer.
 Held on the local network keeps its own strip beneath instead of a second one saying the same.
 While its work is starting the strip reads "Its work on iMac is starting.", the status reads "setting up" in `--fg-2`, and there is no Fix it.
 Once its work is in reach the line and the button go.
@@ -229,6 +229,7 @@ On a Mac, turn it on in System Settings › General › Login Items, then try ag
 It shows only while its work cannot start or has not reached that computer, never while it is starting or that computer updates it, and goes once its work is in reach; the window checks again by itself as it comes back to the front, so a trip to System Settings clears it.
 A run that has not reached that computer reads "This window reaches MacBook Pro, but the work this computer runs for it in the background has not reached it.", so the line never reads as if the window itself had not.
 Not now folds it into a quiet ghost line at the top bar's left, after the line that names the other computer: a 6px `--warn` dot and the state it leaves this computer in, "No new work here", in `--text-sm`, whose press opens the notice again.
+A window that cannot control has no input, so the strip stands at its foot instead (`RemoteControl.prompt.md`, "A computer that cannot control").
 It stays folded while the window runs and the reason stays the same; a new reason, or a stop after the work ran, shows it whole again.
 
 **Reached over your SSH.**
@@ -446,7 +447,7 @@ A sign-ins gap carries one small secondary "Sign in to Claude there" per missing
 
 **Taking over** (INF-4207 piece 8).
 On a Mac or Windows PC whose Can run your first mate is on, while the computer that runs it is out of reach, Controlling (`RemoteControl.prompt.md`) adds a section under its own row, labeled "Take over" like any section.
-One whose Can control is off shows the same section alone, centred in its window, once its own work says that computer is out of its reach.
+One whose Can control is off shows the same section alone, centred at the foot of its window and under the work notice when both show, once its own work says that computer is out of its reach.
 One `--fg-2` sentence says "This computer can run your first mate and keeps a copy of its record, from 9:05.
 It can take over while MacBook Pro is out of reach."
 A box holds one row with a `warn` dot: "MacBook Pro is out of reach.", or "MacBook Pro said it was going to sleep and is out of reach.", or "Infinitary quit on MacBook Pro.".
@@ -471,7 +472,7 @@ On a Mac that was the first mate's computer until a copy took over, Controlling 
 One `--fg-2` sentence, "This Mac ran your first mate until Mac Studio took over from its copy of 9:05.
 What this Mac saved after that never reached Mac Studio:", says which computer took over and from when its copy was.
 A box lists the newest task feed lines this Mac saved after that copy, one row each with a `warn` dot: the task's title as the name, then the line and its time in `--fg-2`; with none, one row with an `ok` dot reads "Nothing: Mac Studio had everything this Mac saved."
-A last `--fg-2` sentence says this Mac keeps its own record of that time set aside, and nothing opens it again.
+A last `--fg-2` sentence says this Mac set its own record of that time aside, and nothing opens it again; it never says the record is still there, since a person can remove it in Settings, General.
 
 **Work that could not join.**
 The work service on the first mate's own computer, whose work could not join the first mate at its start (`docs/devices.md`, "Work a move left beside the first mate"), keeps its own row, and its first strip, in `--warn` with no button, reads "Its work could not join your first mate on the same computer, so it keeps running as before.
@@ -594,14 +595,22 @@ A Linux desktop or a Windows PC may turn on a firewall that drops a computer dia
 A Linux or Windows home looks at its own firewall, reading only what any user may read and never asking for a password, and when it may keep devices out the tab says so in one place, as one `--text-sm` line in `--warn` with the way to let them in under it in a mono `--text-xs` box on `--bg-0`, the panel's own box:
 - ufw on, whose rules only an administrator may read: "The firewall on this computer may keep your other computers out.
   To let them in, run this once in a terminal:" over `sudo ufw allow 47623/tcp`.
-- firewalld running, unless it answers that the port is open or its zone is Fedora Workstation's own, which lets every port from 1025 in: "The firewall on this computer may keep your other computers out.
+- firewalld running, unless it answers that the port is open, which it is asked only where that raises no password prompt, or its zone is Fedora Workstation's own, which lets every port from 1025 in: "The firewall on this computer may keep your other computers out.
   To let them in, run this once in a terminal:" over `sudo firewall-cmd --permanent --add-port=47623/tcp && sudo firewall-cmd --reload`.
 - NixOS's own firewall on, with either backend, unless its rules accept the port on every interface: "The firewall on this computer may keep your other computers out.
   To let them in, add this to your NixOS configuration and rebuild it:" over `networking.firewall.allowedTCPPorts = [ 47623 ];`.
 - Windows Defender Firewall keeping the port closed on a network profile in use, as it does where its person did not let Infinitary in when Windows asked: "The firewall on this computer may keep your other computers out.
   To let them in, run this once in PowerShell as an administrator:" over one line that adds a rule letting Infinitary's program in at the port on those profiles, first removing a rule that blocks it, or letting rules apply where the profile blocks every incoming connection.
 
+A Linux home says the same of the browser door's port while the door serves the Tailscale app's name, so a paired browser's link does not time out with nothing said; under ufw, and NixOS's iptables rules, only where Tailscale's own packet rules are turned off, since they otherwise let browsers in ahead of the firewall:
+- The door's port alone may be closed: "The firewall on this computer may keep out browsers on your other devices.
+  To let them in, run this once in a terminal:" over the same command for 47624.
+- Both may be: "The firewall on this computer may keep out your other computers, and browsers on your other devices.
+  To let them in, run this once in a terminal:" over one command that opens both, such as `sudo ufw allow 47623,47624/tcp` or `sudo firewall-cmd --permanent --add-port=47623/tcp --add-port=47624/tcp && sudo firewall-cmd --reload`; NixOS's line lists both ports, `[ 47623 47624 ]`.
+
 It stands in the open link or command panel while one for another computer is open, under the panel's line, since that is when the person adds one; otherwise under the Address row.
+While the link Control from a web browser makes at the Tailscale app's name is open, what it says of browsers stands in that panel, between the code and the link, and the line under the Address row keeps to the connection's port, so each port is named once.
+A link at the built-in Tailscale device names no port here, so its panel carries no such line.
 A command for another user on this computer never takes it: that user dials this computer itself, which no firewall stops.
 Once the firewall lets devices in, or is turned off, the line goes the next time the tab reads where devices find this computer.
 A Mac never shows it: macOS asks its person before a firewall keeps Infinitary out.

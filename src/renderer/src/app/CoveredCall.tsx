@@ -4,7 +4,7 @@ import { useCardMaximized } from "./stage/cardMaximized";
 import { useCallFace } from "./useCallFace";
 
 /** The top bar's control after the chip, or the last one before it. */
-function besideChip(chip: HTMLElement): HTMLElement | undefined {
+export function besideChip(chip: HTMLElement): HTMLElement | undefined {
   const bar = chip.closest("[data-topbar]");
   const others = [...(bar?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])].filter(
     (button) => !chip.contains(button) && button.checkVisibility(),

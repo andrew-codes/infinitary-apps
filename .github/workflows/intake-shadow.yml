@@ -4,9 +4,10 @@ name: intake-shadow
 # docs/public-ci.md, "Intake"). A list with no model finds the owed items;
 # per batch, a reader, a drafter, a checker and a judge run Claude Code signed
 # in by a dedicated Claude plan's token; a gate with no model decides what the
-# send task would send. While scripts/intake/sending.mjs says GitHub sends, one
-# job posts what the gate passed and labels what the local round takes over;
-# otherwise nothing is posted and every result is a run artifact.
+# send task would send. While scripts/intake/sending.mjs says GitHub hands
+# over, one job labels what the local round takes over and, where that file
+# also says so, posts the bug replies the gate passed; otherwise nothing is
+# written and every result is a run artifact.
 #
 # Fences, held by tests/intake-shadow-workflow.test.ts: it starts only on
 # new issues, new comments, a timer and a manual start, never on a pull
@@ -304,6 +305,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p .intake-shadow "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/in/digest-$INDEX.json" .intake-shadow/digests.json
           cp "$RUNNER_TEMP/in/drafts-$INDEX.json" .intake-shadow/drafts.json
           node scripts/intake/shadow/releases.mjs --out .intake-shadow/releases.json
       - name: Checker, reading files in the checkout only

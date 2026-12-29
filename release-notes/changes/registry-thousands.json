@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "registry-thousands",
+      "reason": "Internal: the GitHub jobs that keep the public list of shared panels and runbooks work with thousands of items; every app version reads the list the same."
+    }
+  ]
+}

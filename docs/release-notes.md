@@ -130,6 +130,7 @@ The captain's INF-6704 plan: the docs site (`docs/docs-site.md`) changes in the 
   They refuse an entry that should declare and declares neither, a page that is not a hand-written page, and a page whose English file the change did not add or modify; in a batch, the commit that adds the note must edit the page, or for an outside pull request, the merge that carries it ("The release check").
   The refusal lists the page names.
   Every other check parses the fields by shape only, so renaming a page never breaks an older note, and the packaged catalog leaves both fields out.
+- **Until a stable holds the change**, each page a feature or improvement names says so under its title, by the entry's title (`docs/docs-site.md`, "The line on a change no stable holds").
 - **Translations** follow the English page through the languages check (`docs/docs-site.md`, "The languages check"), which makes the same change carry every catalog language.
 - **Whether the page tells the truth** stays with the author and the reviewing crewmate ("Who writes what" above), as a note's prose does.
 
@@ -264,15 +265,16 @@ A run from source on the person's own data records nothing, since its package.js
 ## The star ask
 
 The captain's INF-6429 choices: a note that lists changes may carry one panel after the highlights, before the full list, asking the person to star the project on GitHub (`src/core/releaseNotes/starAsk.ts`).
-Settings' Community tab holds the same ask as a standing row, by the captain's INF-17153 reply.
+Settings' Community section holds the same ask as a standing row on its GitHub, Discord and X tab, by the captain's INF-17153 reply.
 Nothing else asks: it is never a card, toast or reminder, and it offers no reward.
 
 - **The Community tab** (`src/renderer/src/settings/CommunityTab.tsx`).
-  One group of three rows, GitHub, Discord and X, each with a button that opens its address in the browser; the three addresses are fixed in `src/shared/releaseTracking.ts`.
+  Its last tab, "GitHub, Discord and X", is three rows, each with a button that opens its address in the browser; the three addresses are fixed in `src/shared/releaseTracking.ts`.
   The GitHub row asks for a star until the person's github.com sign-in shows one, then says so quietly.
   Every button reads Open in both states, and the row's description carries the star, join or follow ask.
   It reads the star when it opens (`inf:star:get`), and a window controlling another computer reads that computer's; one that cannot answer leaves the ask.
   The tab has no limits of its own, and showing it counts as no show of the note's ask.
+  The phone apps' Community page has the same rows, and opening the project's page from a phone records nothing (`docs/ios.md`, "Community").
 - **When the note's ask shows** (`starAskDue`).
   Only on a note that lists changes, once the person's crew has finished three tasks (`firstRun.thirdCrewmateDoneAt`), at most three times and 30 or more days after the last.
   It stops for good once the person's github.com sign-in shows a star, or once they opened the project's page.
@@ -282,7 +284,8 @@ Nothing else asks: it is never a card, toast or reminder, and it offers no rewar
   Opening that address from any window,
   from a note or from the Community tab,
   stamps `starAsk.openedAt` on the first mate's computer (`src/main/ipc/index.ts`,
-  `inf:star:opened`);
+  `inf:star:opened`;
+  `src/web/standIns.ts` in a paired browser);
   the phone,
   and a window whose first mate's computer is out of reach or too old to take it,
   record nothing.

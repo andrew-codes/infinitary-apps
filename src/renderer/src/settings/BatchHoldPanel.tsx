@@ -12,21 +12,36 @@ import {
 } from "@shared/batches";
 import { changeNumberLabel, forgePlace } from "@shared/forge";
 import { formatTime } from "@shared/i18n/format";
+import * as m from "@shared/i18n/messages.generated";
 import type { RepoView } from "@shared/repos";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { useShellStore } from "../app/store";
 import { useBoardRows } from "../character/crew/useCrewBoard";
-import { Button, Input } from "../design";
+import {
+  Button,
+  CheckList,
+  ChecksCounts,
+  ChecksLead,
+  checksCountList,
+  Fold,
+  Input,
+} from "../design";
 import { openTask } from "../plugins/point/openTask";
 import { appReadExecutor } from "../plugins/reads/appExecutor";
-import { BATCH_HOLD_WORDS, BATCH_WAIT_WORDS, type BatchFixRunPhase } from "./projectsWords";
+import {
+  BATCH_HOLD_WORDS,
+  BATCH_WAIT_WORDS,
+  type BatchFixRunPhase,
+  heldChecksList,
+} from "./projectsWords";
 import { SettingError } from "./settingRows";
 
 /**
  * A held batch of the captain's own approved changes under "Where changes
  * go" (docs/forge.md, "A held batch"): who has its next step - its repair,
  * a rule, the captain, no one, or nothing moving it (`batchHoldState`) -
- * with the repair's latest report, since when and why, its pull request,
+ * with the repair's latest report, since when and why, the checks that did
+ * not pass, its pull request,
  * and the by-hand answers - Try again, or Send back the chosen changes,
  * each with the reason its crewmate reads. The answers lead only while
  * nothing moves it or a setting refuses the merge; otherwise they fold
@@ -110,6 +125,8 @@ export function BatchHoldPanel({
     row?.outcomeSummary && crewHolds(state) && state !== "passed" ? row.outcomeSummary : null;
   const since = formatTime(hold.at, { hour: "numeric", minute: "2-digit" });
   const summary = BATCH_HOLD_WORDS.summary(hold, since, batch.members.length);
+  const red = heldChecksList(hold);
+  const running = listed?.checks && !runChecks ? listed.checks : null;
   const answer = async (made: BatchAnswer, words: string) => {
     if (!(await send(made, words))) return;
     setChosen([]);
@@ -255,8 +272,37 @@ export function BatchHoldPanel({
           </span>
         ))}
         {report && <span data-batch-hold-report>{BATCH_HOLD_WORDS.latestReport(report)}</span>}
+        {red && state !== "passed" && (
+          <span
+            data-batch-hold-lead
+            style={{ fontSize: "var(--text-sm)", fontWeight: 500, color: "var(--fg-1)" }}
+          >
+            <ChecksLead red={red} running={(running?.running ?? 0) > 0} />
+          </span>
+        )}
         <span data-batch-hold-summary>{summary}</span>
       </div>
+      {red && (
+        <Fold
+          label={m.uiChecksFold()}
+          trailing={
+            state === "passed" ? undefined : (
+              <ChecksCounts
+                counts={checksCountList({
+                  failed: red.failed.length,
+                  cancelled: red.cancelled.length,
+                  unknown: red.unknown.length,
+                  passed: running?.passed,
+                  running: running?.running,
+                })}
+              />
+            )
+          }
+          button={{ "data-batch-hold-checks": repo.id }}
+        >
+          <CheckList red={red} rerun={state === "passed"} />
+        </Fold>
+      )}
       <div
         style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}
       >

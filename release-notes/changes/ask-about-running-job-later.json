@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "ask-about-running-job-later",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "Crewmates spend fewer turns on background jobs that are going fine",
+      "body": "When a crewmate's turn ends with a background job still running, Infinitary now waits 15 minutes before it asks when the crewmate will check on it. If the job ends or other news comes first, that turn is not spent. A stuck job is still asked about, up to 15 minutes later than before.",
+      "noPicture": "Only when a crewmate is asked about its background job changes; nothing on screen does.",
+      "noDocsSite": "No page covers when a crewmate is asked about a background job.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

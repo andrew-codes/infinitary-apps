@@ -5,6 +5,7 @@ import * as m from "@shared/i18n/messages.generated";
 import type { CoreInvokeChannel } from "@shared/ipc";
 import { ReadDrain } from "@shared/readOrder";
 import type { SecretBringAnswer, SecretBringInput } from "@shared/secretBring";
+import { SECRET_GIVE_WORDS } from "@shared/secretGive";
 import {
   pairedCopyAnswerSchema,
   SECRET_APPROVAL_CARD_WORDS,
@@ -322,7 +323,7 @@ export class MacApprover {
   /**
    * The home's own cards as this Mac's window shows them, as a phone shows
    * them: a use card offers Only this time, Allow for this task where the
-   * card and the home offer it, and Not now while this Mac approves, and
+   * card and the home offer it, a give's one Allow, and Not now while this Mac approves, and
    * only Not now with where to set it up while it does not, or where to
    * answer where no approver can exist here. Only a home listing both lasting
    * formats can take a signed setting or short read. A bring that hands kept keys to its
@@ -380,7 +381,7 @@ export class MacApprover {
         const answer = typeof action.id === "string" ? secretUseAnswerOf(action.id) : undefined;
         return (
           answer === "deny" ||
-          (answer === "allow-once" && this.approves) ||
+          ((answer === "allow-once" || answer === "allow-give") && this.approves) ||
           (answer === "allow-task" && this.approves && this.signsTask) ||
           ((answer === "allow-short" || answer === "allow-always") &&
             this.approves &&
@@ -467,7 +468,8 @@ export class MacApprover {
     const answer = secretUseAnswerOf(action);
     if (!answer || answer === "deny") return undefined;
     const home = this.options.home();
-    if (answer !== "allow-once" && answer !== "allow-task" && !this.signsSettings)
+    const lasting = answer === "allow-short" || answer === "allow-always";
+    if (lasting && !this.signsSettings)
       return {
         reason: "older",
         refusal: this.taskCards.has(card)
@@ -486,7 +488,7 @@ export class MacApprover {
     const rows = approvals.waiting.filter((use) => use.card === card);
     // Allow for this task is signed here only for a home that reads it, over
     // every ticked row of the card, one or several (INF-10968's plan, part 3).
-    if (answer !== "allow-once") {
+    if (lasting || answer === "allow-task") {
       const kind = answer === "allow-task" ? "task" : answer === "allow-short" ? "short" : "always";
       if (
         !approvals.formats?.includes(
@@ -544,7 +546,8 @@ export class MacApprover {
         nonce: waiting.nonce,
         expires: waiting.expires,
       },
-      SECRET_MAC_WORDS.confirm(home),
+      // A give's one Allow is for good, so its confirmation says so.
+      answer === "allow-give" ? SECRET_GIVE_WORDS.confirm : SECRET_MAC_WORDS.confirm(home),
     );
     if (!signature) return { refusal: this.words().notConfirmed };
     const decision = (await this.options.invoke("inf:secrets:decide", [

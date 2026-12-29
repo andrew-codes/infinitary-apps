@@ -23,7 +23,7 @@ import {
 import type { LimitRefusal } from "@shared/signIns";
 import { claudeFolderOf, type OwnAccounts } from "../accounts/ownAccounts";
 import { ANTIGRAVITY_MODELS } from "../antigravity/antigravityModels";
-import { seatWords } from "../axi/appToolWords";
+import { inSeatCommands } from "../axi/appToolWords";
 import type { ClaudeRateLimit } from "../claude/claudeEvents";
 import { CLAUDE_MODELS } from "../claude/claudeModels";
 import { defaultClaudeConfigDir } from "../claude/claudeQuota";
@@ -73,6 +73,10 @@ export type HomeQuota = {
   recordClaudeRateLimit: (accountId: string, reading: ClaudeRateLimit) => void;
   /** A typed cut-off a session observed, recorded on its account (`recordCutOff`). */
   noteCutOff: (accountId: string, cutOff: CutOff) => void;
+  /** The captain's own Recheck: ends refusals held where the switch is on (`OwnAllowance.recheckCredits`). */
+  recheckCredits: () => void;
+  /** A paid request a provider served (`OwnAllowance.noteServedPaid`), read into the rows at once. */
+  noteServedPaid: (accountId: string, startedAt: number) => void;
   /**
    * A Claude Code access turn failed with a 429 and no typed cut-off, or a
    * custom connection's gateway answered one with a 429 its transport
@@ -114,6 +118,8 @@ export type HomeQuota = {
    * computer port reads them (`allowanceOfComputers`).
    */
   contextLine: () => string;
+  /** What that line reads: each computer's accounts, the home's own first. */
+  allowances: () => AllowanceAt[];
   /**
    * The same line's typed state (`allowanceState`), which moves only when an
    * account's state does, never with a percentage.
@@ -186,9 +192,6 @@ export function startHomeQuota(options: {
   const pushedQuota = new PushedQuotaStore(db);
   const usage = new UsageStore(db);
   let signInNames: PanelSignInName[] = [];
-  // The row carries the switch only while the provider has not refused the
-  // account, so a refusal moves work to another account.
-  const keepsGoing = (accountId: string) => vault.servesOnCredits(accountId);
   /**
    * The quota catalog's rows for a client-served provider: the shipped list
    * plus whatever a successful read added, named as the shipped list names
@@ -449,7 +452,7 @@ export function startHomeQuota(options: {
       );
       return {
         ...stampPanelAccountLabels(
-          stampSnapshot(snapshot, keepsGoing),
+          stampSnapshot(snapshot, vault),
           claude.map((account) => account.id),
         ),
         spend: usage.monthlySpend(Date.now()),
@@ -501,6 +504,10 @@ export function startHomeQuota(options: {
         quota.latest(),
         words.refusal(() => void quota.refresh("pushed")),
       ),
+    recheckCredits: () => allowance.recheckCredits(),
+    noteServedPaid: (accountId, startedAt) => {
+      if (allowance.noteServedPaid(accountId, startedAt, quota.latest())) quota.restamp();
+    },
     limitRefused: (accountId) => {
       void allowance.limitRefused(accountId, () => quota.latest(), {
         refuse: () => {},
@@ -554,6 +561,7 @@ export function startHomeQuota(options: {
       if (ended.length > 0) quota.restamp();
       return lines;
     },
+    allowances: allowanceComputers,
     contextLine: () => allowanceLine(allowanceComputers(), options.allowanceReaderOffers?.() ?? {}),
     contextState: () =>
       allowanceState(allowanceComputers(), options.allowanceReaderOffers?.() ?? {}),
@@ -726,7 +734,7 @@ function lineParts(
       `${subject} not measured (account ${id}: ${detail}`,
       // A time, never an age, so the line changes with the fact and not the clock.
       refused !== undefined ? `, refused for its limit at ${new Date(refused).toISOString()}` : "",
-      `, reader offer ${offer ? offer.state : "none"}; ${seatWords(READER_OFFER_WHEN)})`,
+      `, reader offer ${offer ? offer.state : "none"}; ${inSeatCommands(READER_OFFER_WHEN)})`,
     ].join("");
     return {
       text,

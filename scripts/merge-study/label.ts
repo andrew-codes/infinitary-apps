@@ -1,7 +1,13 @@
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { AdaptedDecisionModel, DecisionModels } from "@core/decisions/decisionModel";
-import { MergeReadings, wordsSha, type KeptMergeReading } from "@core/decisions/mergeReadings";
+import {
+  type KeptMergeReading,
+  MergeReadings,
+  RADAR_READING,
+  WORDS_READING,
+  wordsSha,
+} from "@core/decisions/mergeReadings";
 import {
   MERGE_DECISION_DEADLINE_MS,
   MERGE_QUESTION_VERSION,
@@ -16,7 +22,7 @@ import { createClaudeSessionFactory } from "@core/claude/session";
 import { DEFAULT_DECISIONS } from "@shared/decisions";
 import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 import { ownClaudeClientScratch } from "../claudeClientScratch";
-import { majority, model, sha, splits, targets, type Pair } from "./cases";
+import { majority, model, sha, splits, targets, type Pair, voted } from "./cases";
 
 // Charge a full allowance for a lost call, including a crash between dispatch and settlement.
 const reserve = 32_000;
@@ -59,7 +65,8 @@ export async function withTeacher(
   cap: number,
   run: (teacher: Teacher) => Promise<void>,
 ) {
-  if (MERGE_QUESTION_VERSION !== "merge14" || READING_QUESTION_VERSION !== "reading11")
+  const asked: typeof voted = { merge: MERGE_QUESTION_VERSION, reading: READING_QUESTION_VERSION };
+  if (asked.merge !== voted.merge || asked.reading !== voted.reading)
     throw Error("Question changed since qualification");
   const book = journal(dir);
   const { votes, kept, append, spent } = book;
@@ -71,6 +78,7 @@ export async function withTeacher(
       availableModels: () => [{ id: model, provider: CLAUDE_PROVIDER_ID, slot: "low" }],
       quotaModels: () => undefined,
       selectAccount: () => "claude",
+      managed: () => false,
       flagshipAccountId: () => null,
       runtimeFor: async () => {
         throw Error("Expected Claude");
@@ -113,7 +121,8 @@ export async function withTeacher(
         },
       },
     });
-    const readers = new MergeReadings(decisions, {
+    const told = { mergeReadingTold: () => true, recordMergeReadingTold: () => {} };
+    const radar = new MergeReadings(RADAR_READING, decisions, {
       mergeReading(id, wordsSha, version) {
         // IDs vary per pair to prevent memorising labels by ID. Only the wording determines a reading.
         const row = kept.get(wordsSha);
@@ -122,8 +131,18 @@ export async function withTeacher(
       recordMergeReading(_at, reading) {
         append({ tokens: 0, reading });
       },
-      mergeReadingTold: () => true,
-      recordMergeReadingTold: () => {},
+      ...told,
+    });
+    // The study asks the merge question alone, so every direction's words count as read.
+    const words = new MergeReadings(WORDS_READING, decisions, {
+      mergeReading: (directionId, wordsSha, version) => ({
+        directionId,
+        wordsSha,
+        version,
+        reading: "permits",
+      }),
+      recordMergeReading: () => {},
+      ...told,
     });
 
     await run({
@@ -131,7 +150,7 @@ export async function withTeacher(
       async read(directions) {
         const unclear: string[] = [];
         for (const d of new Map(directions.map((d) => [wordsSha(d), d])).values()) {
-          const read = await readers.read(
+          const read = await radar.read(
             [d],
             AbortSignal.timeout(MERGE_DECISION_DEADLINE_MS),
             "study-reading",
@@ -148,7 +167,7 @@ export async function withTeacher(
         if (stopped) throw Error("Stopped before next vote");
         const result = await readMergeQuestion(
           decisions,
-          readers,
+          { radar, words },
           `study-${key.slice(0, 12)}-${count}`,
           input,
           AbortSignal.timeout(MERGE_DECISION_DEADLINE_MS),

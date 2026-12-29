@@ -1,0 +1,22 @@
+{
+  "entries": [
+    {
+      "id": "review-advice",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Ask another model for advice on a review's findings",
+      "body": "When an independent review asks what to do about something it found, its card now has an Advise button beside the main choice. Another model reads the change and says whether each finding is correct, which option it would pick and whether a better one is missing. Pressing it answers nothing: the card leaves your stack and comes back once the reviewer has weighed the advice, changed where it agrees. The arrow beside Advise chooses the model.",
+      "picture": {
+        "dark": "review-advice-dark.webp",
+        "light": "review-advice-light.webp",
+        "alt": "A Review finding card titled Keep the Later copy, back from its advice: the reviewer added a third option, Show a dash until the first reading, and marked it as the default. Advise again and its model arrow sit beside the main choice."
+      },
+      "docsSite": [
+        "cards-and-decisions"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ]
+}

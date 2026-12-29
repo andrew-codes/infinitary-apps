@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { rm } from "../plainFs";
+import { removeUnlocking } from "../removePastRefusals";
 import type { SettingsStore } from "../storage/settingsStore";
 
 /**
@@ -131,9 +131,9 @@ export async function removeLeftPurgedFolders(
   }
 }
 
-/** Through `plainFs`, so an `.asar` file a crewmate left in its folder is removed as the file it is. */
-function removeFolder(dir: string): Promise<void> {
-  return rm(dir, { recursive: true, force: true, maxRetries: REMOVAL_RETRIES });
+async function removeFolder(dir: string): Promise<void> {
+  const refusals = await removeUnlocking(dir, { maxRetries: REMOVAL_RETRIES });
+  if (refusals.length > 0) throw refusals[0];
 }
 
 function ended(close: Promise<void>): Promise<void> {

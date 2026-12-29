@@ -20,7 +20,8 @@ import java.util.regex.Pattern
  * confirmation there enrolls it; one Only this time here, confirmed with the screen lock, runs exactly the use waiting on
  * the computer, and Not now needs no key. Before it is set up, the phone keeps every choice the computer's card carries
  * and says where each allow is made. A shared card's one Allow signs every ticked row, Allow for this task covers the
- * task's later runs, and a bring that hands a kept key to its program runs on this phone's signed Allow.
+ * task's later runs, and a bring that hands a kept key to its program and a give of a kept secret to a connection each run
+ * on this phone's signed Allow.
  *
  * Data: the real Secrets controller over disposable custody and an invented calendar token; the computer's own
  * confirmation and the calendar are the test home's stand-ins, and the emulator's screen lock PIN stands in for a
@@ -264,6 +265,29 @@ class SecretsApprovalsJourney : SecretsJourney() {
         assertEquals("$state", remoteBefore + 1, remote.size)
         assertTrue("$remote", remote.all { it.getString("device") == enrolled })
         assertEquals("A Bring approved on this phone asks for no confirmation on the computer", asked, state.getInt("confirmed"))
+
+        // A card that gives a kept secret to a connection carries one Allow, which asks for the screen lock once; the
+        // computer starts the connection's program with the secret on that signed Allow (INF-17632).
+        val give = home("secrets-give")
+        val giveTitle = give.getString("title")
+        showDrawnCard(giveTitle)
+        assertFalse("A give is for every start, so it offers no Only this time", exists(By.res("approval-allow")))
+        val allowGive = "card-action-${give.getString("pass")}"
+        waitUntilEnabled(By.res(allowGive), "Allow")
+        assertEquals("Allow", wordsOf(allowGive))
+        picture("secrets-give-card")
+        press(allowGive, "Allow")
+        answerScreenLock()
+        cardGone(giveTitle, 30_000)
+        home("secrets-request-ended")
+        val given = home("secrets-give-state", method = "GET")
+        assertEquals("$given", "given", given.getString("state"))
+        assertEquals("The program answers only with the key", "ok", given.getString("health"))
+        state = secretsState()
+        val giveEnd = ended(state, give.getString("request"))
+        assertEquals("remote", giveEnd.getString("approval"))
+        assertEquals(enrolled, giveEnd.getString("device"))
+        assertEquals("A give allowed on this phone asks for no confirmation on the computer", asked, state.getInt("confirmed"))
     }
 
     /** A choice the card passes on to the computer, by its answer: its tag names the answer and the use it decides. */

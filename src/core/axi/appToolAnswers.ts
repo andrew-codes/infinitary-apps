@@ -1,4 +1,5 @@
 import { type ForgeCheckState, isRedCheckState } from "@shared/checkSnapshot";
+import { WINDOW_SEARCH_ORDER } from "@shared/reviewWindow";
 import { TASK_LIST_ROW_KEYS } from "@shared/taskListRow";
 import { decode, encode } from "@toon-format/toon";
 
@@ -117,6 +118,12 @@ export function taskEntriesPagePrintsWhole(
 ): boolean {
   const shaped = shapeTaskEntries(commandName, rawText);
   return shaped !== undefined && fitsShellWhole(shaped) && printedLength(shaped) <= most;
+}
+
+/** Whether a tasks list prints whole through the shell once shaped, as a wide search page is packed to (src/core/pi/listPages.ts). */
+export function tasksListPrintsWhole(commandName: string, rawText: string): boolean {
+  const shaped = shapeTasksList(commandName, rawText);
+  return shaped !== undefined && fitsShellWhole(shaped);
 }
 
 function countBy(values: Iterable<string>): Record<string, number> {
@@ -465,8 +472,10 @@ function shapeTasksAnswer(
 }
 
 // A review window's page (`renderWindowTasks`, `renderConversationWindow`).
-const WINDOW_TASKS_HEADING =
-  /^(\d+) tasks? updated from (\S+) to (\S+)(?:, rows (\d+) to (\d+))?, newest first:\n/;
+const WINDOW_TASKS_HEADING = new RegExp(
+  // i18n-exempt: matches the heading served to the crew in English
+  `^(\\d+) tasks? updated from (\\S+) to (\\S+)(?:, rows (\\d+) to (\\d+))?, (?:newest first|${WINDOW_SEARCH_ORDER}):\\n`,
+);
 const WINDOW_ROUNDS_HEADING =
   /^Your messages, presses and card lines from (\S+) to (\S+), newest first:\n/;
 
@@ -772,6 +781,7 @@ function shapeCheckChangeAnswer(rawText: string): ShapedAppAnswer | undefined {
     ...(c.expected === true ? { expected: true } : {}),
     ...(c.failureAllowed === true ? { failureAllowed: true } : {}),
     ...(c.queued === true ? { queued: true } : {}),
+    ...(c.awaited === true ? { awaited: true } : {}),
     ...(c.queued === true && typeof c.queuedAt === "number" ? { queuedAt: c.queuedAt } : {}),
   }));
 

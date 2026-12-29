@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
+import type { Duplex } from "node:stream";
 import type { TLSSocket } from "node:tls";
 import type { BuildIdentity } from "@shared/buildIdentity";
 import type { Spelling } from "@shared/codeNames";
@@ -194,10 +195,25 @@ export type WorkDeviceVersion = {
   build?: BuildIdentity;
 };
 
+export type PairedBrowsers = {
+  any(): boolean;
+  holds(id: string): boolean;
+  remove(id: string): boolean;
+  subscribe(listener: () => void): () => void;
+  /** The key a paired browser's frame paths carry, or null where the home serves it no frames. */
+  frameKey?(id: string): string | null;
+};
+
 export type ConnectionOptions = {
   dispatch: CoreDispatch;
   events: CoreEventBus;
   devices: PairedDevices;
+  /**
+   * The browsers the captain paired (docs/browser-door.md): a browser the
+   * browser door admitted is a window held while its key is, which controls
+   * this first mate and runs no work. Its ids never name a device.
+   */
+  browsers?: PairedBrowsers;
   policy?: Pick<ManagedPolicyOwner, "current" | "subscribe">;
   /**
    * This home's own app version, which its welcome tells a computer that runs
@@ -369,6 +385,17 @@ export type HomeConnection = {
    * listened for.
    */
   acceptSocket?(socket: Socket): boolean;
+  /**
+   * Takes an upgrade the browser door admitted for a paired browser
+   * (docs/browser-door.md) as a window of this first mate; false, with the
+   * socket closed, when no run takes it.
+   */
+  acceptBrowser?(
+    request: IncomingMessage,
+    socket: Duplex,
+    head: Buffer,
+    browserId: string,
+  ): boolean;
   /**
    * Asks a connected computer that runs work one order (src/shared/work.ts)
    * and resolves with its answer, or rejects with its refusal. With

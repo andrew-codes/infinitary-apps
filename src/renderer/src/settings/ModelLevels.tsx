@@ -537,12 +537,11 @@ export function ModelLevels({
           <fieldset
             id={`fm-slot-picker-${slot}`}
             aria-label={m.settingsLevelsPickerLabel({ level: levelList([slot]) })}
-            className="fm-subs-scroll"
             style={{
               border: 0,
               borderTop: "1px solid var(--line-1)",
               margin: 0,
-              padding: "var(--space-2) 0 0",
+              padding: 0,
               display: "flex",
               flexDirection: "column",
               gap: 4,
@@ -555,7 +554,13 @@ export function ModelLevels({
                 position: "sticky",
                 top: 0,
                 zIndex: 1,
-                background: "var(--bg-2)",
+                // The rows scroll under the field. Its band holds the space
+                // above it, since a sticky box stops below its scroller's
+                // padding, which left the rows showing there, and keeps the
+                // theme's solid fill where the see-through window makes
+                // --bg-2 55% (settingsScreen.css).
+                background: "var(--settings-solid-bg-2, var(--bg-2))",
+                paddingTop: "var(--space-2)",
                 paddingBottom: 4,
               }}
             >

@@ -15,8 +15,8 @@ vi.mock("../../src/panels/now/board.css", () => ({ default: "" }));
 
 /**
  * A board tile's wait reads with a space on both sides of its dot, as in
- * "Backlog · Waiting for Start" (INF-10130: a tile the captain asked for read
- * "Backlog· Waiting for Start" beside a crew filing's tile that kept its space).
+ * "0 of 1 parts finished · INF-1" (INF-10130: a tile the captain asked for lost the
+ * space before its dot beside a crew filing's tile that kept it).
  *
  * Layer: the Tasks panel's board card in one page with its own stylesheet,
  * drawing the board a real core read from a seeded home, as the window
@@ -94,7 +94,8 @@ function dotRoom(host: HTMLElement, key: string): { before: number; after: numbe
   const previous = glyphs.slice(0, Math.max(dot, 0)).findLast(ink);
   const next = glyphs.slice(dot + 1).find(ink);
   const box = glyphs[dot]?.box;
-  if (!box || !previous || !next) throw new Error(`${key}'s status has no dot between words`);
+  if (!box || !previous || !next)
+    throw new Error(`${key}'s status has no dot between words: ${status.textContent}`);
   return { before: box.left - previous.box.right, after: next.box.left - box.right };
 }
 

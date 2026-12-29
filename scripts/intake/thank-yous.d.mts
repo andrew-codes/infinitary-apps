@@ -1,0 +1,48 @@
+import type { Work } from "./outside-issue.mjs";
+import type { Out, PublicRelease, Store } from "./public-release.mjs";
+import type { GitHubReader } from "./shadow/github.mjs";
+type Reads = Pick<GitHubReader, "read" | "readAll">;
+type CanWrite = (login: string) => Promise<boolean>;
+export type Item = {
+  number: number;
+  kind: "issue" | "pull";
+  author: string;
+  outside: boolean;
+  state: string;
+  stateReason: string | null;
+  locked: boolean;
+  merged: boolean;
+  createdAt: number;
+  labels: string[];
+  comments: { crew: boolean; at: number; mark: string | null }[];
+};
+export type Candidate = { number: number; work: Work; out: Out };
+export type Step = { do: "thank" | "part"; release: PublicRelease; why?: undefined } | { do: "mark" | "wait" | "round" | "skip"; why: string; release?: undefined };
+export type Outcome = { number: number; outcome: string; failed: boolean; why?: string; release?: string };
+export function permissionReader(gh: Pick<GitHubReader, "read">): CanWrite;
+export function readItem(gh: Reads, number: number, canWrite: CanWrite): Promise<Item>;
+export function judge(input: { item: Item; work: Work; out: Out }): Step;
+export function draftFor(input: { item: Item; step: Step; repository: string }): string;
+export function mergedPulls(gh: Reads, options: { since: number; canWrite: CanWrite }): Promise<{ number: number; commit: string; mergedAt: string }[]>;
+export function candidates(options: {
+  gh: Reads;
+  repository: string;
+  cwd?: string;
+  ref?: string;
+  now?: number;
+  canWrite: CanWrite;
+  store?: () => Promise<Store | null>;
+}): Promise<Candidate[]>;
+export function thankAll(options: {
+  github: unknown;
+  gh: Reads;
+  owner: string;
+  repo: string;
+  items: readonly Candidate[];
+  canWrite: CanWrite;
+  mainSetting: () => Promise<boolean>;
+  preview?: boolean;
+  pause?: (ms: number) => Promise<unknown>;
+}): Promise<Outcome[]>;
+export function thanksOnMain(gh: Pick<GitHubReader, "read">): Promise<boolean>;
+export function thankRun(options: { github: unknown; context: { repo: { owner: string; repo: string } }; core: unknown; temp: string; preview?: boolean; on?: boolean; cwd?: string }): Promise<void>;

@@ -1,3 +1,5 @@
+import { KOFFI_GATE_SOURCE } from "./koffiGate";
+
 /**
  * How the freeze recorder measures the time the main thread was ready to run
  * and had no processor (docs/freeze-recorder.md, "The ready time"), as source a
@@ -53,12 +55,17 @@ function readyOf(slots, beat, supported) {
  * its state at the two ends says: all, half or none. Processor time is taken
  * off the whole sum and not off each piece, since a piece that begins and ends
  * in a wait can hold running time that the pieces beside it make up for.
+ *
+ * It uses koffi, its load included, only through the gate (./koffiGate.ts),
+ * whose closing says this thread is about to be ended: it then reads no more,
+ * and marks no failure, since the system never refused.
  */
 // i18n-exempt: code the ready thread's thread runs
 export const READY_SAMPLER_SOURCE = String.raw`
 const { parentPort, workerData } = require("node:worker_threads");
-const { beatClock, atSlot, slots, everyMs, koffiPath } = workerData;
+const { beatClock, atSlot, slots, everyMs, koffiPath, koffiGate } = workerData;
 ${READY_SLOTS}
+${KOFFI_GATE_SOURCE}
 const nowMs = () => Number(process.hrtime.bigint() / 1000n) / 1000;
 
 // macOS: libproc's answer for one thread of this process.
@@ -116,7 +123,8 @@ function sampleStall(read, beat) {
   let samples = 0;
   const take = () => {
     let main = null;
-    try { main = read(); } catch {}
+    try { main = insideKoffi(koffiGate, read); } catch {}
+    if (main === undefined) return;
     const at = nowMs();
     if (Atomics.load(beatClock, atSlot) !== beat) return;
     if (!main) return fail();
@@ -134,9 +142,12 @@ function sampleStall(read, beat) {
 }
 
 try {
-  const read = process.platform === "darwin" ? macReader() : linuxReader();
-  if (!read()) throw new Error("no reading");
-  parentPort.on("message", (beat) => sampleStall(read, beat));
+  const read = insideKoffi(koffiGate, () => {
+    const reader = process.platform === "darwin" ? macReader() : linuxReader();
+    if (!reader()) throw new Error("no reading");
+    return reader;
+  });
+  if (read) parentPort.on("message", (beat) => sampleStall(read, beat));
 } catch {
   fail();
 }

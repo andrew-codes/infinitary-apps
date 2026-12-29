@@ -152,7 +152,7 @@ Avant que vous fusionniez une modification du dossier, sa carte de fusion dit ce
 ## Ce qui reste dans les Réglages {#what-stays-in-settings}
 
 Un fichier ne peut jamais activer une automatisation, approuver du travail ni élargir ce que quiconque peut faire.
-Les étiquettes, **Où vont les modifications**, **Demander avant de fusionner**, **Cartes de décision**, la limite de coût, les secrets et l’ordinateur sur lequel tourne un projet restent dans les Réglages.
+Les étiquettes, **Où vont les modifications**, **Demander avant de fusionner**, **Afficher une note quand un travail fusionne seul**, **Cartes de décision**, la limite de coût, les secrets, l’ordinateur sur lequel tourne un projet et **S’exécute dans** restent dans les Réglages.
 Un fichier qui nomme l’un d’eux n’est pas utilisé, et la page du projet nomme le réglage qu’il a tenté de définir.
 
 ## Quand un fichier pose problème {#when-a-file-has-a-problem}

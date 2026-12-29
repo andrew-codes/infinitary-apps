@@ -226,6 +226,7 @@ describe("a conversation held on a computer that runs work", () => {
       thinking: { level: "off" },
       instructions: "You are a crewmate on another Mac.",
       tools: [],
+      appCommandTool: true,
     };
     const host = (ask: SessionHostOptions["ask"]) =>
       new SessionHost({
@@ -306,6 +307,7 @@ describe("a conversation held on a computer that runs work", () => {
       thinking: { level: "off" },
       instructions: "You are a crewmate on another Mac.",
       tools: [],
+      appCommandTool: true,
     };
     // The home's record closes before it orders the conversation closed, and
     // from then on it refuses that task's events, as the real home does.
@@ -389,6 +391,7 @@ describe("a conversation held on a computer that runs work", () => {
       thinking: { level: "off" },
       instructions: "You are a crewmate on another Mac.",
       tools: [],
+      appCommandTool: true,
     };
     let refusing = true;
     let refusals = 0;

@@ -1012,6 +1012,8 @@ function answerOutput(
     return encodeWithHelp(answer.data, help);
   }
   const text = answer.text ?? "";
+  if (appToolCommandSpec(commandName)?.verbs.find((entry) => entry.verb === verb)?.answersProse)
+    return `${text}\n`;
   if (context) {
     const shaped = shapeAppToolAnswer(commandName, verb, context.toolName, context.params, text);
     return encodeWithHelp(shaped.data, shaped.help);
@@ -1355,6 +1357,7 @@ function depth(value: unknown): number {
 function exampleValue(schema: JsonSchema, name: string): unknown {
   if (Object.hasOwn(schema, "const")) return schema.const;
   if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
+  if (Array.isArray(schema.examples) && schema.examples.length > 0) return schema.examples[0];
   const members = unionMembers(schema);
   if (members?.[0]) return exampleValue(members[0], name);
   const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
@@ -1443,8 +1446,8 @@ function verbExamples(
  * A verb's help, concise or whole. Concise: every flag with its type or JSON
  * shape, whether it is required and its allowed values, required first; the
  * first sentence of the tool's description and of each field's; the forms
- * its flags use and a few examples; and `--full` named once at its end when
- * a description was cut. Whole (`--full`): the same rows with every
+ * its flags use and a few examples; and `--full` named at its end when a
+ * description was cut, with the way to one option's help where the seat has it. Whole (`--full`): the same rows with every
  * description word for word.
  */
 function verbHelpAnswer(
@@ -1453,6 +1456,7 @@ function verbHelpAnswer(
   tool: BridgeToolSpec,
   fields: readonly FieldDescriptor[],
   files: boolean,
+  optionHelp = false,
 ): (full: boolean) => Record<string, unknown> {
   const nested = collectFieldDescriptions(tool.parameters).filter(
     (entry) => entry.path.includes(".") || entry.path.includes("[") || entry.path.includes("|"),
@@ -1490,9 +1494,106 @@ function verbHelpAnswer(
       examples,
     };
     // i18n-exempt: served to the crew in English
-    if (cut) answer.help = [`Run \`${commandName} ${verb} --help --full\` for every word`];
+    if (cut)
+      answer.help = [
+        `Run \`${commandName} ${verb} --help --full\` for every word`,
+        ...(optionHelp ? [`Run \`${commandName} ${verb} --help <option>\` for one option's`] : []),
+      ];
     return answer;
   };
+}
+
+/**
+ * The words of a help call that may name options: those after `--help`, and those before it when
+ * none of them is a flag, as in `update hold --help`. A flag before `--help` belongs to a call its
+ * writer had begun, which asks for the whole help.
+ */
+function askedWords(words: readonly string[]): string[] {
+  const at = words.indexOf("--help");
+  const before = words.slice(0, at < 0 ? words.length : at);
+  const after = at < 0 ? [] : words.slice(at + 1);
+  return [...(before.some((word) => word.startsWith("-")) ? [] : before), ...after].filter(
+    (word) => word !== "--help" && word !== "--full",
+  );
+}
+
+/** How a model points at an option in a help call: `--field hold`, `--option hold`. */
+const OPTION_POINTERS = new Set(["field", "flag", "option"]);
+
+/**
+ * A verb's help for the options a help call names, by flag or by field name, a key inside a JSON
+ * flag naming that flag: each one's type and every word of its description and of its own fields'. It names
+ * the verb's other options and the whole help, and answers nothing when no word names an option, so
+ * the call gets the whole help.
+ */
+function verbOptionHelp(
+  commandName: string,
+  verb: string,
+  tool: BridgeToolSpec,
+  fields: readonly FieldDescriptor[],
+  files: boolean,
+): (words: readonly string[]) => Record<string, unknown> | undefined {
+  return (words) => {
+    const asked = new Set<FieldDescriptor>();
+    const unknown: string[] = [];
+    const spoken = askedWords(words).map((word) => {
+      const names = word
+        .split("=")
+        .map((part) => part.replace(/^-+/, "").replaceAll("_", "-"))
+        .filter((part) => /^[a-z][a-z0-9-]*$/i.test(part));
+      const found = names.flatMap(
+        (name) =>
+          fields.find((entry) => ownsFlag(entry, `--${name}`)) ??
+          nestedHome(fields, name)?.field ??
+          [],
+      );
+      return { word, name: names[0], found };
+    });
+    for (const [at, { word, name, found }] of spoken.entries()) {
+      const pointer = name !== undefined && OPTION_POINTERS.has(name);
+      // `tasks` has a --field of its own, and `--field project` still asks for --project.
+      if (pointer && (spoken[at + 1]?.found.length ?? 0) > 0) continue;
+      for (const field of found) asked.add(field);
+      const before = spoken[at - 1];
+      const value =
+        before?.word.startsWith("--") && before.found.length > 0 && !word.startsWith("-");
+      if (found.length === 0 && name && !pointer && !value) unknown.push(word);
+    }
+    if (asked.size === 0) return undefined;
+    const nested = collectFieldDescriptions(tool.parameters).filter(({ path }) =>
+      [...asked].some(({ name }) =>
+        [".", "[", "|"].some((mark) => path.startsWith(`${name}${mark}`)),
+      ),
+    );
+    const { input: _input, ...forms } = verbForms([...asked], nested.length > 0, true, files);
+    const others = fields.filter((field) => !asked.has(field)).map((field) => field.flag);
+    // i18n-exempt: served to the first mate in English
+    return {
+      options: [...asked].map((field) => ({
+        flag: field.flag,
+        required: field.required,
+        type: helpType(field),
+        description: field.description ?? "",
+      })),
+      ...(nested.length > 0 ? { fields: nested } : {}),
+      ...(Object.keys(forms).length > 0 ? { forms } : {}),
+      ...(unknown.length > 0 ? { not_options: unknown.join(" ") } : {}),
+      ...(others.length > 0 ? { other_options: others.join(" ") } : {}),
+      help: [`Run \`${commandName} ${verb} --help --full\` for ${verb}'s whole help`],
+    };
+  };
+}
+
+/** Whether `flag` is one the field is given with, in any of its forms. */
+function ownsFlag(field: FieldDescriptor, flag: string): boolean {
+  return [
+    field.flag,
+    `--${field.kebab}`,
+    field.noFlag,
+    field.fileFlag,
+    field.jsonFlag,
+    ...(field.flat ?? []).map((entry) => entry.flag),
+  ].includes(flag);
 }
 
 function buildVerbCommand(
@@ -1500,7 +1601,7 @@ function buildVerbCommand(
   verb: string,
   tool: BridgeToolSpec,
   cwd: string,
-  { files }: AppToolTable,
+  { files, optionHelp }: AppToolTable,
 ): AxiCommand<AppToolConnection> {
   const fields = buildFieldDescriptors(tool.parameters, files);
   const flags: Record<string, AxiFlagKind> = { [WHOLE_CALL_FLAG]: "value" };
@@ -1552,7 +1653,8 @@ function buildVerbCommand(
     description: tool.description,
     flags,
     flagHelp,
-    helpAnswer: verbHelpAnswer(commandName, verb, tool, fields, files),
+    helpAnswer: verbHelpAnswer(commandName, verb, tool, fields, files, optionHelp),
+    ...(optionHelp ? { optionHelp: verbOptionHelp(commandName, verb, tool, fields, files) } : {}),
     parse: { underscores: true, refusalHelp: flagLines },
     run: async (args, connection) => {
       const params = parseAppToolParams(commandName, verb, tool, args, cwd, files);

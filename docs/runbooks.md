@@ -55,6 +55,7 @@ Computer cleanup,
 Moving secrets in,
 Moving from kunchenguid/firstmate,
 Feedback,
+Share,
 Advanced architecture,
 Formal verification),
 then added and personal ones - and a guide names the runbook that holds a rule it relies on,
@@ -72,6 +73,7 @@ through `Runbooks.crewPart`:
 each crew section's text with the selector that serves it,
 its projects list and its `files` patterns when it has them,
 and its skills' names.
+A runbook stopped as harmful (docs/personal-panels.md, "Updates and withdrawals") answers one sentence saying it is stopped and none of its text, until its owner turns it back on.
 The `app_state` description says the reads include it; the read changes nothing and joins no context a turn builds.
 `src/core/runbooks/crewPart.test.ts` holds it.
 
@@ -106,18 +108,25 @@ Existing saved records remain panels.
 Nothing is served until the captain chooses Add it on the host's card; Don't add declines and removes the staged files.
 Putting the card aside keeps the staged offer pending without serving or declining it.
 Every runbook update asks again, because new guidance or a different replacement changes what the agents follow even when no panel grant changes.
+The card for a newer version of a listed one shows each changed file before and after (`docs/personal-panels.md`, "Updates and withdrawals").
 The card leads with the runbook's description, then labeled rows: From (its author and the whole source), Reaches, Turns off for a built-in it replaces, and Shows a panel or Shows panels ("Panels" below).
 One quiet line under the rows says it runs nothing, or, with panels, that adding it agrees to them and that they run no code of their own and send nothing off this computer.
 The rows are `runbookConsentBody` in `src/core/plugins/consentWords.ts`, each label and line a catalog message.
 Adding leaves one feed line, including that replacement; the built-in stays available to turn back on.
 An update cannot take a name from a different source or change a panel into a runbook.
-Ask the first mate to remove an added runbook by name; the installer's remove action uses its id and removes its files and record.
-Removal does not turn the replaced built-in back on or remove a separately installed panel, except that removing a runbook the policy blocks (below) turns its replaced built-in on while that built-in serves in its place.
+Its row in Settings > Runbooks names its author, source and version beside Remove, which asks once in the row (`inf:settings:runbooks:remove`); the first mate removes one by name.
+Both are the installer's remove action, which removes its files and record.
+Removal does not turn the replaced built-in back on or remove a separately installed panel,
+except that removing a runbook the policy blocks (below) or a harmful withdrawal stopped turns its replaced built-in on while that built-in serves in its place.
 
 An organization may limit where runbooks are added from with the `allowedInstallSources` policy key (`docs/managed-policy.md`, "Install sources").
 An add from a place no entry allows is refused before anything is fetched, and again at the Add it click.
 An added runbook whose saved source the policy no longer allows serves nowhere, and a built-in it replaced serves in its place.
-Its row in Settings > Runbooks reads Blocked by your organization, with Remove in place of its switch; Remove asks once in the row and removes it as the first mate's remove does (`inf:settings:runbooks:remove`), turning on the built-in it replaced only while that built-in serves in its place (the runbook's own switch on, the built-in neither locked nor replaced by a locked runbook), so removing it changes nothing the crew is served.
+Its row in Settings > Runbooks reads Blocked by your organization,
+with no switch;
+its Remove turns on the built-in it replaced only while that built-in serves in its place (the runbook's own switch on,
+the built-in neither locked nor replaced by a locked runbook),
+so removing it changes nothing the crew is served.
 Built-in runbooks and the person's own runbooks are never blocked by this key.
 
 An installed manifest uses the bundle's schema and additionally names `author` and `version`.
@@ -180,7 +189,14 @@ Existing ids and folders are never overwritten, and a linked personal runbooks r
 Edit the copy's files in the personal workspace, directly or through a crewmate working there.
 The global reader validates these plain folders through the same guidance-only boundary used for installed runbooks.
 The reads the core asks on its own main thread answer from the last walk: the offers, asked for every project list; the runbook list behind the app panels' gates and the Programs switch, asked on every feed line, every project event and every crew brief; the wakes, asked on every pull request read; and a card section ("Card sections"), asked for each open card each time the fact strip is drawn again and for each section each time a story is drawn.
-The last walk is dropped when the added runbooks differ, after an added runbook's files are replaced (`Runbooks.reread`), and when the watch of the personal folder hears a change; where that watch cannot start, nothing is kept and each of those reads walks afresh.
+The last walk is dropped when the added runbooks differ,
+after an added runbook's files are replaced (`Runbooks.reread`),
+and when the watch of the personal folder hears a change,
+outside its `node_modules` and `.git` (`watchTree`,
+`src/core/treeWatch.ts`,
+on a thread of its own on Linux);
+where that watch cannot start,
+nothing is kept and each of those reads walks afresh.
 Every other read walks them afresh and keeps its walk, so Settings → Runbooks, where a person looks right after editing a runbook by hand, shows the edit at once.
 Unlike an installer snapshot, the personal folder is the served source: edits reach the next idle boundary or new crew conversation without reinstalling.
 The app never rewrites personal copies on startup or update.
@@ -329,13 +345,47 @@ selected by `kind: review` and `changes`) sends a reviewer to the skill when the
 makes each fault the change adds or worsens a finding even where the brief says to skip styling,
 and returns small ones to the builder as fixes.
 Rigor levels holds what each of the three care names asks (`resources/runbooks/care`): the host records Quick, Default and Careful as typed facts and selects by them, and holds nothing else on a name.
-Its Default section, served at Default and Careful, carries the procedure before a pull request, the evidence-first validation, the five report headings and which code comments to write (only a decision record, never a tautology, an excuse or a stale comment); its Quick section says nothing beyond the project's gate and green checks is required; its Careful section points at the `careful-change` skill, which holds the independent review's order - commit, report, no push or card until the review passed - the care notice for work already built and the live validation contract; and its first-mate guide says when to commission the review, how to relay findings and when to steer the push and the card.
+Its Default section,
+served at Default and Careful,
+carries the procedure before a pull request,
+the one check of the final version,
+the five report headings and which code comments to write (only a decision record,
+never a tautology,
+an excuse or a stale comment);
+its Quick section says nothing beyond the project's gate and green checks is required;
+its Careful section points at the `careful-change` skill,
+which holds the independent review's order - commit,
+report,
+no push or card until the review passed - the care notice for work already built and the live validation contract;
+and its first-mate guide says when to commission the review,
+how to relay findings and when to steer the push and the card.
 Its review section (`review.md`, selected by `kind: review`) reaches every independent review, which carries no care of its own: it makes a useless comment the change adds, edits or makes untrue a finding, and an excuse comment's shortcut the finding; a project's own rule on comments wins over it.
 Its radar section (`radar.md`, selected at every care) says how a crewmate reads its standing directions against the risk radar it declares before its first push or review request: a direction raising care to Careful or lowering it is reported with `needs_firstmate`, a direction leaving the merge to the person is `asks_first`, and one asking findings and comments answered holds the merge card until they are; its first-mate guide says how the first mate sets that care (`docs/delivery-rigor.md`, "Directions that read the risk radar").
-With no runbook reader present, the crewmate prompt serves the same bundled care sections, the radar section among them, itself (`careGuideFor`, `src/core/pi/piResources.ts`), so a crewmate on a work computer or in a test is told the same; the review section has no such fallback.
+A crewmate that can open its guides reads that section as its `risk-radar` guide,
+named in one sentence where the section would stand;
+a copy the person edited stays in the prompt as they wrote it (`withRadarGuide`,
+`src/core/prompts/crewGuides.ts`).
+With no runbook reader present,
+the crewmate prompt serves the same bundled care sections itself,
+the radar section among them or named by its guide's sentence (`careGuideFor`,
+`src/core/pi/piResources.ts`),
+so a crewmate on a work computer or in a test is told the same;
+the review section has no such fallback.
 Turning it off leaves the names on the record and serves no procedure for them.
 Batched pull requests holds `batch-repair`, which repairs a held batch of the captain's own approved changes: it accounts for every failed test against every change in the batch, then sends back the changes at fault, fixes forward, merges a version that passed on a rerun, or runs the failed checks again for a flake that still gets an owner (`docs/forge.md`, "Batches of your own").
-Its Careful section (`careful.md`, selected by `care: reviewed` and `delivery: queue-pr`) reaches only a Careful task on batched pull requests: when it repairs a held batch, the batch's own check run with its fix is the fix's delivery check, never a live-proof scenario, so it pushes and confirms its story once the code review passes, runs its live proof beside that run, keeps the request title and squash message once the run started, and shows its merge card once its proof is accepted, the approval waiting for the run; for a held batch's fix only, this wins over the `careful-change` skill's push order and the proof handoff's "report without pushing" (`docs/forge.md`, "A held batch").
+Its Careful section (`careful.md`,
+selected by `care: reviewed` and `delivery: queue-pr`) reaches only a Careful task on batched pull requests:
+when it repairs a held batch,
+the batch's own check run with its fix is the fix's delivery check,
+never a live-proof scenario,
+so it pushes and confirms its story once the code review passes,
+runs its live proof beside that run,
+keeps the squash subject and body once the run started,
+and shows its merge card once its proof is accepted,
+the approval waiting for the run;
+for a held batch's fix only,
+this wins over the `careful-change` skill's push order and the proof handoff's "report without pushing" (`docs/forge.md`,
+"A held batch").
 A repair at Default or Quick is served nothing from it, and nothing the runbook serves makes a repair Careful: that stays each person's own choice of care.
 Its review section (`review.md`, selected by `kind: review` and a project) tells a reviewer that, for a change that repairs a held batch and carries a live validation record, a check only the batch's run with the fix can prove is not omitted coverage, and a scenario that waits on that run is an auto-fix finding.
 Its id is `batches`, and a person who turned it off under its earlier id, `queue`, keeps it off (`SettingsStore.getRunbookStates`).
@@ -358,7 +408,12 @@ Its crew section is served only to a side-effect task (`when: {sideEffect: [true
 It declares the reader offers Reproduce first, for a bug, and Plan first, for an idea ("Reader offers"), each with Start now, Keep for later and Don't file, and Plan first with Welcome a pull request, which files nothing; its second crew section, served only to an unsafe data reader (`when: {reader: [true]}`), says when to propose each and what to write after a pick, such as a reply welcoming a pull request the project's own way after Welcome a pull request.
 Heartbeat starts off (`startsOff`) and is one switch for the whole app.
 It brings its heartbeat rule from `rules/heartbeat.json` and `rules/heartbeat.md` ("Rules a runbook brings"): while it serves, the host keeps the rule in Automation, and once it stops it removes it (`docs/automation.md`, "The heartbeat").
-Its first-mate guide holds every judgment about a beat: what to do with each changed or due cause, the one heartbeat card, and the Found line that ends each beat, with no tool call after the guide's read when no cause needs inspection.
+Its first-mate guide holds every judgment about a beat:
+what to do with each due row,
+the one answer each takes,
+the one heartbeat card,
+and the Found line that ends each beat,
+with no tool call after the guide's read when no row needs inspection.
 Self-improvement starts off (`startsOff`) and is one switch for the whole app; the app holds no fact about reviews, and every judgment sits in its guide and skills.
 It brings two rules ("Rules a runbook brings"): Plan Self-improvement (`rules/plan.json`, once, at once) and a weekly crew review (`rules/crew-review.json`, Mondays at 6:00 AM).
 Its first-mate guide holds the planning card,
@@ -393,6 +448,8 @@ Disabling it removes both guides through the existing instruction-refresh and ne
 Moving secrets in holds only the `bring-secrets` skill, with no first-mate or crew section, so no session is served its guidance: a crewmate opens it when its task moves secrets from another tool into Secrets, and reads only the recipe file for that tool (`docs/secrets.md`, "How a move starts").
 Moving from kunchenguid/firstmate supplies the first mate's six-sentence guide and the `from-firstmate` skill (with its layout, mapping, live-work and survey schema files) for moving projects, queued work, standing preferences and secrets files from a `kunchenguid/firstmate` folder without changing that folder (`docs/from-firstmate.md`).
 Feedback supplies the first mate's guide for a `/feedback` request, which starts one feedback task at once with no card, and the `feedback-report` skill, the crewmate's drafting procedure (`docs/feedback.md`).
+Share supplies the first mate's guide for a request to share a panel or runbook, which starts one task at once with no card.
+It also holds the `share-item` skill, the crewmate's procedure from the check to the live listing (`docs/listing-share.md`).
 Advanced architecture is an experiment and starts off (`startsOff`).
 It maps a project as flat diagrams of its parts, the links between them and the state machines inside them, and shows what a change moves on that map.
 A project's map lives in its own `.architecture.json` files, one per mapped folder, holding names, groups, links and machines but never files, lines or counts, which come from git each time the map is drawn.

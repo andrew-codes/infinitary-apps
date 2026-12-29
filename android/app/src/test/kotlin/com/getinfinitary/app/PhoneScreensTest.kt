@@ -222,6 +222,30 @@ class PhoneScreensTest : PhoneScreenFixture() {
     }
 
     /**
+     * docs/android.md: pressing a row brings its waiting card forward on Home, otherwise the task's record opens. The
+     * desktop refuses to show a card inside its answer (`show-card` in src/core/orchestrator/hostOps.ts), in these words.
+     */
+    @Test fun aRowWhoseCardTheComputerRefusesToShowOpensItsRecord() {
+        val task = StandInComputer.recorded("PhoneRowMoves.generated.json")["readings"].list
+            .single { it["name"].text == "a required step ready" }["row"]!!
+        val board = reading("several projects")["board"]!!
+        val computer = StandInComputer(mapOf(
+            PhoneRequest.`board`.raw to JsonObject(board.jsonObject + ("tasks" to JsonArray(board["tasks"].list + task))), PhoneRequest.`detail`.raw to task,
+        ))
+        inReach(computer)
+        compose.onNodeWithTag("tab-tasks").performClick()
+        compose.onNodeWithTag("tasks-list").performScrollToNode(hasTestTag("task-${task["id"].text}"))
+        compose.onNodeWithTag("task-${task["id"].text}").performClick()
+        until { asked(computer, PhoneRequest.`run`).isNotEmpty() }
+        val shown = asked(computer, PhoneRequest.`run`).single()
+        assertEquals(listOf(task["id"].text, "show-card"), shown["args"].list.map { it.text })
+        computer.frame("t" to "result", "id" to shown["id"].whole, "ok" to true,
+            "value" to mapOf("ok" to false, "text" to "This action cannot be shown until its prerequisites finish."))
+        until { computer.answer(only = PhoneRequest.`detail`.raw); showing("task-record") }
+        compose.onNodeWithTag("task-record-title").assertTextEquals(task["title"].text!!)
+    }
+
+    /**
      * INF-15150: Tasks, the way back from a record to the list, starts with an arrow pointing toward the side it goes back
      * to, as an arrow that means back does in a right-to-left language (docs/i18n.md): left in English, and in Arabic right.
      */
@@ -914,6 +938,27 @@ class PhoneScreensTest : PhoneScreenFixture() {
         assertEquals(1, asked(computer, PhoneRequest.`takeBack`, before).size)
     }
 
+    /**
+     * At a small text size the one-line bubble stands shorter than the revert icon's 32 dp, so the newest row keeps that
+     * height once the icon leaves: a message box at the top, under a stylus, never moves for it.
+     */
+    @Test @Config(fontScale = 0.85f) fun theNewestRowKeepsItsHeightWhenTheRevertIconLeaves() {
+        val computer = StandInComputer(mapOf(
+            PhoneRequest.`lastTurn`.raw to freshTurn(),
+            PhoneRequest.`takeBack`.raw to PhoneJson.obj("outcome" to JsonPrimitive("withdrawn")),
+        ))
+        inReach(computer, changes = listOf(PhoneContract.takeBackMessage))
+        focusTheBox()
+        until { showing("last-turn-revert") }
+        val bubble = compose.onNodeWithTag("last-turn-you", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("The one-line bubble stands shorter than the icon at this text size", with(compose.density) { bubble.height + 12.dp.toPx() < 32.dp.toPx() })
+        val withIcon = compose.onNodeWithTag("last-turn").fetchSemanticsNode().boundsInRoot.height
+        compose.onNodeWithTag("last-turn-revert").performClick()
+        until { showing("last-turn-reverted") }
+        compose.onNodeWithTag("last-turn-revert").assertDoesNotExist()
+        assertEquals(withIcon, compose.onNodeWithTag("last-turn").fetchSemanticsNode().boundsInRoot.height, 0.5f)
+    }
+
     /** A computer that refuses the take back leaves the message standing, with the icon, and says why. */
     @Test fun aRefusedTakeBackLeavesTheMessageStanding() {
         val computer = StandInComputer(mapOf(
@@ -1353,7 +1398,7 @@ class PhoneScreensTest : PhoneScreenFixture() {
         fun answerReads(side: JsonElement) {
             val reads = computer.invokes.drop(handled).filter { it["channel"].text == PhoneRequest.`conversation`.raw }
             for (read in reads.drop(answered)) {
-                val reading = if (read["args"].list[0]["limit"].whole == PhoneConversation.roundsAtRest) side["strip"] else side["page"]
+                val reading = if (read["args"].list[0]["limit"].whole == PhoneConversation.roundsRead) side["strip"] else side["page"]
                 computer.frame("t" to "result", "id" to read["id"].whole, "ok" to true, "value" to reading)
             }
             answered = reads.size
@@ -1500,7 +1545,9 @@ class PhoneScreensTest : PhoneScreenFixture() {
         val task = board["tasks"].list.first {
             it["key"].text in keys(search) && it["waitingCardId"].text == null && it["parentId"].text == null
         }
-        inReach(StandInComputer(mapOf(PhoneRequest.`board`.raw to board, PhoneRequest.`detail`.raw to task)), dark = dark)
+        val computer = StandInComputer(mapOf(PhoneRequest.`board`.raw to board, PhoneRequest.`detail`.raw to task,
+            PhoneRequest.`search`.raw to search["earlier"]!!))
+        inReach(computer, dark = dark)
         openSide("tab-tasks")
         compose.onNodeWithTag("task-${idOf(board, keys(all).first())}").assertIsDisplayed()
         picture("tasks-$look")
@@ -1508,6 +1555,14 @@ class PhoneScreensTest : PhoneScreenFixture() {
         compose.onNodeWithTag("tasks-search").performTextInput(search["query"].text!!)
         compose.onNodeWithTag("task-${task["id"].text}").assertIsDisplayed()
         picture("tasks-search-$look")
+        // INF-8383 part 2: a row found in earlier work says where the words matched.
+        // Its group comes once the computer answers, past the list's end, where a lazy list composes nothing.
+        until { computer.answer(); runCatching { compose.onNodeWithTag("tasks-list").performScrollToNode(hasTestTag("group-earlier")) }.isSuccess }
+        val found = search["earlier"].list.first { it["match"]["in"].text == "report" }
+        compose.onNodeWithTag("tasks-list").performScrollToNode(hasTestTag("task-${found["id"].text}"))
+        compose.onNodeWithTag("task-match-${found["id"].text}", useUnmergedTree = true).assertIsDisplayed()
+        picture("tasks-search-earlier-$look")
+        compose.onNodeWithTag("tasks-list").performScrollToNode(hasTestTag("task-${task["id"].text}"))
         compose.onNodeWithTag("task-${task["id"].text}").performClick()
         compose.onNodeWithTag("task-record-title").assertTextEquals(task["title"].text!!)
         picture("task-record-$look")

@@ -11,6 +11,7 @@ import {
   type ForgeSkipMerge,
   parseApiRequest,
 } from "../../src/core/forge";
+import type { ChangeDeliveryOptions } from "../../src/core/orchestrator/changeContext";
 import { stageChangePresentation } from "../../src/core/pi/changePresentation";
 import type { MergeAuthorization } from "../../src/core/storage/taskRecordTypes";
 import { FakeForge, insertDirectPrTask, setup } from "./prCiHarness";
@@ -57,12 +58,14 @@ export async function onGitHub(
   shape?: { delivery_ask: "queue-pr" },
   prepareContribution?: (taskId: string) => Promise<string | undefined>,
   batches?: () => Batches | undefined,
+  theirs?: Pick<ChangeDeliveryOptions, "forgeAccounts" | "theirStories">,
 ) {
   const forge = new FakeForge();
   const harness = setup({
     forge,
     ...(prepareContribution ? { prepareContribution } : {}),
     ...(batches ? { batches } : {}),
+    ...theirs,
   });
   await insertDirectPrTask(harness.tasks, harness.repos, {
     ...(shape ? { shape: { kind: "fix", kind_source: "none", ...shape } } : {}),

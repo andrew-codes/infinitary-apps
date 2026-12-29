@@ -13,6 +13,7 @@ import {
   type LeftCommand,
   picturesLine,
 } from "./commandWakes";
+import { INTERRUPTED_CALL_REFUSAL } from "./firstmateInterrupt";
 
 /**
  * No single command holds the first mate's turn
@@ -128,8 +129,11 @@ function keptAnswer(facts: CommandAnsweredFacts): ToolOutput {
 export class CommandWaits<Turn> {
   /** The call the running code belongs to, so a late one keeps its own turn. */
   private readonly scope = new AsyncLocalStorage<Call<Turn>>();
-  /** Calls a turn still waits on, oldest first. */
-  private readonly waited = new Set<Call<Turn>>();
+  /**
+   * Calls a turn still waits on, oldest first, each with what lets that turn
+   * go on without it, `stopped` when the command is told to stop too.
+   */
+  private readonly waited = new Map<Call<Turn>, (stopped?: boolean) => void>();
   private readonly left = new Map<string, Call<Turn>>();
 
   constructor(private readonly host: CommandWaitsHost<Turn>) {}
@@ -150,8 +154,21 @@ export class CommandWaits<Turn> {
 
   /** The command the turn has waited on longest, by name. */
   waitingOn(): string | undefined {
-    const [first] = this.waited;
-    return first?.command;
+    return this.longestWait()?.name;
+  }
+
+  longestWait(): { name: string; since: number } | undefined {
+    const [first] = this.waited.keys();
+    return first && { name: first.command, since: first.startedAt };
+  }
+
+  /**
+   * The captain stopped the turn: every command it waits on leaves it and is
+   * told to stop. What one answers still arrives once, and until then the
+   * same call runs nothing.
+   */
+  cutAll(): void {
+    for (const leave of [...this.waited.values()]) leave(true);
   }
 
   /** Whether a command run for this message still runs outside its turn, or its answer waits unread. */
@@ -180,10 +197,26 @@ export class CommandWaits<Turn> {
     }
   }
 
-  bound<Tool extends BoundTool>(tool: Tool): Tool {
+  /**
+   * The purge: neither the answer of a command run until now, nor its loss at
+   * the next start, reaches the conversation that starts next, which may run
+   * the same command as its own. One its turn still waits on leaves that turn
+   * first, so what it does late never counts for a later one.
+   */
+  forgetAll(): void {
+    for (const leave of [...this.waited.values()]) leave();
+    this.left.clear();
+    this.store.save([]);
+  }
+
+  /** `over`: the captain stopped the turn of the session these tools were given, which runs nothing more. */
+  bound<Tool extends BoundTool>(tool: Tool, over: () => boolean = () => false): Tool {
     return {
       ...tool,
-      run: (params: unknown, signal?: AbortSignal) => this.run(tool, params, signal),
+      run: async (params: unknown, signal?: AbortSignal) => {
+        if (over()) throw new Error(INTERRUPTED_CALL_REFUSAL);
+        return this.run(tool, params, signal);
+      },
     };
   }
 
@@ -220,7 +253,6 @@ export class CommandWaits<Turn> {
   ): Promise<ToolOutput> {
     // The turn's own signal would stop a command its turn no longer waits on.
     const stop = new AbortController();
-    this.waited.add(call);
     const run = this.scope.run(call, async () => tool.run(params, stop.signal));
     return new Promise((resolve, reject) => {
       const leave = () => {
@@ -240,6 +272,10 @@ export class CommandWaits<Turn> {
         signal?.removeEventListener("abort", cut);
       };
       signal?.addEventListener("abort", cut, { once: true });
+      this.waited.set(call, (stopped) => {
+        leave();
+        if (stopped) stop.abort();
+      });
       const settle = (outcome: Outcome) => {
         if (!this.waited.delete(call)) return this.answer(call, outcome);
         release();
@@ -265,6 +301,8 @@ export class CommandWaits<Turn> {
   private answer(call: Call<Turn>, outcome: Outcome): void {
     // Its saved line stays, so the next start says the answer was lost.
     if (this.host.disposed()) return;
+    // A purge deleted its saved line, and with it whom the answer is for.
+    if (!this.store.saved().some((saved) => saved.id === call.id)) return;
     const failed = "error" in outcome;
     const text = failed
       ? outcome.error instanceof Error

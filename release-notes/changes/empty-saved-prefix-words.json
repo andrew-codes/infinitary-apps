@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "empty-saved-prefix-words",
+      "reason": "Corrects two of the project's own documents and one code comment about a Claude conversation's saved copy: a second reason its fingerprint can be empty, and what the app keeps in memory for it. Nothing in the app changes."
+    }
+  ]
+}

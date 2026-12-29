@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { shellWord } from "../../src/core/devices/shellWord";
+import { CAPTURE_DEVICES, type CaptureDevice } from "../../src/shared/captureDevices";
 import { captureAttribution, captureContext, captureResult } from "./captureLogLines";
 import { scratchDir } from "./scratchDirs";
 
@@ -77,11 +78,11 @@ export function standInPrivacyLog(): {
 /**
  * A stand-in for macOS's log reader that starts a program in `dir` on
  * `record(dir)`, as a crewmate's command would, and prints the lines macOS
- * logs when a program opens the microphone on the app's permission. Nothing
+ * logs when a program opens `device` on the app's permission. Nothing
  * opens a real device. `ended` answers the program's exit status once it is
  * gone, 137 when it was killed.
  */
-export function standInRecorderLog(): {
+export function standInRecorderLog(device: CaptureDevice = "microphone"): {
   program: string;
   record: (dir: string) => Promise<void>;
   ended: () => string | undefined;
@@ -92,7 +93,14 @@ export function standInRecorderLog(): {
   const status = join(dir, "status");
   execFileSync("/usr/bin/mkfifo", [asked]);
   // Numbers no process has, which the script replaces with the app's and the program's.
-  const opened = { responsible: 7_000_001, accessing: 7_000_002, program: "/opt/example/recorder" };
+  const opened = {
+    service: CAPTURE_DEVICES[device].service,
+    // macOS logs a camera's opening as its own service's state check (`camera-opening.ndjson`).
+    preflight: device === "camera",
+    responsible: 7_000_001,
+    accessing: 7_000_002,
+    program: "/opt/example/recorder",
+  };
   const request = "210.7";
   const [before, rest] = captureAttribution({ request, ...opened }).split(`${opened.responsible}`);
   const [middle, after] = (rest ?? "").split(`${opened.accessing}`);
@@ -115,6 +123,79 @@ export function standInRecorderLog(): {
   return {
     program,
     record: (folder) => writeFile(asked, `${folder}\n`),
+    ended: () => (existsSync(status) ? readFileSync(status, "utf8") : undefined),
+  };
+}
+
+/**
+ * A disposable Mac's privacy log while a program listed Documents and macOS
+ * put its question up (`tests/fixtures/privacy-log/folder-questions.ndjson`):
+ * the check for Full Disk Access, then the folder's own request.
+ */
+const FOLDER_REQUEST = readFileSync(
+  new URL("../fixtures/privacy-log/folder-questions.ndjson", import.meta.url),
+  "utf8",
+)
+  .split("\n")
+  .filter((text) => /msgID=154\.5[12],/.test(text));
+const FOLDER_APP = /\bpid=919\b/g;
+const FOLDER_PROGRAM = /\bpid=930\b/g;
+
+/**
+ * A stand-in for macOS's log reader that starts a real program in `dir` on
+ * `hold(dir)`, as a crewmate's command would, and prints what macOS logs
+ * while its question about Documents holds that program, which the log names
+ * `ls`. `answer` prints macOS's answer. `ended` answers the program's exit
+ * status once it is gone, 137 when it was killed.
+ */
+export function standInFolderLog(): {
+  program: string;
+  hold: (dir: string) => Promise<void>;
+  answer: (value: "allowed" | "refused") => Promise<void>;
+  ended: () => string | undefined;
+} {
+  const dir = scratchDir("infinitary-folder-log-");
+  const program = join(dir, "log");
+  const [asked, started, answered] = ["ask", "started", "answer"].map((name) => join(dir, name));
+  if (!asked || !started || !answered) throw new Error("The stand-in has no pipes");
+  const status = join(dir, "status");
+  execFileSync("/usr/bin/mkfifo", [asked, started, answered]);
+  const isAnswer = (text: string) => text.includes("AUTHREQ_RESULT: msgID=154.52,");
+  const answer = FOLDER_REQUEST.find(isAnswer);
+  if (!answer) throw new Error("The privacy log fixture has no answer");
+  const held = join(dir, "held.ndjson");
+  writeFileSync(
+    held,
+    `${FOLDER_REQUEST.filter((text) => !isAnswer(text))
+      .join("\n")
+      .replace(FOLDER_APP, "pid=@app@")
+      .replace(FOLDER_PROGRAM, "pid=@program@")}\n`,
+  );
+  const late = join(dir, "answer.ndjson");
+  writeFileSync(late, `${answer.replace("authValue=2", "authValue=@value@")}\n`);
+  writeFileSync(
+    program,
+    [
+      "#!/bin/sh",
+      // Opened once and both ways: the program's end interrupts a shell that is still opening a pipe.
+      `exec 3<> ${shellWord(asked)} 4<> ${shellWord(answered)}`,
+      "read dir <&3",
+      'cd "$dir" || exit 1',
+      `( /bin/sleep 600 > /dev/null 2>&1 & echo "$!" > ${shellWord(started)}; wait "$!"; printf %s "$?" > ${shellWord(status)} ) 3>&- 4>&- &`,
+      `read program < ${shellWord(started)}`,
+      `/usr/bin/sed -e "s/@app@/$PPID/g" -e "s/@program@/$program/g" ${shellWord(held)}`,
+      "read value <&4",
+      `/usr/bin/sed -e "s/@value@/$value/" ${shellWord(late)}`,
+      // An answered program goes on and ends by itself.
+      'kill "$program" 2> /dev/null',
+      "read never <&3",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return {
+    program,
+    hold: (folder) => writeFile(asked, `${folder}\n`),
+    answer: (value) => writeFile(answered, `${value === "allowed" ? 2 : 0}\n`),
     ended: () => (existsSync(status) ? readFileSync(status, "utf8") : undefined),
   };
 }

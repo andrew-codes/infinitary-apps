@@ -17,6 +17,7 @@ import type { TaskService } from "@core/tasks/taskService";
 import { atUtilityQos } from "@core/utilityQos";
 import { fencedAnswer } from "@shared/outsideData";
 import { expect, vi } from "vitest";
+import { outsidePlaces } from "./outsidePlaces";
 import type { scaleMeter } from "./scaleWork";
 
 type Meter = ReturnType<typeof scaleMeter>;
@@ -125,8 +126,11 @@ export async function measureLogins(
   const sessions = Array.from({ length: large ? 61 : 2 }, (_, i) => uuid(i));
   const at = Date.now() - 31 * 86400000;
   const reads = new OutsideReads(join(paths.userData, "integrations"));
-  reads.note(FIRSTMATE_READER, at);
-  reads.note("running-0", at);
+  reads.note(FIRSTMATE_READER, at, "google-data");
+  reads.note("running-0", at, "google-data");
+  // The look over every open task for an earlier version's deletes runs once
+  // ever; the sweep measured here is the one the app repeats.
+  reads.oweStores([]);
   const text = "Invoice 2214 for the October shoot, from Lena";
   const content = fencedAnswer(text, { label: "google-data", value: "6b1f0c9e2a4d7385", at });
   const line = JSON.stringify({
@@ -155,14 +159,14 @@ export async function measureLogins(
     reads,
     task: (id) => tasks.get(id),
     tasks: () => tasks.listLive(),
+    openTasks: () => tasks.liveOrClosedSinceIds(Number.POSITIVE_INFINITY),
     kept: () => [{ label: "google-data", what: "Google content", days: 30 }],
     legacy: () => [],
     claudeConfigDirs: () => logins,
     firstmateClaudeSessions: () => sessions,
     conversations: { busy: () => false, release: async () => true, held: () => false },
     placed: async () => "gone",
-    runs: { rewrite: () => 0 },
-    inbox: { rewrite: () => 0 },
+    places: outsidePlaces(),
     now: () => Date.now(),
     log: (line) => logged.push(line),
   });

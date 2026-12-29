@@ -6,7 +6,7 @@
 //   phone-hinge angle                          print the hinge angle CoreMotion reports, in degrees
 //   phone-hinge turn <orientation>             turn the device: portrait, pud, landscape-left or landscape-right
 //   phone-hinge orientation                    print the interface orientation SpringBoard holds for the main screen
-//   phone-hinge key <name>                     press a key once, as an attached keyboard does: tab, return or escape
+//   phone-hinge key <name>                     press a key once, as an attached keyboard does: tab, return, down or escape
 //
 // Apple has no command that moves the simulated hinge. Xcode's Device Hub moves it by posting a vendor-defined HID event
 // (usage page 0xFF61, usage 0x5B) whose data is a binary-serialized dictionary naming the hinge slider and its angle;
@@ -18,7 +18,8 @@
 // INF-5183: XCTest's typeKey gives its key a keyboard bound to one display, and while the Duo is open the simulator's
 // event router finds that key no destination, so the app never receives it. An attached keyboard names no display, and
 // its key goes to whichever app holds keyboard focus. `key` posts that keyboard event, usage page 7, down then up. On
-// any device XCTest's typist sends no event for Escape, so a part marked `keys` presses it here too.
+// any device XCTest's typist sends no event for Escape, and the arrows and Return it types do nothing in an open UIKit
+// menu, which an attached keyboard's walk and pick from, so a part marked `keys` presses them here too.
 //
 // `orientation` reads a turn back from SpringBoard itself, which decides it. `devicectl device info displays` answers
 // from a cache the simulator's display information daemon refreshes only when a display or orientation notification
@@ -103,7 +104,7 @@ static int turn(const char *orientation) {
 }
 
 static int key(const char *name) {
-    NSNumber *usage = @{ @"tab": @0x2B, @"return": @0x28, @"escape": @0x29 }[@(name)];
+    NSNumber *usage = @{ @"tab": @0x2B, @"return": @0x28, @"down": @0x51, @"escape": @0x29 }[@(name)];
     if (!usage) {
         fprintf(stderr, "phone-hinge: no key %s\n", name);
         return 64;
@@ -201,7 +202,7 @@ int main(int argc, char **argv) {
         if (argc == 2 && strcmp(argv[1], "orientation") == 0) return orientation();
         if (argc == 3 && strcmp(argv[1], "key") == 0) return key(argv[2]);
         fprintf(stderr, "usage: phone-hinge sweep <from> <to> <seconds>\n       phone-hinge angle\n       phone-hinge turn <orientation>\n"
-                        "       phone-hinge orientation\n       phone-hinge key <tab|return|escape>\n");
+                        "       phone-hinge orientation\n       phone-hinge key <tab|return|down|escape>\n");
         return 64;
     }
 }

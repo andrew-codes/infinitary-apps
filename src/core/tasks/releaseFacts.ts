@@ -1,7 +1,7 @@
 import { type BuildSide, compareBuilds } from "@shared/buildIdentity";
 import type { ReleaseFact } from "@shared/taskAsks";
 import { git } from "../workspace/git";
-import { completeHistory, heldCommitTimes, holds } from "../workspace/projectTags";
+import { completeHistory, heldCommits, holds } from "../workspace/projectTags";
 import type { TagReader } from "../workspace/tagReader";
 
 /**
@@ -135,9 +135,9 @@ export class ReleaseFacts {
     const computerCommits = builds.computers.flatMap((computer) =>
       computer.side.build?.commit ? [computer.side.build.commit] : [],
     );
-    let present: Map<string, number>;
+    let present: Map<string, { commit: string }>;
     try {
-      present = await heldCommitTimes(
+      present = await heldCommits(
         folder,
         home ? [home, ...computerCommits, ...wants.map((want) => want.commit)] : [],
       );
@@ -149,8 +149,10 @@ export class ReleaseFacts {
       try {
         for (const want of wants) {
           // A merge the folder has not fetched yet is in no build it can answer for.
-          if (!present.has(want.commit)) continue;
-          const held = await this.holdsIn(folder, want.commit, home);
+          const merge = present.get(want.commit)?.commit;
+          if (!merge) continue;
+          // A build's history lists full ids, where a close may have saved a short one.
+          const held = await this.holdsIn(folder, merge, home);
           const lacking: string[] = [];
           for (const computer of builds.computers) {
             const commit = computer.side.build?.commit;
@@ -159,7 +161,7 @@ export class ReleaseFacts {
               ? !held
               : commit !== undefined &&
                 present.has(commit) &&
-                !(await this.holdsIn(folder, want.commit, commit));
+                !(await this.holdsIn(folder, merge, commit));
             if (lacks) lacking.push(computer.name);
           }
           const since =

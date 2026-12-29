@@ -187,6 +187,34 @@ class PhoneCardLinksTest {
         assertEquals(PhoneJson.parse("""["c-1"]"""), computer.asked(PhoneRequest.`cardLinkInput`).single()["args"])
     }
 
+    /**
+     * INF-19366, the captain's ask for a preview where a card's link is posted (docs/card-links.md, "Preview in posts and
+     * chats"): the sheet reads the computer's picture and words, says who sees them or why the link shows the shared
+     * picture, and lets Update link add a preview or take one away.
+     */
+    @Test fun thePreviewSaysWhoSeesItAndWhatUpdateLinkWouldChange() {
+        fun post(vararg more: Pair<String, Any>) =
+            PhoneCardLinks.Post.read(json(mapOf("offered" to true, "on" to true, "title" to "Sam shared a card", "description" to "Open the card to read it", "picture" to "/9j/") + more))
+        fun link(preview: String?) = PhoneCardLinks.Link.read(json(mapOf("id" to "l-1", "url" to "https://share.example/c/abc") + listOfNotNull(preview?.let { "preview" to it })))!!
+        assertNull(PhoneCardLinks.Post.read(json(mapOf("offered" to false))))
+        val own = post("id" to "p-1")!!
+        assertEquals("Sam shared a card", own.title)
+        assertEquals(PhoneMessages.`cardSharePostsOn`(), PhoneCardLinks.postWords(own, true, PhoneCardLinks.PostOwed.Add))
+        assertEquals(PhoneCardLinks.PostOwed.Add, PhoneCardLinks.postOwed(own, true, link(null)))
+        assertEquals(PhoneCardLinks.PostOwed.Add, PhoneCardLinks.postOwed(own, true, link("unsure")))
+        assertNull(PhoneCardLinks.postOwed(own, true, link("kept")))
+        val off = post("sealed" to "off")!!
+        assertEquals(PhoneMessages.`cardSharePostsOff`(), PhoneCardLinks.postWords(off, false, null))
+        assertEquals(PhoneCardLinks.PostOwed.Remove, PhoneCardLinks.postOwed(off, false, link("kept")))
+        assertNull(PhoneCardLinks.postWords(off, false, PhoneCardLinks.PostOwed.Remove))
+        assertNull(PhoneCardLinks.postOwed(off, false, link(null)))
+        assertEquals(PhoneMessages.`cardSharePostsScripts`(), PhoneCardLinks.postWords(post("sealed" to "scripts")!!, true, null))
+        // Update link takes a preview away where the new one could not be drawn, so the sheet says so.
+        val failed = post("sealed" to "failed")!!
+        assertEquals(PhoneMessages.`cardSharePostsFailed`(), PhoneCardLinks.postWords(failed, true, null))
+        assertEquals(PhoneCardLinks.PostOwed.Remove, PhoneCardLinks.postOwed(failed, true, link("kept")))
+    }
+
     @Test fun aHomeWithoutTheChangesIsAskedNothingAndOffersNoMenu() = runTest {
         val computer = StandInComputer()
         val session = session(computer)

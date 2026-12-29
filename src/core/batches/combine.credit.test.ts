@@ -1,6 +1,7 @@
 import type { BatchChange } from "@shared/batches";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { AT, type Host, host, PARSER, run, write } from "../../../tests/helpers/combineHost";
+import { cleanupsSettled } from "../workspace/git";
 import { type CombineInput, combine, missingCredit, pushBatch } from "./combine";
 
 // This file chains real git and is not about the utility-QoS clamp, so what
@@ -11,6 +12,11 @@ vi.mock("../utilityQos", async (importOriginal) =>
 
 // Integration budget (docs/test-cohorts.md): real git against a bare host, as combine.test.ts.
 vi.setConfig({ testTimeout: 10_000 });
+
+// A fetch the combine makes leaves git's cleanup of the project running after
+// its test returns; the file's end removes the folders, so it waits for that
+// cleanup first, or the cleanup's warning lands after the test worker closed.
+afterAll(cleanupsSettled);
 
 // Intent: INF-7343's approved plan, part 1 and part 3, both ticked for Careful review by the
 // captain: the batch's commit names the change's first author with a Co-authored-by line for

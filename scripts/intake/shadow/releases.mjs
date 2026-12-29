@@ -11,8 +11,8 @@ import { gitHubReader } from "./github.mjs";
 const NOTES_CHARS = 4_000;
 const PAGES = 2;
 
-export async function readReleases(gh) {
-  const releases = await gh.readAll("/{repo}/releases?per_page=100", { maxPages: PAGES });
+export async function readReleases(gh, { maxPages = PAGES } = {}) {
+  const releases = await gh.readAll("/{repo}/releases?per_page=100", { maxPages });
   return releases
     .filter((release) => !release.draft && release.published_at)
     .map((release) => ({

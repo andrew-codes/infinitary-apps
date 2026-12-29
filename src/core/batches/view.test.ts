@@ -527,7 +527,13 @@ describe("batches.list", () => {
   // Intent: outside request #1514, as INF-13559 reproduced it: while a held member's approval
   // ended, no combine can carry the declared fix, so `batches.list` must not say it joins next,
   // or the stuck rule and Settings read the batch as being fixed while nothing moves it.
-  it("says no fix joins a held batch while a member's approval-ended refusal stands", () => {
+  // Outside request #978: the same for a held change no combine could carry, which leaves the fix
+  // beside it unrefused, and for another fix refused in line.
+  it.each([
+    ["a member's approval-ended refusal", "approval", "member"],
+    ["a member's refusal to combine", "combine", "member"],
+    ["another fix's refusal in line", "combine", "fix"],
+  ] as const)("says no fix joins a held batch while %s stands", (_which, cause, refusedIs) => {
     const open = RECORD.open as NonNullable<BatchRecord["open"]>;
     const fixInLine = {
       taskId: "t-repair",
@@ -537,6 +543,15 @@ describe("batches.list", () => {
       body: "",
       at: NOW - 60_000,
     };
+    const refusal = {
+      head: "4444444444444444444444444444444444444444",
+      reason:
+        cause === "approval"
+          ? "its approval ended while the batch was held"
+          : "it no longer combines with the branch work goes into",
+      at: NOW - 30_000,
+      cause,
+    };
     const refused: BatchRecord = {
       ...RECORD,
       repairSet: {
@@ -545,18 +560,21 @@ describe("batches.list", () => {
           {
             taskId: "t-parser",
             head: "4444444444444444444444444444444444444444",
-            refusal: {
-              head: "4444444444444444444444444444444444444444",
-              reason: "its approval ended while the batch was held",
-              at: NOW - 30_000,
-              cause: "approval",
-            },
+            ...(refusedIs === "member" ? { refusal } : {}),
           },
         ],
         sentBack: [],
-        fixes: [{ taskId: "t-repair" }],
+        fixes: [
+          { taskId: "t-repair" },
+          ...(refusedIs === "fix" ? [{ taskId: "t-other", refusal }] : []),
+        ],
       },
-      line: [fixInLine],
+      line: [
+        ...(refusedIs === "fix"
+          ? [{ ...fixInLine, taskId: "t-other", branch: "inf/other", head: refusal.head }]
+          : []),
+        fixInLine,
+      ],
       open: { ...open, repair: "t-repair" },
     };
     const view = batchesView(sources([{ ...METER, batch: refused }])).repos[0]?.open;

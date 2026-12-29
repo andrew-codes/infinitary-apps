@@ -20,6 +20,8 @@ import {
   withMergeClosesLine,
 } from "@shared/cards";
 import type { ChangeReceipt, ChangeRecord } from "@shared/change";
+import { checksLead } from "@shared/checkListWords";
+import { CHECK_ROWS, checkKinds, shortCheckNames } from "@shared/checkNames";
 import {
   CHECKS_ABSENT_WORDS,
   CHECKS_UNREADABLE_WORDS,
@@ -92,7 +94,7 @@ import {
   rigorReferenceSaid,
 } from "@shared/vocabulary";
 import { goesIntoOwnBranch } from "@shared/workingBranch";
-import { changeLineBatchBases } from "../batches/line";
+import { changeCountFrom } from "../batches/countFrom";
 import { recordSections } from "../forge/recordSections";
 import type { EmittedCardInput } from "../session/tools";
 import { currentChange, currentReceipt, mergingClose } from "../storage/changeProjection";
@@ -106,6 +108,7 @@ import { currentHandoff } from "./draftHandoff";
 import { ownChangeLines } from "./ownChangeLines";
 import { offeredDraftReview, offeredPullReview } from "./pullReviews";
 import { reviewCoversHead, reviewPassesUnpushed, reviewSameFilesAt } from "./reviewCarry";
+import { reviewSlot, type TheirChange, type TheirStory, theirChangeOf } from "./theirChange";
 
 /**
  * What a settle card carries from the record rather than its author's words
@@ -703,9 +706,59 @@ export class SettleFacts {
     // read and the risk beside CI on rest, never a hold (Q4), or where the
     // review stands while it is live; only a Careful task awaits one.
     const offered = factsDelivery?.headSha;
+    // Someone else's pull request reads like the captain's own: its author's
+    // Infinitary record fills the slot the crew's own review leaves empty,
+    // and a missing review shows instead of hiding (docs/delivery-rigor.md,
+    // "Someone else's pull request"). The record is display only.
+    const their = this.theirChange(record.delivery, target?.reviewId, offered);
     {
+      const label = REVIEW_SAID.label;
       const review = factsDelivery;
-      if (review?.reviewVerdict) {
+      const crewUncovered =
+        review?.reviewVerdict === "pass" &&
+        offered !== undefined &&
+        !reviewCoversHead(review, offered);
+      const slot = reviewSlot({
+        crew: !review?.reviewVerdict
+          ? "none"
+          : review.reviewVerdict !== "pass"
+            ? "other"
+            : crewUncovered
+              ? "earlier"
+              : "covers",
+        record: their?.record ? (their.record.covers ? "covers" : "earlier") : "none",
+        open: !scoped && this.host.reviewOpen(record.id),
+        theirs: their !== undefined,
+      });
+      if (their?.record && (slot === "record" || slot === "record-earlier")) {
+        const { record: kept } = their.record;
+        const live = kept.liveValidation;
+        const version = kept.head.slice(0, 7);
+        state(
+          "review",
+          slot === "record" ? "ok" : "warn",
+          label,
+          saidMark(slot === "record" ? REVIEW_SAID.verdicts.pass : REVIEW_SAID.earlier),
+          [
+            slot === "record"
+              ? said("settleReviewAuthorRecordRest", {
+                  handle: their.author.handle,
+                  version,
+                  verdict: live?.verdict ?? "",
+                  live: String(live?.live ?? 0),
+                  total: String(live?.total ?? 0),
+                })
+              : said("settleReviewAuthorEarlierRest", {
+                  handle: their.author.handle,
+                  version,
+                  offered: (offered ?? their.review.headSha).slice(0, 7),
+                }),
+          ],
+          'data-review-source="author"',
+        );
+      } else if (slot === "none-recorded") {
+        state("review", "idle", label, saidMark(said("settleReviewNoneRecorded")));
+      } else if (review?.reviewVerdict) {
         // A pass that does not cover the version on offer reads as one at
         // an earlier version, never a plain green pass (INF-3141), or at a
         // newer one when it read a commit not pushed past it (INF-7438).
@@ -730,7 +783,7 @@ export class SettleFacts {
             : review.reviewVerdict === "blocked"
               ? "failed"
               : "warn",
-          REVIEW_SAID.label,
+          label,
           saidMark(
             newer
               ? said("recordReviewPassedNewer")
@@ -753,8 +806,8 @@ export class SettleFacts {
             ...(review.reviewRiskNote ? [review.reviewRiskNote] : []),
           ],
         );
-      } else if (!scoped && this.host.reviewOpen(record.id)) {
-        state("review", "running", REVIEW_SAID.label, saidMark(REVIEW_SAID.open));
+      } else if (slot === "open") {
+        state("review", "running", label, saidMark(REVIEW_SAID.open));
       }
     }
     // A review the host requires of the pull request on offer (docs/forge.md,
@@ -917,8 +970,14 @@ export class SettleFacts {
     // The stamped tier is the care this task actually ran at, including
     // the captain's per-task ask, not the project's standing setting; it
     // shows only when it is not Default (the captain's answer 3).
+    // Someone else's pull request whose author's record covers the version on
+    // offer names the care that record says it ran at, as the author's word.
     const policies = this.options.tasks.policiesOf(record);
-    if (policies && policies.rigor.value !== "standard")
+    if (their?.record?.covers && policies?.rigor.value !== "reviewed")
+      ref("care", saidMark(rigorReferenceSaid("reviewed")), [
+        said("settleCareAuthorRecordRest", { handle: their.author.handle }),
+      ]);
+    else if (policies && policies.rigor.value !== "standard")
       ref("care", saidMark(rigorReferenceSaid(policies.rigor.value)));
     // A Review finding card names the change it asks about and none of its
     // states or what needs the captain under them.
@@ -943,6 +1002,58 @@ export class SettleFacts {
     // language (`wordedCardText`).
     const buttons = part === "whole" ? HOST_BUTTONS_MARK : "";
     return `${SETTLE_FACTS_OPEN}${buttons}${line}${needed.length > 0 ? `<section class="inf-foot-needs">${needed.join("")}</section>` : ""}</div>`;
+  }
+
+  /**
+   * The mark in the head of a card about someone else's pull request: every
+   * card of its task about that change, the one its merge effect names or
+   * the task's current change, the run card included.
+   */
+  theirMark(card: Pick<Card, "taskId" | "actions">): Card["theirs"] {
+    const their = this.theirsOf(card);
+    if (!their) return undefined;
+    return {
+      handle: their.author.handle,
+      host: their.review.host,
+      request: their.review.kind === "gitlab" ? "merge" : "pull",
+      ...(their.record?.covers ? { careful: true as const } : {}),
+    };
+  }
+
+  /**
+   * The author's own story a merge card about someone else's pull request
+   * draws (`TheirStories.draw`): only a card that merges it, never the
+   * task's other cards.
+   */
+  theirStory(card: Pick<Card, "taskId" | "actions">): TheirStory | undefined {
+    if (!card.actions.some((action) => mergeEffectOf(action))) return undefined;
+    return this.theirsOf(card)?.story;
+  }
+
+  /** Someone else's pull request a card is about, read at the version on offer. */
+  private theirsOf(card: Pick<Card, "taskId" | "actions">): TheirChange | undefined {
+    if (!card.taskId) return undefined;
+    const reviewId = card.actions.map(mergeEffectOf).find((effect) => effect?.review)?.review;
+    const delivery = this.options.tasks.get(card.taskId)?.delivery;
+    // The version on offer is the delivery's while the card is about the
+    // task's current change, as the strip reads it; else the review's own.
+    const current = !reviewId || delivery?.checkTarget?.id === reviewId;
+    return this.theirChange(delivery, reviewId, current ? delivery?.headSha : undefined);
+  }
+
+  /**
+   * Someone else's pull request a card is about, or undefined for the
+   * captain's own (`theirChangeOf`): the one owner of the mark in the card's
+   * head, the strip's Review and care slots and Review carefully's
+   * confirmation, so all of them agree.
+   */
+  theirChange(
+    delivery: TaskDelivery | null | undefined,
+    reviewId: string | undefined,
+    offered?: string,
+  ): TheirChange | undefined {
+    const held = this.options.forgeAccounts;
+    return held ? theirChangeOf(delivery, reviewId, held, offered) : undefined;
   }
 
   /**
@@ -1103,20 +1214,31 @@ export class SettleFacts {
     void (async () => {
       const workspace = this.options.workspace;
       const batch = record.repoId ? this.options.repos.get(record.repoId)?.batch : undefined;
-      const batchBases = batch
-        ? changeLineBatchBases(batch, record.id, record.delivery?.headSha)
-        : [];
+      const { bases: batchBases, ownEarlier } = batch
+        ? changeCountFrom(batch, record.id, record.delivery?.headSha)
+        : { bases: [], ownEarlier: [] };
       const { deviceId } = record;
-      const there = deviceId
-        ? await this.options.machines
-            ?.revision(
-              deviceId,
+      const machines = this.options.machines;
+      const startedOn = this.options.tasks.graph.startedOn(record)?.head;
+      const offered = record.delivery?.headSha;
+      const ask = (machine: string) =>
+        ownEarlier.length
+          ? machines?.revision(
+              machine,
               record.id,
-              record.delivery?.headSha,
-              this.options.tasks.graph.startedOn(record)?.head,
-              ...(batchBases.length ? [batchBases] : []),
+              offered,
+              startedOn,
+              batchBases,
+              undefined,
+              undefined,
+              undefined,
+              ownEarlier,
             )
-            .then((reading) => ({ machine: deviceId, reading }))
+          : batchBases.length
+            ? machines?.revision(machine, record.id, offered, startedOn, batchBases)
+            : machines?.revision(machine, record.id, offered, startedOn);
+      const there = deviceId
+        ? await ask(deviceId)?.then((reading) => ({ machine: deviceId, reading }))
         : undefined;
       const head = record.deviceId
         ? there?.reading.headSha
@@ -1126,6 +1248,7 @@ export class SettleFacts {
       const reading = await ownChangeLines(this.options, record, {
         head,
         batchBases,
+        ownEarlier,
         ...(there
           ? { there }
           : {
@@ -1242,21 +1365,19 @@ export class SettleFacts {
   /**
    * Where a crew filing stands with the first mate, as its Backlog wait
    * reads it (`crewFilingStateOf`): its verdict, or that it has none yet.
-   * Undefined for a row with no filing state, such as work a crewmate is on.
+   * Undefined for a normal filing the first mate owes no reading, and for a
+   * row with no filing state, such as work a crewmate is on.
    */
   private filingSentence(followUp: TaskRecord): string | undefined {
     const { tasks } = this.options;
-    const filing = crewFilingStateOf(
-      followUp,
-      tasks.crewFilingOrigin(followUp.id) !== undefined,
-      () => tasks.starts.stoppedByCaptain(followUp),
+    const filing = crewFilingStateOf(followUp, tasks.crewFilingOrigin(followUp.id), () =>
+      tasks.starts.stoppedByCaptain(followUp),
     );
     if (filing === "unread") return `${englishOf(said("taskQueueWaitFilingUnread"))}.`;
-    if (filing === "yours")
-      return englishOf(
-        said("settleFollowupFilingVerdict", { verdict: followUp.verdict?.trim() ?? "" }),
-      );
-    return undefined;
+    const verdict = followUp.verdict?.trim();
+    return filing === "yours" && verdict
+      ? englishOf(said("settleFollowupFilingVerdict", { verdict }))
+      : undefined;
   }
 }
 
@@ -1419,10 +1540,14 @@ function batchCheck(delivery: TaskDelivery):
   const run = kept?.link && /^https:\/\//.test(kept.link) ? escapeCardText(kept.link) : undefined;
   if (kept?.words && (kind === "paused" || kind === "failed")) {
     const link = run ? ` <a href="${run}">${saidMark(BATCH_CHECK_SAID.run)}</a>` : "";
+    // The served words name every check for the crew; a person reads the one that failed.
+    const named = kept.checks;
+    const words = named ? saidMark(checksLead(named)) : escapeCardText(kept.words);
     return {
       dot,
       value: word,
-      why: `${escapeCardText(kept.words)}${link}`,
+      ...(named && "whole" in named && named.whole !== named.check ? { rest: named.whole } : {}),
+      why: `${words}${link}`,
       ...(history ? { history } : {}),
     };
   }
@@ -1450,14 +1575,37 @@ function sentBackHistory(entries: readonly BatchSendBackFact[]): string {
         ? `<a href="${link}">${escapeCardText(entry.change)}</a>: `
         : `${escapeCardText(entry.change)}: `
       : "";
-    const never = !entry.notRun
+    const cut = entry.notRun?.filter((name) => !entry.skipped?.includes(name));
+    const never = !cut
       ? ` ${saidMark(BATCH_CHECK_SAID.neverRanUnknown)}`
-      : entry.notRun.length
-        ? ` ${saidMark(BATCH_CHECK_SAID.neverRan(entry.notRun))}`
-        : "";
+      : neverRanThere(cut, `never-ran-${entry.at}`);
     return `<li>${change}${escapeCardText(entry.reason)}${never}</li>`;
   });
-  return `<details class="inf-foot-why" data-history="batch">${saidMark(BATCH_CHECK_SAID.sentBackSummary(entries.length), "summary")}<ul>${items.join("")}</ul></details>`;
+  // The same identity in every reading, unlike a failed check's row: another
+  // send-back joins the reasons a person has open and replaces none of them.
+  return `<details class="inf-foot-why" data-history="batch" data-inf-disclosure="batch-history">${saidMark(BATCH_CHECK_SAID.sentBackSummary(entries.length), "summary")}<ul>${items.join("")}</ul></details>`;
+}
+
+/**
+ * The batch's checks that never ran on a sent-back version: a few on the line itself where their
+ * short names are whole, and otherwise a count that opens to their kinds, and a kind to its whole
+ * names, so no reader meets a wall of names and the keyboard reaches each whole one. `identity`
+ * is this send-back's in every reading: a refresh of the strip keeps an opened fold open by it.
+ */
+function neverRanThere(names: readonly string[], identity: string): string {
+  if (names.length === 0) return "";
+  const short = shortCheckNames(names);
+  if (names.length <= CHECK_ROWS && names.every((name) => short.get(name) === name))
+    return ` ${saidMark(BATCH_CHECK_SAID.neverRan(names))}`;
+  const kinds = checkKinds(names, short).map(({ kind, members }) => {
+    const many = members.length > 1 ? ` · ${members.length}` : "";
+    const row = `${escapeCardText(kind)}${many}`;
+    if (members.every(({ name }) => name === kind)) return `<li>${row}</li>`;
+    const whole = members.map(({ name }) => `<li>${escapeCardText(name)}</li>`).join("");
+    const own = escapeCardText(`${identity}-${kind}`);
+    return `<li><details data-inf-disclosure="${own}"><summary>${row}</summary><ul>${whole}</ul></details></li>`;
+  });
+  return `<details data-never-ran data-inf-disclosure="${identity}">${saidMark(BATCH_CHECK_SAID.neverRanCount(names.length), "summary")}<ul>${kinds.join("")}</ul></details>`;
 }
 
 /** A line under the status line saying why a state needs the captain, in the open. */

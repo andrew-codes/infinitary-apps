@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { CardLinkStore } from "../../src/core/cardLinks/cardLinkStore";
+import { SEALED_WORDS } from "../../src/core/cardLinks/linkPreview";
 import { CardStore } from "../../src/core/storage/cardStore";
 import { openDatabase } from "../../src/core/storage/db";
 import * as m from "../../src/shared/i18n/messages.generated";
@@ -14,6 +15,8 @@ import {
   shareKeys,
   unseal,
 } from "../../src/shared/share/sealing";
+import { readShareLink } from "../../src/shared/share/sharedCard";
+import { openedPreview } from "../helpers/openedPreview";
 import { scratchDir } from "../helpers/scratchDirs";
 import { ShareStandIn } from "../share-page/standIn";
 import { bodyIn } from "./frames";
@@ -146,15 +149,20 @@ function seedCards(userDataDir: string): void {
   }
 }
 
-/** Links of earlier cards, open at the service and kept as the app keeps them; the first was made 20 days ago. */
-async function seedOpenLinks(userDataDir: string, address: string, count: number): Promise<void> {
+/** Links of earlier cards, open at the service and kept as the app keeps them; the first was made `firstDaysAgo`. */
+async function seedOpenLinks(
+  userDataDir: string,
+  address: string,
+  count: number,
+  firstDaysAgo = 20,
+): Promise<void> {
   const db = openDatabase(userDataDir);
   try {
     const links = new CardLinkStore(db);
     const day = 86_400_000;
     const at = Date.now();
     links.keepFingerprint(base64url(newShareKey()));
-    links.firstLinkMade(at - 20 * day);
+    links.firstLinkMade(at - firstDaysAgo * day);
     for (let index = 0; index < count; index++) {
       const made = await fetch(`${address}/v1/links`, { method: "POST", body: "sealed" });
       const { id, owner, expires } = (await made.json()) as {
@@ -170,13 +178,14 @@ async function seedOpenLinks(userDataDir: string, address: string, count: number
         title: `Earlier card ${index + 1}`,
         choices: { show: [], hide: [], leaveOut: [], days: 30 },
         sharedDigest: "earlier",
-        createdAt: at - 3 * day,
-        updatedAt: at - 3 * day,
+        createdAt: at - Math.min(firstDaysAgo, 3) * day,
+        updatedAt: at - Math.min(firstDaysAgo, 3) * day,
         expiresAt: expires,
         version: 1,
         showDecision: false,
         decided: null,
         decidePending: false,
+        preview: "none",
       });
     }
   } finally {
@@ -199,10 +208,11 @@ async function served(
   url: string,
 ): Promise<{ status: number; card?: { title: string; author?: string; html: string } }> {
   const link = new URL(url);
-  const id = link.pathname.split("/").at(-1) ?? "";
-  const answer = await fetch(`${address}/v1/links/${id}/card`);
+  const read = readShareLink(link.pathname, link.hash);
+  if (!("id" in read)) throw new Error(`no link in ${url}`);
+  const answer = await fetch(`${address}/v1/links/${read.id}/card`);
   if (!answer.ok) return { status: answer.status };
-  const key = fromBase64url(link.hash.slice(1));
+  const key = fromBase64url(read.key);
   if (!key) throw new Error(`no key in ${url}`);
   const opened = await unseal(
     (await shareKeys(key)).card,
@@ -262,6 +272,8 @@ test("Share opens the panel from the card's menu and the command, and Create lin
         m.cardShareAllowance({ inUse: "0", links: "3" }),
       );
       await expect(panel(page).locator("[data-share-scripts]")).toHaveCount(0);
+      // This service is closed to links' own previews, so the panel offers none.
+      await expect(panel(page).locator("[data-share-posts]")).toHaveCount(0);
       // The preview never shares the window's origin (D-9): its frame's bridge reports the selected words.
       await expect(panel(page).locator("[data-share-preview]")).toHaveAttribute(
         "sandbox",
@@ -441,6 +453,153 @@ test("Share opens the panel from the card's menu and the command, and Create lin
   }
 });
 
+// INF-19366's approved plan for "currently our card sharing link doesn't render any preview when shared on social
+// media": the panel shows the exact picture and title a post would show, what leaves equals them and holds no hidden
+// word, and with the switch off, or on a card that runs a script, nothing the service could read leaves.
+test("Create link sends the preview the panel shows, and turning the switch off takes it away at Update link", async () => {
+  test.setTimeout(4 * 60_000);
+  const service = await shareService();
+  service.standIn.previews = true;
+  const userDataDir = scratchDir("infinitary-card-share-posts-");
+  seedCards(userDataDir);
+  const { page, close } = await launchApp({
+    userDataDir,
+    withMockProvider: true,
+    env: { INFINITARY_SHARE_SERVICE_URL: service.address },
+  });
+  const posts = panel(page).locator("[data-share-posts]");
+  const title = posts.locator("[data-share-posts-title]");
+  const says = posts.locator("[data-share-posts-says]");
+  /** Every line beside the picture, in order: what Update link would change, then who sees the preview. */
+  const lines = posts.locator("p");
+  const owed = posts.locator("[data-share-posts-owed]");
+  const picture = posts.locator("img");
+  const toggle = posts.getByRole("switch", { name: m.cardSharePosts() });
+  const url = panel(page).locator("[data-share-link-url]");
+  const update = panel(page).locator("[data-share-update]");
+  const name = panel(page).locator("[data-share-name]");
+  const openPanel = async (card: string) => {
+    await showCard(page, card);
+    await stageAtRest(page);
+    await openCardMenu(page);
+    await page.getByRole("menuitem", { name: m.cardShareOpen() }).click();
+    await expect(posts).toBeVisible();
+  };
+  const closePanel = () =>
+    panel(page).getByRole("button", { name: m.cardShareClose(), exact: true }).click();
+  /** What the service reads for the link now shown, or nothing where it holds no preview. */
+  const kept = async () => {
+    const address = (await url.textContent()) ?? "";
+    const held = service.standIn.previewOf(new URL(address).pathname.split("/")[2] ?? "");
+    return held && openedPreview(held, address);
+  };
+  const shownPicture = async () =>
+    ((await picture.getAttribute("src")) ?? "").replace("data:image/jpeg;base64,", "");
+  try {
+    await test.step("the panel shows the picture and title before anything leaves, without a hidden name", async () => {
+      await openPanel(DECISION);
+      await expect(toggle).toBeChecked();
+      await name.fill(`${NAME} of ${CLIENT}`);
+      await expect(title).toHaveText(`${NAME} of ${CLIENT} ${m.cardPostAsks()}`);
+      const field = panel(page).locator("[data-share-hide-field]");
+      await field.fill(CLIENT);
+      await field.press("Enter");
+      await expect(title).toHaveText(`${m.cardPostSomeone()} ${m.cardPostAsks()}`);
+      const nameless = await shownPicture();
+      await name.fill(NAME);
+      await expect(title).toHaveText(`${NAME} ${m.cardPostAsks()}`);
+      await expect.poll(shownPicture).not.toBe(nameless);
+      await expect(says).toHaveText(m.cardSharePostsOn());
+      expect(
+        await picture.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]),
+      ).toEqual([1200, 630]);
+      expect(service.sent.filter((one) => one.method !== "GET")).toEqual([]);
+    });
+
+    await test.step("Create link sends exactly that picture and title, readable with the code in the address", async () => {
+      const shown = await shownPicture();
+      await panel(page).locator("[data-share-create]").click();
+      await expect(url).toHaveText(/\/c\/[A-Za-z0-9_-]{22}\/[A-Za-z0-9_-]{22}#[A-Za-z0-9_-]{43}$/);
+      const read = await kept();
+      if (!read) throw new Error("the service holds no preview for the link");
+      expect(read.picture.toString("base64") === shown).toBe(true);
+      expect(read.said.title).toBe(await title.textContent());
+      for (const secret of [CLIENT, PATH, KEY, "rounds tax"])
+        expect(read.words).not.toContain(secret);
+      expect((await served(service.address, (await url.textContent()) ?? "")).card?.title).toBe(
+        DECISION,
+      );
+      await expect(owed).toHaveCount(0);
+    });
+
+    await test.step("the switch turned off from the keyboard changes the open link only at Update link", async () => {
+      await focusOn(toggle);
+      await page.keyboard.press("Space");
+      await expect(title).toHaveText(SEALED_WORDS.title);
+      // The service can still read the link's preview, so the panel does not yet say it can read nothing.
+      await expect(lines).toHaveText([m.cardSharePostsRemove()]);
+      expect(await kept()).toBeDefined();
+      await update.click();
+      await expect(lines).toHaveText([m.cardSharePostsOff()]);
+      await expect(url).toHaveText(/\/c\/[A-Za-z0-9_-]{22}#[A-Za-z0-9_-]{43}$/);
+      expect(await kept()).toBeUndefined();
+      await closePanel();
+    });
+
+    await test.step("the switch keeps its last state, and a link with no preview gets one at Update link", async () => {
+      await openPanel(DECISION);
+      await expect(toggle).not.toBeChecked();
+      await toggle.click();
+      await expect(lines).toHaveText([m.cardSharePostsAdd(), m.cardSharePostsOn()]);
+      const shown = await shownPicture();
+      await update.click();
+      await expect(owed).toHaveCount(0);
+      expect((await kept())?.picture.toString("base64") === shown).toBe(true);
+    });
+
+    await test.step("Update link and Create link pressed right after a name is typed send the preview with that name", async () => {
+      await name.fill("Ana");
+      await update.click();
+      await expect.poll(async () => (await kept())?.said.title).toBe(`Ana ${m.cardPostAsks()}`);
+      await panel(page).locator("[data-share-end]").click();
+      await expect(url).toHaveCount(0);
+      await name.fill(NAME);
+      await panel(page).locator("[data-share-create]").click();
+      await expect(url).toBeVisible();
+      const read = await kept();
+      expect(read?.said.title).toBe(`${NAME} ${m.cardPostAsks()}`);
+      expect(read?.picture.toString("base64") === (await shownPicture())).toBe(true);
+      await panel(page).locator("[data-share-end]").click();
+      await expect(url).toHaveCount(0);
+      await closePanel();
+    });
+
+    await test.step("Create link pressed as the panel opens waits for the first picture", async () => {
+      await showCard(page, DECISION);
+      await stageAtRest(page);
+      await openCardMenu(page);
+      await page.getByRole("menuitem", { name: m.cardShareOpen() }).click();
+      await panel(page).locator("[data-share-create]").click();
+      await expect(url).toBeVisible();
+      expect((await kept())?.said.title).toBe(`${m.cardPostSomeone()} ${m.cardPostAsks()}`);
+      await closePanel();
+    });
+
+    await test.step("a card that runs a script shows the picture all links share, and sends nothing readable", async () => {
+      await openPanel(SCRIPTED);
+      await expect(says).toHaveText(m.cardSharePostsScripts());
+      const before = service.sent.filter((one) => one.path.endsWith("/preview")).length;
+      await panel(page).locator("[data-share-create]").click();
+      await expect(url).toBeVisible();
+      expect(await kept()).toBeUndefined();
+      expect(service.sent.filter((one) => one.path.endsWith("/preview"))).toHaveLength(before);
+    });
+  } finally {
+    await close();
+    await service.close();
+  }
+});
+
 // INF-17263, the captain's ask "can we grandfather my own first mate instance in, to have unlimited card shares?".
 test("Create link goes past ten open links once the service says it counts none", async () => {
   test.setTimeout(3 * 60_000);
@@ -481,6 +640,51 @@ test("Create link goes past ten open links once the service says it counts none"
       await expect(allowance).toHaveText(m.cardShareAllowanceUnlimited({ count: 11 }));
       const url = (await link.textContent()) ?? "";
       expect((await served(service.address, url)).card?.title).toBe(SCRIPTED);
+    });
+  } finally {
+    await close();
+    await service.close();
+  }
+});
+
+// INF-18940, the captain's words "unlimited plan means there's no first-week limit either".
+test("In the first week, Create link asks the service past three open links and drops the week once it counts none", async () => {
+  test.setTimeout(3 * 60_000);
+  const service = await shareService();
+  service.standIn.openLinks = null;
+  const userDataDir = scratchDir("infinitary-card-share-week-");
+  seedCards(userDataDir);
+  await seedOpenLinks(userDataDir, service.address, 3, 2);
+  const { page, close } = await launchApp({
+    userDataDir,
+    withMockProvider: true,
+    env: { INFINITARY_SHARE_SERVICE_URL: service.address },
+  });
+  const openPanel = async (title: string) => {
+    await showCard(page, title);
+    await stageAtRest(page);
+    await openCardMenu(page);
+    await page.getByRole("menuitem", { name: m.cardShareOpen() }).click();
+    await expect(panel(page).locator("[data-share-preview]")).toBeVisible();
+  };
+  const allowance = panel(page).locator("[data-share-allowance]");
+  // Read as the option's own property: Playwright's enabled checks follow the list's label to the list instead.
+  const month = panel(page).locator('[data-share-days] option[value="30"]');
+  try {
+    await test.step("at three of three, the fourth link is made and the first week's line goes", async () => {
+      await openPanel(DECISION);
+      await expect(allowance).toContainText(m.cardShareAllowance({ inUse: "3", links: "3" }));
+      await expect(month).toHaveJSProperty("disabled", true);
+      await panel(page).locator("[data-share-create]").click();
+      await expect(panel(page).locator("[data-share-link-url]")).toBeVisible();
+      await expect(allowance).toHaveText(m.cardShareAllowanceUnlimited({ count: 4 }));
+      await panel(page).getByRole("button", { name: m.cardShareClose(), exact: true }).click();
+    });
+
+    await test.step("the next link may last 30 days", async () => {
+      await openPanel(SCRIPTED);
+      await expect(allowance).toHaveText(m.cardShareAllowanceUnlimited({ count: 4 }));
+      await expect(month).toHaveJSProperty("disabled", false);
     });
   } finally {
     await close();

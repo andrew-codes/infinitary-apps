@@ -1,3 +1,3 @@
 `inf:session:open` takes an optional `appCommandTool` in its spec: the computer binds every tool `tools` names, serves the model the bridged app tools among them as task commands through one command tool over those tools, and grants its task channel none of them (docs/axi-commands.md, "With no task channel").
-A home sends it for an unsafe data reader, and for a crewmate whose computer has no task channel or does not list `app-tool-commands`, only to a computer that lists this change.
-An older computer never receives it, and an older home never sends it, so those crewmates are served the tools whole as before.
+A home sends it for an unsafe data reader, and for a crewmate whose computer has no task channel, only to a computer that lists this change.
+A home opens no such crewmate on an older computer, which could serve the tools only whole: the task waits for that computer's update (docs/helper.md, "Waiting for its update").

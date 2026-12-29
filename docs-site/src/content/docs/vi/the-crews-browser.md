@@ -23,7 +23,7 @@ Khi Google Chrome hoặc Microsoft Edge được cài trên máy tính đó, tr�
 Google từ chối đăng nhập trong trình duyệt tích hợp vào ứng dụng, nên muốn đăng nhập Google trong trình duyệt của tác vụ thì máy tính đó cần có Google Chrome; nếu không có, dòng bên dưới ô địa chỉ sẽ cho biết.
 Trên máy tính do tổ chức của bạn quản lý, quản trị viên có thể yêu cầu dùng Chrome hoặc Edge: khi đó mỗi trình duyệt khởi động với một hồ sơ mới theo chính sách trình duyệt của tổ chức, và nếu không dùng được cái nào, trình duyệt không mở, đồng thời thủy thủ và thẻ Trình duyệt cho biết lý do.
 Cửa sổ của nó luôn được thu nhỏ, và việc thủy thủ chụp ảnh trang không bao giờ đưa nó lên màn hình của bạn.
-Nó có thể hiện ra trong chốc lát khi một trang web mở trang thứ hai, và trên Linux cũng vậy khi trình duyệt mở ra.
+Nó có thể hiện ra trong chốc lát khi một trang web mở trang thứ hai; trên Linux, Chrome và Edge chạy không có cửa sổ, nên không có gì hiện ra.
 Không có gì mà một trang yêu cầu tự mở trong trình duyệt của bạn hay trong ứng dụng khác.
 Một lần đăng nhập cố truy cập ứng dụng trên máy tính của bạn, chẳng hạn ứng dụng xác thực, bị từ chối khi thủy thủ đang điều khiển.
 Khi bạn đang điều khiển, dòng phía trên trang sẽ hỏi bạn trước, hoặc cho biết trang đã cố mở ứng dụng khác.
@@ -36,6 +36,7 @@ Trình duyệt của một thủy thủ có thể mở:
 
 Khi thủy thủ đang điều khiển, trình duyệt từ chối trang nào yêu cầu camera, micrô, bộ nhớ tạm hoặc thông báo của bạn.
 Một trang yêu cầu passkey sẽ được báo là không có, nên trang đó đưa ra cách khác, chẳng hạn mật khẩu hoặc mã.
+Trên Linux, điều này cũng đúng khi bạn đang điều khiển, nên trang nào bạn đăng nhập bằng khóa bảo mật thì ở đó cần dùng cách khác của trang.
 Khi một trang cần đăng nhập, mã hoặc thanh toán, thủy thủ sẽ hỏi bạn ([bên dưới](#when-a-page-needs-you)).
 
 Trình duyệt dừng khi thủy thủ đóng nó, khi bạn nhấn **Dừng trình duyệt**, khi tác vụ của nó đóng, sau 30 phút không dùng trong lúc không ai theo dõi, hoặc khi Infinitary thoát.
@@ -177,6 +178,7 @@ Danh sách nằm dưới **Trang riêng tư** trong Cài đặt → **Tích hợ
 
 Một trang đã liệt kê mở qua https hoặc http, từ bất kỳ trang nào, như trong một trình duyệt thông thường.
 Nó không bao giờ đến được một chương trình chỉ lắng nghe bên trong chính máy tính đó.
+Một liên kết đến trang đã liệt kê trong thẻ hoặc trong chuỗi trao đổi của thẻ cũng mở trong trình duyệt mặc định của bạn, qua https hoặc http ([Liên kết trong thẻ](/vi/cards-and-decisions/#links-in-a-card)).
 
 ## Mua hàng và đặt chỗ là việc của bạn {#purchases-and-bookings-are-yours}
 

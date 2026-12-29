@@ -26,8 +26,10 @@ import { opensAnotherApp, originKey, type PageRequest, type pageBlock } from "./
 import type { PageDiagnostics } from "./diagnostics";
 import { hidePageKeys } from "./keyShapes";
 import type { OutlineOptions, RefBook } from "./outline";
+import { answerTarget } from "./pageAnswers";
 import type { PageDialogs } from "./pageDialogs";
 import type { PageNotices } from "./pageNotices";
+import type { PageFeed } from "./pagePictures";
 import type { ProjectServer } from "./projectServer";
 import type { SavedSignInGrants } from "./savedSignInGrants";
 import type { SiteAsks } from "./siteAsks";
@@ -174,6 +176,8 @@ export type Browser = {
   releasePicks?: Set<() => void>;
   /** What a page asks the captain now, while the captain holds it: one ask at a time. */
   asking?: PageAsk;
+  /** Control is on its way back to the crewmate: every ask is no. */
+  returning?: boolean;
   /**
    * While the captain holds it, what it last told a site no to: a passkey
    * request, or a move to another app (docs/task-browser.md, "A site's asks").
@@ -240,10 +244,12 @@ export type Browser = {
   keepAs?: string;
   automaticTried?: Set<string>;
   cancelIdle?: () => void;
-  /** Stops the pictures the captain watches. */
-  stopWatching?: () => void;
+  /** The page's pictures while anyone watches it. */
+  feed?: PageFeed;
   /** The project folder it serves for a page the captain opened; it closes with the browser. */
   server?: ProjectServer;
+  /** Its task's commands run in a container, whose loopback its pages reach in place of this computer's. */
+  contained?: true;
   /**
    * Started by the captain's own click on a page from the project, with no
    * crewmate's browser to take: his from the start, and Return control
@@ -557,6 +563,21 @@ export function bareAddress(url: string): string {
   }
 }
 
+/** Whether this computer itself serves the port, for a page the captain opened from the project. */
+export function servesPort(browser: Browser, port: number): boolean {
+  return browser.server !== undefined && Number(new URL(browser.server.origin).port) === port;
+}
+
+/**
+ * Whether an address is inside the task's container. The kept profile, which
+ * other tasks' browsers share, reaches loopback on this computer, so such a
+ * page opens only in the browser's own profile.
+ */
+export function insideOnly(browser: Browser, url: string): boolean {
+  const target = browser.contained ? answerTarget(url) : undefined;
+  return target !== undefined && !servesPort(browser, target.port);
+}
+
 /**
  * Whether the captain has handed this browser back since it opened, or it
  * runs in the kept profile: then it may hold his sign-in, and it keeps
@@ -605,6 +626,21 @@ export function titleOf(browser: Browser, entry: PageEntry, held = false): strin
     return title === bare ? read.replace(/^https?:\/\//i, "") : read;
   }
   return pageWords(browser, title, held);
+}
+
+/**
+ * An address as a stopped browser's record and file keep it, and as Open
+ * again gives it to the crewmate. While the captain holds the page a sign-in
+ * may be under way that no return has counted yet, so it is kept bare then
+ * too. The captain's own page from the project keeps its place: Open again
+ * gives that one back to the captain, and no site's sign-in ends on the
+ * address it is served at.
+ */
+export function keptAddress(browser: Browser, url: string): string {
+  if (signedIn(browser)) return bareAddress(url);
+  if (browser.control !== "captain") return url;
+  const own = browser.captains && browser.server && url.startsWith(`${browser.server.origin}/`);
+  return own ? url : bareAddress(url);
 }
 
 /** A page's address, or where the browser opened while its first page shows none. */

@@ -166,6 +166,7 @@ it("queues only a fresh waiting hold at thirty minutes and remembers it after re
     clock.now += 2 * WAIT;
     watch.observe(view(row(current)));
     line.dispose();
+    await line.written();
     db.close();
     db = openDatabase(dir);
     inbox = new InboxStore(db, { now });

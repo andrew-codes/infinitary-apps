@@ -1,10 +1,12 @@
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { join, relative } from "node:path";
@@ -161,14 +163,24 @@ const ARRIVE = "6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c";
 
 type World = Awaited<ReturnType<typeof world>>;
 
+/** Copies `from` whole, each folder with its mode, which `cpSync` keeps on Linux but not on a Mac. */
+function copyWhole(from: string, to: string) {
+  cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+  for (const entry of readdirSync(from, { recursive: true, withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const folder = join(entry.parentPath, entry.name);
+    chmodSync(join(to, relative(from, folder)), statSync(folder).mode & 0o777);
+  }
+}
+
 /** A copy of the world's folders, put back whole over them by `restore`, so each case starts from the same files. */
 function kept(at: World) {
   const copy = join(scratchDir("infinitary-work-takeover-kept-"), "root");
-  cpSync(at.root, copy, { recursive: true, verbatimSymlinks: true });
+  copyWhole(at.root, copy);
   return {
     restore: () => {
       rmSync(at.root, { recursive: true, force: true });
-      cpSync(copy, at.root, { recursive: true, verbatimSymlinks: true });
+      copyWhole(copy, at.root);
     },
   };
 }

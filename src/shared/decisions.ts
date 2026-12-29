@@ -380,6 +380,23 @@ export function decisionConsent(row: DecisionModelCatalogRow): DecisionConsentTe
   ];
 }
 
+/** The approval screen's row names, in the order `DecisionConsentText` holds their text. */
+export function decisionDisclosureLabels(): readonly [string, string, string] {
+  return [
+    m.settingsDecisionsDisclosureShared(),
+    m.settingsDecisionsDisclosureChoice(),
+    m.settingsDecisionsDisclosureCost(),
+  ];
+}
+
+/** A native model's whole approval screen as named rows. */
+export function decisionConsentRows(
+  row: DecisionModelCatalogRow,
+): { name: string; value: string }[] {
+  const text = decisionConsent(row);
+  return decisionDisclosureLabels().map((name, index) => ({ name, value: text[index] ?? "" }));
+}
+
 /** A native model's row state on the Models board (report section 5.2). */
 export const decisionRowStateSchema = z.enum(["absent", "off", "ready", "key-rejected"]);
 export type DecisionRowState = z.infer<typeof decisionRowStateSchema>;

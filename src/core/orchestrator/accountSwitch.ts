@@ -10,6 +10,7 @@ import { briefCarriesPictures } from "./crewBrief";
 import type { MoveAsk, TaskRuntime } from "./crewRuntime";
 import type { CrewmateSpec } from "./crewSession";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
+import { reviewAvoids } from "./reviewAvoids";
 import { spentMoveLine } from "./switchLines";
 import type { TaskMovesHost } from "./taskMoves";
 
@@ -156,12 +157,11 @@ export async function switchTaskAccount(
       const pool = there ? await deps.servedThere(machine, taskId) : undefined;
       const images = briefCarriesPictures(options.tasks, taskId, record.shape ?? undefined);
       const { override_model_id: _named, ...shape } = host.queuedShape(record);
-      const builder = shape.kind === "review" ? shape.basis : undefined;
-      const avoidProvider = builder ? router.servedProvider(builder) : undefined;
+      const avoids = reviewAvoids(router, { shape, parentId: record.parentId });
       const rerouted = await router.inOrder(async () => {
         const prepared = await router.prepare({
           ...(pool ? { pool } : {}),
-          ...(avoidProvider ? { avoidProvider } : {}),
+          ...avoids,
           images,
         });
         const preview = router.preview(record.prompt, shape, { ...prepared, taskId });

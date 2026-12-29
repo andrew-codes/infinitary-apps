@@ -17,7 +17,7 @@ import { pickWorld } from "../../../tests/helpers/automaticPlacementWorld";
  * wait that names the first mate's own computer says this computer, in
  * lowercase mid-sentence and in the reader's language, never the English "This computer" a placement row is called.
  */
-const DIRECTION = "Run ledger work on this computer only between 2 and 8 AM.";
+const DIRECTION = "Leave this computer alone while I am using it.";
 
 /** Noon on Thursday, December 24, 2026 on this computer, whose own days name an opening. */
 const THURSDAY = new Date(2026, 11, 24, 12).getTime();
@@ -28,7 +28,7 @@ describe("a wait for this computer", () => {
       allowed: () => true,
       pick: async () => ({
         pick: { computerId: null, mode: "hold" },
-        depends: { clock: true, someone: false },
+        depends: { notNow: true, someone: true },
         direction: DIRECTION,
       }),
     });
@@ -37,7 +37,7 @@ describe("a wait for this computer", () => {
         wait: {
           kind: "other",
           words:
-            "Waiting until your standing direction lets this computer take it: “Run ledger work on this computer only between 2 and 8 AM”. Existing work stays where it started.",
+            "Waiting until your standing direction lets this computer take it: “Leave this computer alone while I am using it”. Existing work stays where it started.",
         },
       });
     } finally {

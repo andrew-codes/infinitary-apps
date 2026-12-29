@@ -119,7 +119,7 @@ describe("CardService", () => {
     // the captain cannot see the line yet, and closing it leaves that card named.
     const second = cards.emitCrewmateCard("t1", { ...answer, reply: undefined }, "m");
     expect(cards.replyFromCrewmate("t1", { cardId: second, text: "Muted means a prefix." })).toBe(
-      `Replied in the thread on "The chip uses separate colors" (${second}). The captain's reply under card "The chip colors distinguish prefixes" (${first}) still waits on your answer: answer it there with reply, or in that card's emit_card revision, naming their message in answers_message. The captain cannot see your line until the card shows on their stack.`,
+      `Replied in the thread on "The chip uses separate colors" (${second}). The captain's reply under card "The chip colors distinguish prefixes" (${first}) still waits on your answer: answer it there with infinitary-card-axi reply, or in that card's infinitary-card-axi emit revision, naming their message in answers_message. The captain cannot see your line until the card shows on their stack.`,
     );
     cards.close(second, { kind: "crewmate", taskId: "t1" }, "relayed");
     expect(cards.threadsAwaitingAuthor("t1").map((card) => card.id)).toEqual([first]);

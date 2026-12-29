@@ -80,6 +80,8 @@ describe("the native stack in a sample's report", () => {
 const RECORD = "/record/freezes.jsonl";
 /** The silence that makes a stall here. */
 const LINE_MS = 50;
+/** How long before the line a silence is asked for its call path. */
+const EARLY_MS = 5;
 /** The watchdog looks at least once each line's length, so it has noticed a silence of two. */
 const NOTICED_MS = 2 * LINE_MS;
 const IN_WAIT = "__psynch_cvwait";
@@ -142,6 +144,8 @@ class Bench {
   /** Stalls ended so far, which is also the number of the one going on. */
   ended = 0;
   beatAt = 0;
+  /** How late the timers set from now on run, as a busy computer runs them. */
+  timersLateMs = 0;
   /** What holds every thread that does it, for as long as it is in here. */
   readonly stuck = new Set<Hold>();
   /** Goes on with everything else while a thread is held, and returns once nothing is. */
@@ -159,6 +163,7 @@ class Bench {
     this.watchdog = this.run(
       WATCHDOG_SOURCE,
       {
+        askEarlyMs: EARLY_MS,
         lateMs: 1_000,
         systemMs: 5_000,
         nativeAfterMs: 1_000,
@@ -282,8 +287,8 @@ class Bench {
       work: () =>
         start(
           (name: string) => standIns[name] ?? real(name),
-          { platform: "darwin", pid: 4242, hrtime: process.hrtime },
-          (work: () => void, ms: number) => setTimeout(due(work), ms),
+          { platform: "darwin", pid: 4242, hrtime: process.hrtime, on: () => {} },
+          (work: () => void, ms: number) => setTimeout(due(work), ms + this.timersLateMs),
           (work: () => void, ms: number) => setInterval(due(work), ms),
         ),
     });
@@ -325,10 +330,10 @@ class Bench {
   }
 
   /** The main thread answers a stall's request with the JavaScript it runs then. */
-  answer(stall: number): void {
+  answer(stall: number, name = "onStreamRead"): void {
     const answer = this.paths.get(stall);
     this.paths.delete(stall);
-    const frames = [{ name: "onStreamRead", file: "stream_base_commons", line: 171, column: 22 }];
+    const frames = [{ name, file: "stream_base_commons", line: 171, column: 22 }];
     const at = process.hrtime.bigint().toString();
     this.watchdog.waiting.push({
       work: () => answer?.(null, { result: { value: { frames, at } } }),
@@ -548,6 +553,70 @@ describe("a stall's call path", () => {
       expect(askedInOneHold).toBeGreaterThanOrEqual(3);
     },
     60_000,
+  );
+
+  // INF-21502's goal: "make the freeze recorder keep a place for freezes that
+  // end before it asks". Of an alpha's newest 500 freezes, 36 had been asked
+  // for nothing, 34 of them of 50 to 53 ms.
+  // Rule: every silence that reaches the line is recorded once, at its length,
+  // and one that ends before the line is not; and each call path on record was
+  // read for that silence, there whenever the watchdog, however late its timers
+  // run, came to ask before the silence ended.
+  const LENGTHS = [44, 46, 49, 50, 51, 53, 60];
+  it.each([
+    { answers: "as it is asked" },
+    { answers: "as it runs again, before its heartbeat" },
+    { answers: "after its heartbeat" },
+  ])(
+    "is kept for a stall that ends just past the line, with the main thread answering $answers",
+    ({ answers }) => {
+      let nearLine = 0;
+      const lates = Array.from({ length: 9 }, (_, late) => late);
+      for (const late of lates.flatMap((first) => lates.map((second) => [first, second])))
+        for (const silences of LENGTHS.flatMap((first) =>
+          LENGTHS.map((second) => [first, second]),
+        )) {
+          vi.clearAllTimers();
+          const files = new Map<string, string>();
+          const bench = new Bench(files);
+          bench.beat();
+          const reply = (silence: number) => {
+            if (bench.paths.has(silence)) bench.answer(silence, `silence ${silence}`);
+          };
+          for (const [silence, length] of silences.entries()) {
+            bench.timersLateMs = late[silence] ?? 0;
+            for (let ms = 1; ms <= length; ms += 1) {
+              vi.advanceTimersByTime(1);
+              if (answers === "as it is asked") reply(silence);
+            }
+            if (answers === "as it runs again, before its heartbeat") reply(silence);
+            bench.beat();
+            reply(silence);
+          }
+          const words = `silences of ${silences.join(" and ")} ms, ${late.join(" and ")} ms late`;
+          const stalls = silences.flatMap((length, silence) =>
+            length >= LINE_MS ? [{ silence, length }] : [],
+          );
+          const lines = bench.lines();
+          expect(
+            lines.map((line) => line.status === "completed" && line.wallMs),
+            words,
+          ).toEqual(stalls.map(({ length }) => length));
+          for (const [at, { silence, length }] of stalls.entries()) {
+            const line = lines[at] as FreezeIncident & { status: "completed" };
+            const names = line.frames.map((frame) => frame.name);
+            // The look a silence gets may have been set in the one before it.
+            const latest = Math.max(...late.slice(0, silence + 1));
+            const due = LINE_MS - EARLY_MS + latest <= length;
+            if (due || names.length > 0) expect(names, words).toEqual([`silence ${silence}`]);
+          }
+          nearLine += silences.filter(
+            (length, silence) => length >= LINE_MS && length < LINE_MS + (late[silence] ?? 0),
+          ).length;
+        }
+      // Stalls that ended before a watchdog looking only at the line would have asked.
+      expect(nearLine).toBeGreaterThan(2_000);
+    },
   );
 
   // Rule: the main thread hears of a stall only once its line is written, so a

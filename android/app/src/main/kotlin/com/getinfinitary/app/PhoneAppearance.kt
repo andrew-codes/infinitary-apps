@@ -126,11 +126,11 @@ class PhoneAppearance(private val saved: PhoneSaved) {
         }
     }
 
-    /** What a card's page takes as `colorTheme`: a built-in theme's id, an own theme's tokens, or null. */
+    /** What a card's page takes as `colorTheme`: a built-in theme's id, an own theme's tokens with its look, or null. */
     fun frameValue(look: LookChoice): JsonElement = when (look) {
         is LookChoice.Theme -> JsonPrimitive(look.theme.raw)
         is LookChoice.Own -> _ownThemes.value.firstOrNull { it.id == look.id }
-            ?.let { theme -> JsonObject(theme.tokens.mapValues { JsonPrimitive(it.value) }) } ?: JsonNull
+            ?.let { theme -> JsonObject(theme.frameTokens.mapValues { JsonPrimitive(it.value) }) } ?: JsonNull
         else -> JsonNull
     }
 }

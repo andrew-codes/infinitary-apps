@@ -92,7 +92,11 @@ A few buttons stay your own click even then: **Always allow**, **Yes, make it st
 On a call from a phone, buttons that open Settings, hand you a task's browser or decide a request for secrets wait for your click on your computer.
 With Gemini's live models and Nova Sonic, which do not mark where your turns start, a button that waits for your click stays your click.
 A card you name by its title comes to the front wherever it is, even when you put it aside or it is shown inside an automation's card.
+You need not say its title exactly: name the card in your own words, or by its task, its task's key or where it is.
+When your words fit more than one card, your first mate asks which one you mean, and when none fits, it says so and names the closest.
 On a call from your computer, ask to see your cards as a list or a stack, or to see the conversation. When views stand side by side, the keyboard moves to the column you ask for.
+On a call from your computer, also ask to see part of the card in front, such as a heading, a folded part, a question or a figure: that part comes to the top of the card, opened if it was folded.
+Name words from it too, and your first mate marks them. It moves the card only when you ask to see something, and asks which part you mean when two fit.
 This works with every live voice model but GPT-Live, which only talks.
 
 First pick a live voice model in Settings → **Intelligence** → **Live voice**.
@@ -110,6 +114,21 @@ Its voices appear as soon as that step is done.
 Your first pick from each provider shows what goes to it and who bills the call.
 Each pick then holds one short test call, and the model is kept only if that call works; if it is not kept, the line under it says why.
 **Calls off** at the top of the list forgets the pick.
+
+Under the voice you picked, **How it sounds** sets how calls sound:
+
+- **Voice**: one of that model's own voices. The first is the one calls used before.
+- **Pace**: Slower, Standard or Faster.
+- **Wait before answering**: Standard, or Longer if you pause mid-thought.
+
+**Hear it**, beside **Voice**, plays a few seconds of that voice at the pace you chose.
+The first time for each voice and pace uses a few seconds of a call; the sample is kept on the computer where your first mate lives, so hearing it again costs nothing.
+
+At Standard, calls sound as they always did.
+A voice that has no setting for its speed is asked to keep the pace in its instructions, and a voice with no setting for how long it waits says so under its row.
+A change reaches a call already under way at its next pause, and you can also ask your first mate, for example "talk a bit slower on calls from now on".
+When you ask on a call, Gemini 4 Live sometimes says it will and changes nothing; for that voice, set **Pace** in Settings or type the request to your first mate.
+If a provider refuses a setting, the call goes on at Standard and the line under the voice says which setting it refused.
 
 To call, press the phone at the end of the empty message box, or press ⌥⌘C (Ctrl+Alt+C on Linux and Windows).
 While the call is on:

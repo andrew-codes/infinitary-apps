@@ -428,7 +428,7 @@ describe("an MCP server that asks for a sign-in", () => {
     await expect(
       world.service.add("mcp", { name: "Notes", runs: world.standIn.url }),
     ).rejects.toThrow(
-      `Notes asks for a sign-in, which the captain makes in their browser. Offer it with app_change integration-add, value {"kind":"mcp","name":"Notes","runs":"${world.standIn.url}"}: its card opens the MCP server form filled in.`,
+      `Notes asks for a sign-in, which the captain makes in their browser. Offer it with infinitary-app-axi change integration-add, value {"kind":"mcp","name":"Notes","runs":"${world.standIn.url}"}: its card opens the MCP server form filled in.`,
     );
     expect(world.pages).toEqual([]);
     expect(world.service.view().integrations).toEqual([]);

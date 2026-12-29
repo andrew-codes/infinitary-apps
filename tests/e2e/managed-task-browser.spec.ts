@@ -7,6 +7,7 @@ import { CardStore } from "../../src/core/storage/cardStore";
 import { openDatabase } from "../../src/core/storage/db";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
+import * as m from "../../src/shared/i18n/messages.generated";
 import { scratchDir } from "../helpers/scratchDirs";
 import { cardBody } from "./frames";
 import { launchApp } from "./launch";
@@ -130,7 +131,7 @@ test("the enterprise controls plan still hands a person’s account sign-in to t
     await page.locator('[data-gate-choice="here"]').click();
     await gate.locator('[data-connect-provider="openai-codex"]').click();
     const step = gate.locator('[data-sign-in-step="openai-codex"]');
-    await step.getByRole("button", { name: /^Browser login/ }).click();
+    await step.getByRole("button", { name: m.accountsConnectBrowser(), exact: true }).click();
     await expect
       .poll(() =>
         app.evaluate(

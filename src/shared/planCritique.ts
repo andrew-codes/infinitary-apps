@@ -1,4 +1,5 @@
 import { isRepairAssessment } from "./checkRepair";
+import { isReviewAdvice } from "./reviewAdvice";
 
 /**
  * A plan's critique (#426, docs/delivery-rigor.md "Critiquing a plan"): the
@@ -90,13 +91,14 @@ export function planCritiqueVerdictOf(result: unknown): PlanCritiqueVerdict | un
 }
 
 /**
- * A review-kind child that reads no change of its builder's: a repair
- * assessment or a plan critique. Each answers once through its own owner,
+ * A review-kind child that is no review of its parent's change: a repair
+ * assessment, a plan critique or the advice on a reviewer's findings. Each
+ * answers once through its own owner,
  * and the code-review machinery - open reviews, verdicts, versions read,
  * review history - leaves it out.
  */
 export function isHostAssessment(
   shape: { kind?: string; kind_source?: string } | null | undefined,
 ): boolean {
-  return isRepairAssessment(shape) || isPlanCritique(shape);
+  return isRepairAssessment(shape) || isPlanCritique(shape) || isReviewAdvice(shape);
 }

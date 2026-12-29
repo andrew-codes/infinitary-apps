@@ -50,8 +50,11 @@ const large = { cpu: 6, memoryBytes: 4 * gib };
 const WALL = Date.parse("2026-11-04T05:41:00Z");
 
 const lines: LoadLine[] = [];
-afterEach(() => {
-  for (const line of lines.splice(0)) line.dispose();
+afterEach(async () => {
+  for (const line of lines.splice(0)) {
+    line.dispose();
+    await line.written();
+  }
 });
 
 function setup(pids: number[], folder = scratchDir("load-ended-")) {
@@ -144,6 +147,7 @@ describe("a run that ended", () => {
       },
     ]);
     // Nothing names how it ran: no command, arguments, environment or process.
+    await f.line.written();
     const saved = readFileSync(join(f.folder, ENDED_FILE), "utf8");
     for (const word of ["pid", "started", "command", "args", "env", "caller", "launch"])
       expect(saved).not.toContain(`"${word}"`);
@@ -234,6 +238,7 @@ describe("a run that ended", () => {
     f.pass(2_000);
     f.pass(2_000);
     f.line.dispose();
+    await f.line.written();
     // The app restarts after the run's program ended: the new line reads its group gone.
     const g = setup([4403], f.folder);
     const fresh = await g.line.forTask("INF-2225").claim({ pid: 4403, demand: small });
@@ -266,6 +271,7 @@ describe("a run that ended", () => {
     f.end(4302);
     f.pass();
     f.line.dispose();
+    await f.line.written();
     // The app restarts: a new line over the same folder answers the home's order.
     const { line, answer } = workLoadLine({ ...f.options, wallClock: () => WALL + 70_000 });
     lines.push(line);
@@ -277,6 +283,7 @@ describe("a run that ended", () => {
     ]);
     expect(answer([{ overrides: [], endedKept: [] }]).ended).toHaveLength(1);
     expect(answer([{ overrides: [], endedKept: [run.id as string] }]).ended).toEqual([]);
+    await line.written();
     expect(JSON.parse(readFileSync(join(f.folder, ENDED_FILE), "utf8"))).toEqual([]);
   });
 });
@@ -334,9 +341,9 @@ describe("the ended runs a line keeps for its home", () => {
 
   it("keeps the newest ENDED_KEPT_MAX for a home that never keeps them, and answers the oldest ENDED_PER_ANSWER", () => {
     const file = join(scratchDir("load-ended-bound-"), ENDED_FILE);
-    const list = new EndedRuns(file);
+    const list = new EndedRuns(file, (text) => writeFileSync(file, text));
     list.add(Array.from({ length: ENDED_KEPT_MAX + 5 }, (_, index) => ended(index)));
-    const answered = new EndedRuns(file).read(WALL);
+    const answered = new EndedRuns(file, () => {}).read(WALL);
     expect(answered).toHaveLength(ENDED_PER_ANSWER);
     // The five oldest dropped: the list starts at the sixth.
     expect(answered[0]?.id).toBe(ended(5).id);
@@ -344,7 +351,7 @@ describe("the ended runs a line keeps for its home", () => {
   });
 
   it("answers a clock set back as no time rather than less", () => {
-    const list = new EndedRuns(join(scratchDir("load-ended-clock-"), ENDED_FILE));
+    const list = new EndedRuns(join(scratchDir("load-ended-clock-"), ENDED_FILE), () => {});
     list.add([{ ...ended(0), joined: WALL + 5_000, admitted: WALL + 2_000, ended: WALL + 9_000 }]);
     expect(list.read(WALL)).toMatchObject([{ endedAgoMs: 0, waitedMs: 0, ranMs: 7_000 }]);
   });

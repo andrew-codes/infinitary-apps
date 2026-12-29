@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "share-journey-waits-for-list",
+      "reason": "Internal: the share journey's scripted crewmate now reads the panel list in its own step and waits for a late answer, so a busy test runner no longer has it copy an empty path. Only tests changed; the app is the same."
+    }
+  ]
+}

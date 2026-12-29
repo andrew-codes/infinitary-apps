@@ -103,6 +103,7 @@ One JSONL object per orchestrator turn, shaped to stay comparable with PoC-1's d
   the captain's `user` words,
   the assistant text.
   A context of changes carries only what moved since the context before it, so its `fleet` lists no repos and no crew.
+- A first mate's command line reads as the calls of the tools it runs, one per command, each with the line's one reply.
 - **The dispatch decision**: `names`, `calls` (name + arguments + the tool's reply), `cardKinds` / `cardTitles`, `inferred` (PoC-1's names-only `inferClass`, which leaves `answer-or-ask` ambiguous), `observed_class` (that ambiguity resolved by the card's word: `decision` → ask, `note` → answer; a recorded `kind` is kept verbatim, and a card emitted under the one card shape of cards/tasks/agents P1 is a decision when it has actions), and `classes` for a turn that legitimately composed more than one.
 - **G4 restraint** counts: tool calls, consults, spawns, steers, cards, decision cards, note cards.
 - **G5 contract**: `doneClose` (a brief non-empty close; empty output is not a close), `turnFailed`, and the raw `emit_card` arguments so an eval can run the real `src/core/pi/cardLint.ts` rather than a copy of it.

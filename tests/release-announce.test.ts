@@ -49,13 +49,18 @@ const LEDGER = readLedger(FIXTURES);
 const REPOSITORY = "infinitary-labs/infinitary-apps";
 const API = "https://api.github.test";
 const WEBHOOK = "https://discord.test/api/webhooks/1/secret";
-const TAG_COMMIT = "aa091719c3b5e9cd99652ef0bd8f3bd9b8391110";
+const MAIN_COMMIT = "d21eeb9df1a75fe91cb7d5321bacfc5a81e78353";
 
 type DiscordAnswer = () => Response | Promise<Response>;
 
-/** GitHub, the docs site and Discord as the script reaches them, holding the refs it creates. */
+/**
+ * GitHub, the docs site and Discord as the script reaches them, holding the refs it creates.
+ * Main's workflow files have changed since the stable's commit, so GitHub takes a ref on main's
+ * newest commit alone, as it answered a run's own token on 2026-12-28.
+ */
 function network(discord: DiscordAnswer, { claimRule = false } = {}) {
   const refs = new Map<string, string>();
+  const annotated = new Map<string, string>();
   const runs = new Map(
     [STABLE_RUN, ALPHA_RUN, REHEARSAL_RUN].map((fixture) => [String(fixture.run.id), fixture]),
   );
@@ -99,8 +104,8 @@ function network(discord: DiscordAnswer, { claimRule = false } = {}) {
     if (path === `/releases/tags/${STABLE.tag_name}`) return json(200, STABLE);
     if (path === `/releases/tags/${PREVIOUS_STABLE.tag_name}`) return json(200, PREVIOUS_STABLE);
     if (path === `/releases/tags/${ALPHA.tag_name}`) return json(200, ALPHA);
-    if (path === "/git/ref/tags/v0.8.7")
-      return json(200, { object: { sha: TAG_COMMIT, type: "commit" } });
+    if (path === "/git/ref/heads/main")
+      return json(200, { object: { sha: MAIN_COMMIT, type: "commit" } });
     if (method === "GET" && path.startsWith("/git/ref/")) {
       const ref = `refs/${path.slice("/git/ref/".length)}`;
       return refs.has(ref) ? json(200, { ref, object: { sha: refs.get(ref) } }) : json(404, {});
@@ -109,6 +114,8 @@ function network(discord: DiscordAnswer, { claimRule = false } = {}) {
       const { ref, sha } = JSON.parse(String(init?.body)) as { ref: string; sha: string };
       if (refs.has(ref)) return json(422, { message: "Reference already exists" });
       if (claimRule) return json(422, { message: "Repository rule violations found" });
+      if ((annotated.get(sha) ?? sha) !== MAIN_COMMIT)
+        return json(403, { message: "Resource not accessible by integration" });
       refs.set(ref, sha);
       return json(201, { ref });
     }
@@ -116,7 +123,11 @@ function network(discord: DiscordAnswer, { claimRule = false } = {}) {
       refs.delete(`refs/${path.slice("/git/refs/".length)}`);
       return new Response(null, { status: 204 });
     }
-    if (method === "POST" && path === "/git/tags") return json(201, { sha: "f".repeat(40) });
+    if (method === "POST" && path === "/git/tags") {
+      const sha = "f".repeat(40);
+      annotated.set(sha, (JSON.parse(String(init?.body)) as { object: string }).object);
+      return json(201, { sha });
+    }
     return json(404, { message: `no stand-in for ${method} ${path}` });
   };
   const deps: Deps = {

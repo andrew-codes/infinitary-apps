@@ -17,11 +17,11 @@ export const SESSION_COMPACTION = {
 } as const satisfies SessionCompaction;
 
 /**
- * Automatic's rule for a session served `unservedTokens` fewer tokens of tool
- * text than the same session served tools (`unservedToolTokens`): its point
- * comes that much sooner, so it summarizes after the same work as a tools
- * session and keeps its smaller start on every call (INF-9709's plan, part
- * summary-point). A price step is a price on the tokens actually sent, so it
+ * Automatic's rule for a session spared `unservedTokens` tokens of tool text by
+ * running the app's tools as commands (`unservedToolTokens`): its point comes
+ * that much sooner, so it summarizes after the same work as when the tools
+ * filled its context, and keeps its smaller start on every call (INF-9709's
+ * plan, part summary-point). A price step is a price on the tokens actually sent, so it
  * stays where it is.
  */
 export function automaticCompaction(unservedTokens: number): SessionCompaction {

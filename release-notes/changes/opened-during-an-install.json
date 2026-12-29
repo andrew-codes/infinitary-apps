@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "opened-during-an-install",
+      "kind": "fix",
+      "area": "updates",
+      "title": "Opening Infinitary while a Mac update installs opens the new version",
+      "body": "If you clicked Infinitary in the Dock while an update was still replacing it, the window could go on running from the removed old copy, and its next update never began until you quit it. The window now notices and starts again from the installed version by itself.",
+      "noPicture": "No screen changes: the window starts again on the installed version.",
+      "noDocsSite": "The updates page already says Infinitary restarts on the new version; this makes it hold when the app is opened during the install.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

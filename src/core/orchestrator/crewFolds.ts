@@ -18,14 +18,18 @@ import { savedPlanText } from "./savedPlan";
  * steered into a running turn only by its own `input_read`, since a request
  * can begin before a steer is taken (Pi's retry after a fold, or Claude's
  * client, which takes a steer at its next step). A turn that never read it
- * tells it again, as does a backend that never reports a steer's read.
+ * tells it again, as does a backend that never reports a steer's read, and
+ * the turn after a prompt that came back unread (`returnedFold`).
  */
 export type FoldToTell = {
   /** The conversation that folded: its session's id, which a renewal changes. */
   conversation: string;
   /** The digest of the input that told it, once handed over. */
   input?: string;
-  /** Handed over as a steer into a running turn, which only its own read witnesses. */
+  /**
+   * Only its own read witnesses it, never a request: handed over as a steer into a running turn,
+   * or by a prompt that came back unread.
+   */
   steered?: true;
 };
 
@@ -67,6 +71,14 @@ export function handedFold(fold: FoldToTell, served: string, steered = false): F
     input: sha256(served),
     ...(steered ? { steered: true as const } : {}),
   };
+}
+
+/**
+ * What is left to tell once the prompt that told `told` came back unread: that fold again, though
+ * a request of the turn it joined had read as its read. A newer fold, not told yet, stands.
+ */
+export function returnedFold(fold: FoldToTell | undefined, told: FoldToTell): FoldToTell {
+  return fold && fold.input !== told.input ? fold : { ...told, steered: true };
 }
 
 /**

@@ -11,10 +11,10 @@ import type { AllowanceOffer, CaptainAllowance } from "@shared/captainAllowances
 import type { ChangePresentationRecord, PresentationReceipt } from "@shared/changePresentation";
 import { englishOf, type Said, type SaidPart, said, saidLine, saidPart } from "@shared/i18n/said";
 import {
-  checkYesCovers,
   type KeptValidationInput,
   type LiveValidation,
   validationConsentWords,
+  yesesAfterChecks,
 } from "@shared/liveValidation";
 import { isForkReview } from "@shared/mergeReview";
 import { samePresentationDestination } from "@shared/presentationDestination";
@@ -36,6 +36,7 @@ import {
   type IntegrationAllowance,
   NEVER_SENT_AGAIN,
   refuseWaiting,
+  replacesCallRefusal,
   replacesRefusal,
   type WriteAsk,
   type WriteAskOutcome,
@@ -52,6 +53,7 @@ import {
   storyLedgers,
   storyNeverSent,
 } from "../storage/changeProjection";
+import type { RowScrub } from "../storage/outsideDataScrub";
 import {
   HISTORY_FIELDS,
   PERMISSION_COLUMNS,
@@ -266,10 +268,11 @@ export class TaskDeliveries {
   }
 
   /**
-   * The captain's answer on a validation card. INF-4446: a yes to a check is
-   * kept in the one record of their yeses, as the check's card showed what
-   * it covers, so it is served on the Already allowed list and taken back
-   * like any other yes; the check's approval rests on it. True when it kept one.
+   * The captain's answer on a validation card. INF-4446: a yes to checks is
+   * kept in the one record of their yeses, as the card showed what it
+   * covers, so it is served on the Already allowed list and taken back like
+   * any other yes; each check's approval rests on it. INF-18616: one click
+   * keeps one yes listing exactly the checks it approved. True when it kept one.
    */
   decideLiveValidation(
     id: string,
@@ -284,29 +287,15 @@ export class TaskDeliveries {
       const at = this.writer.now();
       const { words, ...decision } = input;
       const liveValidation = decideValidation(task.delivery.liveValidation, { ...decision, at });
-      const approved = liveValidation.permissions.find(
-        (permission) =>
-          permission.request.kind === "check" &&
-          permission.state === "approved" &&
-          permission.yes === input.card &&
-          permission.answer?.at === at,
+      const captainAllowances = yesesAfterChecks(
+        task.delivery.captainAllowances ?? [],
+        liveValidation,
+        { words: words ?? decision.label, card: input.card, at },
       );
-      const kept = task.delivery.captainAllowances ?? [];
-      const captainAllowances = approved
-        ? [
-            ...kept.filter((entry) => entry.card !== input.card),
-            {
-              words: words ?? decision.label,
-              covers: checkYesCovers(approved.scenario),
-              card: input.card,
-              at,
-            },
-          ]
-        : kept;
       const line = saidLine(said("recordNoteTaskValidationAnswered"));
       this.writer.writeDeliveryRecords(
         id,
-        { liveValidation, ...(approved ? { captainAllowances } : {}) },
+        { liveValidation, ...(captainAllowances ? { captainAllowances } : {}) },
         {
           kind: "note",
           text: line.text,
@@ -314,7 +303,7 @@ export class TaskDeliveries {
           data: { validationDecision: decision, said: line.said },
         },
       );
-      return approved !== undefined;
+      return captainAllowances !== undefined;
     })();
   }
 
@@ -622,8 +611,8 @@ export class TaskDeliveries {
   }
 
   /**
-   * Keep a write the crewmate asked to send (FI3-1571 piece 4), or a reword
-   * in the place of the waiting write it `replaces` (`withWriteAsk`). A
+   * Keep a write the crewmate asked to send (FI3-1571 piece 4), or a changed
+   * one in the place of the waiting ask it `replaces` (`withWriteAsk`). A
    * closed task keeps none.
    */
   keepWriteAsk(id: string, ask: WriteAsk, replaces?: string): void {
@@ -634,8 +623,11 @@ export class TaskDeliveries {
         throw new TaskGraphRefusal(`Refused: ${keyOrId(record)} is closed.`);
       }
       const writeAsks = withWriteAsk(record.delivery?.writeAsks ?? [], ask, replaces);
-      // i18n-exempt: served to the crewmate as a tool answer
-      if (!writeAsks) throw new TaskGraphRefusal(`Refused: ${replacesRefusal(replaces ?? "")}`);
+      if (!writeAsks) {
+        const why = ask.kind === "integration" ? replacesCallRefusal : replacesRefusal;
+        // i18n-exempt: served to the crewmate as a tool answer
+        throw new TaskGraphRefusal(`Refused: ${why(replaces ?? "")}`);
+      }
       this.writer.patch(id, {
         delivery: this.writer.mergeDelivery(record, { writeAsks }),
         updatedAt: at,
@@ -671,9 +663,10 @@ export class TaskDeliveries {
    * transaction it checks the task is open and the ask was never taken, and
    * marks it taken before anything is sent, so a second click, a restart or
    * a revised card never sends it again. The refusal says why, in the
-   * host's words.
+   * host's words. `press` names the first ask of the press on an approval
+   * card that takes it (`WriteAsk.untold`).
    */
-  takeWriteAsk(id: string, askId: string): { ask: WriteAsk } | { refused: string } {
+  takeWriteAsk(id: string, askId: string, press?: string): { ask: WriteAsk } | { refused: string } {
     const at = this.writer.now();
     let result: { ask: WriteAsk } | { refused: string } = { refused: "" };
     const run = this.writer.write(() => {
@@ -692,7 +685,7 @@ export class TaskDeliveries {
         result = { refused: `ask ${askId} was already sent once and is ${NEVER_SENT_AGAIN}.` };
         return;
       }
-      const taken = { ...ask, sentAt: at };
+      const taken = { ...ask, sentAt: at, ...(press === undefined ? {} : { untold: press }) };
       this.writer.patch(id, {
         delivery: this.writer.mergeDelivery(record, {
           writeAsks: asks.map((kept) => (kept.id === askId ? taken : kept)),
@@ -863,6 +856,31 @@ export class TaskDeliveries {
     return refused;
   }
 
+  /** The asker of a press on an approval card was told what came of it (`WriteAsk.untold`). */
+  pressTold(id: string, press: string): void {
+    const run = this.writer.write(() => {
+      const record = this.writer.store.get(id);
+      const asks = record?.delivery?.writeAsks;
+      if (!record || !asks?.some((kept) => kept.untold === press)) return;
+      const writeAsks = asks.map((kept) => {
+        if (kept.untold !== press) return kept;
+        const { untold: _untold, ...told } = kept;
+        return told;
+      });
+      this.writer.patch(id, {
+        delivery: this.writer.mergeDelivery(record, { writeAsks }),
+        updatedAt: this.writer.now(),
+      });
+    });
+    run();
+  }
+
+  /** The tasks, closed ones included, holding a press whose asker was not told yet. */
+  withUntoldPresses(): TaskRecord[] {
+    const { store } = this.writer;
+    return store.delivery.untoldPressTaskIds().flatMap((id) => store.get(id) ?? []);
+  }
+
   /** What came of a taken write: the host's answer, unknown or nothing sent, and a turn-down (`withWriteAskOutcome`). */
   recordWriteAskOutcome(id: string, askId: string, outcome: WriteAskOutcome): void {
     const at = this.writer.now();
@@ -874,6 +892,36 @@ export class TaskDeliveries {
       this.writer.patch(id, { delivery: this.writer.mergeDelivery(record, kept), updatedAt: at });
     });
     run();
+  }
+
+  /**
+   * Every kept call holding words from outside - what a place asked or
+   * answered - written again through `scrub`, which answers it with what is
+   * due replaced (docs/task-retention.md, "Words from outside"). Answers the
+   * tasks whose calls changed, whose updated time stays, or undefined while
+   * they cannot be read yet.
+   */
+  rewriteOutsideAsks(scrub: RowScrub): Set<string> | undefined {
+    const ids = this.writer.store.delivery.outsideAskTaskIds();
+    if (!ids) return undefined;
+    const changed = new Set<string>();
+    this.writer.write(() => {
+      for (const id of ids) {
+        const record = this.writer.store.get(id);
+        const asks = record?.delivery?.writeAsks;
+        if (!record || !asks) continue;
+        let replaced = 0;
+        const writeAsks = asks.map((ask) => {
+          const done = scrub(ask, ask.at);
+          replaced += done.replaced;
+          return done.value;
+        });
+        if (replaced === 0) continue;
+        this.writer.patch(id, { delivery: this.writer.mergeDelivery(record, { writeAsks }) });
+        changed.add(id);
+      }
+    })();
+    return changed;
   }
 
   /**

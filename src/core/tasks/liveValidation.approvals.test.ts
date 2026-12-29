@@ -745,6 +745,64 @@ describe("INF-1824: one approval per check and one card for a version's gaps", (
     );
   });
 
+  // INF-18616: a plan that changes one check of a waiting list takes the
+  // card's buttons, so its other asks must be able to go up again as they are.
+  it("INF-18616: a changed check on a list leaves the other ask waiting, and both go back up on that card after a commit", () => {
+    const bind = (state: LiveValidation, requests: string[], at: string, offer: string) =>
+      requests.reduce(
+        (bound, request) =>
+          recordValidation(
+            bound,
+            { kind: "decision", request, card: "list-card", action: "accept" },
+            { ...ctx, head: at, decision: { offer } },
+          ),
+        state,
+      );
+    const request = (state: LiveValidation, id: string, check: ValidationScenario, at = head) =>
+      ask(
+        state,
+        { kind: "request", request: { kind: "check", id, head: at, scenario: check.id } },
+        at,
+      );
+    let state = request(planned([claudeCheck, codexCheck]), "claude-run", claudeCheck);
+    state = bind(
+      request(state, "codex-run", codexCheck),
+      ["claude-run", "codex-run"],
+      head,
+      "first-offer",
+    );
+    const costlier = { ...claudeCheck, cost: "Two crewmate turns of your Claude plan's allowance" };
+    const replanned = planned([costlier, codexCheck], state, later);
+    expect(retiredCheckAsks(state, replanned)).toEqual([
+      {
+        request: "claude-run",
+        scenario: claudeCheck.id,
+        card: { id: "list-card", offer: "first-offer", waiting: ["codex-run"] },
+        changed: ["cost"],
+      },
+    ]);
+    const again = bind(
+      request(replanned, "claude-twice", costlier, later),
+      ["claude-twice", "codex-run"],
+      later,
+      "second-offer",
+    );
+    const answered = decideValidation(again, {
+      card: "list-card",
+      offer: "second-offer",
+      action: "accept",
+      label: "Approve",
+      head: later,
+      at: 5,
+      ticked: ["claude-twice", "codex-run"],
+    });
+    expect(answered.permissions.map((item) => [item.request.id, item.state])).toEqual([
+      ["claude-run", "expired"],
+      ["codex-run", "approved"],
+      ["claude-twice", "approved"],
+    ]);
+  });
+
   // INF-4446: a yes the captain already gave approves the check a crewmate
   // names it for, never past what the captain said since or a costlier run.
   it("INF-4446: a kept yes approves its named check only for the declared cost, and never over the captain's newer no", () => {

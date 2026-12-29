@@ -3,16 +3,18 @@ name: intake-handoff
 # What GitHub's side of outside intake hands the local round
 # (docs/outside-intake.md, "The hand-off"; docs/public-ci.md, "Intake"): one
 # artifact that lists every open issue labeled "needs reproduce" or "needs
-# maintainer", with the digest GitHub's reader wrote of each. intake-shadow.yml
-# starts it only when a run labeled an issue; its success starts one local
-# round. It runs no model, writes nothing to GitHub and names no secret.
+# maintainer", with the digest GitHub's reader wrote of each, the draft its
+# gate decided on and what the reproduce lab found of it. intake-shadow.yml starts it only when a run labeled
+# an issue, and intake-lab.yml only when the lab holds news; its success starts
+# one local round. It runs no model, writes nothing to GitHub and names no secret.
 
 on:
   workflow_dispatch:
     inputs:
       run:
-        description: The intake-shadow run on main whose digests it hands on
-        required: true
+        description: The intake-shadow run on main whose digests and drafts it hands on; empty hands on the ones already known
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -48,6 +50,7 @@ jobs:
         with:
           node-version: 24
       - name: Check that the run is an intake run on main
+        if: ${{ inputs.run != '' }}
         run: node scripts/intake/shadow/handoff.mjs --check-run "$SOURCE_RUN"
       # Any run may upload an artifact by this name, and GitHub's order is not
       # by age, so newest-artifact.mjs takes the newest one that a run of this
@@ -59,16 +62,30 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/previous.zip"
             unzip -q "$RUNNER_TEMP/previous.zip" -d "$RUNNER_TEMP/previous"
           fi
+      # The lab never holds up a hand-off: without it, the bugs keep their local step.
+      - name: Read the reproduce lab
+        continue-on-error: true
+        run: node scripts/intake/reproduce/lab.mjs --out "$RUNNER_TEMP/lab"
       # A pattern, since a name that matches nothing fails the job.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - if: ${{ inputs.run != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: intake-digest-*
           path: ${{ runner.temp }}/source
           merge-multiple: true
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
+      # Each batch's drafts with what the gate found, beside its digests.
+      - if: ${{ inputs.run != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: intake-gate-*
+          path: ${{ runner.temp }}/source
+          merge-multiple: true
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
       - name: List the labeled issues, with no model
-        run: node scripts/intake/shadow/handoff.mjs --source "$RUNNER_TEMP/source" --previous "$RUNNER_TEMP/previous" --out "$RUNNER_TEMP/out"
+        run: node scripts/intake/shadow/handoff.mjs --source "$RUNNER_TEMP/source" --previous "$RUNNER_TEMP/previous" --lab "$RUNNER_TEMP/lab" --out "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: intake-handoff

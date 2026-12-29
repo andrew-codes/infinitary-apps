@@ -128,15 +128,15 @@ type Kept = {
  * The commit a project's own `.infinitary` files are read at
  * (`WorkspaceService.projectFilesHead`). A full read takes five to eight
  * gits, and the project-files look asks it of every project each minute; on
- * Linux each git start holds the main thread 10 to 30 ms, and a crewmate
- * start's gits waited behind 150 a minute for 30 projects (INF-15981). A
- * read that fetches nothing first reads the files git keeps those refs in,
- * with no git, and answers the last head while they are unchanged; once one
- * changed, it lists the refs the head depends on in one git, reads origin's
- * `HEAD` from its file, and answers the last head while both are unchanged.
- * On a Linux runner, where a journey looks every 2 seconds, those listings
- * were 300 of the 490 gits started while nine crewmates started together,
- * and git starts held the main thread for most of that time (INF-16816).
+ * Linux each git start takes 10 to 30 ms, and a crewmate start's gits waited
+ * behind 150 a minute for 30 projects (INF-15981). A read that fetches
+ * nothing first reads the files git keeps those refs in, with no git, and
+ * answers the last head while they are unchanged; once one changed, it lists
+ * the refs the head depends on in one git, reads origin's `HEAD` from its
+ * file, and answers the last head while both are unchanged. On a Linux
+ * runner, where a journey looks every 2 seconds, those listings were 300 of
+ * the 490 gits started while nine crewmates started together, and git starts,
+ * then on the main thread, held it for most of that time (INF-16816).
  *
  * A head the checked-out branch decides is read in full each time, since no
  * listing holds `HEAD`, and so is one in a reftable folder unless origin's

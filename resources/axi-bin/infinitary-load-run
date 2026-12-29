@@ -160,6 +160,16 @@ usage() {
   printf 'Declare the whole run’s needs. It waits in this computer’s line, then runs unchanged.\n'
 }
 
+# Set once the app answered that the run waits, a claim timed out or this
+# computer refused to start one: the crewmate was told, so its start is told
+# too, and a lost connection may ask again.
+queued=
+# The app's reading cadence, once an answer named it.
+retryDelay=
+# Set while this computer refuses to start a process, so a spell is said once.
+refused=
+# Set in a shell ask_again started in this wait's place.
+again=
 group=
 # The outer wrapper's process number: the admitted group signals it just
 # before its program starts, and waits for its answer, so a signal that later
@@ -174,6 +184,10 @@ if [ "${1:-}" = _group ]; then
   outerWrapper=${2:-}
   case ${3:-} in ''|*[!0-9]*|0|1|2) ;; *) eval "exec 2>&$3 $3>&-" ;; esac
   shift 3
+elif [ "${1:-}" = _again ]; then
+  again=1; queued=1; refused=1
+  group=$2; outerWrapper=$3; retryDelay=$4; lost=$5
+  shift 5
 fi
 
 # Signals the outer wrapper only while it is still this group's parent: a
@@ -191,9 +205,17 @@ started_signal() {
   if [ -r "/proc/$$/ppid" ]; then
     read -r parent < "/proc/$$/ppid"
   elif [ -r "/proc/$$/stat" ]; then
-    parent=$(sed 's/.*) //' "/proc/$$/stat" | cut -d' ' -f2)
+    # The program's name, in parentheses, may hold spaces; its state and its parent follow.
+    IFS= read -r parent < "/proc/$$/stat"
+    parent=${parent##*) }
+    parent=${parent#* }
+    parent=${parent%% *}
   else
-    parent=$(ps -o ppid= -p "$$" 2>/dev/null | tr -d ' ')
+    # One process, not a pipeline: a refused start then ends this shell into
+    # ask_again, where a refused half would read as another program's parent.
+    starting=1
+    parent=$(exec ps -o ppid= -p "$$" 2>/dev/null)
+    parent=${parent//[[:space:]]/}
   fi
   [ "$parent" = "$outerWrapper" ] || return 0
   answered=
@@ -205,6 +227,7 @@ started_signal() {
   pause=0.01
   paused=0
   while [ -z "$answered" ] && [ "$paused" -lt 100 ] && kill -0 "$outerWrapper" 2>/dev/null; do
+    starting=1
     sleep "$pause" </dev/null >/dev/null 2>&1
     pause=0.1
     paused=$((paused + 1))
@@ -237,7 +260,7 @@ done
 # starts at once, with no hold: it asks the line for its own needs, and a hold
 # here would first wait for this declaration and then let it ride that one.
 # An app that answers no list, or a failed request, leaves the wait as it was.
-if [ -z "$group" ]; then
+if [ -z "$group$again" ]; then
   listed=$(INFINITARY_SHELL_CAP_MS= FM3000_SHELL_CAP_MS= INFINITARY_SHELL_ID= \
     /bin/sh "${0%/*}/infinitary-load-axi" own 2>/dev/null) || listed=
   while IFS= read -r line; do
@@ -366,12 +389,54 @@ if [ -r "/proc/$$/winpid" ]; then
   fi
 fi
 last=
-retryDelay=
-# Set once the app answered that the run waits, or a claim timed out: the
-# crewmate was told, so its start is told too, and a lost connection may ask again.
-queued=
 # The five-minute step of the wait last shown, so a long quiet wait still says how long it has waited.
 toldStep=
+# Set only while a statement of the wait starts a process.
+starting=
+program=("$@")
+say_refused() {
+  [ -z "$refused" ] || return 0
+  refused=1
+  queued=1
+  last=
+  printf 'state: waiting; this computer cannot start another process right now, so this run keeps waiting and asks again every %s seconds; its program has not started\n' "${retryDelay:-2}" >&2
+}
+# Bash ends a script at the statement whose process the system refuses to
+# start, with 128 or 254 and nothing to catch but this trap, so a full process
+# table would take a waiting run out of the line. A fresh shell takes this
+# one's place and asks again: an exec needs no new process and keeps this
+# process number, its birth and its group, which are the run's place. Nothing
+# counts these, so a shortage of any length only lengthens the wait.
+# The pause may start no process either: it reads a datagram socket nothing is
+# sent on or to until the read times out. A bash built without /dev/udp skips
+# it, and one new enough for that has spent 15 seconds trying the start itself.
+# Windows ends instead: an exec there makes another Windows process, which the
+# app reads as this run's end, and bash there has spent those 15 seconds too.
+ask_again() {
+  case $?:$starting in 128:1 | 254:1) ;; *) return 0 ;; esac
+  if [ -n "$windows" ]; then
+    printf 'ended: this computer could not start another process, so this run stopped waiting in line; its program never started\n' >&2
+    return 0
+  fi
+  say_refused
+  { read -r -t "${retryDelay:-2}" _ <>/dev/udp/127.0.0.1/9; } 2>/dev/null
+  exec "$BASH" "$0" _again "$group" "$outerWrapper" "${retryDelay:-2}" "$lost" \
+    run --processors "$cpu" --memory-mib "$memory" -- "${program[@]}"
+}
+# An exit trap makes bash catch a hangup or a termination, so one that came as it
+# execs would be lost, and a cancelled run would go on or start its program.
+# Trapping each first and resetting it after gives it back its own effect: it
+# ends this shell at once. One that comes in between is sent again. An interrupt
+# comes to the whole group, so the request it ends brings this shell to its end.
+for signal in HUP TERM; do trap "trap - $signal; kill -$signal $$" "$signal"; done
+trap ask_again EXIT
+trap - HUP TERM
+# Bash's own words for a refused start go unsaid, since say_refused has plain ones.
+cadence() {
+  starting=1
+  { sleep "$1"; } 2>/dev/null
+  starting=
+}
 while :; do
   parent=()
   if [ -n "${INFINITARY_LOAD_HOLD:-}" ]; then parent=(--parent "$INFINITARY_LOAD_HOLD"); fi
@@ -379,9 +444,13 @@ while :; do
   # own answer rather than park one for an unrelated command in this task.
   # /bin/sh starts the launcher rather than its path: macOS 26 keeps a 1 KB
   # kernel buffer each time a script starts another script by path.
-  answer=$(INFINITARY_SHELL_CAP_MS= FM3000_SHELL_CAP_MS= INFINITARY_SHELL_ID= \
-    /bin/sh "$launcher" claim --pid "$self" --processors "$cpu" --memory-mib "$memory" "${parent[@]}" "${caller[@]}" 2>&1)
+  # It takes the substitution's own process, so one refused start is ask_again's
+  # and every later one is the launcher's to name.
+  starting=1
+  { answer=$(INFINITARY_SHELL_CAP_MS= FM3000_SHELL_CAP_MS= INFINITARY_SHELL_ID= \
+    exec /bin/sh "$launcher" claim --pid "$self" --processors "$cpu" --memory-mib "$memory" "${parent[@]}" "${caller[@]}" 2>&1); } 2>/dev/null
   code=$?
+  starting=
   state=
   hold=
   delay=
@@ -401,6 +470,13 @@ while :; do
       code:) failure=$value ;;
     esac
   done <<< "$answer"
+  # The launcher started, but this computer refused it the process its request needs.
+  if [ "$failure" = CLAIM_UNSTARTED ]; then
+    say_refused
+    cadence "${retryDelay:-2}"
+    continue
+  fi
+  refused=
   if [ "$code" -ne 0 ]; then
     # Only the claim's typed interruption is recoverable. Keep this group and
     # its declaration; a late host reply cannot launch the payload from here.
@@ -422,7 +498,7 @@ while :; do
         last=
       fi
       # A transport timeout brings no cadence; two seconds is the app's own.
-      sleep "${retryDelay:-2}"
+      cadence "${retryDelay:-2}"
       continue
     fi
     if [ "$failure" != CLAIM_UNAVAILABLE ]; then printf '%s\n' "$answer" >&2; exit "$code"; fi
@@ -433,7 +509,7 @@ while :; do
     # not yet have received the app's cadence. Later polls reuse that cadence.
     if [ -n "$retryDelay" ]; then
       case $retryDelay in *[!0-9]*|0) invalid 'The app answered without its reading cadence.' ;; esac
-      sleep "$retryDelay"
+      cadence "$retryDelay"
     fi
     continue
   fi
@@ -452,7 +528,8 @@ while :; do
           *) printf 'state: running after %s minutes in line; the program starts now\n' "$waited" >&2 ;;
         esac
       fi
-      started_signal
+      started_signal 2>/dev/null
+      starting=
       export INFINITARY_LOAD_HOLD=$hold
       # Windows has no native supervisor or launch receipt: the program runs
       # in this job as this leader's child. Git Bash's exec of one of its own
@@ -478,7 +555,7 @@ while :; do
       fi
       case $delay in ''|*[!0-9]*|0) invalid 'The app answered without its reading cadence.' ;; esac
       retryDelay=$delay
-      sleep "$delay"
+      cadence "$delay"
       ;;
     *) invalid 'The app did not answer admission; nothing started.' ;;
   esac

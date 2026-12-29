@@ -11,6 +11,7 @@ import {
   repairFixesOf,
   repairTrialOf,
 } from "@shared/batches";
+import { redChecks } from "@shared/checkNames";
 import { wordSaid } from "@shared/i18n/said";
 import type { RepoView } from "@shared/repos";
 import {
@@ -95,8 +96,8 @@ function repoView(
   const gap = repo.batchGap ?? null;
   const reading = open ? sources.reading(repo.id) : undefined;
   const live = sources.practice?.(repo.id);
-  // With no check of this app run on the batch as it is now, the last finished one stands, with
-  // its age, for each change still in line at the version it read.
+  // With no check of this app run on the batch as it is now, the last one stands, with its age,
+  // for each change still in line at the version it read.
   const saved = live ? undefined : record.checked;
   const readings = live ?? saved;
   const practice = live ?? (saved && practicedOn(record, saved) ? saved : undefined);
@@ -161,6 +162,13 @@ function repoView(
       practiced?.state === "waiting-base" && practiced.ahead ? keyOf(practiced.ahead) : null;
     const state = activeRebuild ? "rebuilding" : countedState(practiced?.state);
     const aheadKey = state && practiced?.ahead ? keyOf(practiced.ahead) : null;
+    const clashKey =
+      practiced?.state === "clashes-change" && practiced.ahead ? keyOf(practiced.ahead) : null;
+    const trying =
+      !practiced &&
+      !state &&
+      live?.trying?.taskId === change.taskId &&
+      live.trying.head === change.head;
     const behind = after(change);
     return {
       ...taskOf(change.taskId, change.title),
@@ -174,7 +182,12 @@ function repoView(
       ...(practiced?.state === "clashes-branch" && readings?.branch
         ? { practiceClashesWith: readings.branch }
         : {}),
+      ...(clashKey ? { practiceClashesKey: clashKey } : {}),
       ...(practiced?.state === "moved" ? { practiceMoved: true } : {}),
+      ...(practiced?.state === "refused" && practiced.reason
+        ? { practiceRefused: practiced.reason }
+        : {}),
+      ...(trying ? { practiceTrying: true } : {}),
       ...(waitsBatch && !practiced && !state ? { practiceWaitsBatch: true } : {}),
     };
   });
@@ -211,6 +224,10 @@ function repoView(
                 reason: open.hold.reason,
                 at: open.hold.at,
                 checks: open.hold.checks,
+                ...(open.hold.notRun
+                  ? { cancelled: redChecks(open.hold.checks, open.hold.notRun).cancelled }
+                  : {}),
+                ...(open.hold.firstFailed ? { firstFailed: open.hold.firstFailed } : {}),
                 detail: open.hold.detail ?? null,
                 ...(open.hold.unconfirmed ? { unconfirmed: true as const } : {}),
               }

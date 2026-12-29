@@ -64,8 +64,9 @@ import { seedDelivery, seedProgressLines } from "../helpers/taskDelivery";
  * captain's record; every word is made here. Every row goes through the
  * stores the app writes with (`seedTask`, `TaskService`, `CardStore`,
  * `seedProject`, and `seedDelivery` for the delivery records), so the record
- * holds what the app itself writes: the events are a crewmate's progress
- * lines, the most common event the app records.
+ * holds what the app itself writes. The rest of the events are a crewmate's
+ * progress lines, the most common event the app records, written many at
+ * once as the rows the one writer would leave (`seedProgressLines`).
  */
 export const CAPTAIN_RECORD = {
   taskEvents: 909_810,
@@ -136,6 +137,14 @@ const HOUR_MS = 60 * 60 * 1000;
  * Yielding each thousand writes keeps the worker near its starting size.
  */
 export const WRITES_PER_TURN = 1_000;
+
+/**
+ * Progress lines written in one transaction. Neighbouring lines belong to
+ * different tasks, so each lands on index pages of its own, and a commit saves
+ * every page it touched: small writes save the same pages again and again. A
+ * whole write is one statement, so `WRITES_PER_TURN`'s reason does not bound it.
+ */
+const LINES_PER_WRITE = 100_000;
 
 const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -866,10 +875,10 @@ export async function seedCaptainSizedRecord(
     ) {
       const from = written;
       written += left;
-      for (let first = from; first < written; first += WRITES_PER_TURN) {
+      for (let first = from; first < written; first += LINES_PER_WRITE) {
         seedProgressLines(
           tasks,
-          Array.from({ length: Math.min(WRITES_PER_TURN, written - first) }, (_, offset) => {
+          Array.from({ length: Math.min(LINES_PER_WRITE, written - first) }, (_, offset) => {
             const index = first + offset;
             return {
               taskId: ids[index % ids.length] as string,

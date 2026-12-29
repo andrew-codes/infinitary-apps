@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "job-order-on-a-batch-version",
+      "reason": "The project's own branch check also runs the release and batch job order stand-ins on a branch built on a merge batch's version, such as a held batch's fix; the app stays the same."
+    }
+  ]
+}

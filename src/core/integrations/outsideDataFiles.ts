@@ -1,14 +1,9 @@
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  renameSync,
-  type Stats,
-  statSync,
-  utimesSync,
-} from "node:fs";
+import { lstatSync, renameSync, type Stats, statSync, utimesSync } from "node:fs";
 import { type FileHandle, open, readdir, rm, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join, sep } from "node:path";
+import { HANDOVER_FILE_NAME } from "@shared/work";
+import { crewStore, standsStore } from "../antigravity/antigravityHomes";
+import type { RunningOutput } from "../jobs/jobManager";
 import {
   fenceMarks,
   JsonLineScrub,
@@ -20,6 +15,9 @@ import {
   scrubText,
   scrubValue,
 } from "../storage/outsideDataScrub";
+import { HANDOVER_IN_DIR_NAME } from "../tasks/handoverFiles";
+import { placeFiles } from "./livePlaces";
+import { namesIn, textFilesUnder } from "./textFiles";
 
 /**
  * The files a saved conversation is kept in, and replacing what is due in
@@ -28,13 +26,6 @@ import {
  * for the conversations it holds (`SessionHost`), read and write them the
  * same way.
  */
-
-/**
- * The text files a saved conversation is kept in, `.output` the Claude
- * client's from a background command; anything else (a picture) has no words
- * to find.
- */
-const TEXT_FILES = new Set([".jsonl", ".json", ".txt", ".md", ".log", ".output"]);
 
 /** The Claude client's session id, as the app's copies are named (`SessionRecordStore`). */
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
@@ -79,20 +70,53 @@ export async function removeSavedFiles(
 }
 
 /**
- * A crewmate's saved conversation: its record folder, the record its
- * session names when that lies outside it, and the Claude client's own
- * files for each Claude session the folder holds a copy of, where that
- * computer keeps a Claude client's files.
+ * The kept name of a hand-over file where a text says its path, as the
+ * answer that saved it does (`saveDeliveredFile`). A name alone may be that
+ * of a file someone handed the task, which a place only repeats. The folder
+ * is matched before the name, not looked back for from it: a look back reads
+ * a run of slashes again from each one, and any sender can write a run long
+ * enough to hold the main thread for minutes.
  */
-export function conversationFiles(
+const NAMED_FILE = new RegExp(
+  `[\\\\/]${HANDOVER_IN_DIR_NAME}[\\\\/]+(${HANDOVER_FILE_NAME.source.slice(1, -1)})`,
+  "g",
+);
+
+/**
+ * Removes the hand-over files that only due words name (`DueFound.named`),
+ * before those words go. A ledger that began from an older copy may list
+ * none of them (`OutsideReads.oweWhole`), and then these words alone say one
+ * is there. So one that cannot be removed throws, for the next pass to find
+ * it named again. One the ledger lists (`listed`) is left to its own days
+ * there, which start over when the same file is saved again.
+ */
+export async function removeNamedFiles(
+  dir: string,
+  named: readonly string[],
+  listed: readonly string[] = [],
+): Promise<void> {
+  const [stays] = await removeSavedFiles(
+    dir,
+    named.filter((file) => !listed.includes(file)),
+  );
+  if (stays) throw stays.error;
+}
+
+/**
+ * A crewmate's saved conversation, by its task's folder: what the list of
+ * live places names there, the record its session names when that lies
+ * outside it, and the Claude client's own files for each Claude session the
+ * folder holds a copy of, where that computer keeps a Claude client's files.
+ */
+export async function conversationFiles(
   conversation: { dir: string; token?: string },
   claude: ClaudeFiles | undefined,
-): string[] {
+): Promise<string[]> {
   const { dir, token } = conversation;
-  const files = textFilesUnder(dir);
+  const files = await placeFiles("task", dir, "conversation");
   if (token?.endsWith(".jsonl") && !files.includes(token) && isFile(token)) files.push(token);
   if (!claude) return files;
-  const ids = new Set(sessionIdsIn(dir));
+  const ids = new Set(sessionIdsIn(join(dir, "sessions")));
   if (token && SESSION_ID.test(token)) ids.add(token);
   for (const id of ids) files.push(...claude.filesOf(id));
   return files;
@@ -142,14 +166,6 @@ async function entriesAt(dir: string): Promise<string[]> {
   }
 }
 
-function entriesOf(dir: string): string[] {
-  try {
-    return readdirSync(dir);
-  } catch {
-    return [];
-  }
-}
-
 function isFile(path: string): boolean {
   try {
     return lstatSync(path).isFile();
@@ -158,29 +174,9 @@ function isFile(path: string): boolean {
   }
 }
 
-/** Every text file under a folder, never following a link. */
-export function textFilesUnder(dir: string): string[] {
-  const files: string[] = [];
-  const walk = (at: string) => {
-    for (const name of entriesOf(at)) {
-      const path = join(at, name);
-      let kind: ReturnType<typeof lstatSync>;
-      try {
-        kind = lstatSync(path);
-      } catch {
-        continue;
-      }
-      if (kind.isDirectory()) walk(path);
-      else if (kind.isFile() && TEXT_FILES.has(extname(name))) files.push(path);
-    }
-  };
-  if (existsSync(dir)) walk(dir);
-  return files;
-}
-
 /** The Claude session ids the app holds copies of in a record folder. */
 export function sessionIdsIn(dir: string): string[] {
-  return entriesOf(dir)
+  return namesIn(dir)
     .filter((name) => name.endsWith(".jsonl") && !name.endsWith(".served.jsonl"))
     .map((name) => basename(name, ".jsonl"))
     .filter((id) => SESSION_ID.test(id) && !id.includes("_"));
@@ -239,6 +235,19 @@ async function holdsMark(source: FileHandle, marks: readonly string[]): Promise<
     position += bytesRead;
     kept = Math.min(overlap, text.length);
     held.copyWithin(0, text.length - kept, text.length);
+  }
+}
+
+/** Whether a saved file holds one of these texts; one that cannot be read may, so it answers that it does. */
+export async function mayHold(file: string, texts: readonly string[]): Promise<boolean> {
+  const source = await open(file).catch(() => undefined);
+  if (!source) return true;
+  try {
+    return await holdsMark(source, texts);
+  } catch {
+    return true;
+  } finally {
+    await source.close();
   }
 }
 
@@ -377,26 +386,48 @@ async function readFor(
 /**
  * What is due in a conversation's files. `unread` says why each file that
  * could not be read was not: the others still go, and the caller never takes
- * that conversation for clean but reads it again later.
+ * that conversation for clean but reads it again later. `named` holds the
+ * hand-over files that due words name, as an answer that saved one does, and
+ * no words that stay: the same file saved again keeps its one kept name.
  */
-export type DueFound = { due: DueFile[]; unread: string[] };
+export type DueFound = { due: DueFile[]; unread: string[]; named: string[] };
 
-/** What `read` finds due in each file, which share the room for what a pass keeps. */
+/** What `read` finds due by `rule` in each file, which share the room for what a pass keeps. */
 async function eachDue(
   files: readonly string[],
-  read: (file: string, kept: KeptWrites) => Promise<DueFile | undefined>,
+  rule: ScrubRule,
+  read: (
+    file: string,
+    rule: ScrubRule,
+    kept: KeptWrites,
+    stay: Set<string>,
+  ) => Promise<DueFile | undefined>,
 ): Promise<DueFound> {
-  const found: DueFound = { due: [], unread: [] };
+  const found = { due: [] as DueFile[], unread: [] as string[] };
+  const named = new Set<string>();
+  const stays = new Set<string>();
   const kept = keptWrites();
   for (const file of files) {
+    // What words that stay in this file name, apart from the others' for `ClearedFiles`.
+    const stay = new Set<string>();
+    const naming: ScrubRule = {
+      ...rule,
+      due: (label, at, words) => {
+        const due = rule.due(label, at, words);
+        for (const [, name = ""] of words?.matchAll(NAMED_FILE) ?? [])
+          (due ? named : stay).add(name);
+        return due;
+      },
+    };
     try {
-      const due = await read(file, kept);
+      const due = await read(file, naming, kept, stay);
       if (due) found.due.push(due);
     } catch (error) {
       found.unread.push(error instanceof Error ? error.message : String(error));
     }
+    for (const name of stay) stays.add(name);
   }
-  return found;
+  return { ...found, named: [...named].filter((name) => !stays.has(name)) };
 }
 
 /** What is due in a conversation's files, as `dueIn` finds it in each. */
@@ -405,7 +436,25 @@ export function dueAmong(
   rule: ScrubRule,
   legacy: readonly LegacyCalls[],
 ): Promise<DueFound> {
-  return eachDue(files, (file, kept) => dueIn(file, rule, legacy, undefined, kept));
+  return eachDue(files, rule, (file, naming, kept) => dueIn(file, naming, legacy, undefined, kept));
+}
+
+/**
+ * Whether a command still running printed something due. Its file has a
+ * writer until it ends, and only then does what it holds reach its
+ * conversation, so both are looked at again once it has.
+ */
+export async function dueInRunning(
+  running: readonly RunningOutput[],
+  rule: ScrubRule,
+  legacy: readonly LegacyCalls[],
+  at: number,
+): Promise<boolean> {
+  for (const { text, file } of running) {
+    if (scrubText(text, rule, at).replaced > 0) return true;
+    if (file && (await dueIn(file, rule, legacy, undefined))) return true;
+  }
+  return false;
 }
 
 /**
@@ -414,12 +463,16 @@ export function dueAmong(
  * meanwhile, is tried again within a minute, and each try would read a
  * first mate's gigabytes again. The next try opens a file only when it
  * changed since or something left in it has come due. It holds no words,
- * only each file's size and change time, and when the earliest words left
- * in it were read. A file that could not be read is never one of them.
+ * only each file's size and change time, when the earliest words left in it
+ * were read, and which hand-over files they name (`DueFound.named`). A file
+ * that could not be read is never one of them.
  */
 export class ClearedFiles {
   private asked = "";
-  private readonly files = new Map<string, { size: number; mtimeMs: number; left: number }>();
+  private readonly files = new Map<
+    string,
+    { size: number; mtimeMs: number; left: number; stay: ReadonlySet<string> }
+  >();
 
   /** What is due in a conversation's files, those last written before `since` left out. */
   async dueIn(
@@ -438,32 +491,61 @@ export class ClearedFiles {
     if (asked !== this.asked) this.files.clear();
     this.asked = asked;
     const until = Math.max(...kinds.map((kind) => kind.until));
-    return eachDue(files, async (file, kept) => {
-      if (await this.stillClear(file, until)) return undefined;
+    return eachDue(files, rule, async (file, naming, kept, stay) => {
+      const cleared = await this.stillClear(file, until);
+      if (cleared) {
+        for (const name of cleared.stay) stay.add(name);
+        return undefined;
+      }
       let left = Number.POSITIVE_INFINITY;
       const noting: ScrubRule = {
-        ...rule,
-        due: (label, at, ...rest) => {
-          if (rule.due(label, at, ...rest)) return true;
+        ...naming,
+        due: (label, at, words) => {
+          if (naming.due(label, at, words)) return true;
           if (rule.labels?.includes(label)) left = Math.min(left, at);
           return false;
         },
       };
       const read = await readFor(file, noting, legacy, since, kept);
       if (!read || read.replaced > 0) return read;
-      this.files.set(file, { size: read.size, mtimeMs: read.mtimeMs, left });
+      this.files.set(file, { size: read.size, mtimeMs: read.mtimeMs, left, stay });
       return undefined;
     });
   }
 
-  private async stillClear(file: string, until: number): Promise<boolean> {
+  private async stillClear(
+    file: string,
+    until: number,
+  ): Promise<{ stay: ReadonlySet<string> } | undefined> {
     const cleared = this.files.get(file);
-    if (!cleared) return false;
+    if (!cleared) return undefined;
     const facts = cleared.left > until ? await stat(file).catch(() => undefined) : undefined;
-    if (facts?.size === cleared.size && facts.mtimeMs === cleared.mtimeMs) return true;
+    if (facts?.size === cleared.size && facts.mtimeMs === cleared.mtimeMs) return cleared;
     this.files.delete(file);
-    return false;
+    return undefined;
   }
+}
+
+/**
+ * Whether the Antigravity program's own store in a conversation's record
+ * goes with its due words, and which of its due files are then left to
+ * write. The store's databases hold what the conversation read and are
+ * never opened (docs/antigravity-client.md), so it goes on what is known
+ * around it: `named`, the ledger says due words reached it, or some were
+ * found due in the conversation's text. `outputs`, saved beside the
+ * conversation, say nothing of it: one can stay due for passes after the
+ * store went, and would take the next store for nothing.
+ */
+export async function storeDue(
+  recordDir: string,
+  due: readonly DueFile[],
+  named: boolean,
+  outputs: ReadonlySet<string>,
+): Promise<{ store: string | undefined; due: readonly DueFile[] }> {
+  const store = crewStore(recordDir);
+  const told = named || due.some(({ file }) => !outputs.has(file));
+  if (!told || !(await standsStore(store))) return { store: undefined, due };
+  return { store, due: due.filter(({ file }) => !file.startsWith(store + sep)) };
 }
 
 /**

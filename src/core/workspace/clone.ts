@@ -59,11 +59,17 @@ export async function cloneProject(
         return { empty: true };
       throw noDefaultBranch();
     }
+    // No cleanup after this fetch: one started behind it keeps `dir` as its
+    // working folder, and Windows refuses to rename or remove a folder a
+    // running process works in, so the caller's move of a finished clone into
+    // place failed with EBUSY. A fresh clone holds only what this one fetch
+    // brought and needs no cleanup.
     await git(
       dir,
       [
         "fetch",
         "--quiet",
+        "--no-auto-maintenance",
         "--no-tags",
         "origin",
         `+refs/heads/${name}:refs/remotes/origin/${name}`,

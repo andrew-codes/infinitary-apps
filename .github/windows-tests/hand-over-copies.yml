@@ -1,0 +1,7 @@
+# A work computer's working copies handed to the first mate under Git for
+# Windows (docs/devices.md, "The work already there"), which hides each
+# copy's .git file: re-linked to the project folder in place, and the link
+# put back by an undo. It writes only throwaway folders under the runner
+# account's temporary folder.
+name: Hand working copies over to the first mate on Windows
+test: src/core/homeMove/handOverCopies.windows.integration.test.ts

@@ -430,3 +430,65 @@ it("leaves own color themes out of the look a view without own-color-themes is a
   await older.close();
   await current.close();
 });
+
+// The approved plan for a theme's look (`theme-looks`): a view from before it reads own themes
+// strictly, so every answer that carries them reaches it as their colors alone.
+it("leaves each own theme's look out of what a view without theme-looks is answered", async () => {
+  const plain = {
+    id: "own-square",
+    name: "Square",
+    colors: {
+      background: "#05070d",
+      text: "#e9eef8",
+      accent: "#7fdcff",
+      hot: "#ffa257",
+      danger: "#ff6b6b",
+      captain: "#b99aff",
+    },
+  };
+  const themes = [{ ...plain, look: { corners: 0, glow: 0, quietText: "text" as const } }];
+  const appearance = { ...DEFAULT_SHELL_PREFERENCES.appearance, ownColorThemes: themes };
+  const list = { styles: [], themes };
+  const phone = {
+    id: plain.id,
+    name: plain.name,
+    base: "dark" as const,
+    tokens: { "--bg-0": "#05070d" },
+  };
+  const at = await home({
+    dispatch: (async (channel) => {
+      if (channel === "inf:settings:appearance:get") return appearance;
+      if (channel === "inf:settings:own-list:get") return list;
+      if (channel === "inf:settings:own-list:join")
+        return { list, renamed: { styles: {}, themes: {} } };
+      if (channel === "inf:settings:own-themes:get")
+        return { themes: [{ ...phone, look: { "--corners": "0" } }] };
+      throw new Error("Unexpected request");
+    }) as CoreDispatch,
+  });
+  const grant = await at.join();
+  const changes = [
+    "ambient-music",
+    "color-theme",
+    "own-color-themes",
+    "own-themes-worked",
+    "shared-own-list",
+  ];
+  const older = await connectClient(grant, { changes });
+  const current = await connectClient(grant, { changes: [...changes, "theme-looks"] });
+  const plainList = { styles: [], themes: [plain] };
+  expect(await older.invoke("inf:settings:appearance:get", [])).toEqual({
+    ...appearance,
+    ownColorThemes: [plain],
+  });
+  expect(await older.invoke("inf:settings:own-list:get", [])).toEqual(plainList);
+  expect(await older.invoke("inf:settings:own-list:join", [plainList])).toEqual({
+    list: plainList,
+    renamed: { styles: {}, themes: {} },
+  });
+  expect(await older.invoke("inf:settings:own-themes:get", [])).toEqual({ themes: [phone] });
+  expect(await current.invoke("inf:settings:appearance:get", [])).toEqual(appearance);
+  expect(await current.invoke("inf:settings:own-list:get", [])).toEqual(list);
+  await older.close();
+  await current.close();
+});

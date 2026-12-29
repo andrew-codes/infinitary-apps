@@ -34,10 +34,10 @@
     "many": "{count} cartões",
     "other": "{count} cartões"
   },
-  "uiCardListLabel": "Cartões esperando por você",
+  "uiCardListLabel": "Cartões abertos",
   "uiCardListShow": "Lista",
   "uiCardListStack": "Pilha",
-  "uiCardListTitle": "Aguardando você",
+  "uiCardListTitle": "Cartões abertos",
   "uiCardListWorking": "Tripulante trabalhando",
   "uiCardMaximize": "Maximizar o cartão",
   "uiCardNextQuestion": "Próxima pergunta",
@@ -57,6 +57,43 @@
   "uiCardStackShowNew": "Mostrar o próximo cartão novo",
   "uiCardTaskRecord": "Registro da tarefa",
   "uiCardViews": "Visualizações",
+  "uiChecksCancelledHeading": "Canceladas antes de terminar",
+  "uiChecksCountCancelled": "{count} canceladas",
+  "uiChecksCountFailed": "{count} com falha",
+  "uiChecksCountNotPassed": "{count} não passaram",
+  "uiChecksCountPassed": "{count} aprovadas",
+  "uiChecksCountRunning": "{count} rodando",
+  "uiChecksFailed": "{check} falhou",
+  "uiChecksFailedCount": {
+    "plural": "count",
+    "one": "{count} verificação falhou",
+    "many": "{count} verificações falharam",
+    "other": "{count} verificações falharam"
+  },
+  "uiChecksFailedFirst": "{check} falhou primeiro",
+  "uiChecksFailedFirstMore": {
+    "plural": "count",
+    "one": "{check} falhou primeiro, e mais {count} depois",
+    "many": "{check} falhou primeiro, e mais {count} depois",
+    "other": "{check} falhou primeiro, e mais {count} depois"
+  },
+  "uiChecksFailedList": "Verificações que falharam",
+  "uiChecksFailedRunning": "{check} falhou. As outras verificações ainda estão em execução.",
+  "uiChecksFold": "Verificações",
+  "uiChecksNoneFailed": {
+    "plural": "count",
+    "one": "Nenhuma verificação falhou. {count} foi cancelada antes de terminar.",
+    "many": "Nenhuma verificação falhou. {count} foram canceladas antes de terminar.",
+    "other": "Nenhuma verificação falhou. {count} foram canceladas antes de terminar."
+  },
+  "uiChecksNotPassed": {
+    "plural": "count",
+    "one": "{count} verificação não passou",
+    "many": "{count} verificações não passaram",
+    "other": "{count} verificações não passaram"
+  },
+  "uiChecksNotPassedList": "Verificações que não passaram",
+  "uiChecksPassedOnRerun": "Passaram ao rodar de novo",
   "uiConsentNotNow": "Agora não",
   "uiFileViewerNextPage": "Próxima página",
   "uiFileViewerNotViewable": "Este arquivo não é um PDF, gravação, imagem ou som que o visualizador consiga mostrar. Salve-o para abri-lo.",
@@ -66,6 +103,13 @@
   "uiFileViewerUnreadable": "Não foi possível mostrar este arquivo. Salve-o para abri-lo.",
   "uiFileViewerZoomIn": "Ampliar",
   "uiFileViewerZoomOut": "Reduzir",
+  "uiListShowFewer": "Mostrar menos",
+  "uiListShowMore": {
+    "plural": "count",
+    "one": "Mostrar mais {count}",
+    "many": "Mostrar mais {count}",
+    "other": "Mostrar mais {count}"
+  },
   "uiLogReaderClose": "Fechar o log",
   "uiLogReaderDone": "Concluído",
   "uiLogReaderFrom": "Log de {title}",
@@ -121,6 +165,10 @@
   "uiTaskFactsBrowser": "Navegador",
   "uiTaskFactsBudget": "Orçamento: {spent}",
   "uiTaskFactsChecks": "Verificações",
+  "uiTaskFactsChecksAfter": "{checks} após {duration}",
+  "uiTaskFactsChecksFor": "{checks} há {duration}",
+  "uiTaskFactsChecksIn": "{checks} em {duration}",
+  "uiTaskFactsChecksStarted": "Início {started}",
   "uiTaskFactsDifficulty": "Dificuldade",
   "uiTaskFactsFoldedDone": {
     "plural": "count",
@@ -170,6 +218,7 @@
   "uiTaskPriorityLow": "Baixa",
   "uiTaskPriorityNormal": "Normal",
   "uiTaskPriorityUrgent": "Urgente",
+  "uiTaskResourceGraphics": "{percent}% do chip gráfico",
   "uiTaskResourceMemoryGb": "{size} GB de memória",
   "uiTaskResourceMemoryMb": "{size} MB de memória",
   "uiTaskResourceRun": "Execução",
@@ -203,6 +252,7 @@
     "other": "Programa encerrado neste computador · restam {processes} processos"
   },
   "uiTaskResourceRunReadingsUnavailable": "leituras indisponíveis",
+  "uiTaskResourceRunRebuild": "passa na frente: refaz uma alteração aprovada",
   "uiTaskResourceRunRunning": "Executando em {computer}",
   "uiTaskResourceRunRunningHere": "Executando neste computador",
   "uiTaskResourceRunUnavailable": "Status da execução indisponível em {computer}",

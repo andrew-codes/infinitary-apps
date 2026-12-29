@@ -1,7 +1,7 @@
 # Panel and runbook registry
 
 This branch lists the panels and runbooks people share for [Infinitary](https://github.com/infinitary-labs/infinitary-apps).
-It holds only `listings/`, one small file for each shared item, `index.json`, made from them for the app to read, and this page.
+It holds only `listings/`, one small file for each shared item, `index.json`, made from them for the app to read, `details.json`, what each item holds, `adds.json`, about how often each was added, this page, and at times `checked.json`, the days a nightly check last looked at each item.
 Each item's files stay in its author's own public GitHub repository; a listing names one exact commit of them.
 
 `index.json` needs no sign-in: <https://raw.githubusercontent.com/infinitary-labs/infinitary-apps/registry/index.json>
@@ -11,6 +11,9 @@ Each item's files stay in its author's own public GitHub repository; a listing n
 1. Put it in a public GitHub repository of your own, with its licence in a `LICENSE` file beside it.
    The review reads every file, so each is text or a picture, and the text holds at most 300,000 characters.
    A picture is a still PNG, JPEG, GIF or WebP, at most 2000 pixels on its long side, 3.7 million pixels or so and 500 KB; at most 20.
+   A panel can bring pictures of itself, `preview-dark.png` and `preview-light.png`, at the top of its folder.
+   Each is a still PNG exactly 640 pixels wide, at most 300 KB, in sRGB colors, with no color profile or other hidden details such as an author or a place, and shows what the panel draws with made-up values.
+   A panel without them is still listed.
 2. Fork this repository and make a branch from `registry`, not from `main`.
 3. Add one file, `listings/<id>.json`:
 
@@ -46,3 +49,4 @@ To take a listing back, add `"withdrawn": {"reason": "author"}` and nothing else
 
 [Open a listing report](https://github.com/infinitary-labs/infinitary-apps/issues/new?template=listing-report.yml).
 A harmful listing is withdrawn, and `index.json` says so.
+A picture that is wrong or should not be shown can be reported too; a maintainer can take it down and leave the panel listed.

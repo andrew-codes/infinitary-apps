@@ -89,7 +89,7 @@ export const decisionRecordSchema = z.object({
     })
     .nullable(),
   disposition: z.object({
-    outcome: z.enum(["clean", "failed", "unreported"]),
+    outcome: z.enum(["clean", "failed", "unreported", "interrupted"]),
     /** The failure, redacted at capture. */
     error: z.string().nullable(),
     /** What happened to the inbox rows the decision consumed. */

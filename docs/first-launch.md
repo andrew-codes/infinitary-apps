@@ -12,7 +12,8 @@ See `docs/saved-data-compatibility.md` for the guard.
 
 ## What a fresh install shows
 
-The null state is unchanged - the character greets, the pill sits below - except for one caption under the character while **no model can answer the first mate**: "Welcome aboard Infinitary, Captain", then the first mate's own line.
+The null state is unchanged - the character greets - except that the message box waits hidden, and for one caption while **no model can answer the first mate**.
+The caption stands under the character: "Welcome aboard Infinitary, Captain", then the first mate's own line.
 That line reads "I'm your first mate.
 I'll help you manage the rest of the crew."
 Under it the first mate asks where it lives before anything opens (the captain's approval of INF-6207, "ask first"): "Where should I live?
@@ -45,8 +46,13 @@ Sign-in happens right there: a chip runs the provider's own flow (Pi's select, a
 Until the sign-in's first step comes back, the band says "Connecting Claude" with a Cancel under it, and a step that says the provider is opening has Cancel too.
 An add whose first step has not come within a minute (`FIRST_STEP_MS`, `src/renderer/src/accounts/signInFlight.ts`) ends there, in Settings → Intelligence too: the band says the provider did not answer, so its sign-in never started, with Try again, and the home is asked to stop whatever may still run.
 `tests/browser/first-launch-connecting.test.tsx` drives both Cancels against a home that never answers, and `signInFlight.test.ts` the limit.
-While a sign-in step is up (`data-sign-in-step`), the band takes the held input's room, the input is hidden, and a window under 720 pixels tall hides the heading, so a code step fits the smallest window without scrolling (INF-842).
-The input is disabled meanwhile, with its own line ("connect a subscription first") and at full opacity so the line reads over a bright desktop, and hold-to-talk is ignored in the same state.
+While the gate is up the input is hidden, since nobody can type yet, and the band takes its room, so every line of a step shows (INF-17677).
+The input comes back when the gate closes, with any words already in it.
+A card takes the stage from the gate, so the input then shows, disabled, and its own line ("connect a subscription first") says why nobody can type.
+The last turn of a gate that reopens over a conversation comes down to the hidden input's foot (`--last-turn-foot`), and the band ends above it.
+This computer's step says "Connect a subscription to begin" over its chips.
+While a sign-in step is up (`data-sign-in-step`), it sits at the band's foot, and a window under 720 pixels tall hides the heading, so a code step fits the smallest window without scrolling (INF-842).
+The input is disabled meanwhile, and hold-to-talk is ignored in the same state.
 Before the window's first read of the gate settles, nobody knows yet whether it is up, so a send waits (`mainSendWaits`, `src/renderer/src/app/composer.ts`): words sent in that moment would reach a first mate that cannot answer and skip the stage greeting.
 The input itself is open and focused from the window's first frame, so letters typed at launch stay in it (`docs/composer.md`, "At launch"); when the read says the gate is up, the input is held from then on with those words in it, and a send pressed meanwhile is dropped.
 The input keeps its usual hint at full strength, as the gated input does, so nothing fades in or out when the gate's caption arrives.
@@ -70,7 +76,10 @@ A person with only Claude on this Mac completes the first launch on it: the Clau
 The gate is **derived, never flagged**: `FirstRunService` (`src/core/ firstRun.ts`) reads it as "no routable model can answer the first mate" - its provider's role and an account the seat can stand on (`Flagship.servesFirstmate`), the exact pre-flight `resolveModel` (`firstmateModelPick.ts`) performs before a session can be built.
 The routing ladder it reads walks only the providers that can answer the first mate (`ModelSlots.firstmateRoutable`), so Antigravity, which runs crewmates only, never hides another subscription with its starter levels: an Antigravity account beside an OpenRouter key closes the gate on the key alone.
 It is true on a fresh install, false the moment an account that can serve the first mate signs in - Codex, Grok, Claude, Kimi Code, Copilot, OpenCode Go, OpenRouter with an API key, or Amazon Bedrock with your AWS sign-in (or a custom provider in the app's `models.json` exists, which is how dev and every other e2e run, or the dev-only local seat of `docs/local-orchestrator.md` is set) - and true again if the last such account is ever removed or cannot run (a Claude login with no Claude Code, which the stage names).
-A provider outside the catalog counts only when the app's `models.json` defines it or the app's auth file saves its key (`PiAuthService.customProviderModels`): Pi also serves a built-in provider whose key it finds in the process environment, such as `OPENAI_API_KEY`, and a Windows app keeps its whole environment (`hostEnv.ts`), so such a key, which outlives an uninstall and a data wipe, never closes the gate on its own.
+A provider outside the catalog counts only when the app's `models.json` defines it or the app's auth file saves its key (`PiAuthService.customProviderModels`).
+Pi alone would also serve a built-in provider whose key it finds in the process environment, such as `OPENAI_API_KEY`.
+A Windows app keeps its whole environment (`hostEnv.ts`), and such a key outlives an uninstall and a data wipe.
+So every runtime takes keys from its own store (`keepKeysInTheStore`, `src/core/pi/modelRuntime.ts`), and a key on the computer never closes the gate on its own.
 A seat that is only paused - its account refused, signed out or out of allowance by a typed cut-off the vault holds (`Flagship.standsOnCutOff`) - keeps the gate down: the pause card speaks for it, the input stays open, and the captain's words wait on the inbox (`docs/architecture.md` §16.8).
 The renderer reads it over `inf:app:first-run` (a core channel on the frozen `app` namespace; `window.infinitary.app.firstRun`), at boot, on every quota push (one follows each account change), on every model change, and after the gate's own sign-in or fresh check; `FirstRunGate` (`src/renderer/src/app/FirstRunGate.tsx`) draws it and dissolves over `--dur-slow` when it closes.
 

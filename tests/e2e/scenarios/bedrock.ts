@@ -6,11 +6,13 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { SEAT_COMMAND_TOOL_NAME } from "../../../src/core/axi/seatCommands";
 import { FIRSTMATE_PERSONA, KIND_CLASSIFIER_OPENING } from "../../../src/core/pi/piResources";
 import { STARTER_SLOTS } from "../../../src/shared/modelSlots";
 import { BEDROCK_PROVIDER_ID } from "../../../src/shared/providers";
 import { bedrockEvent as event } from "../../helpers/bedrockEventStream";
 import { scratchDir } from "../../helpers/scratchDirs";
+import { appCommandLine } from "../../helpers/scriptedCalls";
 import {
   seedAccountAuth,
   seedAccountRegistry,
@@ -287,11 +289,20 @@ export async function startBedrockStandIn() {
       ? [
           event("contentBlockStart", {
             contentBlockIndex: 0,
-            start: { toolUse: { toolUseId: "fixtureTool", name: tool.name } },
+            start: {
+              toolUse: {
+                toolUseId: "fixtureTool",
+                name: role === "firstmate" ? SEAT_COMMAND_TOOL_NAME : "bash",
+              },
+            },
           }),
           event("contentBlockDelta", {
             contentBlockIndex: 0,
-            delta: { toolUse: { input: JSON.stringify(tool.args) } },
+            delta: {
+              toolUse: {
+                input: JSON.stringify({ command: appCommandLine(tool, role === "firstmate") }),
+              },
+            },
           }),
         ]
       : [

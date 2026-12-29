@@ -1,7 +1,6 @@
 import type { HomeUpdate } from "@shared/homeUpdate";
 import * as m from "@shared/i18n/messages.generated";
-import { versionName } from "@shared/releaseTracking";
-import { UPDATE_WORDS } from "@shared/updateWords";
+import { UPDATE_WORDS, versionLabel } from "@shared/updateWords";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   checkHomeUpdate,
@@ -38,8 +37,6 @@ export const HOME_UPDATE_ROW =
   "[data-home-update-primary]:not([disabled]), [data-home-update]:not(:has([data-home-update-primary])) button:not([disabled])";
 /** Its Check for updates, which the Check for updates command presses on a window that controls another. */
 export const HOME_UPDATE_CHECK = "[data-home-update-check]";
-
-const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 const TONE_COLOR = {
   plain: SETTINGS_QUIET_TEXT,
@@ -235,7 +232,7 @@ export function HomeUpdateRow({ mac, checks }: { mac: ViewMac; checks: boolean }
         id="home-update"
         title={m.viewHomeUpdateRow({ name })}
         titleTag={<Badge tone="accent">{m.settingsHomeUpdateFirstMate()}</Badge>}
-        description={m.settingsVersionRunning({ name: capitalized(versionName(update.version)) })}
+        description={m.settingsVersionRunning({ name: versionLabel(update.version) })}
         detail={
           <>
             <div

@@ -256,6 +256,11 @@ The newest alpha's Ubuntu and Fedora packages and the Arch recipe rendered from 
 While the files that name a package's dependencies (`electron-builder.yml`, `electron-builder.linux.yml`, `packaging/linux/` and `scripts/linux-recipes.ts`) differ between main and that alpha's commit, `check-images.yml` fills no image: the entry's key names main's files, and an image filled from the older packages lacks what the next alpha's package asks for, which fails the check.
 A run of `linux-packages.yml` whose packaging files have no entry yet fills its own image from the packages it just built, in the check job and before the check installs, so a change to a package's dependencies is resolved against today's repositories in the run that makes it.
 Only a run on main saves the image it filled: another branch or a pull request restores only its own entries and main's, and each image serves only the job that filled it, so a branch's copy would help only its own reruns while its 13 images, about 5 GB, push main's entries out of the cache (`docs/testing.md`, "The Actions cache's room").
+In an alpha cut a check that fails runs once more on a new machine (`docs/alpha.md`, "Failed alpha checks"),
+and that second try restores no saved image,
+which can be what broke the first:
+it fills a new one under a key of its own,
+which a run on main saves as the newest for the checks after it.
 An entry's key names the chip, the system, the base image and a hash of the files that decide its contents (`electron-builder.yml`, `electron-builder.linux.yml`, `packaging/linux/`, the check scripts, the recipes and the fill), so a check restores the newest entry for its packaging files, whoever filled it; the daily fill saves each day's image under its own key and deletes the older ones only after the new one is saved.
 A fill that fails saves nothing and deletes nothing, so the last good image stays and the run fails, which is the report; a check job whose own fill fails fails with it.
 Past the project's cache limit GitHub removes the least recently used entries first, so each image is a `docker save` of the filled container that the cache compresses.
@@ -321,6 +326,11 @@ Each installs only a version a person chose: the one clicked to install, or for 
 - **How the app reads it.**
   `sudo -n -k <updater> check` answers whether the account may run it with no password: the updater itself answers, so a password typed for `sudo` a moment ago never reads as the yes, nor does a rule `sudo` lists but would not run, and a read that takes over three seconds counts as no (`src/core/update/rootUpdater.ts`).
   An account whose own `sudo` needs no password reads as allowed too.
+  When the rule is gone by the time an update runs,
+  `sudo -n <updater>` says it needs the password,
+  in classic `sudo`'s "a password is required" or `sudo-rs`'s "interactive authentication is required" (`sudoAsksPassword`,
+  `src/core/devices/ubuntuPackage.ts`),
+  and the update says this computer asks for the password for updates again.
 - **Turn off.**
   Settings → General's Turn off runs `sudo -n infinitary-allow-updates off`, which the rule itself allows; `sudo /opt/infinitary/resources/updater/infinitary-allow-updates off` does the same at the computer.
   A rule file the command did not write is left as it is.

@@ -232,6 +232,8 @@ Elle marche de la même façon dans une carte passée, dans [toute la conversati
 Une adresse web dans une carte s’ouvre dans votre navigateur par défaut quand vous cliquez dessus, cliquez dessus avec le bouton du milieu, la touchez ou appuyez sur Entrée.
 Cela vaut aussi pour une adresse qu’un membre d’équipage a écrite en texte simple, comme une étape qui dit d’ouvrir une page de connexion, sur votre ordinateur et sur votre iPhone ou iPad.
 Cela concerne les adresses qui commencent par https://, et les adresses http:// de votre propre ordinateur.
+Cela concerne aussi une adresse http:// vers un site de votre liste [Sites privés](/fr/the-crews-browser/#private-sites), comme un aperçu qu’un autre de vos ordinateurs affiche à `http://macbook:8300/` une fois `macbook` listé.
+Une adresse écrite en chiffres, comme `http://192.168.1.20:8300/`, reste du texte.
 Une longue adresse passe à la ligne dans la carte.
 Une adresse que l’app ne peut pas ouvrir reste du texte, dans la carte et dans son fil, pour ne jamais ressembler à un lien qui ne fait rien.
 Une adresse dans le fil d’une carte, dans vos réponses comme dans celles de l’équipage, s’ouvre de la même façon.
@@ -243,6 +245,28 @@ Cliquez ou touchez **Copier**, ou atteignez-le avec Tab et appuyez sur Entrée, 
 Le bouton affiche **Copié** un instant.
 Rien n'est envoyé : vous collez le texte où vous voulez.
 **Copier** fonctionne de la même façon sur votre ordinateur, dans une fenêtre d'un autre ordinateur, sur votre iPhone, iPad et téléphone Android, et sur une carte passée.
+
+## Une carte qui utilise votre caméra ou votre micro {#a-card-that-uses-your-camera-or-microphone}
+
+Certaines cartes utilisent votre caméra ou votre micro, comme un petit jeu qui suit vos mouvements ou un jouet sonore qui vous entend.
+La carte demande d'abord : une ligne au-dessus d'elle dit ce qu'elle veut, avec **Autoriser** et **Pas maintenant**.
+Rien ne s'active tant que vous n'avez pas choisi **Autoriser**, et après **Pas maintenant** la carte ne peut plus demander tant que vous ne l'avez pas rouverte.
+Pendant l'utilisation, la ligne montre ce qui est activé et depuis combien de temps, avec **Arrêter** et, si vous avez plusieurs appareils, un choix de caméra ou de micro.
+Quand la ligne n'est pas visible, la barre du haut l'indique, avec un bouton qui arrête tout.
+
+Tout se coupe quand vous choisissez **Arrêter**, quand vous fermez la carte, la mettez de côté ou passez à une autre, quand vous ouvrez les Réglages, quand la fenêtre est masquée, et quand votre ordinateur se verrouille ou se met en veille.
+Rien ne se réactive tout seul : la fois suivante, la carte demande à nouveau.
+Un appel avec votre second, ou la dictée, prend le micro à la carte, et ensuite la ligne propose de le réactiver.
+
+Infinitary ne garde ni images ni son d'une carte.
+Une fois que vous avez autorisé l'accès, la carte n'envoie quelque chose que lorsque vous appuyez sur un de ses éléments.
+
+Sur un Mac, macOS demande aussi une fois si Infinitary peut utiliser la caméra, la première fois que vous choisissez **Autoriser** pour une carte qui en a besoin.
+La même question peut apparaître quand vous autorisez la caméra à un site web dans le [navigateur de l’équipage](/fr/the-crews-browser/).
+Ce oui vaut pour tous les programmes que lance Infinitary : Infinitary arrête donc le programme d’un équipier qui ouvre la caméra ou le micro et le nomme dans l’Activité de la tâche.
+Il agit juste après l’ouverture, pas avant, et seulement sur un compte administrateur.
+
+Une carte sur votre téléphone, une carte dans un navigateur, une carte passée et une carte partagée sous forme de lien ne peuvent utiliser ni l'un ni l'autre.
 
 ## Partager une carte {#sharing-a-card}
 
@@ -278,6 +302,14 @@ Quand les mots de la carte ont besoin de la place, deux fichiers ou plus se repl
 Un PDF, un enregistrement, une image ou un son a aussi **Voir**, qui l’ouvre dans la visionneuse de l’app par-dessus la fenêtre : tournez les pages ou zoomez dans un PDF avec les flèches et + ou -, lisez un enregistrement avec Espace, enregistrez-le de là et appuyez sur Échap pour fermer.
 Un fichier de la modification vient de la version proposée, et la ligne indique quand un fichier a été créé à partir d’une version précédente.
 
+**La demande de tirage de quelqu’un d’autre.**
+Une carte de fusion sur une demande de tirage ouverte par quelqu’un d’autre dit à qui elle est dans sa ligne du haut, par exemple **Demande de tirage de @octo-crew**.
+Tout le reste s’affiche comme pour les vôtres.
+Si son auteur l’a proposée avec la revue minutieuse d’Infinitary, la ligne Revue montre son relevé, que l’app lit dans la description de la demande et ne peut pas confirmer ; la revue de votre propre équipage passe toujours en premier.
+Si son propre Infinitary a écrit le récit de la demande, il figure aussi sur la carte, replié sous celui de votre équipage, avec le titre **Le récit de @octo-crew**.
+Ce sont ses mots et l’app ne les a pas vérifiés ; les points de risque et la revue de la carte restent ceux de votre équipage.
+Si son relevé couvre déjà la version proposée, **Revoir minutieusement** redemande avant de lancer une autre revue.
+
 **Les boutons.**
 **Fusionner la demande de tirage** la fusionne, **Revoir minutieusement** demande d’abord une revue indépendante, et **Abandonner** demande confirmation avant de terminer la tâche sans fusion.
 Votre travail reste enregistré.
@@ -301,9 +333,20 @@ Une ligne Critique en bas de la carte, juste au-dessus de ses boutons, dit où e
 Une fois le plan changé, le bouton devient **Critiquer à nouveau**.
 Décider automatiquement et le balayage ne l’appuient jamais.
 
-**Critiquer** et **Revoir minutieusement** ont chacun une petite flèche à côté de leurs mots qui choisit le modèle qui fait la revue.
+**Critiquer**, **Conseiller** et **Revoir minutieusement** ont chacun une petite flèche à côté de leurs mots qui choisit le modèle qui fait la revue.
 **Auto**, le réglage par défaut, laisse l’app choisir comme avant ; un niveau ou un modèle que tu choisis s’affiche dans le bouton, comme **Critiquer avec Grok 5 Heavy**, et ne lance rien tant que tu n’appuies pas sur le bouton.
 Choisis de nouveau **Auto**, ou appuie sur Suppr sur la flèche, pour l’effacer.
+
+## Demander conseil sur les constats d’une revue {#get-advice-on-a-reviews-findings}
+
+Quand une revue indépendante a besoin de ton choix, sa carte **Constat de la revue** a un bouton **Conseiller** à gauche de son bouton principal.
+Appuie dessus pour qu’un autre modèle pèse les constats avant que tu répondes : il lit le changement, la carte, tes mots et les rapports, jamais la conversation du relecteur ni celle de qui a construit le changement, et dit pour chaque question si le constat est exact, quelle option il choisirait et s’il en manque une meilleure.
+Rien n’est répondu ni fermé.
+La carte quitte ta pile et revient une fois que le relecteur a répondu au conseil, ou tout de suite si le conseil n’a pas pu se faire ; tu peux l’ouvrir plus tôt des mêmes façons qu’un plan parti pour sa critique.
+Le relecteur révise la même carte : il déplace sa recommandation, ajoute une option ou retire un constat là où il est d’accord, dit pourquoi là où il ne l’est pas, et replie le conseil dans la carte.
+Si la revue est déjà fermée, la carte montre le conseil tel qu’il a été donné.
+Une fois la carte changée, le bouton devient **Conseiller à nouveau**.
+Décider automatiquement et le balayage ne l’appuient jamais.
 
 ## Ce que vous seul pouvez faire {#things-only-you-can-do}
 

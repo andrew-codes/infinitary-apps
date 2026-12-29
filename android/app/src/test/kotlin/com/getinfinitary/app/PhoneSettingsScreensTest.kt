@@ -33,6 +33,7 @@ import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneProjectsPage
 import com.getinfinitary.kit.PhoneRequest
 import com.getinfinitary.kit.PhoneRuleAction
+import com.getinfinitary.kit.PhoneRunbooksPage
 import com.getinfinitary.kit.PhoneSecrets
 import com.getinfinitary.kit.PhoneSettings
 import com.getinfinitary.kit.SettingsHome
@@ -355,6 +356,46 @@ class PhoneSettingsScreensTest : PhoneScreenFixture() {
         picture("settings-intelligence-computers-$look")
     }
 
+    /**
+     * INF-17153's approved plan, part "updates-and-withdrawals": the Runbooks page draws an added runbook with a newer
+     * version and one stopped as harmful, and Remove asks the computer for nothing until its question is answered.
+     * Fixture: the page as the Settings script words those two rows.
+     */
+    @Test fun addedRunbooksUpdateTurnBackOnAndRemove() = addedRunbooks("light")
+    @Test @Config(qualifiers = "+night") fun addedRunbooksInDark() = addedRunbooks("dark", dark = true)
+
+    private fun addedRunbooks(look: String, dark: Boolean = false) {
+        val page = PhoneJson.format.decodeFromString(PhoneRunbooksPage.serializer(), ADDED_RUNBOOKS)
+        val asked = mutableListOf<String>()
+        val home = object : SettingsHome {
+            override suspend fun ask(channel: PhoneRequest, args: List<JsonElement>): JsonElement {
+                asked += "${channel.raw} $args"
+                return PhoneJson.parse("[]")
+            }
+            override val canChange = true
+            override val name = mac.name
+            override val previewsRule = false
+        }
+        val settings = PhoneSettings(home, script = null)
+        compose.setContent {
+            PhoneLook(dark = dark) {
+                Column(Modifier.fillMaxSize().background(LocalPalette.current.panel).padding(PhoneTheme.space4)) {
+                    RunbooksPage(page, settings, changes = true)
+                }
+            }
+        }
+        compose.onNodeWithTag("runbook-update-standup-notes").assertIsDisplayed()
+        compose.onNodeWithTag("runbook-turn-on-release-notes").assertIsDisplayed()
+        picture("settings-runbooks-added-$look")
+        compose.onNodeWithTag("runbook-remove-standup-notes").performClick()
+        compose.onNodeWithTag("runbook-remove-keep").performClick()
+        assertEquals(emptyList<String>(), asked)
+        compose.onNodeWithTag("runbook-remove-standup-notes").performClick()
+        compose.onNodeWithTag("runbook-remove-confirm").performClick()
+        until { asked.isNotEmpty() }
+        assertEquals("inf:settings:runbooks:remove [\"standup-notes\"]", asked.first())
+    }
+
     @Test fun pageArrowsPointRightInEnglish() = pageArrowsPoint(
         Pointing.Right, "english",
         PageWords(
@@ -435,5 +476,46 @@ private val TWO_COMPUTERS = """
   ],
   "marks": [{"mark": "firstmate", "words": "Your first mate runs on this account"}],
   "foot": "Sign-ins stay on Test Mac mini. Add, pause or remove an account there."
+}
+"""
+
+/** An added runbook with a newer version listed, and one stopped as harmful, as `runbooksPage` words them. */
+private val ADDED_RUNBOOKS = """
+{
+  "summary": "1 on · 1 off",
+  "lead": "Runbooks guide your first mate and crew.",
+  "groups": [
+    {
+      "id": "yours",
+      "label": "Yours",
+      "books": [
+        {
+          "id": "standup-notes",
+          "name": "Standup notes",
+          "description": "Gathers what each task did yesterday into one morning note.",
+          "enabled": true,
+          "from": "By ana-r · https://github.com/ana-r/desk/standup-notes · version 1.0.0",
+          "notes": ["Version 1.1.0 is in Community."],
+          "presses": [
+            {"kind": "update", "id": "standup-notes", "label": "Update", "refused": "Could not update it, and nothing changed."},
+            {"kind": "remove", "id": "standup-notes", "label": "Remove", "ask": {"question": "Remove Standup notes? Its files and its panels' saved data go with it.", "confirm": "Remove", "keep": "Keep"}}
+          ]
+        },
+        {
+          "id": "release-notes",
+          "name": "Release notes",
+          "description": "Writes a release's notes from its merged changes.",
+          "enabled": false,
+          "error": "Stopped: it was withdrawn from Community as harmful. It does nothing until you turn it back on.",
+          "from": "By sam-k · https://github.com/sam-k/books/release-notes · version 2.0.0",
+          "presses": [
+            {"kind": "turn-on", "id": "release-notes", "label": "Turn back on"},
+            {"kind": "remove", "id": "release-notes", "label": "Remove", "ask": {"question": "Remove Release notes? Its files and its panels' saved data go with it.", "confirm": "Remove", "keep": "Keep"}}
+          ]
+        }
+      ]
+    }
+  ],
+  "foot": "Runbooks are kept on Test Mac mini."
 }
 """

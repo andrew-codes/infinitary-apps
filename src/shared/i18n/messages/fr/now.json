@@ -13,7 +13,6 @@
   "nowPanelBoardAskStart": "Démarrer {key} maintenant ? Elle consomme l’allocation de votre forfait ; ce qu’elle attend est d’abord revérifié.",
   "nowPanelBoardAskStartAgain": "Redémarrer {key} ? Son équipier poursuit dans la même conversation et consomme l’allocation de votre forfait.",
   "nowPanelBoardAskedAt": "Vous avez demandé · {when}",
-  "nowPanelBoardAsksHint": "Flèches : déplacer · {enter} : ouvrir",
   "nowPanelBoardAsksLabel": {
     "plural": "count",
     "one": "Vos demandes, {count} message",
@@ -38,13 +37,7 @@
   "nowPanelBoardDragStarted": "Faites glisser vers une colonne. Chacune indique ce que le dépôt ferait.",
   "nowPanelBoardDropAsks": "Écarter la tâche demande une fois. Annuler n’écrit rien.",
   "nowPanelBoardDropChanged": "{key} a changé. Regardez-la de nouveau avant de la déposer.",
-  "nowPanelBoardDroppedToggle": {
-    "plural": "count",
-    "one": "Écartées · {count}",
-    "many": "Écartées · {count}",
-    "other": "Écartées · {count}"
-  },
-  "nowPanelBoardEarlierCapped": "La recherche s’arrête à ses résultats les plus récents. Tapez davantage d’une clé ou d’un titre pour les affiner.",
+  "nowPanelBoardEarlierCapped": "La recherche s’arrête à ses premiers résultats. Tapez un autre mot pour les affiner.",
   "nowPanelBoardEarlierReading": "Recherche de tâches plus anciennes…",
   "nowPanelBoardEarlierUnavailable": "Les résultats plus anciens sont indisponibles pour l’instant. Terminées · 7 j liste toujours celles de cette semaine.",
   "nowPanelBoardEmptyAsks": "Aucun de vos messages n’a de travail sur le tableau",
@@ -57,7 +50,6 @@
   "nowPanelBoardEmptyWorking": "Rien en cours",
   "nowPanelBoardFindLabel": "Rechercher dans le tableau des tâches",
   "nowPanelBoardFindPlaceholder": "Rechercher une tâche",
-  "nowPanelBoardHint": "Flèches : déplacer · {enter} : ouvrir · {space} : menu",
   "nowPanelBoardKeyList": "{keys} et {last}",
   "nowPanelBoardLabel": "Tableau des tâches",
   "nowPanelBoardLandedAsks": "La vignette a été déposée et demande une fois. Annuler la remet en place.",
@@ -157,7 +149,6 @@
   "nowPanelBoardViewLanded": "Terminées · 7 j",
   "nowPanelBoardViews": "Vues du tableau des tâches",
   "nowPanelBoardWaitRecorded": "Attente enregistrée {when}",
-  "nowPanelBoardWaitingNote": "Cartes qui vous attendent",
   "nowPanelCloseSearch": "Fermer la recherche",
   "nowPanelFilterLabel": "Filtrer les tâches",
   "nowPanelFilterPlaceholder": "clé ou titre",

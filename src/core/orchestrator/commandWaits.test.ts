@@ -13,6 +13,9 @@ import { CommandWaits, commandStore } from "./commandWaits";
 // the real waits, inbox and settings:
 // - a command runs once until a turn has read its answer or its loss;
 // - each run's answer or loss reaches the first mate exactly once.
+// INF-18694 adds a third, for the captain's Purge task data: nothing about a
+// run made before a purge is told after it, now or at a start, and the
+// conversation that starts next may make the same call as its own.
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
@@ -24,9 +27,9 @@ afterEach(() => {
 /**
  * What can happen around a command: the same call is made (again), its two
  * minutes pass, its turn is cut, it answers, it refuses, a turn reads the
- * lane, the app closes and opens again.
+ * lane, the app closes and opens again, the captain purges.
  */
-const EVENTS = ["call", "wait", "cut", "answer", "refuse", "read", "restart"] as const;
+const EVENTS = ["call", "wait", "cut", "answer", "refuse", "read", "restart", "purge"] as const;
 type Event = (typeof EVENTS)[number];
 const DEPTH = 4;
 
@@ -45,10 +48,13 @@ async function play(events: readonly Event[]): Promise<string[]> {
     closed: boolean;
     left: boolean;
     told: number;
+    /** How often it was told when a purge forgot it, which stays its last. */
+    purgedAt?: number;
   };
   const runs: Run[] = [];
   /** The runs whose answer or loss the first mate is still owed. */
-  const open = () => runs.filter((run) => run.told === 0 && (!run.closed || run.left));
+  const open = () =>
+    runs.filter((run) => run.told === 0 && run.purgedAt === undefined && (!run.closed || run.left));
 
   const start = () => {
     let closed = false;
@@ -79,6 +85,11 @@ async function play(events: readonly Event[]): Promise<string[]> {
     } as unknown as BoundTool);
     return {
       tool,
+      purge: () => {
+        waits.forgetAll();
+        // The purge empties the lane beside the commands (`FirstmateAgent.reset`).
+        inbox.deleteFor(FIRSTMATE_RECIPIENT);
+      },
       close: () => {
         closed = true;
       },
@@ -86,7 +97,7 @@ async function play(events: readonly Event[]): Promise<string[]> {
   };
 
   const toldLost = () => {
-    const lost = runs.find((run) => run.closed && run.left && run.told === 0);
+    const lost = open().find((run) => run.closed);
     if (lost) lost.told += 1;
     else faults.push("a loss was told that never happened");
   };
@@ -100,6 +111,7 @@ async function play(events: readonly Event[]): Promise<string[]> {
   let turn = new AbortController();
   const call = () => {
     const before = runs.length;
+    const owed = open().length > 0;
     void app.tool.run({ action: "project-batch-control", value: {} }, turn.signal).then(
       (output) => {
         if (isStillRunning(output)) {
@@ -109,6 +121,8 @@ async function play(events: readonly Event[]): Promise<string[]> {
       },
       (error: Error) => told(error.message),
     );
+    // A call that runs has started by the time it hands back its promise.
+    if (!owed && runs.length === before) faults.push("a call with nothing owed did not run");
   };
   const read = () => {
     for (const row of inbox.pending(FIRSTMATE_RECIPIENT)) {
@@ -143,6 +157,9 @@ async function play(events: readonly Event[]): Promise<string[]> {
       if (!run) return faults;
       run.settled = true;
       run.settle(event === "refuse");
+    } else if (event === "purge") {
+      app.purge();
+      for (const run of runs) run.purgedAt ??= run.told;
     } else if (event === "read") read();
     else restart();
     await flush();
@@ -157,7 +174,7 @@ async function play(events: readonly Event[]): Promise<string[]> {
   read();
   for (const [at, run] of runs.entries()) {
     // A turn that closed with the app is told of its cut by the app's own line instead.
-    const owed = run.closed && !run.left ? 0 : 1;
+    const owed = run.purgedAt ?? (run.closed && !run.left ? 0 : 1);
     if (run.told !== owed) faults.push(`run ${at} was told ${run.told} times, not ${owed}`);
   }
   if (settings.getFirstmateLeftCommands().length > 0)

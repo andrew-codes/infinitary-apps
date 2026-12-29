@@ -5,7 +5,7 @@ import { isAppRendererSource, type RendererSourceOptions } from "./rendererSourc
 /**
  * Hosts a vetted link may open in the user's default browser via window.open.
  * Kept deliberately small: the update indicator points at GitHub releases.
- * Card-body links and auth use `isAllowedOpenExternalUrl` over IPC instead.
+ * Card-body links use `opensFromCard` over IPC instead, and auth `isAllowedOpenExternalUrl`.
  */
 export const EXTERNAL_URL_ALLOWED_HOSTS = ["github.com", "www.github.com"] as const;
 

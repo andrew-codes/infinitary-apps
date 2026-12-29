@@ -1,5 +1,5 @@
-import { checksThatRan } from "@shared/checkSnapshot";
-import type { ForgeChecks } from "../forge";
+import { checksThatRan, isRedCheckState } from "@shared/checkSnapshot";
+import type { ForgeCheck, ForgeChecks } from "../forge";
 
 /**
  * How long after the app pushed a batch's version, or the host confirmed its pull request,
@@ -40,4 +40,50 @@ export function noneStartedOn(
   checks: Pick<ForgeChecks, "items" | "complete" | "problem">,
 ): boolean {
   return checks.complete !== false && !checks.problem && checksThatRan(checks.items).length === 0;
+}
+
+/** A finished check that failed, never one that was cancelled before it finished. */
+export function failedOnItsOwn(item: ForgeCheck): boolean {
+  return isRedCheckState(item.state) && item.state !== "cancelled";
+}
+
+/**
+ * The checks of a held batch's reading that never ran to an end on its
+ * changes, each name once: cancelled, skipped or not finished yet, a manual
+ * job nobody started, and a job its project allows to fail that was
+ * cancelled. A check that also failed, in another run of the same name, did
+ * run to an end. A row that sums up a whole run (`ForgeCheck.summary`) names
+ * no check, its jobs are the checks, except a cancelled one: it is red, so it
+ * has to read as cancelled and never as failed. Undefined when the reading is
+ * incomplete, so which checks never ran is not known.
+ */
+export function notRun(checks: ForgeChecks): string[] | undefined {
+  if (checks.complete === false || checks.problem || checks.notStarted) return undefined;
+  const failed = new Set(checks.items.filter(failedOnItsOwn).map((item) => item.name));
+  const unfinished = (item: ForgeCheck) =>
+    item.state === "cancelled" ||
+    (item.summary !== true &&
+      (item.state === "skipped" ||
+        item.state === "pending" ||
+        (item.state === "neutral" &&
+          (item.manual === true ||
+            (item.failureAllowed === true && /^cancell?ed$/.test(item.status ?? ""))))));
+  return [
+    ...new Set(
+      checks.items
+        .filter((item) => unfinished(item) && !failed.has(item.name))
+        .map((item) => item.name),
+    ),
+  ];
+}
+
+/** Of `notRun`, the checks the project itself skipped: nothing cut them short. */
+export function skipped(checks: ForgeChecks): string[] {
+  const others = new Set(
+    checks.items.filter((item) => item.state !== "skipped").map((item) => item.name),
+  );
+  const names = checks.items
+    .filter((item) => item.state === "skipped" && item.summary !== true && !others.has(item.name))
+    .map((item) => item.name);
+  return [...new Set(names)];
 }

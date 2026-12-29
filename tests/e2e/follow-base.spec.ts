@@ -36,6 +36,7 @@ import {
   MOVED_BETWEEN,
   movedSteer,
 } from "./scenarios/followBase";
+import { ownBatchFitted } from "./scenarios/ownBatch";
 import { completionAction, showCard } from "./stack";
 import { pressKey } from "./windowKeys";
 
@@ -411,6 +412,9 @@ test("three approved parts merge without rewriting the child on a pure parent re
       await expect
         .poll(() => batch()?.line.find((c) => c.taskId === first)?.head, { timeout: 120_000 })
         .toBe(repaired);
+      await expect
+        .poll(() => ownBatchFitted(batch()), { timeout: 120_000 })
+        .toEqual([chainTitle("first"), chainTitle("second"), chainTitle("third")]);
       await resumeBatches(page);
       await expect
         .poll(() => batch()?.open?.members.map((c) => c.head), { timeout: 120_000 })

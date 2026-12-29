@@ -282,7 +282,7 @@ export const workShapeSchema = z.object({
   computer_move: computerMoveSchema.optional(),
   /** The captain's keep of the task in its computer's heavy-run line, written only by the host (`lineKeepSchema`). */
   line_kept: lineKeepSchema.optional(),
-  /** The end of a direction's hours watched for a started Automatic task, written only by the host (`hoursWatchSchema`). */
+  /** What the app keeps of a started Automatic task for its computer's own work hours, written only by the host (`hoursWatchSchema`). */
   hours_watch: hoursWatchSchema.optional(),
   /** What the app's own moves of its waiting heavy runs read, written only by the host (`waitMoveSchema`). */
   wait_move: waitMoveSchema.optional(),

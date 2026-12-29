@@ -468,6 +468,48 @@ describe("reviewed contributor changes", () => {
     );
   });
 
+  // INF-18750, found closing INF-18511: a reviewed fork pull request whose
+  // story the crew published merged elsewhere, such as in another task's
+  // batch or on GitHub by hand. check_change asked for the merge card with
+  // after close, and the card call refused it because the fork's request is
+  // no longer open. It shows the story the request merged with instead.
+  it("shows the published story of a reviewed fork pull request merged outside the app", async () => {
+    const { at, review } = await publishedForkStory();
+    at.host.pull = { ...at.host.pull, state: "closed", merged: true, mergedSha: MERGED };
+    expect(await at.service.checkTool.checkForCrew(at.task.id, {})).toContain(
+      "put up your merge card for this pull request with after close",
+    );
+    const revision = at.tasks.delivery.changePresentation(at.task.id, review.branch)?.published
+      ?.revision;
+    expect(revision).toBe(1);
+    expect(
+      await at.service.publication.completionPresentation(at.task.id, revision ?? 0),
+    ).toMatchObject({ revision: 1, title: "fix: correct the typo" });
+  });
+
+  // A fork pull request that merged at a version its published story never
+  // reached has no merge card, and check_change asks for the merge's report.
+  // The card call refuses it before the story, since the review names
+  // another version.
+  it("asks for the merge's report of a reviewed fork pull request merged past its published story", async () => {
+    const { at } = await publishedForkStory();
+    const LATER = "d4a8e2f16c0b9a8f7e6d5c4b3a2918f7e6d5c4b3";
+    at.host.pull = {
+      ...at.host.pull,
+      headSha: LATER,
+      state: "closed",
+      merged: true,
+      mergedSha: MERGED,
+    };
+    const refused = `#23 was merged outside the app at ${LATER}, a version its published story revision 1 at ${HEAD} never reached.`;
+    const reading = await at.service.checkTool.checkForCrew(at.task.id, {});
+    expect(reading).toContain(`Nothing is left to merge. ${refused}`);
+    expect(reading).not.toContain("put up your merge card");
+    await expect(at.service.publication.completionPresentation(at.task.id, 1)).rejects.toThrow(
+      "The contributor's source or version changed.",
+    );
+  });
+
   it("records a reviewed fork's merge on the fork's own change, never on the task's", async () => {
     const at = await onGitHub({ delivery_ask: "queue-pr" });
     at.host.pull = openPull({ headRepo: "contributor/y" });

@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -169,11 +170,14 @@ function closedTemp(paths: ReturnType<typeof appPathsFor>, tasks: TaskService): 
  * A work computer's copy of a placed Antigravity task's record brought the
  * account's sign-in home as a plain file, before that computer's copy left
  * it out, and this Mac kept it in the record for good: nothing removed it.
- * The close removes it once the task's programs have ended; a run still
- * going in an open task keeps its sign-in.
+ * The program's own conversations beside it kept Google's and X's words past
+ * their days (INF-17920: they "no longer stay in the Antigravity program's
+ * own conversation store: in a task's folder, open, closed or set aside").
+ * The close removes that folder whole once the task's programs have ended; a
+ * run still going in an open task keeps its own.
  */
-describe("the Antigravity sign-in in a closed task's record", () => {
-  it("removes the sign-in a work computer's copy brought home and keeps the rest of the record", async () => {
+describe("the Antigravity program's folder in a closed task's record", () => {
+  it("goes with the sign-in a work computer's copy brought home, and the app's own record stays", async () => {
     const paths = appPathsFor(scratchDir("infinitary-task-temp-sign-in-"));
     const tasks = new TaskService({ db: openInMemoryDatabase(), now: () => 1_000, strict: true });
     seedTask(tasks, { id: "placed", title: "placed", status: "cancelled", deviceId: "mini" });
@@ -187,11 +191,32 @@ describe("the Antigravity sign-in in a closed task's record", () => {
 
     await closedTemp(paths, tasks).sweep();
 
-    expect(filesUnder(record)).toEqual([
-      "antigravity/antigravity-cli/conversations/c1.pb",
-      "session-1.jsonl",
-    ]);
+    expect(filesUnder(record)).toEqual(["session-1.jsonl"]);
+    expect(existsSync(join(record, "antigravity"))).toBe(false);
   });
+
+  // Windows and a user who may write anywhere refuse no removal by a folder's mode.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "goes at a later pass when it could not go at the close",
+    async () => {
+      const paths = appPathsFor(scratchDir("infinitary-task-temp-store-"));
+      const tasks = new TaskService({ db: openInMemoryDatabase(), now: () => 1_000, strict: true });
+      seedTask(tasks, { id: "closed", title: "closed", status: "cancelled" });
+      const record = crewmateSessionsDir(paths, "closed");
+      const conversations = join(record, "antigravity/antigravity-cli/conversations");
+      mkdirSync(conversations, { recursive: true });
+      writeFileSync(join(conversations, "c1.db"), "conversation");
+      chmodSync(conversations, 0o500);
+      const temp = closedTemp(paths, tasks);
+
+      await temp.sweep();
+      chmodSync(conversations, 0o700);
+      expect(filesUnder(record)).toEqual(["antigravity/antigravity-cli/conversations/c1.db"]);
+
+      await temp.sweep();
+      expect(filesUnder(record)).toEqual([]);
+    },
+  );
 
   it.each([
     { kind: "a symbolic link", platform: "linux" },
@@ -219,7 +244,7 @@ describe("the Antigravity sign-in in a closed task's record", () => {
 
       await closedTemp(paths, tasks).sweep();
 
-      expect(filesUnder(dirname(closed))).toEqual([]);
+      expect(existsSync(dirname(closed))).toBe(false);
       if (platform === "win32") expect(statSync(running).ino).toBe(statSync(account).ino);
       else expect(readlinkSync(running)).toBe(account);
       expect(readFileSync(account, "utf8")).toBe("fake-token-of-the-account");

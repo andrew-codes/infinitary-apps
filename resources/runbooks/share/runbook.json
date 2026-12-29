@@ -1,0 +1,8 @@
+{
+  "id": "share",
+  "name": "Share",
+  "description": "Shares a panel or runbook you made so others can add it, after you review every file.",
+  "firstmate": "guide.md",
+  "firstmateWhen": "someone asks to share a panel or runbook they made with other people, put out a new version of one, or take one back.",
+  "skills": "skills"
+}

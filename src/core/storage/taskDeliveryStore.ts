@@ -1,4 +1,6 @@
 import type { AppDatabase } from "./db";
+import { hasQueryIndex, indexedBy } from "./indexReadiness";
+import { outsideMarkIn } from "./outsideDataScrub";
 import { prepared } from "./statements";
 import {
   type EvidenceRow,
@@ -68,6 +70,9 @@ export const UNRESOLVED_SEND = `CASE WHEN json_valid(merge_authorization_json)
   THEN json_type(merge_authorization_json, '$.attempt') = 'object'
     OR json_type(merge_authorization_json, '$.unsettled') = 'array' END`;
 
+/** Kept calls that may hold words from outside; the `task_permissions_outside` index repeats this text. */
+export const OUTSIDE_ASK = outsideMarkIn("write_asks_json");
+
 /**
  * A plan card's chain that start_plan never filed and whose first mate was not
  * yet told so (docs/task-graph.md, "An approved plan's chain"). The gate sweep
@@ -82,6 +87,18 @@ export const UNFILED_CHAIN = `CASE WHEN json_valid(required_action_offer_json)
   THEN json_type(required_action_offer_json, '$.chain') = 'object'
     AND json_type(required_action_offer_json, '$.chain.filed') IS NULL
     AND json_type(required_action_offer_json, '$.chain.remindedAt') IS NULL END`;
+
+/**
+ * A press on an approval card whose asker was not told what came of it
+ * (`WriteAsk.untold`). The first mate's and a panel's row closes with the
+ * press, so the partial index `task_permissions_untold_press`
+ * (queryIndexes.ts) holds these rows alone and a start reads no finished
+ * task. An index takes no subquery over the list, so it reads the saved
+ * text: inside a saved string the key's quotes are escaped, so no call's own
+ * words match.
+ */
+// i18n-exempt: SQL, never shown to a person
+export const UNTOLD_PRESS = `instr(write_asks_json, '"untold":') > 0`;
 
 export const EVIDENCE_OF_TASKS =
   "SELECT * FROM task_delivery_evidence WHERE task_id IN (SELECT value FROM json_each(?))";
@@ -110,6 +127,19 @@ export class TaskDeliveryStore {
     return rows.map((row) => row.task_id);
   }
 
+  /** The tasks whose kept calls hold words from outside, or undefined while their index is still being built. */
+  outsideAskTaskIds(): string[] | undefined {
+    if (!hasQueryIndex(this.db, "task_permissions_outside")) return undefined;
+    if (!this.exists()) return [];
+    const rows = prepared(
+      this.db,
+      // i18n-exempt: SQL, never shown to a person
+      `SELECT task_id FROM task_permissions ${indexedBy(this.db, "task_permissions_outside")}
+       WHERE ${OUTSIDE_ASK}`,
+    ).all() as { task_id: string }[];
+    return rows.map((row) => row.task_id);
+  }
+
   unresolvedSendTaskIds(): string[] {
     if (!this.exists()) return [];
     const rows = prepared(
@@ -117,6 +147,17 @@ export class TaskDeliveryStore {
       // i18n-exempt: SQL, never shown to a person
       `SELECT task_id FROM task_permissions
       WHERE (${UNRESOLVED_SEND}) = 1`,
+    ).all() as { task_id: string }[];
+    return rows.map((row) => row.task_id);
+  }
+
+  untoldPressTaskIds(): string[] {
+    if (!this.exists()) return [];
+    const rows = prepared(
+      this.db,
+      // i18n-exempt: SQL, never shown to a person
+      `SELECT task_id FROM task_permissions
+      WHERE (${UNTOLD_PRESS}) = 1`,
     ).all() as { task_id: string }[];
     return rows.map((row) => row.task_id);
   }

@@ -12,6 +12,11 @@ export function offerHead(approval: MergeAuthorization | undefined): string | un
   );
 }
 
+/** The version a kept approval's directions are read at; none for one a person gave by their own click. */
+export function askedHead(approval: MergeAuthorization): string | undefined {
+  return offerHead(approval) ?? (approval.issuer === "captain" ? undefined : approval.approvedHead);
+}
+
 /** A saved wake from before issuer recording cannot attest to a captain click. */
 export function mergeApprover(issuer: MergeIssuer | undefined): string {
   // i18n-exempt: English issuer names for model messages and the English text of saved merge events

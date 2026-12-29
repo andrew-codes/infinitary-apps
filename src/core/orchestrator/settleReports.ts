@@ -8,6 +8,7 @@ import { currentCheckStatus } from "@shared/checkSnapshot";
 import { withoutHoldWords } from "@shared/holds";
 import { englishOf, type Said, type SaidPart, said } from "@shared/i18n/said";
 import { mergeHoldSaid, settleProblemSaid } from "@shared/plainProblem";
+import { QUIET_MERGE_WORDS } from "../prompts/quietMergeWords";
 import type { MergeWait } from "../storage/taskRecords";
 import { CLOSE_EVENT_KIND } from "../tasks/taskCloses";
 import { captainMergeCard } from "../tasks/taskDeliveries";
@@ -169,6 +170,7 @@ export class SettleReports {
           currentCheckStatus(record?.delivery),
           record?.delivery?.pullReview,
           result.refusal,
+          result.asked,
         ),
       );
     // Contention settled nothing: the attempt that owns the task says what became of it.
@@ -331,7 +333,10 @@ export class SettleReports {
           issuer: result.issuer,
           task: { id: taskId, title },
           chose,
-          outcome: result.text,
+          outcome:
+            result.ok && this.host.askEnding.leavesNoNote(taskId)
+              ? `${result.text} ${QUIET_MERGE_WORDS}`
+              : result.text,
           // A clicked merge that did not go through shows the captain no
           // card of the host's own (INF-2913): the wake says so.
           ...(clicked && !result.ok && !chose.startsWith("discard")

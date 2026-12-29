@@ -1,3 +1,6 @@
+import type { SecretAskEnded } from "./asks";
+import type { SecretBringEnded } from "./bring";
+import type { SecretGiveEnded } from "./give";
 import type { EndedUseReceipt, UseReceipt } from "./requests";
 
 /**
@@ -6,6 +9,15 @@ import type { EndedUseReceipt, UseReceipt } from "./requests";
  * its title read when drawn, and the crewmate's reason, which names the check.
  */
 export type SecretUseConsent = { card: string; title: string; reason: string };
+
+/** What an asker hears once when its ask, bring or give ended. */
+export type SecretAnswerFacts =
+  /** An ask to keep a secret ended (docs/secrets.md, "Asking to keep a secret"): names and references, never a value. */
+  | { kind: "secrets-ask-ended"; ended: SecretAskEnded }
+  /** A bring from another tool ended (docs/secrets.md, "Bringing secrets from another tool"): names, references and outcomes, never a value. */
+  | { kind: "secrets-bring-ended"; ended: SecretBringEnded }
+  /** A give to a connection ended (docs/secrets.md, "Handing a kept secret to a connection"): names, never a value or a program's output. */
+  | { kind: "secrets-give-ended"; ended: SecretGiveEnded };
 
 /**
  * Which tasks asked for each Secrets use (docs/secrets.md, "Trusted controller"): the
@@ -25,6 +37,11 @@ export class UseRequesters {
     add(this.awaiting, receipt.request, task);
     if (receipt.state === "waiting") add(this.startsFor, receipt.request, task);
     return true;
+  }
+
+  /** A task asked for this use and hears its end its own way (`SecretGives`), so it is named and never awaited. */
+  asks(request: string, task: string): void {
+    add(this.named, request, task);
   }
 
   /** The first task that named the use, which its card and history name. */
@@ -92,6 +109,24 @@ export function intentTask(intent: string): string | undefined {
       typeof parsed[1] === "string"
       ? parsed[0]
       : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A give's intent: its asker, a task or the first mate (null), and its own id, which no use's intent can spell. */
+export function giveIntent(task: string | null, id: string): string {
+  return JSON.stringify([task, "give", id]);
+}
+
+/** The give an intent names (`giveIntent`), or undefined for any other intent. */
+export function intentGive(intent: string): { task: string | null; id: string } | undefined {
+  try {
+    const parsed: unknown = JSON.parse(intent);
+    if (!Array.isArray(parsed) || parsed.length !== 3 || parsed[1] !== "give") return undefined;
+    const [task, , id] = parsed;
+    if ((task !== null && typeof task !== "string") || typeof id !== "string") return undefined;
+    return { task, id };
   } catch {
     return undefined;
   }

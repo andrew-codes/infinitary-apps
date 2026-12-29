@@ -51,6 +51,7 @@ export function pastEndingSaid(
     case "author-withdrawal":
       return said("pastEndingAuthorWithdrawal");
     case "host-withdrawal":
+      if (ending.quietMerge) return said("pastEndingQuietMerge");
       return said("pastEndingHostWithdrawal");
     case "task-retired":
       return said("pastEndingTaskRetired");

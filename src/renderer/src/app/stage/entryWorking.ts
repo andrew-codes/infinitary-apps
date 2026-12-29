@@ -57,7 +57,7 @@ export function cardWorkingSign(
   thread: {
     /** The card takes a reply now (`EntryView.replyable`): not held, not a prepared drawing. */
     replyable: boolean;
-    home: "beside" | "in-place" | "none";
+    home: "beside" | "in-place" | "below" | "none";
     collapsed: boolean;
     /** Its thread's messages; a latest line draws only with one. */
     messages: number;

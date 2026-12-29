@@ -72,12 +72,8 @@ export function normalizePrivateSite(
   return { ok: true, site: text };
 }
 
-/** Whether a host a page or the crewmate named is on the list: its name, or a name under a suffix. */
-export function listsPrivateSite(sites: readonly string[], hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, "");
-  if (host.length === 0) return false;
-  return sites.some((site) => (site.startsWith(".") ? host.endsWith(site) : host === site));
-}
+/** Whether a host a page, a card or the crewmate named is on the list (one rule, in ./linkify.ts). */
+export { listsPrivateSite } from "./linkify";
 
 /** Settings' words for the list (`PrivateSitesSection`, in Settings › Integrations). */
 export const PRIVATE_SITES_WORDS = {

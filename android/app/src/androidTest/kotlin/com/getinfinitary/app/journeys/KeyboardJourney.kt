@@ -213,16 +213,24 @@ abstract class KeyboardJourney : CardBodyJourney() {
      * caret there, inside words already typed, so End takes it to the line's end first.
      */
     protected fun type(words: String, reads: String, into: () -> String?) {
-        typeKeys(words)
+        typeKeys(words, into)
         if (CardNodes.waitUntil(WAIT_MS, 100) { into()?.replace("\r", "") == reads }) return
         fail("The field never read \"$reads\": it reads \"${into()}\"\n${dump()}")
     }
 
-    /** The keys of `type`, for a field that cannot be read while they go in. */
-    protected fun typeKeys(words: String) {
+    /**
+     * The keys of `type`, for a field whose words the caller reads later. The keyboard can put a letter sent after Enter
+     * into the field before Enter's new line, so each line waits until `into` reads the new line before it.
+     */
+    protected fun typeKeys(words: String, into: () -> String?) {
+        fun newLines() = into().orEmpty().count { it == '\n' }
         device.executeShellCommand("input keyevent ${KeyEvent.KEYCODE_MOVE_END}")
         words.split("\n").forEachIndexed { index, line ->
-            if (index > 0) device.executeShellCommand("input keyevent ${KeyEvent.KEYCODE_ENTER}")
+            if (index > 0) {
+                val before = newLines()
+                device.executeShellCommand("input keyevent ${KeyEvent.KEYCODE_ENTER}")
+                if (!CardNodes.waitUntil(WAIT_MS) { newLines() > before }) fail("Enter's new line never reached the field: it reads \"${into()}\"")
+            }
             if (line.isNotEmpty()) device.executeShellCommand("input text ${line.replace(" ", "%s")}")
         }
     }

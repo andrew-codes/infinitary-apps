@@ -111,6 +111,7 @@ type Reading = {
   /** The commit last read, and when the last read that fetched first finished. */
   head?: string;
   fetchedAt?: number;
+  /** The read or Apply that has the repository's turn; it never rejects. */
   running?: Promise<void>;
   /** The read after the running one, shared by its askers; it fetches when any asker wanted it. */
   again?: { fetch: boolean; done: Promise<void> };
@@ -218,9 +219,10 @@ export class ProjectFileRules {
   }
 
   /**
-   * Read one repository. While a read runs, an asker waits for one more
-   * read after it, which every asker meanwhile shares: the running read may
-   * have started before what the asker needs, such as a fetch or a click.
+   * Read one repository. While a read or an Apply runs, an asker waits for
+   * one more read after it, which every asker meanwhile shares: the running
+   * one may have started before what the asker needs, such as a fetch or a
+   * click.
    */
   read(repoId: string, ask: { fetch: boolean }): Promise<void> {
     const reading = this.readingOf(repoId);
@@ -447,9 +449,7 @@ export class ProjectFileRules {
   async applyRunbook(repoId: string, id: string, commit: string): Promise<void> {
     const runbooks = this.options.runbooks;
     if (!runbooks) throw new Error("This runbook is not available.");
-    await this.read(repoId, { fetch: false });
-    await runbooks.apply(id, commit);
-    this.options.changed?.();
+    await this.applyInTurn(repoId, () => runbooks.apply(id, commit));
   }
 
   /**
@@ -459,8 +459,25 @@ export class ProjectFileRules {
   async applyPanel(repoId: string, id: string, commit: string): Promise<void> {
     const panels = this.options.panels;
     if (!panels) throw new Error("This panel is not available.");
+    await this.applyInTurn(repoId, () => panels.apply(id, commit));
+  }
+
+  /**
+   * Reads the repository, then runs `apply` as its next turn. A read that
+   * overlapped it would compare the kept copy from before Apply replaced it
+   * and record the applied change as waiting again, and with nothing left to
+   * read it would stay so until the default branch moves.
+   */
+  private async applyInTurn(repoId: string, apply: () => Promise<void>): Promise<void> {
     await this.read(repoId, { fetch: false });
-    await panels.apply(id, commit);
+    const reading = this.readingOf(repoId);
+    // A read asked for during that one may already have taken the next turn.
+    while (reading.running) await reading.running;
+    const applying = apply().finally(() => {
+      reading.running = undefined;
+    });
+    reading.running = applying.catch(() => {});
+    await applying;
     this.options.changed?.();
   }
 

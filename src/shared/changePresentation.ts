@@ -7,7 +7,14 @@ import {
   savedCardSectionSchema,
   stagedCardSectionSchema,
 } from "./cardSections";
-import { cardPictureSchema, RISK_WHY_MAX, riskDeclarationSchema } from "./cards";
+import {
+  cardPictureSchema,
+  RISK_DIMENSIONS,
+  RISK_WHY_MAX,
+  type RiskDeclaration,
+  type RiskDimension,
+  riskDeclarationSchema,
+} from "./cards";
 import { liveValidationSummarySchema } from "./liveValidationSummary";
 import {
   type HostedPresentationDestination,
@@ -197,6 +204,104 @@ export const changePresentationDraftSchema = z
   .superRefine(ownFaults);
 export type ChangePresentationDraft = z.infer<typeof changePresentationDraftSchema>;
 
+/** What a short story's media leaves out: the app fills the version it shows (`fullStory`). */
+const shortMedia = <Shape extends z.ZodRawShape>(schema: z.ZodObject<Shape>) =>
+  schema.extend({ captureHead: head.optional() });
+
+/**
+ * One dimension of a short story's risk: `low`, or a raised level with its
+ * reason. A raised level always carries one, since the card shows it.
+ */
+const SHORT_RISK = /^(?:low|(low|medium|high): *(\S.*))$/s;
+const shortRiskSchema = z
+  .string()
+  .trim()
+  .refine(
+    (text) => {
+      const why = SHORT_RISK.exec(text)?.[2];
+      return SHORT_RISK.test(text) && (why === undefined || why.length <= RISK_WHY_MAX);
+    },
+    // i18n-exempt: this schema refusal goes to the agent writing the story.
+    `Give low, or medium: or high: and why in at most ${RISK_WHY_MAX} characters.`,
+  );
+
+/**
+ * The six fields a builder ends an ordinary change with (docs/forge.md, "The
+ * short story"). The app reads the versions itself and fills the rest of the
+ * full shape. Every risk dimension is still the builder's own reading: one
+ * left out is refused, since an unassessed dimension never counts as low.
+ */
+export const shortStorySchema = z.strictObject({
+  title: z.string().trim().min(1).max(200),
+  why: words,
+  changed: z.array(words).min(1).max(5),
+  checked,
+  risk: z.strictObject(
+    Object.fromEntries(RISK_DIMENSIONS.map((dimension) => [dimension, shortRiskSchema])) as Record<
+      RiskDimension,
+      typeof shortRiskSchema
+    >,
+  ),
+  open: z.array(words).max(20),
+  /** Only for a changed screen; its pictures are inspected and answered for as a full story's. */
+  views: z
+    .array(
+      presentationViewSchema.extend({
+        before: z.array(shortMedia(presentationMediaSchema)).max(20),
+        after: z.array(shortMedia(afterMediaSchema)).min(1).max(20),
+      }),
+    )
+    .max(30)
+    .optional(),
+});
+export type ShortStory = z.infer<typeof shortStorySchema>;
+
+/** A story given in the short form: the one with no `whatChanged`, whatever else it misses. */
+export function isShortStory(story: object): story is ShortStory {
+  return "changed" in story && !("whatChanged" in story);
+}
+
+/** A low dimension's line, where the builder gave none. */
+// i18n-exempt: a story line, published where the project lives as its other lines are
+const RATED_LOW = "Rated low by the author.";
+// i18n-exempt: a story line, published where the project lives as its other lines are
+const NO_SCREEN = "No picture: the author names no changed screen.";
+
+/** The full shape of a short story between two versions, in the builder's own words. */
+export function fullStory(
+  short: ShortStory,
+  versions: { base: string; head: string },
+): ChangePresentationDraft {
+  const { title, why, changed, checked, risk, open, views } = short;
+  return {
+    title,
+    ...versions,
+    publishable: true,
+    why: [why],
+    whatChanged: changed,
+    // The full shape needs one of each. A card draws neither for a short
+    // story (`brief`): Why and What changed already say them.
+    before: [why],
+    after: [changed[0] as string],
+    views: (views ?? []).map((view) => ({
+      ...view,
+      before: view.before.map((media) => ({ captureHead: versions.base, ...media })),
+      after: view.after.map((media) => ({ captureHead: versions.head, ...media })),
+    })),
+    ...(views?.some((view) => view.map === undefined) ? {} : { noPicture: NO_SCREEN }),
+    checked,
+    verification: [],
+    risk: Object.fromEntries(
+      RISK_DIMENSIONS.map((dimension) => {
+        const [, level = "low", reason = RATED_LOW] = SHORT_RISK.exec(risk[dimension]) ?? [];
+        return [dimension, { level, why: reason }];
+      }),
+    ) as RiskDeclaration,
+    requiredActions: [],
+    unfinished: open,
+  };
+}
+
 /** A retained image or recording, kept while its story is the newest or last published revision. */
 export const presentationAssetSchema = z.strictObject({
   id: z.string().regex(/^[A-Za-z0-9_-]+-[0-9a-f]{32}$/),
@@ -222,6 +327,8 @@ export type RetainedPresentationMedia = z.infer<typeof retainedPresentationMedia
 
 const savedPresentationShape = z.strictObject({
   version: z.union([z.literal(1), z.literal(2)]),
+  /** Written in the short form (`shortStorySchema`): Before and After repeat other fields, so none is drawn. */
+  brief: z.literal(true).optional(),
   taskId: z.string(),
   revision: z.number().int().positive(),
   destination: presentationDestinationSchema,
@@ -452,6 +559,11 @@ export type ChangePresentationRecord = {
   reconciledSquash?: { revision: number; reading: string; subject: string; body: string };
   /** Keep the last complete story during a replacement's uploads or an uncertain write. */
   published?: PresentationPublication;
+  /**
+   * The newest revision whose own words were the crewmate's report
+   * (`storyReport`), and what it left open: that revision itself may be pruned.
+   */
+  reported?: { revision: number; open: string[] };
   /** A person reviewed this exact edit; it is an owned PR, not a confirmed generated story. */
   reconciled?: {
     number: number;

@@ -751,7 +751,8 @@ export class ProjectRunbooks {
    * The captain's Apply of a waiting change, at the commit Settings showed:
    * the kept copy takes that version, or the runbook goes when its folder
    * was removed. Refused when the change moved since. The caller reads the
-   * repository first.
+   * repository first and starts no read until this ends
+   * (`ProjectFileRules.applyInTurn`).
    */
   async apply(id: string, commit: string): Promise<void> {
     const named = projectRunbookOf(id);

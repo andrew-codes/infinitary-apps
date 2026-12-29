@@ -9,7 +9,7 @@ import { checkSnapshotState, currentCheckSummary } from "../../src/shared/checkS
 import { scratchDir } from "../helpers/scratchDirs";
 import { cardBody } from "./frames";
 import { seedGitHubSignIn, seedRepo, startGitHubStub } from "./githubStub";
-import { launchApp } from "./launch";
+import { launchApp, SHORT_TICK } from "./launch";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { seedHostedOrigins, seedProject } from "./projectSeed";
 import { promptInput } from "./prompt";
@@ -73,7 +73,7 @@ test("two baseline failures and one flake request diagnosis without a captain ca
     withMockProvider: true,
     scenarios: [checkRepair],
     userDataDir,
-    env: github.env,
+    env: { ...github.env, ...SHORT_TICK },
   });
   const title = `meterlab ${CI_REPAIR_MARKER}`;
   let taskId = "";
@@ -144,7 +144,7 @@ test("two baseline failures and one flake request diagnosis without a captain ca
           withMockProvider: true,
           scenarios: [checkRepair],
           userDataDir,
-          env: github.env,
+          env: { ...github.env, ...SHORT_TICK },
         });
         expect(ledger()?.ciRepair?.diagnoses).toHaveLength(2);
       }

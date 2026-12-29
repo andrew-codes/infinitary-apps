@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "placed-restart-recovery-test-split",
+      "reason": "Gives the cleanup and reopen tests their own file without changing app behavior or removing coverage."
+    }
+  ]
+}

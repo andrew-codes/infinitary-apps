@@ -874,6 +874,7 @@ describe("CrewSupervisor", () => {
     expect(workspace.landTaskWork).toHaveBeenCalledWith(
       expect.objectContaining({ taskId, branch: `fm/task-${taskId}` }),
       expect.any(Function),
+      expect.any(Function),
     );
     expect(events).toContainEqual({
       type: "task_landed",

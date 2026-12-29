@@ -12,6 +12,7 @@ import {
 import { liveValidationSummary } from "@shared/liveValidationSummary";
 import { presentationValidation } from "@shared/presentationValidation";
 import { branchWorkGoesInto } from "@shared/workingBranch";
+import { changeCountFrom } from "../batches/countFrom";
 import { readingBatchBases } from "../batches/line";
 import type { TaskDelivery, TaskRecord } from "../storage/taskRecords";
 import type { TaskService } from "../tasks/taskService";
@@ -28,6 +29,22 @@ export function readingBasesOf(
 ): string[] {
   const batch = record.repoId ? repos.get(record.repoId)?.batch : undefined;
   return batch ? readingBatchBases(batch, record.id) : [];
+}
+
+/**
+ * Where a review round counts a task's change at `head` from: the batch
+ * versions the merge card counts it from (`changeCountFrom`), so a change
+ * built on a waiting batch version its crewmate was not told to rebuild on
+ * never counts that version's other changes as its own. The change reading
+ * keeps `readingBasesOf`, which a passed review's carry compares across versions.
+ */
+export function countBasesOf(
+  repos: { get(repoId: string): { batch?: BatchRecord } | undefined },
+  record: Pick<TaskRecord, "id" | "repoId">,
+  head: string | undefined,
+): ReturnType<typeof changeCountFrom> {
+  const batch = record.repoId ? repos.get(record.repoId)?.batch : undefined;
+  return batch ? changeCountFrom(batch, record.id, head) : { bases: [], ownEarlier: [] };
 }
 
 /**

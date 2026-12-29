@@ -9,6 +9,7 @@ Cada problema de abajo empieza con las palabras que te muestra Infinitary.
 
 Espera mientras el paso siga cambiando. Tras 30 segundos en un paso o 3 minutos en total, puedes intentar reiniciar. Si no funciona, prueba a iniciarlo aquí.
 Si la ventana indica que se rechazó la conexión local después del inicio, comprueba si el software de seguridad permite conexiones locales a Infinitary.
+En una Mac, si esta ventana dice que tu primer oficial no pudo seguir funcionando en segundo plano, presiona Iniciarlo aquí para ejecutarlo en esta ventana. Luego abre Configuración del Sistema › General › Ítems de inicio y activa Infinitary si está desactivado. Puede aparecer como Infinitary Labs, Inc.
 
 Copiar detalles incluye hasta 50 líneas de run.log. Informar de este problema abre un borrador para que lo revises y lo envíes con una cuenta de GitHub.
 Revisa los registros copiados antes de compartir datos privados. El borrador público de GitHub no incluye el registro.
@@ -40,7 +41,7 @@ Para seguir antes:
 - Pide a tu primer oficial que pase el trabajo a otro modelo, o [cambia tú mismo el modelo de la tarea](/es/tasks-and-crewmates/#switch-a-tasks-model).
 
 Configuración → **Inteligencia** muestra cuánto queda de la asignación de cada plan, y cuándo se renueva.
-Para Claude y Codex, **Seguir con créditos** deja que una cuenta continúe con créditos configurados con tu proveedor.
+Para Claude, Codex y OpenCode Go, **Seguir con créditos** deja que una cuenta continúe con créditos configurados con tu proveedor.
 
 ## Tu primer oficial no responde {#your-first-mate-is-not-answering}
 
@@ -50,6 +51,10 @@ Presiona **Volver a preguntar** para enviarlo otra vez, o **Dejarlo**.
 Si el propio proveedor no responde, una tarjeta dice que «no está respondiendo a tu primer oficial en este momento».
 Presiona **Volver a intentar con Claude**, o el mismo botón con el nombre de tu proveedor, o **Abrir Configuración** para elegir otra suscripción.
 Cuando un proveedor tiene un problema breve, Actividad lo dice, y la app vuelve a intentarlo por su cuenta.
+
+Si tu proveedor rechaza el modelo de tu primer oficial tres veces de la misma forma, tu primer oficial deja de intentarlo y la tarjeta lo dice.
+Presiona **Pasar a** con el nombre de otro modelo de la misma cuenta, o **Abrir Configuración** para elegir uno por tu cuenta.
+Tus mensajes se guardan y reciben respuesta después del cambio, y el modelo solo cambia cuando presionas.
 
 ## Un tripulante está esperando {#a-crewmate-is-waiting}
 
@@ -62,6 +67,7 @@ Otras palabras en una tarea dicen qué la retiene:
 - «Reintentando en su proveedor»: el proveedor falló, y la app vuelve a intentarlo por su cuenta.
 - «Atascada en su proveedor»: el proveedor rechazó la misma petición tres veces, y tu primer oficial está eligiendo qué hacer.
 - «Bloqueada por otra tarea»: empieza cuando esa tarea termine.
+- «Esperando mientras otra tarea trabaja»: ese Mac tiene poca memoria y empieza una tarea a la vez, así que esta empieza por su cuenta cuando la tarea que trabaja allí haga una pausa o termine.
 - «Esperando» y algo fuera de la app, como la versión de otro proyecto: una parte de un plan aprobado empieza cuando eso llegue.
 
 ## Las comprobaciones fallaron en una solicitud de incorporación de cambios {#the-checks-failed-on-a-pull-request}
@@ -133,12 +139,21 @@ En una Mac, escribe `/Applications/Infinitary.app/Contents/MacOS/Infinitary` en 
 Tu computadora confirma que eres tú, y el comando responde «Infinitary se restableció. La próxima vez se abre en la pantalla de bienvenida».
 Mientras Infinitary está abierto en esa computadora, o cuando no lo confirmas, el comando dice que no se restableció nada.
 
-## macOS pregunta por los datos de otras apps {#macos-asks-about-other-apps-data}
+## macOS pregunta por archivos o carpetas {#macos-asks-about-files-or-folders}
 
-macOS puede preguntar «Infinitary quiere acceder a datos de otras apps».
-Esto pasa cuando la búsqueda de un tripulante llega a archivos que guarda otra app.
-El trabajo de Infinitary rara vez los necesita, así que **No permitir** suele estar bien.
-El registro de la tarea dice que está «Esperando a macOS» hasta que respondas, y luego la búsqueda sigue.
+macOS puede preguntar en la pantalla de una Mac si Infinitary puede abrir datos de otras apps o una carpeta como Documentos.
+Esto pasa cuando un programa que ejecuta un tripulante llega a archivos que macOS protege.
+El trabajo de Infinitary rara vez necesita datos de otras apps, así que **No permitir** suele estar bien para esa pregunta.
+
+El programa espera hasta que alguien en esa Mac responda.
+Si nadie está usando esa Mac, Infinitary termina el programa a los dos minutos o un poco más y le dice al tripulante por qué, para que siga por otro camino.
+El tripulante te pregunta en una tarjeta solo cuando su trabajo necesita esa carpeta.
+Su tarea dice «Esperando a macOS», con la Mac, el programa y lo que quiere leer.
+En la pestaña **Info** de la tarea, **Detener el comando** termina ese programa y no permite nada.
+En otra Mac, **Abrir Compartir Pantalla** abre la pantalla de esa Mac para que respondas, si esa Mac permite Compartir Pantalla.
+Configuración → **Dispositivos** nombra cada Mac cuya pregunta sigue esperando una respuesta.
+
+Infinitary solo ve estas preguntas en una cuenta de administrador.
 
 ## Falta Claude Code {#claude-code-is-missing}
 

@@ -29,13 +29,33 @@ An answer given while the first mate handles a crewmate's report saves that repo
    That refusal comes after the filing refusals below, which name automation runs and unread steers more exactly.
    Work filed or started with `spawn_crewmate` or `create_task` keeps one source: naming `origin` (an automation run, card choice or crewmate report the turn read) makes that its source in place of the latest message, and a call naming both a message and an automation run's `origin` is refused; a card choice or report named beside a message keeps the message.
    A crewmate's word the first mate reads - a report, a reviewer's verdict or report, a response it asked a crewmate for - is named by the task that sent it, by its id or its key; a reviewer's word or a response from a task an automation leads to also takes that run's names (`turnOriginOf`).
-   An `origin` the turn cannot name is refused, listing every source the turn holds, with each wake no origin names marked as one, and only calls that then pass: each name `origin` takes, each message the turn holds by `ask_id`, and `ask_id` "" or `origin` left out where the checks after it take them (`unknownOriginRefusal` in `withAskAttribution`).
+   An `origin` the turn cannot name is refused,
+   listing every source the turn holds,
+   with each wake no origin names marked as one,
+   and only calls that then pass:
+   each name `origin` takes;
+   every message the call named,
+   together,
+   when it named several and the turn holds at least one of them,
+   else each message the turn holds by `ask_id`;
+   and `ask_id` "" or `origin` left out where the checks after it take them (`unknownOriginRefusal` in `withAskAttribution`).
    When the turn read the captain's message and an automation's run, a filing that names neither is refused, naming the message and each run, so the work keeps the run it answers, with its rule's notes and standing answers, or takes the message by name (INF-8162: a round served beside parked captain words took the message and lost its automation).
    Likewise, while the running turn holds a captain message accepted as a mid-turn steer that the session has not yet marked read, beside any read report, card choice or automation run, a `spawn_crewmate` or `create_task` call that names neither `ask_id` nor `origin` is refused, naming each unread steered message and each read source, rather than silently saving the other source; an explicit empty `ask_id` still declares work unrelated to the captain's message (INF-9278).
    The captain's authority is decided for each action from the source it names, never once for the turn (`src/core/orchestrator/turnSources.ts`, `FirstmateAgent.authority`).
    The turn keeps one ledger of what it holds: the captain's messages it read or accepted as steers, and every other inbox row it read (`FirstmateTurn.sourcesRead`).
    A message the captain sent into this turn - live words, a parked captain turn, a steer - is the only kind it holds for authority; a message a crewmate's requested answer or the output-only retry carries back is attributed and judged for delivery, but gives no authority, since that turn serves the crewmate's answer or an answer-only retry, not a message the captain just sent (`FirstmateAgent.heldMessages`).
-   A named message the turn holds gives the captain's full authority, with its words; a call naming only messages from earlier turns files under them and resolves its authority as a call naming no message; a card choice the captain made gives that card's choice, and an answer-closed wake, even one carrying the app's automatic choice, is a notice; a crewmate report relaying words the host verified gives the app actor the captain's wake for the action naming it (the hands card those words ask for, another `app_change`), never typed authority; an automation run a captain set gives its own scheduled authority; anything else gives none.
+   A named message the turn holds gives the captain's full authority,
+   with its words;
+   a call naming only messages from earlier turns files under them and resolves its authority as a call naming no message;
+   a card choice the captain made gives that card's choice,
+   and an answer-closed or answer-chosen wake,
+   even one carrying the app's automatic choice,
+   is a notice;
+   a crewmate report relaying words the host verified gives the app actor the captain's wake for the action naming it (the hands card those words ask for,
+   another `app_change`),
+   never typed authority;
+   an automation run a captain set gives its own scheduled authority;
+   anything else gives none.
    A call naming nothing in a turn that holds no captain message takes the one source the turn holds, or none when no held source grants any, and is refused when held sources disagree; a call giving `ask_id` "" takes the least the held sources give instead.
    Every consent check reads that authority: knowledge writes and the directions they cite, steer and settle words, app changes, schedules, card holds, cost limits, program bounds, crew-stop and override words.
    A turn itself runs outside every action's selection (`AskCapture.outsideActions`), so a turn woken by work an earlier action started attaches only the messages it reads.
@@ -108,6 +128,7 @@ What the first mate did is recorded where the call succeeds (a typed result, nev
 - a reply a live call's voice was handed to speak, recorded for each spoken message it answers (`spoken`, `FirstmateAgent.spokenOnCall`, `docs/live-voice.md` "The bridge"); a reply that reaches no live session, because the call ended or its window's link dropped, records nothing.
 
 Never recorded: a refused or thrown call, a lookup (`crew_status`, `tasks`, `locate_project`, `app_state`, `supervision_log`, `knowledge`, `integrations`, a `use_integration` read), a `record_knowledge` call repeating an earlier request, and a graph refusal returned as text.
+Nor is `let_wait`, which answers a heartbeat row and no message.
 A refused `emit_card` is saved as an attempt with its typed reason, `crewmate-owns` or `card-refused`, and voids a later reaction.
 A call giving `ask_id` "", or a filing that names an `origin` and no message, is recorded for no message (`AskCapture.credited`): it declares work that answers none of the captain's messages, so it never counts as the answer of a message the turn read, and taking that message back never lists it for undoing (INF-8248).
 A message that arrives mid-turn is judged only by actions after it; a steer the session never read goes back on the lane carrying its message id, with none of this turn's facts, and the turn that serves it judges it.
@@ -119,7 +140,11 @@ Every row from before migration 62 is `legacy` and never checked; every row from
 
 The check runs at the turn's end, after reply capture and the first mate's close-out, so the normal output is saved first:
 
-1. A failed or paused turn judges nothing: its messages are `held`, the failure keeps its card and its honest retry, and the turn that serves the words again judges them (parked rows carry the message id in their `captain-turn` facts).
+1. A failed,
+   paused or interrupted turn judges nothing:
+   its messages are `held`,
+   a failure keeps its card and its honest retry,
+   and the turn that serves the words again judges them (parked rows carry the message id in their `captain-turn` facts).
 2. A followed message is `covered` while its own work runs, while a request asked for it waits for its answer ("Waiting for an answer" above), while a card that can answer it is up, or once its answer is accepted; a message with none of these is missing its answer.
 3. A missing answer gets one retry: the typed `answer-missing` wake (`docs/inbox.md`), once-name `answer-repair:<askId>`, served alone at the captain thinking level.
    For a reply under the first mate's own card whose card was not refused, the wake names one place, that card's thread, with the card's id and the captain's message number, and says to change the card only when the answer changes what it says (INF-5202): a wake naming two places had one answer written in both.
@@ -234,6 +259,28 @@ One module owns the walk (`src/core/tasks/askThreads.ts`, `AskThreads`): the thr
   The host checks attribution, the admitted choice and offer freshness, never card meaning or button wording.
   CardService saves choice acceptance through TaskService in the resolution transaction before task closure, preserving the original offer and submitted answers.
   The normal `answer_task_closed` handoff remains pending until the first mate recovers and handles the choice; acceptance alone neither authorizes nor proves later work.
+  While another card on the task still asks the captain,
+  no answer closes it (`cardHoldingAnswer`,
+  `src/core/orchestrator/keepsOpen.ts`):
+  a crewmate's or the first mate's question,
+  or the app's approval card while a row waiting on the task,
+  one on a later card included,
+  would send or change something.
+  An approval that only reads, a web page to open, a note and a card put off hold no answer and no merge, and the captain's own Discard or Drop task closes the task whatever asks on it.
+  A choice still acts at once:
+  the first mate gets the same handoff as `answer_task_chosen`,
+  with the waiting card as `still_asks` in place of the close and `read_card` naming the answered card's own offer and answers,
+  on a wake filed under the answered card so that the task's later close never takes it unread (`DeclaredCloses.tellChosen`).
+  The crewmate hears the choice,
+  or the Done,
+  once,
+  with the card that still asks and to withdraw it if the choice settled that question too;
+  the task closes as answered by itself when the last card answered is one of its crewmate's own answers.
+  After any other last card,
+  such as an app approval,
+  the first mate's own question,
+  a card marked `continues` or a withdrawn card,
+  the first mate closes it as answered once nothing on it asks and its crewmate has finished.
   The captain's response is accepted per message: for each message whose work or ties include the card's task, or for which the first mate showed the card.
   A choice counts whether it lands before or after the reply that showed the card finishes: `captainResponded` also reads the threads whose reply is still running.
   A decision closed without a choice answers nothing; a reply, a question or a new message keeps the message open.
@@ -278,6 +325,19 @@ A card speaks only for its own task: the close line or merge line is written onl
 - An answering card of the closed task that is up is revised.
 - When the message's answer, accepted or up, is a card of other work, that card keeps its words: a drop, merge or release with the first mate's sentence goes up as the task's own closing note, not marked as the answer, when no card of the task is on the stack; a finish puts up nothing.
 - An answer the captain saw puts up nothing.
+- A merge that left no note because its project's merge notes are off (`docs/card-authoring.md`,
+  "Merge notes turned off") puts up nothing and ends the message where nothing else answers it,
+  running or up (`AskEnding.quietAnswer`):
+  the message reads accepted,
+  on the closed note's past card where there was one.
+  A crewmate is then not asked for an answering card, and a notice raised before the merge comes down.
+  Other work of the message, and a drop of the same task later, still tell their own outcome, on a note not marked as the answer.
+  A message sent after that merge is not answered by it: the closing note answers it as with the notes on (`AskEnding.leavesNoNote`).
+- A question the close took down in front of the captain stands in for the closing note,
+  its own or the answer,
+  marked ended with the same sentence (`docs/card-authoring.md`,
+  "A question its task's close took down").
+  In the answer's place it is the message's waiting card, and its Close answers the message.
 - Otherwise the app's one closing note goes up, marked as the answer.
 - Work no message of the captain's covers, such as work the fleet started, puts up a note only when it merged or released and nothing of the task is on the stack.
 

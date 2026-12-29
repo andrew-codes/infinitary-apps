@@ -22,6 +22,7 @@ import {
 import { jpegImage, pngImage } from "../../../tests/helpers/images";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { attachmentPath } from "../attachments";
+import { inSeatCommands } from "../axi/appToolWords";
 import { IntegrationSettingsStore, IntegrationsService } from "../integrations";
 import { initOverflowDir, type MessageFile, withPastedFiles } from "../overflow";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
@@ -334,7 +335,7 @@ describe("FirstmateAgent answer delivery", () => {
       ],
     ] as const) {
       const refused = await tools.get(name)?.execute(`r-${name}`, params);
-      expect(refused?.content[0]?.text).toBe(ANSWER_ONLY_REFUSAL);
+      expect(refused?.content[0]?.text).toBe(inSeatCommands(ANSWER_ONLY_REFUSAL));
     }
     expect(steer).not.toHaveBeenCalled();
     expect(f.tasks.get("t1")?.title).toBe("Add pagination");
@@ -408,14 +409,14 @@ describe("FirstmateAgent answer delivery", () => {
         body: "<p>Restating.</p>",
         related: ["t58"],
       }),
-    ).rejects.toThrow(/emit_card with id card-t58-1/);
+    ).rejects.toThrow(/infinitary-card-axi emit with id card-t58-1/);
     f.session.emitDelta(emoteMark("nod"));
     await finish(f, "SECRET closing words <script>alert(1)</script>");
     await drained(f.session, 2);
     expect(states(f)).toEqual(["retrying"]);
     // Shared cards (INF-2214): the retry names the card that owns the work.
     expect(f.session.prompts[1]).toContain(
-      "the crewmate's card card-t58-1 is already on screen for that work. They typed this to you, so a line on that card does not answer it: send your card again with emit_card and answering true.",
+      "the crewmate's card card-t58-1 is already on screen for that work. They typed this to you, so a line on that card does not answer it: send your card again with infinitary-card-axi emit and answering true.",
     );
 
     // The retry shows nothing either: one notice, and no second retry.
@@ -465,7 +466,7 @@ describe("FirstmateAgent answer delivery", () => {
         body: "<p>Restating.</p>",
         related: ["t58"],
       }),
-    ).rejects.toThrow(/emit_card with id card-t58-1/);
+    ).rejects.toThrow(/infinitary-card-axi emit with id card-t58-1/);
     const written = await tools.get("emit_card")?.execute("c2", comment);
     expect(written?.content[0]?.text).toContain('Wrote on the thread of card "PR 58 is merged"');
     expect(written?.content[0]?.text).toContain("a comment; it ends no question");
@@ -506,7 +507,7 @@ describe("FirstmateAgent answer delivery", () => {
       related: ["t505"],
     };
     await expect(tools.get("emit_card")?.execute("c1", answer)).rejects.toThrow(
-      /emit_card with id card-t505-merge/,
+      /infinitary-card-axi emit with id card-t505-merge/,
     );
     const written = await tools.get("emit_card")?.execute("c2", {
       id: "card-t505-merge",
@@ -519,7 +520,7 @@ describe("FirstmateAgent answer delivery", () => {
     expect(states(f)).toEqual(["retrying"]);
     const retry = f.session.prompts[1] ?? "";
     expect(retry).toContain(
-      "Your card was refused because the crewmate's card card-t505-merge is already on screen for that work. They typed this to you, so a line on that card does not answer it: send your card again with emit_card and answering true.",
+      "Your card was refused because the crewmate's card card-t505-merge is already on screen for that work. They typed this to you, so a line on that card does not answer it: send your card again with infinitary-card-axi emit and answering true.",
     );
     expect(retry).not.toContain("write on it with");
     expect(retry).not.toContain("answer in the card's thread");
@@ -935,7 +936,7 @@ describe("FirstmateAgent answer delivery", () => {
     const steered = await toolsOf(f.specs)
       .get("steer_crewmate")
       ?.execute("s1", { task_id: "t1", message: "Use cursors.", response_mode: "guidance-only" });
-    expect(steered?.content[0]?.text).not.toBe(ANSWER_ONLY_REFUSAL);
+    expect(steered?.content[0]?.text).not.toBe(inSeatCommands(ANSWER_ONLY_REFUSAL));
     await finish(f);
     expect(states(f)).toEqual(["covered", "covered"]);
     expect(f.tasks.capture.listAsks().at(-1)).toMatchObject({

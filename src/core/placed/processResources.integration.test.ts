@@ -97,6 +97,12 @@ describe("live task process observation", () => {
         expect(task?.residentBytes).toBeGreaterThan(0);
         expect(task?.cpuCores).toBeTypeOf("number");
       }
+      // INF-18541's approved plan ends a held command, never the crewmate's own model client.
+      const registered = [...processRoots.read()].map(
+        ([pid, owner]) => [owner, processRoots.sessions().has(pid)] as const,
+      );
+      expect(registered).toContainEqual(["client", true]);
+      expect(registered).toContainEqual(["shell", false]);
       // INF-17878's plan: a Mac's reading also counts graphics and compressed memory, so its
       // shares carry held memory; `ps` alone gives none.
       for (const id of ["shell", "client"]) {

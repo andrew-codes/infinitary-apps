@@ -183,5 +183,8 @@ infinitary start-at-boot --off
   تحقق من أن الحاسوبين على الشبكة الخاصة نفسها، ومن أن المنفذ 47623 مسموح بدخوله، كما في الخطوة 3.
 - **توقف Infinitary ولا تعرف السبب.**
   يقول `infinitary status` لماذا توقف آخر مرة، ويقول سجل التشغيل الذي ذكره `infinitary start-at-boot` الباقي.
+- **مهمة تنتظر macOS على Mac لا يجلس أمامه أحد.**
+  يسأل macOS على شاشة ذلك الـMac نفسه، وتذكر المهمة السؤال.
+  انظر [macOS يسأل عن ملفات أو مجلدات](/ar/troubleshooting/#macos-asks-about-files-or-folders).
 
 انظر أيضًا [حواسيبك الأخرى](/ar/your-other-computers/) و[حل المشكلات](/ar/troubleshooting/).

@@ -131,6 +131,7 @@ export class LocalWindow {
       pingMs: 30_000,
       onPush: (channel, payload, replayed) =>
         options.broadcast(channel as PushChannel, payload, replayed),
+      onSaveUnconfirmed: () => options.broadcast("inf:save:unconfirmed", {}, false),
       onLive: (channel, payload) => {
         if (channel === "inf:browser:frame") this.browsers.show(payload);
         // A call's state and speech: the window that started it plays it, by its call's id.

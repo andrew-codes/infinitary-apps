@@ -1,5 +1,6 @@
 import type { FirstMates } from "@core/devices/firstMates";
 import { JoinedHome } from "@core/devices/joinedHome";
+import { endEveryContainer } from "@core/environments/computerEnvironments";
 import { workFromWindow } from "@core/helper/fromWindow";
 import { takeStopsLeftHere } from "@core/homeMove/leavingStops";
 import type { HomeHandOver } from "@core/homeMove/outgoing";
@@ -215,6 +216,13 @@ export class ShellHome {
             `[shell] the stops registered here stay with the moved record: ${String(error)}`,
           ),
       );
+    // Its tasks run on under the first mate that took over, in containers of their own, so nothing
+    // closes these. In a move each task left first, and its container with it.
+    if (userData && handOver.steppedDown)
+      await endEveryContainer({
+        dataDir: userData,
+        log: (line) => console.warn(`[shell] ${line}`),
+      });
     const joinedAt = this.host.now();
     this.host.firstMates.joinAsTop(handOver.grant, joinedAt, handOver.name);
     this.options.joined.keepHomeNumber(handOver.homeNumber);

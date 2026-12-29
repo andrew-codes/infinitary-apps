@@ -4,6 +4,7 @@ import type { WorkShape } from "@shared/routingPolicy";
 import type { PlanItem } from "@shared/taskPlan";
 import type { TaskEventActor } from "../storage/taskEventStore";
 import type { TaskRecord } from "../storage/taskRecords";
+import { type FilingPriority, filedPriority } from "./filingPriority";
 import { markersRefusal, TaskMarkerRefusal } from "./taskMarkers";
 import { RUN_NOTE_KEY } from "./taskOrigin";
 import type { TaskService } from "./taskService";
@@ -31,6 +32,8 @@ export type FileFollowupInput = {
   prompt: string;
   /** The discovered work must land before the origin can finish. */
   blocksOrigin?: boolean;
+  /** What its crewmate asked for; `filedPriority` decides what is saved. */
+  priority?: FilingPriority;
   actor?: TaskEventActor;
   /** The follow-up is a test failure, so `testPath` is required. */
   testFailure?: boolean;
@@ -172,6 +175,10 @@ export class CrewFilings {
         // relationship. A child would gate the origin's close.
         projectId: origin.projectId,
         startPolicy: "on-request",
+        priority: filedPriority(origin, {
+          ...(input.priority ? { asked: input.priority } : {}),
+          ...(input.blocksOrigin ? { blocksOrigin: true } : {}),
+        }),
         actor,
         createdAt: at,
         ...(shape ? { shape } : {}),

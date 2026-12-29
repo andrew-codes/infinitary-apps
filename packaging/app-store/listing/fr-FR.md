@@ -36,15 +36,13 @@ Pas encore d’ordinateur ? Touchez Découvrir un exemple pour essayer l’app a
 
 ## What's New
 
-- L’app et son widget d’écran d’accueil s’ouvrent de nouveau sur les iPhone et iPad sous iOS 18 à 25.
-- Une tâche a désormais un onglet « Chronologie » qui montre où est passé son temps : travail, vérifications, revue, attente de votre part et plus.
-- Une carte de plan prête à approuver a désormais un bouton « Critiquer » : un relecteur indépendant lit le plan, qui est revu avant votre décision.
-- Quand votre ordinateur est hors de portée, « Votre ordinateur », dans les Réglages, permet d’essayer une autre adresse pour le joindre.
-- Quand vous vous concentrez sur un projet, l’onglet « Panneaux » laisse de côté les panneaux réservés à d’autres projets.
-- Votre équipage peut désormais créer des images, comme des icônes et des illustrations, avec votre forfait Codex payant ou votre abonnement Grok.
-- Un balayage sur vos cartes tourne désormais la carte même quand le téléphone est occupé.
+- Correction d’un blocage qui pouvait se produire environ une fois par minute lorsque l’app était inactive.
+- Trouvez et ajoutez des guides et des panneaux partagés dans la rubrique Communauté des réglages.
+- Retrouvez vos anciennes tâches en recherchant des mots dans leurs messages, cartes et comptes rendus.
+- Lorsque vous balayez une carte de fusion pour y répondre, votre choix est conservé si seul l’état des vérifications change.
+- Annuler une note désélectionne désormais le texte sur la carte.
 
-Certaines de ces nouveautés demandent la dernière version d’Infinitary sur votre ordinateur.
+Certaines de ces nouveautés nécessitent la dernière version d’Infinitary sur votre ordinateur.
 
 ## URLs
 

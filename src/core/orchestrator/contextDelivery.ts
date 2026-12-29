@@ -148,13 +148,23 @@ export class ContextDelivery {
    * A session opened on `conversation`: the view stays when it is the one
    * the view was read in, and is forgotten otherwise. Inputs sent to another
    * conversation are dropped with it, so none of their reads lands here.
+   * True when it is another conversation.
    */
-  attach(conversation: string): void {
-    if (conversation === this.conversation) return;
+  attach(conversation: string): boolean {
+    if (conversation === this.conversation) return false;
     this.conversation = conversation;
     this.reset();
     this.offers.clear();
     this.expected.clear();
+    return true;
+  }
+
+  /**
+   * The conversation goes on under `conversation`, its cut copy, or again
+   * under its own id: what was read stays, and so do the reads still expected.
+   */
+  carry(conversation: string): void {
+    this.conversation = conversation;
   }
 
   /**

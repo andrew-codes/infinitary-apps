@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {
+      "id": "purge-stuck-later-folders",
+      "kind": "fix",
+      "area": "settings",
+      "title": "Purge task data finishes when knowledge, panel files or kept files cannot be deleted",
+      "body": "If the folder of knowledge, a panel's files or a closed task's kept files could not be deleted, Purge task data stopped there and left what came after it. It now deletes everything else first, then names what it could not delete. Remove, under Keep a closed task's working files, also goes on past a folder that cannot be deleted.",
+      "noPicture": "The Settings rows read the same; what changed is how much is gone when one says a folder could not be deleted.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

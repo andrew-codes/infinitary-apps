@@ -8,6 +8,9 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -241,6 +244,28 @@ class PhoneHomeGapsScreensTest : PhoneScreenFixture() {
         compose.onNodeWithText(PhoneMessages.`phoneRecordPlanSkipped`(), substring = true).assertExists()
         compose.onNodeWithTag("task-record-plan-earlier").assertTextEquals(PhoneMessages.`phoneRecordShowEarlier`(`count` = "5")).performClick()
         compose.onNodeWithText("Read the harbour chart").assertExists()
+    }
+
+    // INF-17522: in Arabic the record's counts and ages were in Latin digits whatever the region. They are in the digits
+    // the phone's own region writes, as on the desktop: Egypt's Arabic ones and the Emirates' Latin ones.
+    @Test @Config(qualifiers = "+ar-rEG") fun egyptsRecordCountsAndAgesAreInArabicDigits() =
+        recordDigits("eg", plan = "٦ من ٩", earlier = "عرض الأقدم · ٥", age = "٢٥ د", cards = "٣", folded = "+٢")
+
+    @Test @Config(qualifiers = "+ar-rAE") fun theEmiratesRecordCountsAndAgesAreInLatinDigits() =
+        recordDigits("ae", plan = "6 من 9", earlier = "عرض الأقدم · 5", age = "25 د", cards = "3", folded = "+2")
+
+    private fun recordDigits(look: String, plan: String, earlier: String, age: String, cards: String, folded: String) {
+        val computer = recordComputer()
+        openRecord(computer)
+        compose.onNodeWithTag("task-record-progress").performScrollTo()
+        picture("digits-record-$look")
+        compose.onNodeWithTag("task-record-plan-count").assertTextEquals(plan)
+        compose.onNodeWithTag("task-record-plan-earlier").assertTextEquals(earlier)
+        compose.onNode(hasText(age) and hasAnyAncestor(hasTestTag("task-record-progress")), useUnmergedTree = true).assertExists()
+        compose.onNode(hasText(cards) and hasAnyAncestor(hasTestTag("record-tab-cards")), useUnmergedTree = true).assertExists()
+        tab(computer, "activity")
+        picture("digits-activity-$look")
+        compose.onNode(hasText(folded) and hasAnyAncestor(hasTestTag("record-activity-fold-9")), useUnmergedTree = true).assertExists()
     }
 
     @Test fun cardsSayTheirKindAndWhereTheyStand() {

@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { bindTools, type CrewmateTool, type CrewmateToolDelegate } from "../session/tools";
-import { crewmateToolsFor } from "./crewmateTaskTools";
+import { CREWMATE_TOOLS } from "./crewmateTaskTools";
 import { piToolsOf } from "./toolSpec";
 
 /**
@@ -9,7 +9,7 @@ import { piToolsOf } from "./toolSpec";
  */
 export function createCrewmateTools(
   delegate: CrewmateToolDelegate,
-  tools: readonly CrewmateTool[] = crewmateToolsFor(),
+  tools: readonly CrewmateTool[] = CREWMATE_TOOLS,
 ): ToolDefinition[] {
   return piToolsOf(bindTools(tools, delegate));
 }

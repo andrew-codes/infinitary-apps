@@ -4,10 +4,15 @@ import { taskGroupPutOffByYou, taskGroupWaitingOnOthers } from "@shared/i18n/mes
 import { taskPriorityLevelWords } from "@shared/taskPriority";
 import { clearPhoneCards } from "./phoneCrewCards";
 
+const ASK_WORDS = "Get everything ready for the regatta weekend";
+
 /**
  * INF-7344's tasks-rest part: three started tasks in Working, one the crew can still move, one only someone outside
  * can move (a wait its crewmate declared outside) and one the captain put off until their word, through the same
  * report and card choice a crewmate and the captain make. Answers each task's id and the two sub-lines' words.
+ *
+ * INF-16976's plan, part 2: one message of the captain's started those three and a fourth, now done, which Your asks
+ * lists under its words; the message's words are in no task's title or key.
  */
 export async function seedRestingTasks(core: Core) {
   await clearPhoneCards(core);
@@ -31,6 +36,16 @@ export async function seedRestingTasks(core: Core) {
   tasks.updateFields(counted.id, { priority: 1 }, "host");
   tasks.updateFields(others.id, { priority: 3 }, "host");
   tasks.updateFields(you.id, { priority: 0 }, "host");
+  const done = seedTask(tasks, {
+    id: "tasks-rest-done",
+    title: "Measure the quay",
+    status: "completed",
+  });
+  tasks.close(done.id, { status: "done", reason: "finished", actor: "host" });
+  tasks.capture.openAsk({ id: "tasks-rest-ask", text: ASK_WORDS });
+  for (const { id } of [counted, others, you, done])
+    tasks.capture.attachAsk("tasks-rest-ask", id, "tool:spawn_crewmate", true);
+  tasks.capture.closeAsk("tasks-rest-ask", "closed");
   tasks.turns.recordReport(others.id, {
     text: "Waiting for the caterer's quote.",
     summary: "Waiting for the caterer's quote.",
@@ -71,6 +86,8 @@ export async function seedRestingTasks(core: Core) {
     counted: counted.id,
     others: others.id,
     you: you.id,
+    done: done.id,
+    ask: { id: "tasks-rest-ask", words: ASK_WORDS },
     words: {
       others: taskGroupWaitingOnOthers(),
       you: taskGroupPutOffByYou(),

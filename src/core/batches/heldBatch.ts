@@ -13,6 +13,19 @@ import {
 } from "@shared/batches";
 
 /**
+ * Whether two readings say the same of the checks that did not pass: which, how each ended and
+ * which failed first. A later one that differs in any of these is the one to keep.
+ */
+export function sameHeldChecks(
+  one: Pick<BatchHold, "checks" | "notRun" | "skipped" | "firstFailed">,
+  other: Pick<BatchHold, "checks" | "notRun" | "skipped" | "firstFailed">,
+): boolean {
+  const said = ({ checks, notRun, skipped, firstFailed }: typeof one) =>
+    JSON.stringify([checks, notRun ?? null, skipped ?? null, firstFailed ?? null]);
+  return said(one) === said(other);
+}
+
+/**
  * Hold the open batch at its version, creating or updating `repairSet` so
  * held versions, members, sent-back list and declared fixes live in one place.
  * Answers `fresh` only for a hold this version did not already carry, so its
@@ -27,10 +40,8 @@ export function hold(
   if (open.hold?.head === next.head && open.hold.reason === next.reason) {
     // A later reading of the same held version names its checks as they
     // stand now: what failed, and what was cancelled or never finished.
-    const same =
-      JSON.stringify([open.hold.checks, open.hold.notRun ?? null]) ===
-      JSON.stringify([next.checks, next.notRun ?? null]);
-    if (same || next.reason !== "checks") return { record, fresh: false };
+    if (sameHeldChecks(open.hold, next) || next.reason !== "checks")
+      return { record, fresh: false };
     const { at: _at, ...now } = next;
     return {
       // The hold keeps when it began; the rest is the newer reading's, an unknown list included.

@@ -32,7 +32,9 @@ const FRAME_FOCUS_POLICY = "focus-without-user-activation 'none'";
  * frame holds the window's focus, which the captain's click or key, or the
  * shell's own move, gives it. A `focus()`, `window.focus()`, dialog or form
  * check it runs while the captain types in the main message does nothing,
- * so the caret and the next keys stay there.
+ * so the caret and the next keys stay there. The app honours it, and
+ * in a paired browser the window gives back focus a script takes
+ * (docs/browser-door.md, "Focus in a browser").
  *
  * No sound before the captain's press inside the frame itself
  * (docs/live-prototype-security.md, "Sound"). Every app window holds
@@ -126,18 +128,32 @@ export const SRCDOC_FONT_SOURCE = `${APP_FRAME_SCHEME}://fonts`;
 export const FRAME_IMAGE_SOURCE = `data: ${APP_FRAME_SCHEME}:`;
 
 /**
+ * What lets a page compile WebAssembly from bytes it holds. It opens no load
+ * and no `eval`: the bytes come from the card's own script, which had to be
+ * handed them (`inf.bytes`) or make them itself.
+ */
+const WEB_ASSEMBLY_SOURCE = "'wasm-unsafe-eval'";
+
+/**
  * The frame policy: nothing may load from anywhere except fonts and verified
  * pictures from the host's own scheme and images the document carries inline; inline styles
  * carry the design tokens; exactly the hash-pinned bridge executes, plus -
  * for a mount - each script the host hashed when it served the document.
  * Every other network-capable directive (connect, media, frame, worker) is
  * deliberately absent so it inherits `default-src 'none'`.
+ * `webAssembly` is for a card whose body names a kept binary file and for
+ * nothing else (`guardFrameScripts` answers it; docs/live-prototype-security.md,
+ * "Code and binary files on a card").
  */
 export function frameCsp(
   scriptHashes: readonly string[] = [],
   fontSource: string = FRAME_FONT_SOURCE,
+  webAssembly = false,
 ): string {
-  const scripts = [FRAME_BRIDGE_SHA256, ...scriptHashes].map((hash) => `'${hash}'`).join(" ");
+  const scripts = [
+    ...[FRAME_BRIDGE_SHA256, ...scriptHashes].map((hash) => `'${hash}'`),
+    ...(webAssembly ? [WEB_ASSEMBLY_SOURCE] : []),
+  ].join(" ");
   return `default-src 'none'; style-src 'unsafe-inline'; font-src ${fontSource}; img-src ${FRAME_IMAGE_SOURCE}; script-src ${scripts}`;
 }
 

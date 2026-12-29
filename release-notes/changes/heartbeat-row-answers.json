@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "heartbeat-row-answers",
+      "kind": "improvement",
+      "area": "firstmate",
+      "title": "Heartbeat keeps a stalled task in view until it is dealt with",
+      "body": "With the Heartbeat on, your first mate now gives every stalled task one answer: it moves the task on, asks you once on a card, or records why waiting is better. A task it left without an answer comes back on the next Heartbeat. One it answered comes back when its waiting time doubles, or sooner if your first mate said so, with that last answer beside it.",
+      "noPicture": "This changes what the first mate reads and records on each Heartbeat; no screen changes.",
+      "noDocsSite": "The Runbooks page already says the Heartbeat looks at stalled work and moves it on or asks once; when a task comes back is finer than the page goes.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

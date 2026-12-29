@@ -27,12 +27,15 @@ import { startSignIns } from "../../src/core/helper/signIns";
 import { WorkingCopies } from "../../src/core/helper/workingCopies";
 import { PlanRefusals } from "../../src/core/image/imageService";
 import { JobManager } from "../../src/core/jobs/jobManager";
+import { crewmatePlacedDir } from "../../src/core/paths";
 import type { AccountVault } from "../../src/core/pi/accountVault";
 import { CREWMATE_TOOLS } from "../../src/core/pi/crewmateTaskTools";
 import { createPiSessionFactory } from "../../src/core/pi/sessionFactory";
 import type { ModelRuntime } from "../../src/core/pi/types";
+import { PlacedLedger } from "../../src/core/placed/placedLedger";
 import type { CrewmateTool } from "../../src/core/session/tools";
 import { forkChildProcess } from "../../src/core/sql/forkChildProcess";
+import { AwayFile } from "../../src/core/storage/awayFile";
 import { placedLeftovers } from "../../src/core/tasks/leftoverPrograms";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { ForgeAuthRequiredError, forgeAuthRequired } from "../../src/core/workspace/forgeAuth";
@@ -51,6 +54,7 @@ import { piStubRuntime } from "./piStubRuntime";
 import { type PlacedHome, startPlacedHome } from "./placedHome";
 import { stopPlacedWorld, stops } from "./placedWorldStops";
 import { scratchDir } from "./scratchDirs";
+import { throughCommandTool } from "./scriptedCalls";
 import type { ContractWorld } from "./sessionContract";
 import { untilHolds } from "./traceWait";
 import { moveWorkFolder, olderWorkFolder } from "./workFolderMove";
@@ -138,7 +142,7 @@ function until(holds: () => boolean, what: string): Promise<void> {
   });
 }
 
-/** What the model does on one request: call tools, answer, or answer once a test lets it. */
+/** What the model does on one request: call tools, an app tool as its command, answer, or answer once a test lets it. */
 export type Step = (
   | { tools: { name: string; args: Record<string, unknown> }[] }
   | { text: string }
@@ -176,7 +180,9 @@ export function model(steps: Step[] | ((request: StubRequest, index: number) => 
         finishAnthropicStream(res, "end_turn", 3);
         return;
       }
-      for (const [index, tool] of step.tools.entries())
+      const offered = request.body.tools?.map(({ name }) => name);
+      const calls = step.tools.map((tool) => throughCommandTool(tool, offered));
+      for (const [index, tool] of calls.entries())
         writeAnthropicToolUse(res, index, {
           id: `toolu_${request.n}_${index}`,
           name: tool.name,
@@ -233,6 +239,48 @@ export function holdingProgress(): {
     };
   });
   return { tools, reached, open: held.open, finished: () => finished };
+}
+
+/**
+ * Holds each save of a home's place in a task's events, as a busy disk does,
+ * until `open`: what is asked of that file after it waits too. `asked` counts
+ * the saves asked so far.
+ */
+export function holdingPlaces(): { asked: () => number; open: () => void } {
+  const disk = gate();
+  let asked = 0;
+  const inTurn = AwayFile.prototype.inTurn;
+  const spy = vi.spyOn(AwayFile.prototype, "inTurn").mockImplementation(function (
+    this: AwayFile,
+    work,
+  ) {
+    if (!this.file.endsWith("state.json")) return inTurn.call(this, work);
+    asked += 1;
+    return inTurn.call(this, () => disk.held.then(work));
+  });
+  stops.push(() => {
+    disk.open();
+    spy.mockRestore();
+  });
+  return { asked: () => asked, open: disk.open };
+}
+
+/** The home's place in the task's events, as a restart of the home would read it now. */
+export function placeAtHome(home: PlacedHome, taskId: string) {
+  return new PlacedLedger(crewmatePlacedDir(home.paths, taskId)).place();
+}
+
+/**
+ * The home's place once the events it is taking now are answered. A turn's
+ * outcome shows before its place is in the file, which the answer waits for,
+ * and a request that asks nothing new is answered behind that one.
+ */
+export async function savedPlaceAtHome(home: PlacedHome, deviceId: string, taskId: string) {
+  await home.placed.answer(deviceId, "inf:work:events", {
+    task: taskId,
+    events: [{ seq: 1, at: Date.now(), event: { type: "background_work_changed" } }],
+  });
+  return placeAtHome(home, taskId);
 }
 
 export function said(request: StubRequest | undefined): string {
@@ -379,6 +427,7 @@ export function signedInTo(
     },
     signOut: () => {},
     checkHealth: async () => {},
+    projectBlock: async () => undefined,
     // No sign-in where projects live there: its git endpoint adds none.
     git: { gitSignIn: async () => undefined, rejected: () => {} },
     close: () => {},
@@ -699,6 +748,7 @@ export async function world(
                 ...(options.jobs === "counted"
                   ? {}
                   : { oldestRunningJob: (task: string) => jobs.oldestRunningJob(task) }),
+                runningOutputs: (task: string) => jobs.runningOutputs(task),
                 killJobs: (task: string) => jobs.killForOwner(task),
               }
             : {}),
@@ -738,6 +788,8 @@ export async function world(
             ? {
                 commands: {
                   grant: (task, granted) => channel.grant(task, granted),
+                  grantAppTools: (task, appTools, appHome) =>
+                    channel.grantAppTools(task, appTools, appHome),
                   close: (task) => channel.close(task),
                 },
               }
@@ -833,14 +885,14 @@ export async function world(
      */
     restartHome: async (
       whileStopped?: () => void | Promise<void>,
-      beforeListen?: (home: PlacedHome) => void,
+      beforeListen?: (home: PlacedHome) => void | Promise<void>,
     ) => {
       await home.quit();
       pairing?.dispose();
       pairing = undefined;
       await whileStopped?.();
       home = startHome(userData, port, pairingNow, forgeFor, homeOptions);
-      beforeListen?.(home);
+      await beforeListen?.(home);
       await home.listen();
     },
     /**

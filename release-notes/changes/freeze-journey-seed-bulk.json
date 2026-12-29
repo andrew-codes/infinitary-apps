@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "freeze-journey-seed-bulk",
+      "reason": "Test-only: the freeze journey's record of 909,810 events writes its progress lines many at once instead of one by one, with the same rows, so the journey no longer runs out of its ten minutes on a slow test machine. Product behavior, the record's size and the journey's limits are unchanged."
+    }
+  ]
+}

@@ -82,11 +82,22 @@ export const noteWhereSchema = z.discriminatedUnion("found", [
 ]);
 export type NoteWhere = z.infer<typeof noteWhereSchema>;
 
+/** The longest key a saved note takes, in characters; a part with a longer one takes no note. */
+export const NOTE_KEY_MAX = 65_536;
+
+/**
+ * Where the whole body starts as a note's part, for words no smaller part holds: past any offset a
+ * body has. A 32-bit number, so every phone and every older computer keeps it exactly.
+ * Kept here, not in `cardParts.ts`: that file reads the frame's own scheme, so the frame's script
+ * importing it back would stop every phone card page as it loads.
+ */
+export const BODY_PART_START = 2_147_483_647;
+
 /** A note uses the same part identity as revision navigation, never a selector. */
 export const cardNoteSchema = z.object({
   start: z.number().int().nonnegative(),
-  key: z.string().max(65_536),
-  endKey: z.string().max(65_536).optional(),
+  key: z.string().max(NOTE_KEY_MAX),
+  endKey: z.string().max(NOTE_KEY_MAX).optional(),
   kind: z.string().min(1).max(32),
   excerpt: z.string().max(240),
   span: z

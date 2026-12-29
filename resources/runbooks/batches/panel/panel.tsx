@@ -8,25 +8,26 @@ import {
   Disclosure,
   focusWithRing,
   Row,
+  ShowMore,
   TaskStatusMark,
   taskStatusOf,
   useMinute,
 } from "@infinitary/ui";
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
+import { ChecksBar, checksTotal } from "./checksBar";
+import { HoldLine, type Stop } from "./holdLine";
 import * as m from "./messages.generated";
 import styles from "./panel.css";
 import {
   answersInSettings,
   type BatchFocus,
   batchTitle,
-  checksCounts,
   type Control,
   controlsOf,
   clock,
   crewHolds,
   type HoldState,
   holdOf,
-  holdSentence,
   leftOutWhy,
   namesRepair,
   nextLit,
@@ -48,6 +49,9 @@ import {
   waitShort,
 } from "./words";
 
+/** More changes left out than this end in a Show more button. */
+const LEFT_OUT_ROWS = 5;
+
 /**
  * The Batches panel (docs/forge.md, "The Batches panel"): the panel the
  * Batched pull requests runbook shows while it is on, under Tasks on the
@@ -62,7 +66,8 @@ import {
  * next step: a setting, a rule or no repair.
  *
  * Each left-out row ends with its next step and who has it (`nextOf`), and
- * resting on it says that step in a sentence and why it was left out.
+ * resting on it says that step in a sentence and why it was left out. Rows
+ * past the first five show with Show more.
  *
  * The panel says what is happening and who has the next step, and under the
  * waiting row one counts line whose parts add up to the changes waiting
@@ -94,14 +99,6 @@ import {
  * Resume new batches and Stop the open batch ask the panel (`asks.subscribe`);
  * Stop puts up its confirm with Stop batch focused.
  */
-
-/** A roving stop's props on a button. */
-type Stop = {
-  "data-batches-stop": string;
-  tabIndex: number;
-  onFocus: () => void;
-  onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
-};
 
 export default function BatchesPanel({
   reads,
@@ -359,6 +356,10 @@ export default function BatchesPanel({
 
   // One roving stop over every row, key and control, in the order they are drawn.
   const [lastDayOpen, setLastDayOpen] = useState(false);
+  // The projects whose left-out rows are all shown, past the first few.
+  const [allLeftOut, setAllLeftOut] = useState<readonly string[]>([]);
+  const shownLeftOut = (repo: PanelBatchRepo) =>
+    allLeftOut.includes(repo.repoId) ? repo.leftOut : repo.leftOut.slice(0, LEFT_OUT_ROWS);
   const stops: string[] = [];
   for (const repo of shown) {
     const id = repo.repoId;
@@ -384,7 +385,8 @@ export default function BatchesPanel({
     for (const which of can)
       if (which === "start-now" || which === "pause" || which === "resume")
         stops.push(`${which}:${id}`);
-    for (const entry of repo.leftOut) stops.push(`left:${id}:${entry.taskId}`);
+    for (const entry of shownLeftOut(repo)) stops.push(`left:${id}:${entry.taskId}`);
+    if (repo.leftOut.length > LEFT_OUT_ROWS) stops.push(`more:${id}`);
     if (lastDayOpen) for (const batch of repo.finished) stops.push(`done:${id}:${batch.number}`);
   }
   const current = stops.includes(stop ?? "") ? stop : (stops[0] ?? null);
@@ -468,6 +470,7 @@ export default function BatchesPanel({
                 <HoldLine
                   open={open}
                   hold={hold}
+                  place="panel"
                   report={repairRow?.outcomeSummary ?? null}
                   stop={stops.includes(`repair:${repo.repoId}`) ? stopProps(`repair:${repo.repoId}`) : null}
                   onOpen={openTask}
@@ -666,7 +669,7 @@ export default function BatchesPanel({
                 )}
               </li>
             )}
-            {repo.leftOut.map((entry) => {
+            {shownLeftOut(repo).map((entry) => {
               const next = nextOf(entry, rows);
               const short = nextShort(entry, next);
               const said = `${nextSentence(entry, next)} ${leftOutWhy(entry)}`;
@@ -709,6 +712,22 @@ export default function BatchesPanel({
                 </li>
               );
             })}
+            {repo.leftOut.length > LEFT_OUT_ROWS && (
+              <li className="fm-batches-panel-more" data-batches-left-out-more="">
+                <ShowMore
+                  more={repo.leftOut.length - LEFT_OUT_ROWS}
+                  open={allLeftOut.includes(repo.repoId)}
+                  onToggle={(all) =>
+                    setAllLeftOut((now) =>
+                      all
+                        ? [...now, repo.repoId]
+                        : now.filter((repoId) => repoId !== repo.repoId),
+                    )
+                  }
+                  button={stopProps(`more:${repo.repoId}`)}
+                />
+              </li>
+            )}
           </ul>
         </section>
         );
@@ -762,74 +781,14 @@ export default function BatchesPanel({
 }
 
 /**
- * Under a held batch's row: who has the hold, its repair's key a button that
- * opens its task, and the repair's latest report line beneath. The key's
- * button is a stop of the panel's roving set while the sentence names it.
- */
-function HoldLine({
-  open,
-  hold,
-  report,
-  stop,
-  onOpen,
-}: {
-  open: NonNullable<PanelBatchRepo["open"]>;
-  hold: HoldState;
-  report: string | null;
-  stop: Stop | null;
-  onOpen: (taskId: string) => void;
-}) {
-  const sentence = holdSentence(open, hold);
-  const repair = open.repair;
-  const key = repair ? taskName(repair) : "";
-  const at = stop && namesRepair(hold) ? sentence.indexOf(key) : -1;
-  const shows = report && crewHolds(hold) && hold !== "passed";
-  return (
-    <>
-      <p
-        className={`fm-batches-panel-who${crewHolds(hold) ? "" : " fm-batches-panel-who-lit"}`}
-        data-batches-who={hold}
-      >
-        {at >= 0 && repair && stop ? (
-          <>
-            {sentence.slice(0, at)}
-            <button
-              type="button"
-              className="fm-batches-panel-chip"
-              data-batches-repair={repair.taskId}
-              title={repair.title}
-              aria-label={m.batchesPanelOpenTask({ key })}
-              {...stop}
-              onClick={() => onOpen(repair.taskId)}
-            >
-              {key}
-            </button>
-            {sentence.slice(at + key.length)}
-          </>
-        ) : (
-          sentence
-        )}
-      </p>
-      {shows && (
-        <p className="fm-batches-panel-report" data-batches-report="">
-          {report}
-        </p>
-      )}
-    </>
-  );
-}
-
-/**
  * Under the open batch's row while a check at its version, or at its early
- * run's commit with a fix, runs: the bar and its counts, passed, failed and
- * running apart, with failed checks red in both. Once every check ended
+ * run's commit with a fix, runs: the bar and its counts (`ChecksBar`). Once every check ended
  * nothing shows: the hold's sentence says who has it and how the run with a
  * fix ended, and the details card names each failed check and the fix.
  */
 function OpenDetail({ open, now }: { open: NonNullable<PanelBatchRepo["open"]>; now: number }) {
   const checks = open.checks;
-  const total = checks ? checks.passed + checks.failed + checks.running : 0;
-  if (!checks || total === 0) {
+  if (!checks || checksTotal(checks) === 0) {
     if (stateOf(open) !== "checking") return null;
     return (
       <div className="fm-batches-panel-detail" data-batches-checks="">
@@ -838,29 +797,9 @@ function OpenDetail({ open, now }: { open: NonNullable<PanelBatchRepo["open"]>; 
     );
   }
   if (checks.running === 0) return null;
-  const counts = checksCounts(checks, now);
-  const said = counts.map((count) => count.text).join(" · ");
   return (
     <div className="fm-batches-panel-detail" data-batches-checks="">
-      <span className="fm-batches-panel-bar" role="img" aria-label={said}>
-        <span style={{ inlineSize: `${(checks.passed / total) * 100}%` }} />
-        {checks.failed > 0 && (
-          <span
-            className="fm-batches-panel-bar-failed"
-            style={{ inlineSize: `${(checks.failed / total) * 100}%` }}
-          />
-        )}
-      </span>
-      <span data-batches-checks-said="">
-        {counts.map((count, at) => (
-          <span key={count.kind} data-batches-count={count.kind}>
-            {at > 0 && " · "}
-            <span className={count.kind === "failed" ? "fm-batches-panel-count-failed" : undefined}>
-              {count.text}
-            </span>
-          </span>
-        ))}
-      </span>
+      <ChecksBar checks={checks} now={now} place="panel" />
     </div>
   );
 }

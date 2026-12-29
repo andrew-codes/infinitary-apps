@@ -106,7 +106,8 @@ function discardCard(
 }
 
 /**
- * Click the card's Discard and wait for the acknowledgement. The pending
+ * Press the card's Discard, answer the question it asks first (#3161), and
+ * wait for the acknowledgement. The pending
  * state is set in the click, then React paints it. One animation frame is
  * not enough when the renderer is busy: release run 37220724871 and a solo
  * run on that commit both saw the button still enabled at that frame, while
@@ -115,6 +116,9 @@ function discardCard(
  */
 async function clickDiscard(page: Page) {
   const discard = page.getByRole("button", { name: "Discard", exact: true });
+  await expect(discard).toBeVisible();
+  await discard.click();
+  await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
   await expect(discard).toBeVisible();
   await discard.evaluate((button) => (button as HTMLButtonElement).click());
   await expect

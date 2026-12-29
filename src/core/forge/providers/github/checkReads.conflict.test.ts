@@ -17,9 +17,9 @@ import { seedDelivery } from "../../../../../tests/helpers/taskDelivery";
 import { createChangeDelivery } from "../../../orchestrator/changeDelivery";
 import {
   armWatch,
-  CHECK_WATCH_FAST_READS,
+  CHECK_WATCH_SLOW_MS,
+  CHECK_WATCH_WHOLE_AFTER_MS,
   CheckWatcher,
-  checkWatchDelay,
 } from "../../../orchestrator/checkWatch";
 import { type CardChecksDeps, pendingCiGate } from "../../../orchestrator/crewmateCardChecks";
 import type { TypedWake } from "../../../orchestrator/wakes";
@@ -75,11 +75,21 @@ const TARGETS = [
   target(227, "check-file-flag", "Pull request · Check-file flag"),
 ];
 
+/** The run of `ci` at the newest other pull request's version. */
+const CI = {
+  ...target(310, "ci", "browser tests").run,
+  event: "pull_request",
+  head_branch: "inf/earlier-change",
+  head_sha: "1a7d0c55e0a94f0c8b1b9d6a4c3e2f1009b8c7d6",
+};
+
 type Scenario = {
   /** GitHub's `mergeable` and `mergeable_state`: false and dirty for #1825. */
   mergeable: boolean;
   mergeableState: string;
   runs: typeof TARGETS;
+  /** The project's newest other pull request ran its `ci` workflow. */
+  usualCi?: true;
 };
 
 const cleanup: (() => Promise<void> | void)[] = [];
@@ -90,7 +100,8 @@ afterEach(async () => {
 async function github(scenario: Scenario) {
   const server = createServer(async (req, res) => {
     for await (const _ of req);
-    const path = new URL(req.url ?? "/", "http://github").pathname;
+    const url = new URL(req.url ?? "/", "http://github");
+    const path = url.pathname;
     const json = (value: unknown, status = 200) => {
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(JSON.stringify(value));
@@ -123,6 +134,12 @@ async function github(scenario: Scenario) {
       });
     else if (req.method === "GET" && path === `${PROJECT}/commits/${HEAD}/status`)
       json({ state: "pending", total_count: 0, statuses: [] });
+    else if (
+      req.method === "GET" &&
+      path === `${PROJECT}/actions/runs` &&
+      url.searchParams.get("event") === "pull_request"
+    )
+      json({ total_count: scenario.usualCi ? 1 : 0, workflow_runs: scenario.usualCi ? [CI] : [] });
     else if (req.method === "GET" && path === `${PROJECT}/actions/runs`)
       json({
         total_count: scenario.runs.length,
@@ -251,6 +268,34 @@ describe("a pull request GitHub reads as conflicting with its base (#544, #1757)
     );
   });
 
+  // A test run not created yet reads pending (INF-20653), and a conflict is why none will come.
+  it("tells the crewmate of the conflict at once while the usual test run is still waited for", async () => {
+    const { db, tasks, delivery, clock, advance } = await github({
+      mergeable: false,
+      mergeableState: "dirty",
+      runs: TARGETS,
+      usualCi: true,
+    });
+    expect(await delivery.checkTool.checkForCrew("t1")).toContain("ci (not started)");
+    expect(tasks.get("t1")?.delivery?.ciWatch).toBeUndefined();
+    // A watch armed at the push ends at its next read.
+    seedDelivery(tasks, "t1", { headSha: HEAD, ciWatch: armWatch(undefined, HEAD, clock()) });
+    const steers: TypedWake[] = [];
+    const watcher = new CheckWatcher({
+      tasks,
+      inbox: new InboxStore(db, { now: clock }),
+      read: (taskId, afterTurn) => delivery.checks.readWatched(taskId, afterTurn),
+      steer: async (_taskId, wake) => {
+        steers.push(wake);
+      },
+    });
+    advance(30_000);
+    await watcher.poll(clock());
+    expect(steers.map((wake) => wake.facts)).toMatchObject([
+      { kind: "checks-settled", outcome: "conflict", head: HEAD },
+    ]);
+  });
+
   it("lets the same checks up once GitHub reads the pull request as mergeable", async () => {
     const { tasks, gate } = await github({
       mergeable: true,
@@ -280,9 +325,10 @@ describe("a pull request GitHub reads as conflicting with its base (#544, #1757)
         if (wake.once) inbox.enqueueSteerOnce(taskId, { ...wake, once: wake.once });
       },
     });
-    // The pull request is read on the watch's slow reads, past its fast ones.
-    for (let read = 0; read <= CHECK_WATCH_FAST_READS && steers.length === 0; read += 1) {
-      advance(checkWatchDelay(read));
+    // The pull request is read whole once the watch has stood a while, then every so often.
+    const until = clock() + CHECK_WATCH_WHOLE_AFTER_MS + CHECK_WATCH_SLOW_MS;
+    while (clock() < until && steers.length === 0) {
+      advance(30_000);
       await watcher.poll(clock());
     }
     expect(steers).toHaveLength(1);

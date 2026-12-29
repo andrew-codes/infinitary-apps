@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "big-home-phone-check",
+      "reason": "A new phone and Android test opens every screen on a made-up home with a long record; neither app changes."
+    }
+  ]
+}

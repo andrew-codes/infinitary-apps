@@ -1,6 +1,6 @@
+import { typedName } from "@shared/share/names";
 import { type ShareKeys, unsealJson } from "@shared/share/sealing";
 import { type SharedNote, sharedNoteSchema } from "@shared/share/sharedCard";
-import { typedName } from "./names";
 import type { LiveNote } from "./service";
 
 /**

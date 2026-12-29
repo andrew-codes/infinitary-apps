@@ -1,0 +1,53 @@
+name: intake-lab
+
+# Brings what the reproduce lab found into outside intake (docs/outside-intake.md,
+# "Reproduced on GitHub"; docs/public-ci.md, "Intake"). The lab is a public
+# repository of its own that can write nothing here, so this side reads it: its
+# results artifact and whether its workflow was turned off. Only when the newest
+# hand-off tells neither does it start a new one, whose success starts one local
+# round. It runs no model, posts nothing and names no secret.
+
+on:
+  schedule:
+    - cron: "12,42 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intake-lab
+  cancel-in-progress: false
+
+jobs:
+  read-lab:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    name: ${{ github.event_name == 'schedule' && 'Every 30 minutes' || 'Manual request' }} · Read the reproduce lab
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/intake
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Fetch the newest hand-off
+        run: |
+          id="$(node scripts/intake/shadow/newest-artifact.mjs --name intake-handoff --workflow intake-handoff.yml)"
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/handoff.zip"
+            unzip -q "$RUNNER_TEMP/handoff.zip" -d "$RUNNER_TEMP/handoff"
+          fi
+      - name: Read the lab, with no model
+        id: lab
+        run: node scripts/intake/reproduce/lab.mjs --out "$RUNNER_TEMP/lab" --news "$RUNNER_TEMP/handoff/index.json"
+      - name: Start a hand-off
+        if: ${{ steps.lab.outputs.news == 'true' }}
+        run: gh workflow run intake-handoff.yml --repo "$GITHUB_REPOSITORY" --ref main

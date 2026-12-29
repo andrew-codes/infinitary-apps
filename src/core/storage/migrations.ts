@@ -634,10 +634,10 @@ export const MIGRATIONS: readonly Migration[] = [
   // 42: the published views of the record (plugin data surface, Phase B;
   // src/core/storage/views.ts is their one writer): the nine `v_*_v1`
   // views a plugin's read-only query may reach, and the indexes their joins
-  // lean on. From here on every migration drops the views first and
-  // re-creates them as its last step (`migrate` below), so a column a view
-  // reads can still be dropped or renamed. Additive and reversible:
-  // dropping the views and the three indexes undoes it.
+  // lean on. Later migrations run with the views dropped (`migrate` in
+  // db.ts), so a column a view reads can still be dropped or renamed.
+  // Additive and reversible: dropping the views and the three indexes
+  // undoes it.
   migratePublishedViews,
   // 43: the installed plugins (one plugin vehicle, Phase A; captain calls
   // A1a-A3a of 2026-09-24). One row per plugin the captain added from npm,

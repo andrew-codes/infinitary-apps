@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "id": "watches-paced-by-use",
+      "kind": "improvement",
+      "area": "crewmates",
+      "title": "Your crew hears about checks sooner, without using up your host's limit",
+      "body": "Infinitary now looks at the workflow runs and checks your crewmates wait on every 30 seconds while your GitHub, GitLab or Bitbucket account has calls to spare, where it was every minute or two. As the host's limit fills, from this app or anything else on the account, it looks less often, down to every 5 minutes, and waits for the limit's reset once it is spent. A task waiting on checks no longer names a time for its next look, since that time now moves with the limit. There is nothing to set.",
+      "noPicture": "The pace runs in the background with no screen or control of its own; all a person sees change is the time that a task's checks line no longer names.",
+      "noDocsSite": "No docs site page says how often the app reads the checks a crewmate waits on.",
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

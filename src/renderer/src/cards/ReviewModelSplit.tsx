@@ -22,6 +22,13 @@ const HAIRLINE_INSET = 8;
 /** The attribute `cards.review-model` finds the shown card's chevron by. */
 export const REVIEW_MODEL_CHEVRON = "data-review-model-menu";
 
+/** What the model that did the work the review reads is tagged with. */
+const TAG_WORDS = {
+  planned: m.cardReviewModelPlanned,
+  built: m.cardReviewModelBuilt,
+  reviewed: m.cardReviewModelReviewed,
+} as const;
+
 /** The words of a picked button: "Critique with GPT-6.2 Sol", the name lit. */
 function pickedWords(label: string, pick: StoredReviewModelPick): React.ReactNode {
   const name = "level" in pick.pick ? slotWords(pick.pick.level) : (pick.name ?? pick.pick.model);
@@ -109,12 +116,7 @@ export function reviewModelItems(
             : { actionId, pick: to },
         ),
       {
-        tag: (model) =>
-          model.tag === "planned"
-            ? { kind: "planned", words: m.cardReviewModelPlanned() }
-            : model.tag === "built"
-              ? { kind: "built", words: m.cardReviewModelBuilt() }
-              : undefined,
+        tag: (model) => model.tag && { kind: model.tag, words: TAG_WORDS[model.tag]() },
         autoDetail: (each) =>
           each.direction
             ? m.cardReviewModelAutoDirection({ model: each.name })
@@ -128,7 +130,7 @@ export function reviewModelItems(
 /**
  * A review button with its model menu (design skill Button, "A split
  * button"; docs/delivery-rigor.md, "Choosing the model that reviews"):
- * Critique on a ready plan card or Review carefully on a merge card, drawn
+ * Critique on a ready plan card, Advise on a Review finding card or Review carefully on a merge card, drawn
  * as one pill whose border wraps the words and a chevron segment, parted by
  * a hairline. The words half is the card's own footer button and presses as
  * it always has; the chevron is its own Tab stop that opens the menu, which

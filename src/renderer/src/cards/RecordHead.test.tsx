@@ -5,6 +5,8 @@
 import type { TaskCostView } from "@shared/costLimit";
 import { DELIVERY_BASIS_WORDS, deliveryFactsLabel } from "@shared/deliveryFacts";
 import { inLanguage } from "@shared/i18n/current";
+import { isPseudoLanguage } from "@shared/i18n/languages";
+import { CATALOG_LANGUAGES } from "@shared/i18n/messages.generated";
 import { said, saidLine } from "@shared/i18n/said";
 import type { TaskDetail } from "@shared/tasks";
 import { ElementType, parseDocument } from "htmlparser2";
@@ -137,6 +139,16 @@ describe("the goal and the fold under it", () => {
     ).toBe(undefined);
   });
 
+  // INF-17646's plan, part followup-priority: a normal filing asks the first mate for no verdict,
+  // so once started its record does not say they have yet to give one.
+  it("leaves the first mate's line out of a started filing with no verdict", () => {
+    const html = goal(
+      task({ filing: { why: "The names repeat the date", originKey: "FI3-1", verdict: null } }),
+    );
+    expect(textOf(find(html, "data-record-filed-why"))).toBe("The names repeat the date");
+    expect(find(html, "data-record-filed-verdict")).toBeUndefined();
+  });
+
   it("keeps the first mate's declared plan-skip reason in the fold", () => {
     const html = goal(task({ skippedPlanBecause: "One title; inspect it" }));
     expect(textOf(find(html, "data-record-plan-skip"))).toBe("One title; inspect it");
@@ -168,12 +180,31 @@ describe("the head above the goal", () => {
     };
     const html = renderToStaticMarkup(
       <RecordAttention
-        detail={task({ status: "open", activity: null, filing })}
+        detail={task({ status: "open", activity: null, filing, crewFiling: { state: "unread" } })}
         onOpenChange={() => {}}
       />,
     );
     expect(textOf(find(html, "data-record-why"))).toBe(filing.why);
     expect(textOf(find(html, "data-record-verdict"))).toBe("Your first mate has not said yet.");
+  });
+
+  // INF-17646's plan, part followup-priority: nobody asks the first mate to
+  // judge a normal filing, so its record does not say they have yet to.
+  it("leaves the first mate's line out of a filing that waits for the captain's Start with no verdict", () => {
+    const filing = { why: "The names repeat the date", originKey: "FI3-1", verdict: null };
+    const html = renderToStaticMarkup(
+      <RecordAttention
+        detail={task({
+          status: "open",
+          activity: null,
+          filing,
+          crewFiling: { state: "yours" },
+        })}
+        onOpenChange={() => {}}
+      />,
+    );
+    expect(textOf(find(html, "data-record-why"))).toBe(filing.why);
+    expect(find(html, "data-record-verdict")).toBeUndefined();
   });
 
   it("puts a failure's sentence first and says nothing when nothing needs saying", () => {
@@ -239,6 +270,76 @@ describe("the head above the goal", () => {
         ),
       ),
     ).toMatch(/^Finished .*: The shoal is sounded\.$/);
+  });
+
+  // INF-17311's goal: "In every language, a closed task record's line saying
+  // how it closed ... read in the window's language."
+  it("words how a merge closed in the window's language, its change still the link", () => {
+    const url = "https://github.com/demo/repo/pull/57";
+    const merged = task({
+      status: "done",
+      activity: null,
+      closedReason: "merged",
+      closedAt: now,
+      closing: { at: now, note: null },
+      delivery: { mode: "direct-pr", prNumber: 57, prUrl: url, ci: "green" },
+    });
+    const line = inLanguage("de", () =>
+      find(
+        renderToStaticMarkup(<RecordAttention detail={merged} onOpenChange={() => {}} />),
+        "data-record-context",
+      ),
+    );
+    expect(textOf(line)).toMatch(
+      /^Zusammengeführt .+ als Pull Request #57\. Die Überprüfungen waren erfolgreich\.$/,
+    );
+    const link = line?.children?.find((child) => child.attribs?.href);
+    expect([link?.attribs?.href, textOf(link)]).toEqual([url, "Pull Request #57"]);
+  });
+
+  // INF-17311's goal, as above. A short age in German ends in a period of its
+  // own (`46 Min.`), so a sentence that ended on it read `vor 46 Min..`.
+  it("ends the line in one period whichever way the language shortens the time", () => {
+    const at = now - 46 * 60_000;
+    const closes: Partial<TaskDetail>[] = [
+      { closedReason: "merged" },
+      {
+        closedReason: "finished",
+        closing: { at, onWord: true, note: "finished on the captain's word" },
+      },
+      {
+        closedReason: "superseded",
+        closing: {
+          at,
+          note: "Carried on by DEMO-51",
+          noteSaid: { m: "feedCarriedOnBy", a: { key: "DEMO-51" } },
+        },
+      },
+    ];
+    const lines = (language: string) =>
+      inLanguage(language, () =>
+        closes.map((close) =>
+          textOf(
+            find(
+              renderToStaticMarkup(
+                <RecordAttention
+                  detail={task({ status: "done", activity: null, closedAt: at, ...close })}
+                  onOpenChange={() => {}}
+                />,
+              ),
+              "data-record-context",
+            ),
+          ),
+        ),
+      );
+    expect(lines("de")).toEqual([
+      "Zusammengeführt (vor 46 Min.).",
+      "Abgeschlossen auf dein Wort hin (vor 46 Min.).",
+      "Fortgeführt von DEMO-51, vor 46 Min. geschlossen.",
+    ]);
+    for (const language of CATALOG_LANGUAGES)
+      if (!isPseudoLanguage(language))
+        for (const line of lines(language)) expect(line).toMatch(/[^.。][.。]$/);
   });
 
   // INF-17283: "In every language, the desktop task record's Delivered row

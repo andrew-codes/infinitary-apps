@@ -1,0 +1,24 @@
+{
+  "entries": [
+    {
+      "id": "listed-updates",
+      "kind": "feature",
+      "area": "firstmate",
+      "title": "See when something you added has a newer version, and remove it in Settings",
+      "body": "A panel or runbook you added from the public list now shows Update in Settings when a newer version is listed. A runbook's card shows each changed file before and after, and nothing updates until you press it. Anything you added has Remove on its row, and one withdrawn as harmful stops until you turn it back on.",
+      "picture": {
+        "dark": "listed-updates-dark.webp",
+        "light": "listed-updates-light.webp",
+        "alt": "A card asking to update an added runbook: under What changes, a guide file's text before and after the new version, above Update it and Keep the old one."
+      },
+      "docsSite": [
+        "panels",
+        "runbooks"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

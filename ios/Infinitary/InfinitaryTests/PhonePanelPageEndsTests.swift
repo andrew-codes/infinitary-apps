@@ -80,8 +80,25 @@ import XCTest
         try await endTwice { $0.setState(collapsed: false, shown: false, active: true) }
     }
 
+    /// INF-19387: a folded panel's header shows its page's words, so a page that ends there draws afresh to say them, once
+    /// each time the panel is folded: one that keeps ending waits to be shown, or it would draw in a loop.
     func testAPageEndedTwiceWhileFoldedDrawsAgainWithoutRetry() async throws {
-        try await endTwice { $0.setState(collapsed: true, shown: true, active: true) }
+        try await withPanel { host, window in
+            for time in 1...2 {
+                let drawn = host.generation
+                host.setState(collapsed: true, shown: true, active: true)
+                try await endPage(host, window)
+                XCTAssertEqual(host.stand, .loading, "Ended while folded, it offers no Retry, fold \(time)")
+                XCTAssertEqual(host.generation, drawn + 1, "Its header needs its words, so it draws afresh on its own, fold \(time)")
+                try await until("Its fresh page draws while folded, fold \(time)") { host.stand == .drawn }
+                try await endPage(host, window)
+                XCTAssertEqual(host.stand, .loading, "Ended again in the same fold, it offers no Retry, fold \(time)")
+                XCTAssertEqual(host.generation, drawn + 1, "It drew afresh once in this fold, so it waits to be shown, fold \(time)")
+                host.setState(collapsed: false, shown: true, active: true)
+                XCTAssertEqual(host.generation, drawn + 2, "Shown again, it draws afresh at once, fold \(time)")
+                try await until("Its fresh page draws, fold \(time)") { host.stand == .drawn }
+            }
+        }
     }
 
     func testAPageEndedTwiceWhileTheAppIsAwayDrawsAgainWithoutRetry() async throws {

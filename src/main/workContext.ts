@@ -6,6 +6,7 @@ import {
   readInstalled,
   type ServiceManager,
   systemLaunchctl,
+  systemSchtasks,
   systemSystemctl,
 } from "@core/helper/background";
 import { appLauncher } from "@core/helper/launcher";
@@ -46,6 +47,7 @@ const DEVELOPMENT_STAND_INS = [
   "CLAUDE_CLI",
   "SYSTEM_GIT",
   "RUN_NOTE_HOLD",
+  "SILENCE_GUARD",
 ] as const;
 const CARRIED_STAND_INS: readonly string[] = [
   ...DEVELOPMENT_STAND_INS.flatMap((name) => SETTING_PREFIXES.map((prefix) => `${prefix}${name}`)),
@@ -194,13 +196,7 @@ function systemServiceManager(
   packaged: boolean,
 ): ServiceManager | null {
   if (platform === "darwin") return { launchctl: systemLaunchctl };
-  if (platform === "win32")
-    return serviceManagerAt(
-      platform,
-      systemSystemctl(join(env.SystemRoot?.trim() || "C:\\Windows", "System32", "schtasks.exe")),
-      env,
-      packaged,
-    );
+  if (platform === "win32") return serviceManagerAt(platform, systemSchtasks(env), env, packaged);
   if (platform !== "linux") return null;
   const systemctl = findOnPath("systemctl", hostEnv());
   return systemctl

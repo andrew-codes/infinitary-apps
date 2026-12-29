@@ -105,6 +105,15 @@ function legacyEnding(spelled: string, declared: readonly { id: string }[]): Car
 }
 
 /**
+ * The action id a row's closing observation is saved under: the app's own
+ * choice under the id it chose, every other ending under the row's spelling,
+ * an agent's `script:` mark included.
+ */
+export function closingActionId(ending: CardRowEnding, spelled: string): string {
+  return ending.how === "chose" && ending.by === "host" ? ending.choice : spelled;
+}
+
+/**
  * The declared action this ending picked, when it is a choice one of `by`
  * made of one of `actions`; undefined for every other ending.
  */

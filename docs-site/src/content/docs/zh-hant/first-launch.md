@@ -25,15 +25,15 @@ description: 第一次打開 Infinitary 時會看到什麼、如何選擇大副�
 - **另一台電腦**：大副在另一台電腦上執行，你從這台電腦控制它。
 - **一台已在執行的電腦**：你連到已經在另一台電腦上執行的大副，並從這裡控制它。
 
-<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="第一次啟動：視窗中央的大副、歡迎的字句、它應該住在哪裡的問題，以及訊息框上方的三個選項：這台電腦、另一台電腦和一台已在執行的電腦。" width="995" height="560" />
-<img class="picture-light" src="/pictures/first-launch-light.webp" alt="第一次啟動：視窗中央的大副、歡迎的字句、它應該住在哪裡的問題，以及訊息框上方的三個選項：這台電腦、另一台電腦和一台已在執行的電腦。" width="995" height="560" />
+<img class="picture-dark" src="/pictures/first-launch-dark.webp" alt="第一次啟動：視窗中央的大副、歡迎的字句、它應該住在哪裡的問題，以及三個選項：這台電腦、另一台電腦和一台已在執行的電腦。" width="995" height="650" />
+<img class="picture-light" src="/pictures/first-launch-light.webp" alt="第一次啟動：視窗中央的大副、歡迎的字句、它應該住在哪裡的問題，以及三個選項：這台電腦、另一台電腦和一台已在執行的電腦。" width="995" height="650" />
 
 選擇一個選項就會打開它。
 使用鍵盤時，Tab 鍵可以移到每個選項，方向鍵在選項之間移動，按 Enter 或空白鍵就能打開其中一個。
 打開某個選項後，它上方的 **‹ 我住在哪裡** 會帶你回到全部三個選項。
 在選項下方，大副會告訴你，之後可以在設定 → 裝置裡把它搬到另一台電腦。
 
-底部的訊息框暫時不能輸入，上面寫著「請先連結一個訂閱方案」。
+訊息框暫時不會顯示，連結一個訂閱方案後才會出現。
 在有訂閱方案能回應大副之前，其他功能都無法使用。
 
 ### 在你的組織管理的電腦上 {#on-a-computer-your-organization-manages}

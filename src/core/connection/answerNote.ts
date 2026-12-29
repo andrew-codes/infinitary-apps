@@ -1,7 +1,9 @@
 /**
  * Which answer to another computer or phone this process is making now, told
- * to whatever keeps it for a crash file (docs/crash-file.md). An answer is
- * made in one synchronous stretch, so one note at a time is enough.
+ * to whatever keeps it for a crash file (docs/crash-file.md). Each stretch of
+ * making one is synchronous, so one note at a time is enough: an answer
+ * written over several turns is noted on each of them (`OVER_TURNS`,
+ * `deviceRequest.ts`).
  */
 type KeepNote = (channel: string | null) => void;
 

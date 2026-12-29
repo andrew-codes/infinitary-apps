@@ -1,20 +1,14 @@
 import { execFile } from "node:child_process";
-import {
-  closeSync,
-  existsSync,
-  type FSWatcher,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  rmSync,
-  watch,
-} from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writePrivate } from "../devices/identity";
+import { type FolderWatcher, watchFolder } from "../folderWatch";
 import { hostEnv } from "../hostEnv";
 import { ownInterval, type Repeat } from "../restClock";
 import { encodedCommand, windowsPowerShell, windowsPowerShellEnv } from "../storage/ownerOnly";
+import { folderHolder } from "./lock";
 import type { Launchctl, Launcher } from "./serviceLifecycle";
+import type { HeldStarts } from "./windowsHeldTask";
 
 /**
  * The command's start entry on Windows (docs/run.md, "On Windows"; INF-4243's
@@ -43,9 +37,11 @@ import type { Launchctl, Launcher } from "./serviceLifecycle";
  * `schtasks.exe`, asked as `launchctl` is: its arguments, then what it
  * answered; with `lookup`, Task Scheduler's own answer for one task, which
  * `schtasks.exe` cannot give, since it fails alike for a task it does not
- * hold and one it will not show, in words that follow the system's language.
+ * hold and one it will not show, in words that follow the system's language;
+ * with `held`, what tells a start Windows holds back and gets the work going
+ * then (./windowsHeldTask.ts).
  */
-export type Schtasks = Launchctl & { lookup?: TaskLookup };
+export type Schtasks = Launchctl & { lookup?: TaskLookup; held?: HeldStarts };
 
 /**
  * One task in Task Scheduler's root folder, as Task Scheduler itself answers
@@ -366,7 +362,10 @@ export async function markLegacyWorkTask(
   }
 }
 
-/** Asks Task Scheduler to start the task now: true once it took the request. */
+/**
+ * Asks Task Scheduler to start the task now: true once it took the request,
+ * which it also does for a start it then holds back (./windowsHeldTask.ts).
+ */
 export async function startRunTask(schtasks: Schtasks, label: string): Promise<boolean> {
   return (await schtasks(["/Run", "/TN", label])).ok;
 }
@@ -483,6 +482,35 @@ export const RUN_STOP_FILE = "run-stop.json";
  */
 export const RUN_STOP_FOR_FILE = "run-stop-for.json";
 
+/**
+ * `watchRunStop` for a work run on Windows, where two may be alive on one
+ * folder: the one that works and the task's own, waiting beside it
+ * (`waitBesideHeldStart`). A request is taken away once read, so it is left
+ * to the run that holds the folder; the waiting one ends when that one lets
+ * the folder go.
+ */
+export function watchWorkRunStop(
+  dataDir: string,
+  startedAt: Date,
+  stop: () => void,
+  pid: number = process.pid,
+): () => void {
+  const mine = () => {
+    const holder = folderHolder(dataDir);
+    return holder === null || holder === pid;
+  };
+  return watchRunStop(
+    dataDir,
+    startedAt,
+    stop,
+    RUN_STOP_READ_MS,
+    undefined,
+    true,
+    ownInterval,
+    mine,
+  );
+}
+
 /** The run's own record in its data folder, which the window reads as the command's status. */
 export const RUN_RECORD_FILE = "run.json";
 
@@ -505,6 +533,15 @@ export function windowsLockHeld(file: string): boolean {
 
 /** One run on a data folder: its process and the start its own note keeps, so a reused process number is another run. */
 export type RunInstance = { pid: number; startedAt: string };
+
+/** What a small JSON file in the data folder holds; undefined while it is missing or cannot be read, since a file may hold null. */
+export function readJsonFile(file: string): unknown {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Asks the run on this data folder to stop cleanly; with `run`, only that
@@ -559,6 +596,7 @@ export const RUN_STOP_BACKUP_READ_MS = 10_000;
  * naming another run, one naming a run when this one knows no identity, and
  * a file that holds no request are taken away. The ten-second read repeats
  * on `backup`: the app's rest clock in a run, its own interval unless told.
+ * While `mine` answers false, a request is another run's and stays there.
  * Answers what ends the reading.
  */
 export function watchRunStop(
@@ -569,16 +607,13 @@ export function watchRunStop(
   run?: RunInstance,
   anyRun = true,
   backup: Repeat = ownInterval,
+  mine: () => boolean = () => true,
 ): () => void {
   /** The request in `name`, taken away once read; null where there is none. */
   const take = (name: string): Record<string, unknown> | null => {
     const file = join(dataDir, name);
-    let request: unknown;
-    try {
-      request = JSON.parse(readFileSync(file, "utf8"));
-    } catch {
-      return null;
-    }
+    const request = readJsonFile(file);
+    if (request === undefined) return null;
     // A request that cannot be taken away still counts; the next reading meets it again.
     try {
       rmSync(file, { force: true });
@@ -592,6 +627,7 @@ export function watchRunStop(
     return Number.isFinite(when) && when >= startedAt.getTime();
   };
   const asked = (): boolean => {
+    if (!mine()) return false;
     const forAny = anyRun ? take(RUN_STOP_FILE) : null;
     const named = take(RUN_STOP_FOR_FILE);
     const forThis =
@@ -607,7 +643,7 @@ export function watchRunStop(
     return () => {};
   }
   let ended = false;
-  let watcher: FSWatcher | null = null;
+  let watcher: FolderWatcher | null = null;
   let stopReads = () => {};
   let polling = false;
   const clock = (repeat: Repeat, ms: number) => {
@@ -639,7 +675,7 @@ export function watchRunStop(
     // A request is written beside the folder's other files under a passing
     // name and then renamed (`writePrivate`), and a system may tell either
     // name, or none, so any of them is read as a possible request.
-    watcher = watch(dataDir, { persistent: false }, (_event, name) => {
+    watcher = watchFolder(dataDir, { persistent: false }, (_event, name) => {
       if (name === null || names.some((stopName) => String(name).startsWith(stopName))) read();
     });
     watcher.on("error", poll);

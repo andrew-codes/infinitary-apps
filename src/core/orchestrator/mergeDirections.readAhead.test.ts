@@ -1,18 +1,23 @@
 import type { DecisionAnswer, DecisionQuestion, DecisionState } from "@shared/decisions";
 import { setCurrentLanguage } from "@shared/i18n/current";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { fakeCrewmate, setup } from "../../../tests/helpers/crewHarness";
+import { readingsNone, wordsRead } from "../../../tests/helpers/mergeReadings";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import type { ComputerCopiesSide } from "../computers/copies";
 import { nativeServing } from "../decisions/decisionModel";
-import type { MergeDirection } from "../decisions/mergeQuestion";
+import { MERGE_DECISION_DEADLINE_MS, type MergeDirection } from "../decisions/mergeQuestion";
 import { READING_VOTES } from "../decisions/mergeReadings";
+import type { MergeWords } from "../decisions/mergeWords";
 import { DecisionStore } from "../storage/decisionStore";
 import { seedTask } from "../tasks/seedTask";
 import { seedProject } from "../workspace/seedProject";
 import { MergeDirections } from "./mergeDirections";
 
-afterEach(() => setCurrentLanguage("en"));
+afterEach(() => {
+  setCurrentLanguage("en");
+  vi.useRealTimers();
+});
 
 const HEAD = "5d41402abc4b2a76b9719d911017c592ae0b7d21";
 
@@ -41,8 +46,23 @@ const sweep: MergeDirection = {
   scope: "meter",
 };
 
-/** A merge-directions owner whose model answers every reading merge-all-low and records what it was asked. */
-function owner(directions: MergeDirection[], on = { use: true }) {
+const banned: MergeDirection = {
+  ...lowMerges,
+  id: "d-meter-ban",
+  text: "In meter, never merge anything yourself.",
+};
+
+/** Answers a reading by hand; undefined leaves it to the stand-in. */
+type Reads = (
+  questions: Record<string, DecisionQuestion>,
+  signal: AbortSignal,
+) => Promise<Record<string, DecisionAnswer>> | undefined;
+
+/**
+ * A merge-directions owner whose model answers every reading merge-all-low and
+ * records what it was asked; `reads`, where given, answers the readings it holds.
+ */
+function owner(directions: MergeDirection[], on = { use: true }, reads?: Reads, autonomy = false) {
   const h = setup(fakeCrewmate());
   const project = seedProject(h.db, {
     id: "meter",
@@ -50,6 +70,7 @@ function owner(directions: MergeDirection[], on = { use: true }) {
     path: scratchDir("infinitary-meter-"),
     origin: "https://github.com/octo/meter.git",
     delivery: "queue-pr",
+    autonomy,
   });
   const asked: { questions: Record<string, DecisionQuestion>; state: DecisionState }[] = [];
   const ledger = new DecisionStore(h.db);
@@ -78,8 +99,17 @@ function owner(directions: MergeDirection[], on = { use: true }) {
       models: {
         allowsUse: () => on.use,
         switchMark: () => 0,
-        decide: async (_caller, state, questions): Promise<Record<string, DecisionAnswer>> => {
+        decide: async (
+          _caller,
+          state,
+          questions,
+          signal,
+        ): Promise<Record<string, DecisionAnswer>> => {
           asked.push({ questions, state });
+          const held = questions.merge ? undefined : reads?.(questions, signal);
+          if (held) return held;
+          const said = wordsRead(questions);
+          if (said) return said;
           const serving = nativeServing(questions, "meter-decision-model");
           if (questions.merge)
             return {
@@ -103,10 +133,12 @@ function owner(directions: MergeDirection[], on = { use: true }) {
   return { h, project, merge, asked, ledger };
 }
 
+/** What was read of a direction's words, in order: which question, and of which direction. */
 const readsOf = (asked: { questions: Record<string, DecisionQuestion>; state: DecisionState }[]) =>
   asked
-    .filter((a) => a.questions.reading)
-    .map((a) => JSON.parse(String(a.state.facts.direction)).id);
+    .filter((a) => !a.questions.merge)
+    .map((a) => `${Object.keys(a.questions)} ${JSON.parse(String(a.state.facts.direction)).id}`);
+const votes = (read: string) => Array<string>(READING_VOTES).fill(read);
 
 // The captain chose "Read each direction once, when its words are added or
 // change, and keep the reading" (INF-14691): a read ahead reads each direction
@@ -114,7 +146,10 @@ const readsOf = (asked: { questions: Record<string, DecisionQuestion>; state: De
 it("reads ahead each direction without a kept reading, and skips one already kept", async () => {
   const { merge, asked } = owner([lowMerges]);
   await merge.readAhead();
-  expect(readsOf(asked)).toEqual(Array(READING_VOTES).fill("d:d-meter-low"));
+  expect(readsOf(asked)).toEqual([
+    ...votes("words d:d-meter-low"),
+    ...votes("reading d:d-meter-low"),
+  ]);
 
   const directions = [lowMerges, undoAsks];
   const both = owner(directions);
@@ -122,7 +157,10 @@ it("reads ahead each direction without a kept reading, and skips one already kep
   both.asked.length = 0;
   directions.push(sweep);
   await both.merge.readAhead();
-  expect(readsOf(both.asked)).toEqual(Array(READING_VOTES).fill("d:d-meter-sweep"));
+  expect(readsOf(both.asked)).toEqual([
+    ...votes("words d:d-meter-sweep"),
+    ...votes("reading d:d-meter-sweep"),
+  ]);
 });
 
 it("reads nothing ahead while the merge use is off", async () => {
@@ -227,4 +265,136 @@ it("serves the run that started a backlog task, not only the one that filed it",
     name: "Backlog fix sweep",
     schedule: "Every day at 2:00 AM",
   });
+});
+
+const holdTheClock = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+/** Lets every promise already settled run what waits on it, with the clock held. */
+const settled = () => vi.advanceTimersByTimeAsync(0);
+
+/** A reading out to the model: what it asks, and how it ends. */
+type Out = {
+  questions: Record<string, DecisionQuestion>;
+  resolve: (answers: Record<string, DecisionAnswer>) => void;
+  reject: (cause: Error) => void;
+};
+
+/** Ends every reading out: words read as `reading`, or no answer; a risk reading names none. */
+function answer(out: Out[], reading: MergeWords | undefined) {
+  for (const { questions, resolve, reject } of out.splice(0))
+    if (reading) resolve(readingsNone(questions, reading) ?? {});
+    else reject(new Error("The model answered nothing."));
+}
+
+/**
+ * A finished change in a project that merges by itself, under one ban nobody
+ * read yet. What it says about merging, and with `holdsRisk` its risk rule,
+ * stays out until `answer`, or until the caller that asked for it stops waiting.
+ */
+function selfMerging(holdsRisk = false) {
+  const out: Out[] = [];
+  const { h, project, merge } = owner(
+    [banned],
+    { use: true },
+    (questions, signal) => {
+      if (!questions.words && !holdsRisk) return undefined;
+      return new Promise((resolve, reject) => {
+        const held = { questions, resolve, reject };
+        out.push(held);
+        signal.addEventListener("abort", () => {
+          if (out.includes(held)) out.splice(out.indexOf(held), 1);
+          reject(new Error("The caller stopped waiting."));
+        });
+      });
+    },
+    true,
+  );
+  const { id } = seedTask(h.tasks, {
+    id: "export-format",
+    title: "Fix the meter export's date format",
+    status: "running",
+    repoId: project.id,
+    branch: "inf/export-format",
+  });
+  h.tasks.delivery.recordChangeEvidence(id, { headSha: HEAD });
+  const record = () => {
+    const found = h.tasks.get(id);
+    if (!found) throw new Error(`No task ${id}`);
+    return found;
+  };
+  return { merge, record, out, now: () => merge.current(record(), undefined, HEAD) };
+}
+
+// INF-18256's report: a merge the project makes by itself went ahead although
+// a direction forbade it. A ban just recorded, or any after an update, is not
+// read yet, so the merge waits for that read; where the read fails, the
+// project's own choice to merge stands (INF-15048).
+it.each([
+  ["reads a ban on every merge", "bans-all", { choice: "ask:d:d-meter-ban" }],
+  ["reads words that say nothing about merging", "nothing", undefined],
+  ["fails", undefined, undefined],
+] as const)(
+  "holds a merge the project makes by itself while a direction is first read, until that read %s",
+  async (_name, reading, after) => {
+    const { merge, now, out } = selfMerging();
+    expect(now()).toBeUndefined();
+    const read = merge.readAhead();
+    expect(now()).toBe("checking");
+    expect(out).toHaveLength(READING_VOTES);
+    answer(out, reading);
+    expect(await read).toBe(true);
+    if (after) expect(now()).toMatchObject(after);
+    else expect(now()).toBeUndefined();
+  },
+);
+
+// The review of INF-19882: an offer that ran out of time while a new ban was
+// first read recorded a failed answer, which the project's own setting merged
+// on, and the read ahead it shared that reading with ended with it.
+it.each([
+  ["a ban on every merge", "bans-all", { choice: "ask:d:d-meter-ban" }],
+  ["words that say nothing about merging", "nothing", { choice: "unsure", outcome: "failed" }],
+] as const)(
+  "holds that merge past an offer that ran out of time, until the read ahead finds %s",
+  async (_name, reading, after) => {
+    holdTheClock();
+    const { merge, record, now, out } = selfMerging();
+    const offer = merge.offer(record(), undefined, {
+      title: "The meter export writes dates as the utility reads them",
+      body: "<p>The export's dates now follow the utility's format.</p>",
+    });
+    await settled();
+    expect(out).toHaveLength(READING_VOTES);
+    const read = merge.readAhead();
+    await vi.advanceTimersByTimeAsync(MERGE_DECISION_DEADLINE_MS);
+    expect(await offer).toMatchObject({ choice: "unsure", outcome: "failed" });
+    expect(now()).toBe("checking");
+
+    expect(out).toHaveLength(READING_VOTES);
+    answer(out, reading);
+    expect(await read).toBe(true);
+    expect(now()).toMatchObject(after);
+  },
+);
+
+// Two read-aheads overlap when a direction changes while a start still reads:
+// the first to end cleared the ban the second was reading again.
+it("holds that merge while a second read ahead still reads the ban the first could not", async () => {
+  holdTheClock();
+  const { merge, now, out } = selfMerging(true);
+  const first = merge.readAhead();
+  answer(out, undefined);
+  await settled();
+  expect(out).toHaveLength(READING_VOTES);
+  expect(now()).toBeUndefined();
+
+  const second = merge.readAhead();
+  const [risk, words] = [out.splice(0, READING_VOTES), out];
+  expect(words).toHaveLength(READING_VOTES);
+  answer(risk, "nothing");
+  await first;
+  expect(now()).toBe("checking");
+  answer(words, "bans-all");
+  await second;
+  expect(now()).toMatchObject({ choice: "ask:d:d-meter-ban" });
 });

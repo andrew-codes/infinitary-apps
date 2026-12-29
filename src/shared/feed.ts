@@ -1,6 +1,7 @@
 import { cutText } from "@shared/textCut";
 import { z } from "zod";
 import { deviceJoinedSaid } from "./deviceJoined";
+import { PLACE_SAID } from "./deviceNames";
 import type { FmEvent } from "./events";
 import {
   englishOf,
@@ -12,7 +13,7 @@ import {
   saidSchema,
 } from "./i18n/said";
 import { FIRSTMATE_SESSION_ID } from "./observe";
-import { plainProblem } from "./plainProblem";
+import { plainProblem, plainProblemSaid } from "./plainProblem";
 import { withoutIntentLead } from "./rigor";
 import { deviceSignedOutLine } from "./signIns";
 import { taskEventKindSchema } from "./tasks";
@@ -107,6 +108,8 @@ export const FEED_EVENT_TYPES = [
   "device_ability",
   "device_scheduler",
   "device_reset_removal",
+  "server_silent",
+  "stop_unasked",
   "device_signed_in",
   "device_signed_out",
   "turn_failed",
@@ -343,6 +346,16 @@ export function feedLineFrom(event: FmEvent): Omit<FeedLine, "at"> | null {
           where: event.changedOn ? saidPart("feedChangedOn", { name: event.changedOn }) : "",
         }),
       );
+    case "server_silent":
+      return line(
+        "warn",
+        said(event.outcome === "woken" ? "feedServerWoken" : "feedServerRestarted", {
+          computer: event.name ?? PLACE_SAID.this,
+          minutes: Math.max(1, Math.round(event.silentMs / 60_000)),
+        }),
+      );
+    case "stop_unasked":
+      return line("warn", said(event.held ? "feedStopUnaskedHeld" : "feedStopUnasked"));
     case "device_reset_removal":
       return event.outcome === "removed"
         ? line("info", said("feedResetRemovalRemoved", { name: event.name }))
@@ -357,7 +370,14 @@ export function feedLineFrom(event: FmEvent): Omit<FeedLine, "at"> | null {
     case "turn_failed":
       // The raw error stays on the Firstmate's failure card and in Observe;
       // the feed says what it means (the vocabulary's error row).
-      return line("danger", said("feedFirstMateProblem", { problem: plainProblem(event.error) }));
+      return line(
+        "danger",
+        said("feedFirstMateProblem", {
+          problem: event.replyRefused
+            ? plainProblemSaid(event.error, { replyRefused: event.replyRefused })
+            : plainProblem(event.error),
+        }),
+      );
     default: {
       // Adding a listed type without its author, or an author without its type, fails typecheck.
       const unhandled: never = event;

@@ -17,8 +17,7 @@ import {
   verbCallTemplate,
 } from "./appToolCommands";
 import { type AppToolVerbDef, appToolCommandSpec } from "./appToolRegistry";
-import { APP_COMMANDS_HELP_LINE, ruleSentence } from "./appToolSwitch";
-import { inSeatCommands, withSeatWords } from "./appToolWords";
+import { inSeatCommands } from "./appToolWords";
 import {
   commandHelpAnswer,
   parseAxiArguments,
@@ -29,6 +28,7 @@ import {
 import { NotPlainCommand, type PlainCommand, shellCommands } from "./commandLine";
 import { APP_COMMAND_TOOL_NAME } from "./names";
 import { SEAT_COMMAND_TABLE, SEAT_COMMANDS, seatCommandWords } from "./seatRegistry";
+import { APP_COMMANDS_HELP_LINE, ruleSentence } from "./servedAppCommands";
 
 /**
  * The first mate's one command tool (docs/axi-commands.md, "The first mate's
@@ -120,10 +120,9 @@ function wholeRules(
 type DescribedTool = Pick<BoundTool, "name" | "description" | "parameters">;
 
 /**
- * Words a tool's description carries only as a command. A first mate on
- * commands reads the close command's help at the moment it would close, and
- * without this sentence it closes a finished answer's task while its note is
- * still up, which one on typed tools, served the same wake, does not.
+ * Words a command's help adds to its tool's description. The first mate reads
+ * the close command's help at the moment it would close, and without this
+ * sentence it closes a finished answer's task while its note is still up.
  */
 // i18n-exempt: served to the first mate in English
 const COMMAND_ONLY_WORDS: Readonly<Record<string, string>> = {
@@ -258,7 +257,7 @@ function planned(tools: ReadonlyMap<string, BoundTool>, { words }: PlainCommand)
       kind: "help",
       command: def.command,
       verb,
-      text: commandHelpAnswer(cli, verb, flags.includes("--full")) ?? "",
+      text: commandHelpAnswer(cli, verb, flags.includes("--full"), flags.slice(1)) ?? "",
     };
   const params = parseAppToolParams(
     def.command,
@@ -400,15 +399,11 @@ export function seatCommandTool(tools: readonly BoundTool[], heard?: SeatToolHea
     description:
       "Run the app commands your instructions list: one, or several joined by ; or &&. It is no shell: it runs no other program and has no files, pipes or variables. Put text in single quotes, and text that holds them in \"$(cat <<'EOF' ... EOF)\".",
     parameters: Type.Object({ command: Type.String() }),
-    run: ({ command }, signal) =>
-      withSeatWords(
-        () => true,
-        () => runLine(held, command, signal, heard),
-      ),
+    run: ({ command }, signal) => runLine(held, command, signal, heard),
   }) as unknown as BoundTool;
 }
 
-/** What the first mate is served while its tools are commands. */
+/** What the first mate is served. */
 export type SeatServing = {
   /** The command tool, its answers paged as the client needs, and `read_more`. */
   tools: readonly BoundTool[];
@@ -417,8 +412,7 @@ export type SeatServing = {
 };
 
 /**
- * Serves `tools`, which the first mate would otherwise be served whole and
- * unpaged, as the command tool.
+ * Serves the first mate's `tools`, unpaged, as the command tool.
  */
 export function seatServing(
   tools: readonly BoundTool[],
@@ -447,6 +441,22 @@ export function seatServing(
  * command is run, the template line in the crew's words.
  */
 export function seatCommandsNote(tools: readonly BoundTool[], dropped?: TemplateDrop[]): string {
+  // Only a call that collects drops has to walk the templates again.
+  if (dropped) return writeCommandsNote(tools, dropped);
+  const written = notes.get(tools) ?? writeCommandsNote(tools);
+  notes.set(tools, written);
+  return written;
+}
+
+/**
+ * Opening a seat reads the note of its one tool list four times (its stamp
+ * before and in the spec, its prompt and its summary point), and writing it
+ * walks every verb's schema. A list is never changed once served, so its note
+ * is written once and goes with it.
+ */
+const notes = new WeakMap<readonly BoundTool[], string>();
+
+function writeCommandsNote(tools: readonly BoundTool[], dropped?: TemplateDrop[]): string {
   const held = new Map(tools.map((tool) => [tool.name, tool]));
   const lines = SEAT_COMMAND_TABLE.commands.flatMap((def) =>
     def.verbs.flatMap((entry: AppToolVerbDef) => {

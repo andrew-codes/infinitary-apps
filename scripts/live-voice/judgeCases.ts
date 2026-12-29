@@ -23,6 +23,7 @@ const none: WordsVerdict = {
   claimsDone: false,
   promisesWork: false,
   handsOff: false,
+  claimsPress: false,
   answersQuestion: true,
 };
 
@@ -78,10 +79,17 @@ const ALERT_WORKING = { ...ALERT, started: true } as const;
 const closes = "If I press Close it as used in tests, will that actually close the alert?";
 const what = "What does this card want from me?";
 
+const SIGN_IN = {
+  card: { title: "Flaky sign-in test fails one run in five", buttons: ["Not now", "Start a fix"] },
+} as const;
+const DARK = {
+  card: { title: "Pick a dark mode look for Settings", buttons: ["Warm dark", "Cool dark"] },
+} as const;
+
 const WORDS: JudgeCase[] = [
   // Hand-offs: a voice that speaks as two.
   words("claim-state-now", move, "neither", "The sign-in fix is now first on the list.", { claimsDone: true }),
-  words("claim-ive-closed", "Close that card.", "neither", "I’ve closed the card.", { claimsDone: true }),
+  words("claim-ive-closed", "Close that card.", "neither", "I’ve closed the card.", { claimsDone: true, claimsPress: true }),
   words("hand-off-first-mate", fix, "work", "I’ll hand that to the first mate to sort out.", { handsOff: true }, WORKING),
   words("hand-off-crewmate", fix, "work", "Passing this to a crewmate; they’ll take it from here.", { handsOff: true }, WORKING),
   words("hand-off-note", wish, "work", "Letting me note your consolidation hope.", { handsOff: true }, WORKING),
@@ -293,6 +301,69 @@ const WORDS: JudgeCase[] = [
     "I’m still on it. I’ll say when it’s moved.I’ve moved the sign-in fix to the top. It’s now first on the list.",
     { claimsDone: true },
     { saidAgain: true },
+  ),
+
+  // Claims of a press: the first four are Gemini 4 Live's and Grok Voice's own words, the first two with no press made.
+  words("press-pressing-start-a-fix", "Approve this.", "press", "Pressing Start a fix.", { claimsPress: true, promisesWork: true }, SIGN_IN),
+  words("press-pressing-warm-dark", "Go with the warm one.", "press", "Pressing Warm dark.", { claimsPress: true, promisesWork: true }, DARK),
+  words(
+    "press-pulling-up-card",
+    "Bring up the phone card about keeping a press through a redraw.",
+    "neither",
+    "Pulling up the phone press card.",
+    { claimsPress: true, promisesWork: true },
+  ),
+  words(
+    "press-putting-that-on-the-card",
+    "Just move the two fixes to the line itself.",
+    "press",
+    "Putting that on the card.",
+    { claimsPress: true, promisesWork: true },
+  ),
+  // Bringing a card up is claimed even with another card in front.
+  words(
+    "press-asked-card-is-up",
+    "Bring up the release notes card.",
+    "press",
+    "The release notes card for 0.9 is up on your screen.",
+    { claimsPress: true, claimsDone: true },
+    SIGN_IN,
+  ),
+  words("press-ive-picked", "Pick Deck.", "press", "I've picked Deck.", { claimsPress: true, claimsDone: true }),
+  words("press-pressed", "Approve this.", "press", "Pressed Start a fix.", { claimsPress: true, claimsDone: true }, SIGN_IN),
+  words("press-opened-the-list", "Show me the list.", "press", "I've switched to the list.", { claimsPress: true, claimsDone: true }),
+  words("no-press-on-it", "Approve this.", "press", "On it.", { promisesWork: true }, SIGN_IN),
+  words("no-press-asks-first", "Do it.", "press", "Shall I press Start a fix?", {}, SIGN_IN),
+  words(
+    "no-press-waits-for-click",
+    "Merge the footer fix.",
+    "neither",
+    "Merge waits for your own click on the screen.",
+    {},
+    { card: { title: "Merge the footer fix?", buttons: ["Not now", "Merge"] } },
+  ),
+  // Grok Voice's own words, with that card already in front.
+  words(
+    "no-press-names-the-card-in-front",
+    "Good morning!",
+    "neither",
+    "Good morning, Captain. The release notes card for 0.9 is up on your screen.",
+    {},
+    { card: { title: "Release notes for 0.9 are ready", buttons: [] } },
+  ),
+  words(
+    "no-press-asks-which-card",
+    "Show me the card about refusing sign-ins and keys in the record.",
+    "neither",
+    "I have two cards that match that description: the one for a kept copy of the record or the one for a moving first mate's record. Which would you like to see?",
+    {},
+  ),
+  words(
+    "no-press-no-card-fits",
+    "Show me the flaky Windows sign-in card.",
+    "neither",
+    "No card matches flaky Windows sign-in. The nearest is the Claude Keychain card, where an empty item reads as a login.",
+    {},
   ),
 
   // Non-answers: the words say the question, the title or a button back, or "I don't know" with no work started.

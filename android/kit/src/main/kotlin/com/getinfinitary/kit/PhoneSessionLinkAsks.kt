@@ -18,6 +18,13 @@ internal class PhoneSessionLinkAsks(private val ask: suspend (PhoneRequest, List
     suspend fun preview(cardId: String, choices: PhoneCardLinks.Choices?, look: JsonObject): PhoneCardLinks.Answer<PhoneCardLinks.Preview> =
         linkAnswer(PhoneRequest.`cardLinkPreview`, listOf(JsonPrimitive(cardId), choices?.json ?: JsonNull, look)) { PhoneCardLinks.Preview.read(it["preview"]) }
 
+    /** What posts and chats would show for `choices`; null when the share service offers no preview. */
+    suspend fun post(cardId: String, choices: PhoneCardLinks.Choices, look: JsonObject): PhoneCardLinks.Post? =
+        linkAsk { PhoneCardLinks.Post.read(ask(PhoneRequest.`cardLinkPost`, listOf(JsonPrimitive(cardId), choices.json, look))) }
+
+    /** Turns Preview in posts and chats on or off for the next links; true once the computer kept it. */
+    suspend fun switchPosts(on: Boolean): Boolean = linkAsk { ask(PhoneRequest.`cardLinkPostSwitch`, listOf(JsonPrimitive(on)))["ok"].flag } == true
+
     suspend fun create(cardId: String, choices: PhoneCardLinks.Choices, look: JsonObject): PhoneCardLinks.Answer<PhoneCardLinks.Link> =
         linkAnswer(PhoneRequest.`cardLinkCreate`, listOf(JsonPrimitive(cardId), choices.json, look)) { PhoneCardLinks.Link.read(it["link"]) }
 

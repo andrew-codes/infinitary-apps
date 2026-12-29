@@ -131,6 +131,9 @@ tasks.configureEach {
 play {
     track.set("internal")
     defaultToAppBundles.set(true)
+    // The plugin leaves its edit open for `scripts/android-release.ts commit`, which asks Play to refuse the commit
+    // rather than cancel a review Google is running; the plugin's own commit cannot ask that.
+    commit.set(false)
 }
 
 // One profile for every build type, kept under src/main where git tracks it: the repository ignores every release/ folder.

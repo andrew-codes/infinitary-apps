@@ -123,15 +123,18 @@ public struct PhoneCardTask: Equatable, Sendable {
     }
 }
 
-public struct PhoneCard: Decodable, Identifiable, Sendable {
+public struct PhoneCard: Decodable, Identifiable, Sendable, Equatable {
     public let value: PhoneJSON
+    /// The card's title, labels and endings as last worded, shared by every copy of the card.
+    let worded: PhoneCardWorded
+    public static func == (a: Self, b: Self) -> Bool { a.value == b.value }
     public var id: String { value["id"].text! }
     /// The welcome card the app wrote itself, and a card whose body carries the fact its title was saved from, read
     /// their title in the phone's language, as the Mac's `wordedTitle`.
     public var title: String {
         let saved = value["title"].text!
         guard saved == PhoneContract.welcomeTitle, value["body"].text?.contains(PhoneContract.welcomeBodyMark) == true else {
-            return PhoneWords.cardText(saved, body: value["body"].text)
+            return worded.text(saved, body: value["body"].text)
         }
         return PhoneMessages.welcomeTitle()
     }
@@ -139,7 +142,7 @@ public struct PhoneCard: Decodable, Identifiable, Sendable {
     /// `wordedCardText`; nil for a button that has none.
     public func label(of action: PhoneJSON) -> String? {
         if action["confirmDiscard"].flag { return PhoneMessages.cardMergeDiscard() }
-        return action["label"].text.map { Self.worded(PhoneWords.cardText($0, body: value["body"].text), action["labelSaid"]) }
+        return action["label"].text.map { worded.text($0, body: value["body"].text, said: action["labelSaid"]) }
     }
     /// A live note's one button, Done or Got it, and its rest words, in the phone's language from the facts the computer
     /// sent beside them, as the Mac's `wordedNoteDone`; the words as sent by a computer from before those facts. Nil on a
@@ -147,21 +150,14 @@ public struct PhoneCard: Decodable, Identifiable, Sendable {
     public var noteDone: (label: String, rest: String)? {
         let done = value["noteDone"]
         guard let label = done["label"].text else { return nil }
-        return (Self.worded(label, done["said"]["label"]), Self.worded(done["restWords"].text ?? "", done["said"]["restWords"]))
+        return (worded.text(label, said: done["said"]["label"]), worded.text(done["restWords"].text ?? "", said: done["said"]["restWords"]))
     }
-    /// The computer's line on a card its author ended (INF-3071), in the phone's language from the fact saved beside it,
+    /// The computer's line on a card its author or its task's close ended, in the phone's language from the fact saved beside it,
     /// as the Mac's `endedLineWords`; the English as saved on a card ended before that fact. Nil on a card not ended.
     public var endedLine: String? {
         let ended = value["ended"]
         guard let line = ended["line"].text else { return nil }
-        return Self.worded(line, ended["said"])
-    }
-    /// Words the computer sent beside the fact they were worded from, in the phone's language; the words as sent when
-    /// there is no fact or the phone's catalog cannot word it.
-    private static func worded(_ text: String, _ said: PhoneJSON) -> String {
-        guard said != .null, let data = try? JSONEncoder().encode(said),
-              let fact = try? JSONDecoder().decode(PhoneSaid.self, from: data) else { return text }
-        return PhoneWords.word(fact) ?? text
+        return worded.text(line, said: ended["said"])
     }
     public var author: String { value["author"].text! }
     public var meta: String? { value["meta"].text }
@@ -176,15 +172,23 @@ public struct PhoneCard: Decodable, Identifiable, Sendable {
     public var taskID: String? { value["taskId"].text }
     public var awaiting: String? { value["awaiting"].text }
     public var sentBackAt: Double? { value["sentBackAt"].numeric }
-    /// A plan card away for its critique, which its task names as `awayCardId`: off the stack, yet the computer's bring
+    /// A plan card away for its critique, which its task names as `awayCardId`, or a Review finding card away for its
+    /// advice, which the task it asks about names even once its review closed: off the stack, yet the computer's bring
     /// forward (`ReadOnlySession.bringForward`) puts it on the stack now. Only that card, as on the Mac: another card held
     /// for its close-out stays held.
     public func comesForward(on board: PhoneBoard?) -> Bool {
-        guard !isPast, value["ended"] == .null, let task = taskID else { return false }
-        return board?.tasks.contains { $0.id == task && $0.awayCardId == id } == true
+        guard !isPast, value["ended"] == .null, taskID != nil else { return false }
+        return board?.tasks.contains { $0.awayCardId == id } == true
     }
     public var body: String { value["body"].text! }
     public var offerID: String? { value["offerId"].text }
+    /// What the card's face draws: its offer, and the author's own story the computer folds into someone else's merge
+    /// card, which can join or change under the same offer, as after the computer restarts. A drawn body is kept, with
+    /// the answers picked in it, until this changes; the fact strip's own changes are not one.
+    public var faceID: String {
+        let offer = offerID ?? body
+        return value["theirs"]["story"].text.map { "\(offer):\($0)" } ?? offer
+    }
     public var lifecycleID: String? { value["lifecycleId"].text }
     public var currentUpdateID: String? { value["currentUpdateId"].text }
     public var currentUpdateSeen: Bool { value["currentUpdateSeen"].flag }
@@ -194,8 +198,10 @@ public struct PhoneCard: Decodable, Identifiable, Sendable {
     /// A card shown before the host drew them there keeps them above the body.
     public func captainSteps(merges: Bool) -> [PhoneJSON] {
         let steps = value["requiredActions"].list
+        // The search reads the whole body, so a card with no steps never makes it.
+        guard !merges, !steps.isEmpty else { return steps }
         let inBody = body.range(of: #"<section\b[^>]*\sdata-inf-plan-steps[\s=>]"#, options: .regularExpression) != nil
-        return !merges && inBody ? [] : steps
+        return inBody ? [] : steps
     }
     /// INF-1610: the captain's message the card is about, which the Mac read from the saved message, never the body.
     /// INF-2326: or the click, automation or task it came from instead.
@@ -218,11 +224,11 @@ public struct PhoneCard: Decodable, Identifiable, Sendable {
     }
     /// Its answerer is at work on it, as the Mac's `entryWorking`: the first mate's turn on a card it wrote or answers,
     /// the Mac's own cards it answers included, otherwise its task's crewmate running.
-    public func working(firstmateBusy: Bool, taskActivity: String?) -> Bool {
+    public func working(firstmateBusy: @autoclosure () -> Bool, taskActivity: @autoclosure () -> String?) -> Bool {
         if isPast { return false }
         let firstmateAnswers = value["replies"] != .bool(false) && value["answeredBy"] == .string("firstmate")
-        if author == "firstmate" || firstmateAnswers { return firstmateBusy }
-        return ["running", "starting"].contains(taskActivity ?? "")
+        if author == "firstmate" || firstmateAnswers { return firstmateBusy() }
+        return ["running", "starting"].contains(taskActivity() ?? "")
     }
     /// INF-16612: the working row at the foot of a card its task's crewmate answers, while that crewmate's turn runs and
     /// nobody has written under the card yet, so no latest line says it works (the Mac's `cardWorkingSign`, which gives a
@@ -237,7 +243,11 @@ public struct PhoneCard: Decodable, Identifiable, Sendable {
     public var minimized: Bool { value["minimized"] == .bool(true) }
     /// A merge card whose Merge the computer holds behind its change, as the Mac's `mergeHeldOn` (src/shared/cards.ts):
     /// it asks nothing until its crewmate shows the newer version, so its task never waits on the captain for it.
-    public var mergeHeld: Bool { value["body"].text?.contains(PhoneContract.mergeHeldMark) == true }
+    /// The search reads the whole body, so ask it last (INF-18779).
+    public var mergeHeld: Bool {
+        worded.searchingForHeld()
+        return value["body"].text?.contains(PhoneContract.mergeHeldMark) == true
+    }
     /// The evidence actor may be "frame"; name that frame's author, never the captain. The chosen button's label
     /// reads as the card's buttons do (`label(of:)`), in the phone's language when the card saved its fact.
     /// Keep the stored ending untouched and reuse the shared owner's words after this typed projection.
@@ -245,7 +255,7 @@ public struct PhoneCard: Decodable, Identifiable, Sendable {
         guard case .object(var ending) = value["ending"] else { return value["ending"] }
         if ending["by"] == .string("frame") { ending["by"] = .string(author == "crewmate" ? "crewmate" : "firstmate") }
         if let label = value["ending"]["label"].text {
-            ending["label"] = .string(Self.worded(PhoneWords.cardText(label, body: value["body"].text), value["ending"]["labelSaid"]))
+            ending["label"] = .string(worded.text(label, body: value["body"].text, said: value["ending"]["labelSaid"]))
         }
         return .object(ending)
     }
@@ -256,6 +266,14 @@ public struct PhoneCard: Decodable, Identifiable, Sendable {
               read["author"].text != nil, read["body"].text != nil,
               case .array = read["actions"] else { throw PhoneError.invalidReply }
         value = (decoder.userInfo[.phoneHome] as? String).map { Self.named(read, home: $0) } ?? read
+        worded = PhoneCardWorded()
+    }
+    /// Words a card the computer pushed where its frame is decoded, off the main thread, so no view that draws it searches
+    /// its body.
+    func wordAhead() {
+        _ = title; _ = noteDone; _ = endedLine
+        for action in actions { _ = label(of: action) }
+        if isPast { _ = endingForWords }
     }
     /// `home` is the name of the computer that sent the card, as the session's decoder carries it.
     public init(_ value: PhoneJSON, home: String? = nil) throws {
@@ -307,7 +325,7 @@ public struct PhoneCard: Decodable, Identifiable, Sendable {
         return .object(fields)
     }
     /// A card the phone already read, with a field the intent layer folded in (INF-2553).
-    init(trusted value: PhoneJSON) { self.value = value }
+    init(trusted value: PhoneJSON, worded: PhoneCardWorded = PhoneCardWorded()) { self.value = value; self.worded = worded }
     /// INF-3830 piece 3: a panel's card in Home's row, held on this phone (`PhonePanelCards`), never one of the computer's
     /// cards: it has no body, choices or thread of its own, and its panel's card view draws it.
     public static func panelCard(_ entry: PhonePanelCardEntry) -> PhoneCard {

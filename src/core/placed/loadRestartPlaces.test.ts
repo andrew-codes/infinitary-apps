@@ -83,6 +83,7 @@ async function restarted(closed?: (taskId: string) => boolean, readAtOpen = true
     ahead: 0,
   });
   before.dispose();
+  await before.written();
   groups.delete(4403);
   pass(10_000);
   line = open(readAtOpen);
@@ -94,11 +95,13 @@ async function restarted(closed?: (taskId: string) => boolean, readAtOpen = true
     groups.set(pid, leader(pid));
     return current().forTask(task).claim({ pid, demand });
   };
-  const restart = () => {
+  const restart = async () => {
     current().dispose();
+    await current().written();
     line = open();
   };
-  const saved = () => {
+  const saved = async () => {
+    await current().written();
     const file = join(folder, RESTART_PLACES_FILE);
     return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
   };
@@ -140,13 +143,13 @@ it("hands its place back to a claim that comes before the app's first reading", 
       .runs.filter((run) => run.state === "waiting")
       .map((run) => [run.taskId, run.ahead, run.ageMs]),
   ).toEqual([["A", 0, f.clock.wall - f.joined]]);
-  expect(f.saved()).toEqual([]);
+  expect(await f.saved()).toEqual([]);
 });
 
 it("survives further restarts and goes a day after the app last opened", async () => {
   const f = await restarted();
   // The file keeps no process identity of the ended run (docs/heavy-runs.md).
-  expect(f.saved()).toEqual([
+  expect(await f.saved()).toEqual([
     {
       hold: expect.any(String),
       taskId: "A",
@@ -157,10 +160,10 @@ it("survives further restarts and goes a day after the app last opened", async (
     },
   ]);
   f.pass(23 * hour);
-  f.restart();
+  await f.restart();
   f.pass(23 * hour);
   expect(await f.claim("A", 4405, a)).toMatchObject({ ageMs: f.clock.wall - f.joined });
-  expect(f.saved()).toEqual([]);
+  expect(await f.saved()).toEqual([]);
 
   const g = await restarted();
   g.pass(24 * hour);
@@ -170,10 +173,10 @@ it("survives further restarts and goes a day after the app last opened", async (
 it("goes when its task closes", async () => {
   const closed = new Set<string>();
   const f = await restarted((taskId) => closed.has(taskId));
-  expect(f.saved()).toHaveLength(1);
+  expect(await f.saved()).toHaveLength(1);
   closed.add("A");
-  f.restart();
-  expect(f.saved()).toEqual([]);
+  await f.restart();
+  expect(await f.saved()).toEqual([]);
 });
 
 it("is never taken by another declaration or another task", async () => {
@@ -181,5 +184,5 @@ it("is never taken by another declaration or another task", async () => {
   f.pass(3 * minute);
   await f.claim("A", 4405, small);
   expect(await f.claim("B", 4503, a)).toMatchObject({ ageMs: 0 });
-  expect(f.saved()).toMatchObject([{ taskId: "A", demand: a }]);
+  expect(await f.saved()).toMatchObject([{ taskId: "A", demand: a }]);
 });

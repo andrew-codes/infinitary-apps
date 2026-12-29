@@ -90,6 +90,9 @@ The window never switches by itself.
 While Can control your first mate is off for this computer on MacBook Pro's list, the window shows no cards of that first mate; the one pill reads "This computer takes work for your first mate on MacBook Pro.
 It cannot control it.
 To control it from here, turn on Can control your first mate for this computer in Settings → Devices on MacBook Pro.", and the top line "MacBook Pro cannot be controlled from here".
+It says this computer takes work only once that work is set up: while it starts the pill opens "This computer is getting ready to take work for your first mate on MacBook Pro.
+It cannot control it.", and while it cannot run, "This computer cannot control your first mate on MacBook Pro.", with why in the work notice (`DevicesTab.prompt.md`, "A Mac that has not finished setting up").
+That notice stands at the window's foot, under the crew, as wide as the Take over box it stands `--space-3` above when both show.
 Its work keeps running, and the window opens again by itself once the switch is back on.
 Infinitary opened there while the switch is off opens as its own app, with the same words in a strip under the input; once the switch is back on, the strip reads "This computer can control your first mate on MacBook Pro again." with a secondary Control it from here, which switches the window with no new link.
 

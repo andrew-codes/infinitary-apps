@@ -32,14 +32,11 @@ import { shownCard } from "./stack";
  * INF-14533's answer `claude-release`: a release build serves Claude crewmates the app's tools
  * as commands; INF-15553's answer `switch-now` serves them to a Claude first mate there too, and
  * to a Pi one since INF-16711's rerun passed. The app runs at the repository's own version, which
- * is no alpha, and reads the shipped switch (docs/axi-commands.md, "The switch"). The crewmate's
+ * is no alpha, and serves every seat commands (docs/axi-commands.md, "Served as commands"). The crewmate's
  * report crosses the real Claude client's shell and the task command channel to land on its task.
  */
 
 const TITLE = `count the keel bolts ${CLAUDE_COMMANDS_MARKER} ${CLAUDE_CREW_PROMPT_MARKER}`;
-
-/** The empty setting replaces the hermetic start's `none`, so the app reads the shipped switch. */
-const SHIPPED_SWITCH = { INFINITARY_APP_TOOL_COMMANDS: "" };
 
 let launched: LaunchedApp | undefined;
 let mockProvider: MockProviderServer | undefined;
@@ -103,7 +100,7 @@ function bridgedTools(body: string): string[] {
 }
 
 test("a Claude crewmate in a release build reports through its shell commands", async () => {
-  launched = await launchClaudeCrew({ env: SHIPPED_SWITCH, scenarios: [claudeCrewCommands] });
+  launched = await launchClaudeCrew({ scenarios: [claudeCrewCommands] });
   const { crewmate, others: firstmate } = await commissionUntilReport(
     launched,
     TITLE,
@@ -130,7 +127,7 @@ test("a Claude crewmate in a release build reports through its shell commands", 
  */
 test("a Claude crewmate with no task channel reports through its command tool", async () => {
   launched = await launchClaudeCrew({
-    env: { ...SHIPPED_SWITCH, INFINITARY_TASK_CHANNEL_REFUSED: "1" },
+    env: { INFINITARY_TASK_CHANNEL_REFUSED: "1" },
     scenarios: [claudeCrewCommandTool],
   });
   const { crewmate } = await commissionUntilReport(
@@ -156,7 +153,7 @@ test("a Claude crewmate with no task channel reports through its command tool", 
  */
 test("a Claude first mate in a release build answers through its commands", async () => {
   mockProvider = await startMockProvider();
-  launched = await launchClaudeSeat({ mockProvider, env: SHIPPED_SWITCH });
+  launched = await launchClaudeSeat({ mockProvider });
   await askFirstmate(launched.page, `How is the crew doing? ${ANSWER_PROMPT_MARKER}`);
   await expect(shownCard(launched.page, MOCK_ANSWER_TITLE)).toBeVisible({ timeout: 30_000 });
   // The request after the card's line carries that line as the conversation's call.

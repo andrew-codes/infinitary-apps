@@ -15,13 +15,18 @@ export function homeProjectWorkspace(
   tasks: () => TaskService,
   repos: () => RepoRegistry,
 ) {
-  return homeCopyKeeper(paths, knownHosts, (repoDir, taskId) =>
-    branchWorkGoesInto(
-      taskId ? tasks().get(taskId) : undefined,
-      repos()
-        .list()
-        .find((repo) => resolve(repo.path) === resolve(repoDir)),
-    ),
+  return homeCopyKeeper(
+    paths,
+    knownHosts,
+    (repoDir, taskId) =>
+      branchWorkGoesInto(
+        taskId ? tasks().get(taskId) : undefined,
+        repos()
+          .list()
+          .find((repo) => resolve(repo.path) === resolve(repoDir)),
+      ),
+    // Settled before the start makes its copy (`TaskPlacement.settleRunsIn`).
+    (taskId) => Boolean(tasks().get(taskId)?.runsIn),
   );
 }
 

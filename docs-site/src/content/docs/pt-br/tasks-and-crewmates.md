@@ -31,6 +31,16 @@ Uma tarefa que você pediu para esperar atrás de outra volta ao seu imediato, q
 Clique em uma linha para abrir a tarefa.
 Se um cartão dela estiver esperando por você, esse cartão aparece primeiro.
 
+### Encontrar trabalhos anteriores {#find-earlier-work}
+
+Pressione **Buscar tarefas** no topo de Tarefas e digite uma chave ou algumas palavras.
+Os grupos passam a mostrar só as tarefas cuja chave ou título contém o que você digitou.
+Em **anteriores**, você também encontra trabalhos concluídos e abandonados por palavras em qualquer parte do registro: o objetivo, um relatório, um cartão, suas respostas, suas mensagens e as respostas nos cartões.
+Uma linha abaixo do título diz onde as palavras estavam, como “Em um relatório”, com as palavras ao redor.
+A busca encontra palavras, não significados, então “login” não encontra “entrada”.
+Coloque palavras entre aspas retas ("") para encontrá-las lado a lado.
+**Buscar tarefas** no seu celular encontra os mesmos trabalhos.
+
 ### A marca ao lado de cada tarefa {#the-mark-beside-each-task}
 
 Cada linha em Tarefas começa com uma pequena marca.
@@ -86,7 +96,7 @@ O quadro mostra Aguardando você no alto e depois três colunas: Backlog, Na fil
 As visualizações dele também listam o backlog inteiro, Concluídas · 7 d e o trabalho abandonado nesta semana.
 **Seus pedidos** lista cada mensagem sua que iniciou trabalho no quadro, a mais recente primeiro, com as tarefas que ela iniciou.
 Uma tarefa mesclada diz se o seu app já a tem, e as tarefas concluídas ficam recolhidas em uma linha que você pode abrir.
-Digite uma chave ou um título em **Buscar uma tarefa** para filtrar todas as faixas, inclusive trabalhos concluídos mais antigos.
+Digite palavras em **Buscar uma tarefa** para filtrar todas as faixas por chave ou título; **Resultados anteriores** lista trabalhos concluídos mais antigos que contêm as palavras em qualquer parte do registro.
 Quando seu projeto tem etiquetas, o quadro mostra uma fileira com elas, e pressionar uma delas deixa no quadro só as tarefas que a levam; veja [Etiquetas](#tags).
 
 Para mover uma tarefa, arraste o bloco dela para outra coluna ou use o menu ⋯ dela:
@@ -111,7 +121,7 @@ Abra uma tarefa para ver o cartão dela.
 Embaixo do título fica uma fileira de abas:
 
 - **Info**: o que você pediu, onde ela está, as etiquetas dela e como ela é entregue.
-- **Linha do tempo**: para onde foi o tempo da tarefa, de quando ela foi criada até quando foi fechada, ou até agora. Cada faixa - Trabalhando, Verificações, Revisão, Aguardando você, Esperando na fila, Mesclagem e Nada registrado - mostra seus trechos em um mesmo relógio e seu total. As faixas podem se sobrepor, então os totais podem somar mais que o todo. Passe de uma faixa para outra com as setas para cima e para baixo para ouvir o total de cada uma e ver seus trechos. Quando uma tarefa é fechada, o app guarda o tempo total dela e o total de cada faixa, então você pode perguntar ao imediato para onde foi o tempo das tarefas de uma semana, ou mostrá-lo em um painel seu.
+- **Linha do tempo**: para onde foi o tempo da tarefa, de quando ela foi criada até quando foi fechada, ou até agora. Cada faixa - Trabalhando, Verificações, Revisão, Aguardando você, Aguardando outro trabalho, Aguardando Iniciar, Esperando na fila, Mesclagem e Nada registrado - mostra seus trechos em um mesmo relógio e seu total. As esperas antes do início dizem por que a tarefa ainda não tinha começado: precisava antes de outro trabalho, ninguém tinha pedido o início dela ou ela esperava a vez na fila. As faixas podem se sobrepor, então os totais podem somar mais que o todo. Passe de uma faixa para outra com as setas para cima e para baixo para ouvir o total de cada uma e ver seus trechos. Quando uma tarefa é fechada, o app guarda o tempo total dela e o total de cada faixa, então você pode perguntar ao imediato para onde foi o tempo das tarefas de uma semana, ou mostrá-lo em um painel seu.
 - **Cartões**: os cartões que a tarefa mostrou a você, com a quantidade.
 - **Arquivos**: cada arquivo, imagem, gravação e clipe de som dos cartões da tarefa, cada um uma vez, com a quantidade. Salve ou abra os arquivos, salve todos de uma vez e abra as imagens e gravações no visualizador de imagens. Um arquivo que é um PDF, uma gravação, uma imagem ou um som tem **Ver**, que o abre no visualizador do próprio app.
 - **Atividade**: cada linha que a tarefa escreveu, em ordem.
@@ -204,6 +214,13 @@ Cada passo entre a revisão e o tripulante aparece na **Atividade** da tarefa co
 Uma linha de uma rodada de revisão também diz o tamanho da mudança naquela versão, como "A mudança em 7551832 soma +4.621 −0 linhas.", contando à parte os arquivos que o projeto marca como gerados, para você ver uma mudança crescer de uma rodada para a outra.
 Quando uma mudança cresce muito além do plano aprovado ao longo das rodadas de revisão, o revisor, ou o tripulante quando não há revisão aberta, para de acrescentar ao mesmo desenho e pergunta a você em um cartão: um passo menor que já funcione, um desenho mais simples que mantenha cada garantia, ou seguir como está. Sua resposta vale até a mudança ultrapassar o que você aceitou.
 
+### Quando uma verificação ao vivo precisa do seu sim {#when-a-live-check-needs-your-yes}
+
+Quando verificações da prova usam suas contas, planos ou dispositivos, o tripulante pede o seu sim em um só cartão, com uma linha por verificação: o que ela faz, o que usa e quanto custa uma execução.
+Todas as linhas vêm marcadas, então um clique aprova todas; desmarque as que você recusar.
+Seu sim cobre as execuções posteriores das verificações que você deixou marcadas, e qualquer outra pergunta a você em um novo cartão.
+O cartão também nomeia uma verificação planejada que ainda precisa do seu sim e não está nele.
+
 ### Quando uma verificação ao vivo não pode rodar {#when-a-live-check-cannot-run}
 
 Quando uma verificação da prova não pode rodar, como uma que precisa de um segundo computador, o tripulante pergunta a você em um cartão quais verificações podem seguir sem prova ao vivo; o resto fica retido.
@@ -274,6 +291,7 @@ Cada projeto pergunta antes de mesclar ou mescla por conta própria.
 O interruptor **Perguntar antes de mesclar** em Ajustes → Projetos define isso.
 Quando ele está ligado, o trabalho terminado espera o seu cartão de mesclagem.
 Quando está desligado, o trabalho que passa nas verificações pode ser mesclado sem perguntar a você, e você recebe depois um cartão com a história dele.
+Desligue **Mostrar uma nota quando o trabalho é mesclado por conta própria**, logo abaixo, e esse cartão não chega.
 Para mudar isso em uma tarefa só, diga ao seu imediato.
 
 ## Um passo que espera o trabalho {#a-step-that-waits-on-work}

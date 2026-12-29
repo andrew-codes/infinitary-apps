@@ -1,0 +1,7 @@
+# The input of what Claude's client starts through the crew shell
+# (docs/claude-client.md, "A crewmate's shell"): in Git Bash a shell command
+# with a heredoc ends on an empty input, and a hook, a tool server and
+# --exec still read theirs. It writes only throwaway folders under the
+# runner account's temporary folder.
+name: Run the crew shell's inputs in Git Bash on Windows
+test: src/core/claude/claudeCrewShell.integration.test.ts

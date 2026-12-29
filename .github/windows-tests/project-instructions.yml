@@ -1,0 +1,6 @@
+# A project's own instructions and skills read from inside its working copy
+# (docs/delivery-rigor.md, "Why instruction first") where a folder link is a
+# junction. It writes only throwaway folders under the runner account's
+# temporary folder.
+name: Load a project's skills through junctions on Windows
+test: src/core/session/projectResources.windows.test.ts

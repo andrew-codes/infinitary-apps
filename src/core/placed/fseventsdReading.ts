@@ -1,11 +1,9 @@
-import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { promisify } from "node:util";
 import { type FseventsdReading, fseventsdReadingSchema } from "@shared/resources";
 import { hostEnv } from "../hostEnv";
 import { hostPlatform } from "../platform";
+import { programOutput } from "../programThread";
 
-const exec = promisify(execFile);
 export const FSEVENTSD_PATH =
   "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/Support/fseventsd";
 const SAMPLE_PERIOD_MS = 60_000;
@@ -43,14 +41,9 @@ export function fseventsdFromTop(
   return { footprintBytes, compressedBytes, cpuPercent };
 }
 
-async function readMacTool(path: string, args: string[]): Promise<string> {
-  return (
-    await exec(path, args, {
-      env: hostEnv({ LC_ALL: "C", TZ: "UTC" }),
-      timeout: 3_500,
-      maxBuffer: 32_768,
-    })
-  ).stdout;
+function readMacTool(file: string, args: string[]): Promise<string> {
+  const env = hostEnv({ LC_ALL: "C", TZ: "UTC" });
+  return programOutput({ file, args, env, maxBuffer: 32_768 }, 3_500);
 }
 
 async function startedAt(pid: number): Promise<number | undefined> {

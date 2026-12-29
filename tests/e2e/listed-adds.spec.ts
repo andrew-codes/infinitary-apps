@@ -1,5 +1,4 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { panelAddedLine } from "../../src/core/personal/panelLines";
@@ -12,10 +11,11 @@ import { waitForFirstmateIdle } from "./crew";
 import { cardBody, panelBody } from "./frames";
 import { redirectGitClones } from "./homeFixtures";
 import { type LaunchedApp, launchApp } from "./launch";
-import { AUTHOR, authorRepository, listing, standInIndex } from "./listedItems";
+import { AUTHOR, authorRepository, expectListedFiles, listing, standInIndex } from "./listedItems";
 import { promptInput } from "./prompt";
 import { providerMessages, servedInstructions } from "./providerRequest";
 import { feedLine } from "./rails";
+import { joinByLink } from "./replacedPage";
 import { readSavedData } from "./savedData";
 import { ADD_LISTED_MARKER, FIND_LISTED_MARKER, listedAdds } from "./scenarios/listedAdds";
 import { expectNoCard, showCard, shownCard } from "./stack";
@@ -103,24 +103,6 @@ async function answered(at: LaunchedApp, marker: string): Promise<string> {
     })
     .toBe(true);
   return said ?? "";
-}
-
-/** The kept copy is the listed commit's folder, byte for byte. */
-function expectListedFiles(userDataDir: string, id: string, local: string, commit: string) {
-  const kept = join(userDataDir, "plugins", id);
-  const names = execFileSync("git", ["-C", local, "ls-tree", "--name-only", `${commit}:${id}`], {
-    encoding: "utf8",
-  })
-    .trim()
-    .split("\n");
-  expect(readdirSync(kept).sort()).toEqual(names.sort());
-  for (const name of names)
-    expect(
-      readFileSync(join(kept, name)).equals(
-        execFileSync("git", ["-C", local, "show", `${commit}:${id}/${name}`]),
-      ),
-      name,
-    ).toBe(true);
 }
 
 const added = (userDataDir: string) =>
@@ -288,10 +270,7 @@ test("a window on another computer adds a shared panel at the first mate's compu
     // Its own list address answers nothing, so what it shows is the home's.
     air = await launchApp({ env: { INFINITARY_DEVICE_NAME: "MacBook Air" } });
     const { page } = air;
-    // Joining starts the window over as the other computer's, so the call is not awaited in it.
-    await page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(page, invite.link);
     await expect(page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

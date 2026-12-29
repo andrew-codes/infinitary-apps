@@ -584,119 +584,136 @@ describe("the task protocol (task-system P3)", () => {
   // row on the board and its newest task change carry the posture and place that refresh read,
   // whatever order writes, host changes no write announces, board reads, pushes and refreshes
   // came in before it. A bounded check: every sequence of up to four such events, after the first
-  // board and refresh a running app has already made. "b" waits on "a", so a push that rebuilds
-  // "a" rebuilds "b" too, as a blocker's write moves its waiter with no write of the waiter's own.
-  // A push's board goes out on a timer after its build (`sendTurn`, INF-16804), so a push event
-  // also sends the board the push before it built.
-  it("leaves each live row's board row and newest change carrying what the refresh read, across every order of four events", () => {
-    type Kind = "write" | "write-both" | "silent-a" | "silent-b" | "read" | "push" | "refresh";
-    const kinds: readonly Kind[] = [
-      "write",
-      "write-both",
-      "silent-a",
-      "silent-b",
-      "read",
-      "push",
-      "refresh",
-    ];
-    const sequences: Kind[][] = [[]];
-    for (let length = 1; length <= 4; length++)
-      for (const prefix of sequences.filter((sequence) => sequence.length === length - 1))
-        for (const kind of kinds) sequences.push([...prefix, kind]);
-    const idle: WorkPosture = { state: "idle", reason: "inactive" };
-    const working: WorkPosture = { state: "active", reason: "turn" };
-    const other = (posture: WorkPosture | undefined) => (posture === working ? idle : working);
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    try {
-      let checked = 0;
-      for (const sequence of sequences) {
-        const posture = new Map<string, WorkPosture>([
-          ["a", idle],
-          ["b", idle],
-        ]);
-        const reach = new Map<string, TaskPlace["reach"]>([
-          ["a", "in-reach"],
-          ["b", "in-reach"],
-        ]);
-        const f = taskProtocolFixture({
-          workPosture: (record) => posture.get(record.id) ?? idle,
-          place: (record) => ({
-            name: "Mac mini",
-            where: "on Mac mini",
-            reach: reach.get(record.id) ?? "in-reach",
-          }),
-          nextTurn: (run) => {
-            run();
-            return () => {};
-          },
-          sendTurn: (run) => {
-            const timer = setTimeout(run, 0);
-            return () => clearTimeout(timer);
-          },
-        });
-        try {
-          for (const id of ["a", "b"])
-            f.tasks.create({
-              id,
-              title: `Task ${id}`,
-              prompt: "p",
-              repoId: "r1",
-              status: "active",
-            });
-          f.tasks.graph.link("a", "b", "blocks", "firstmate");
-          vi.runOnlyPendingTimers();
-          f.protocol.refreshPresentation();
-          vi.runAllTimers();
-          const writeA = () =>
-            f.tasks.turns.setActivity(
-              "a",
-              f.tasks.get("a")?.activity === "running" ? "idle" : "running",
-            );
-          for (const kind of sequence) {
-            if (kind === "write") {
-              posture.set("a", other(posture.get("a")));
-              writeA();
-            } else if (kind === "write-both") {
-              posture.set("a", other(posture.get("a")));
-              posture.set("b", other(posture.get("b")));
-              writeA();
-            } else if (kind === "silent-a") posture.set("a", other(posture.get("a")));
-            else if (kind === "silent-b")
-              reach.set("b", reach.get("b") === "in-reach" ? "out-of-reach" : "in-reach");
-            else if (kind === "read") f.protocol.board();
-            else if (kind === "push") vi.runOnlyPendingTimers();
-            else f.protocol.refreshPresentation();
+  // board and refresh a running app has already made, and every sequence of up to three after a
+  // start's first board alone, whose first refresh is still to come: that one republishes every
+  // live row and leaves the board the rows it already shows as read. "b" waits on "a", so a push
+  // that rebuilds "a" rebuilds "b" too, as a blocker's write moves its waiter with no write of the
+  // waiter's own. A push's board goes out on a timer after its build (`sendTurn`, INF-16804), so a
+  // push event also sends the board the push before it built.
+  it.each([
+    { after: "the first board and refresh", refreshed: true, longest: 4, cases: 2801 },
+    { after: "only a start's first board", refreshed: false, longest: 3, cases: 400 },
+  ])(
+    "leaves each live row's board row and newest change carrying what the refresh read, across every order of up to $longest events after $after",
+    ({ refreshed, longest, cases }) => {
+      type Kind = "write" | "write-both" | "silent-a" | "silent-b" | "read" | "push" | "refresh";
+      const kinds: readonly Kind[] = [
+        "write",
+        "write-both",
+        "silent-a",
+        "silent-b",
+        "read",
+        "push",
+        "refresh",
+      ];
+      const sequences: Kind[][] = [[]];
+      for (let length = 1; length <= longest; length++)
+        for (const prefix of sequences.filter((sequence) => sequence.length === length - 1))
+          for (const kind of kinds) sequences.push([...prefix, kind]);
+      const idle: WorkPosture = { state: "idle", reason: "inactive" };
+      const working: WorkPosture = { state: "active", reason: "turn" };
+      const other = (posture: WorkPosture | undefined) => (posture === working ? idle : working);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        let checked = 0;
+        for (const sequence of sequences) {
+          const posture = new Map<string, WorkPosture>([
+            ["a", idle],
+            ["b", idle],
+          ]);
+          const reach = new Map<string, TaskPlace["reach"]>([
+            ["a", "in-reach"],
+            ["b", "in-reach"],
+          ]);
+          const rows = (tasks: TaskService) => {
+            for (const id of ["a", "b"])
+              tasks.create({
+                id,
+                title: `Task ${id}`,
+                prompt: "p",
+                repoId: "r1",
+                status: "active",
+              });
+            tasks.graph.link("a", "b", "blocks", "firstmate");
+          };
+          const f = taskProtocolFixture({
+            ...(refreshed ? {} : { earlierRun: rows }),
+            workPosture: (record) => posture.get(record.id) ?? idle,
+            place: (record) => ({
+              name: "Mac mini",
+              where: "on Mac mini",
+              reach: reach.get(record.id) ?? "in-reach",
+            }),
+            nextTurn: (run) => {
+              run();
+              return () => {};
+            },
+            sendTurn: (run) => {
+              const timer = setTimeout(run, 0);
+              return () => clearTimeout(timer);
+            },
+          });
+          try {
+            if (refreshed) {
+              rows(f.tasks);
+              vi.runOnlyPendingTimers();
+              f.protocol.refreshPresentation();
+              vi.runAllTimers();
+            } else f.protocol.board();
+            const writeA = () =>
+              f.tasks.turns.setActivity(
+                "a",
+                f.tasks.get("a")?.activity === "running" ? "idle" : "running",
+              );
+            for (const kind of sequence) {
+              if (kind === "write") {
+                posture.set("a", other(posture.get("a")));
+                writeA();
+              } else if (kind === "write-both") {
+                posture.set("a", other(posture.get("a")));
+                posture.set("b", other(posture.get("b")));
+                writeA();
+              } else if (kind === "silent-a") posture.set("a", other(posture.get("a")));
+              else if (kind === "silent-b")
+                reach.set("b", reach.get("b") === "in-reach" ? "out-of-reach" : "in-reach");
+              else if (kind === "read") f.protocol.board();
+              else if (kind === "push") vi.runOnlyPendingTimers();
+              else f.protocol.refreshPresentation();
+            }
+            f.protocol.refreshPresentation();
+            vi.runAllTimers();
+            const where = sequence.join(", ") || "no events";
+            let board: TaskBoard | null | undefined;
+            for (const push of f.carried())
+              board =
+                push.channel === "inf:tasks"
+                  ? (push.payload as TaskBoard)
+                  : board && applyTaskBoardDelta(board, push.payload as TaskBoardDelta);
+            expect(board, `the pushed board (${where})`).toEqual(f.fresh());
+            for (const id of ["a", "b"]) {
+              const row = board?.tasks.find((task) => task.id === id);
+              expect(row?.workPosture, `${id}'s pushed posture (${where})`).toEqual(
+                posture.get(id),
+              );
+              expect(row?.place?.reach, `${id}'s pushed place (${where})`).toBe(reach.get(id));
+              const change = f.events.findLast(
+                (event) => event.type === "task_changed" && event.taskId === id,
+              );
+              expect(
+                change?.type === "task_changed" ? change.workPosture : undefined,
+                `${id}'s newest change (${where})`,
+              ).toEqual(posture.get(id));
+            }
+          } finally {
+            f.protocol.dispose();
+            f.db.close();
           }
-          f.protocol.refreshPresentation();
-          vi.runAllTimers();
-          const where = sequence.join(", ") || "no events";
-          let board: TaskBoard | null | undefined;
-          for (const push of f.carried())
-            board =
-              push.channel === "inf:tasks"
-                ? (push.payload as TaskBoard)
-                : board && applyTaskBoardDelta(board, push.payload as TaskBoardDelta);
-          for (const id of ["a", "b"]) {
-            const row = board?.tasks.find((task) => task.id === id);
-            expect(row?.workPosture, `${id}'s pushed posture (${where})`).toEqual(posture.get(id));
-            expect(row?.place?.reach, `${id}'s pushed place (${where})`).toBe(reach.get(id));
-            const change = f.events.findLast(
-              (event) => event.type === "task_changed" && event.taskId === id,
-            );
-            expect(
-              change?.type === "task_changed" ? change.workPosture : undefined,
-              `${id}'s newest change (${where})`,
-            ).toEqual(posture.get(id));
-          }
-        } finally {
-          f.protocol.dispose();
-          f.db.close();
+          checked += 1;
         }
-        checked += 1;
+        expect(checked).toBe(cases);
+      } finally {
+        vi.useRealTimers();
       }
-      expect(checked).toBe(1 + 7 + 49 + 343 + 2401);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    },
+  );
 });
